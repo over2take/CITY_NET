@@ -6,8 +6,15 @@ import type {
   Location, PendingRequest, DirectorState,
 } from '../types';
 import type { BankCurrencyAccount } from '../sheets/currencies';
+import type { Bridge } from '../utils/bridges';
+import type { TokenPath } from '../utils/tokenMoves';
 import { refreshCustomTemplate } from '../sheets/customTemplates';
 import { CONDITIONS_CHANGED_EVENT } from './useConditionList';
+import type { TrafficLevel } from '../traffic/levels';
+import type { SignRules } from '../modules/signs/generated/placeSigns';
+
+/** The map's look, the GM's for everyone (backend/viewSettings.js). A server or a GM's page from before one of the last two leaves it out. */
+interface ViewSettings { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean; renderMeshLines?: boolean; traffic?: TrafficLevel; bigBanners?: SignRules['banners']; movingSigns?: boolean; groundGlow?: boolean; lightLines?: boolean; streetLights?: boolean; lightDensity?: number }
 
 interface UseSocketOptions {
   userName: string;
@@ -19,14 +26,22 @@ interface UseSocketOptions {
   isChatOpen: boolean;
   onFetchAll: () => void;
   onFetchGlobalSettings?: () => void;
-  onFetchLocations: () => void;
+  onFetchLocations: (source?: 'city') => void;
+  /** The GM is putting another map in place, and then: it is there. */
+  onMapChanging?: () => void;
+  onMapReplaced?: () => void;
+  /** The GM emptied it. Its lists are read again as after any change. */
+  onMapEmptied?: () => void;
+  onConnection?: (up: boolean) => void;
+  /** Someone moved a token (hooks/useTokenMoves.ts). */
+  onTokenPath?: (path: TokenPath) => void;
   onFetchRoads: () => void;
   onFetchDistricts: () => void;
   onFetchWaterBodies: () => void;
   onFetchOverpasses?: () => void;
   onFetchSigns?: () => void;
   onFetchBattleMaps?: () => void;
-  onViewSettingsUpdate?: (settings: { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean }) => void;
+  onViewSettingsUpdate?: (settings: ViewSettings) => void;
   /** `currencies`: every currency's balance and debt, the main one first, under a custom system with currencies of its own (3c2b3). */
   onBankUpdate: (balance: number, debt: number, firstPayDone?: boolean, highRollerDone?: boolean, currencies?: BankCurrencyAccount[]) => void;
   onBalancePaid?: (balance: number, debt: number, firstPayDone?: boolean, highRollerDone?: boolean, currencies?: BankCurrencyAccount[]) => void;
@@ -67,7 +82,7 @@ interface UseSocketOptions {
 
 export function useSocket({
   userName, token, playerToken, isLoggedIn, isSpectator, notificationsEnabled, isChatOpen,
-  onFetchAll, onFetchGlobalSettings, onFetchLocations, onFetchRoads, onFetchDistricts, onFetchWaterBodies, onFetchOverpasses, onFetchSigns, onFetchBattleMaps, onViewSettingsUpdate,
+  onFetchAll, onFetchGlobalSettings, onFetchLocations, onMapChanging, onMapReplaced, onMapEmptied, onConnection, onTokenPath, onFetchRoads, onFetchDistricts, onFetchWaterBodies, onFetchOverpasses, onFetchSigns, onFetchBattleMaps, onViewSettingsUpdate,
   onBankUpdate, onBalancePaid, onNotification, onHasUnreadChat, onTokenUpdate, onIsAdminUpdate,
   onRegistrationPending, onRegistrationUpdated,
   onPasswordResetRequested, onPasswordResetResolved,
@@ -97,7 +112,9 @@ export function useSocket({
   // Bumped when the shops' catalogues arrive, so App redraws the shops with them (8n1).
   const [, setCatalogueRevision] = useState(0);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  // What the GM let this player edit: a building or a bridge.
   const [activeEditLocation, setActiveEditLocation] = useState<Location | null>(null);
+  const [activeEditBridge, setActiveEditBridge] = useState<Bridge | null>(null);
 
   // Keep refs in sync for use inside stable socket callbacks
   useEffect(() => { tokenRef.current = token; }, [token]);
@@ -114,6 +131,7 @@ export function useSocket({
 
     newSocket.on('connect', () => {
       setSocket(newSocket);
+      onConnection?.(true);
       if (isSpectator) {
         newSocket.emit('identify', { spectator: true, userName: 'SPECTATOR' });
         return;
@@ -157,7 +175,22 @@ export function useSocket({
       window.dispatchEvent(new Event(CONDITIONS_CHANGED_EVENT));
     });
 
-    newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean }) => {
+    newSocket.on('mapChanging', () => onMapChanging?.());
+    newSocket.on('rhombusPath', (path: TokenPath) => onTokenPath?.(path));
+
+    newSocket.on('dataUpdated', (payload: { isRhombusOnly?: boolean; cityBatch?: boolean; newMap?: boolean; emptied?: boolean }) => {
+      // Another map in place has nothing unsaved in it, whichever comes first, this or the answer to the GM's own request.
+      if (!payload?.isRhombusOnly) (window as any).hasUnsavedChanges = !payload?.newMap && !payload?.emptied;
+      if (payload?.emptied) onMapEmptied?.();
+      if (payload?.newMap && onMapReplaced) {
+        onMapReplaced();
+        onFetchBattleMaps?.();
+        return;
+      }
+      if (payload?.cityBatch) {
+        onFetchLocations('city');
+        return;
+      }
       onFetchLocations();
       onFetchRoads();
       onFetchDistricts();
@@ -165,12 +198,11 @@ export function useSocket({
       onFetchOverpasses?.();
       onFetchSigns?.();
       if (!payload?.isRhombusOnly) {
-        (window as any).hasUnsavedChanges = true;
         onFetchBattleMaps?.();
       }
     });
 
-    newSocket.on('viewSettingsUpdated', (settings: { renderSignage: boolean; signageDensity: number; renderSidewalks: boolean }) => {
+    newSocket.on('viewSettingsUpdated', (settings: ViewSettings) => {
       onViewSettingsUpdate?.(settings);
     });
 
@@ -260,7 +292,7 @@ export function useSocket({
       onAttackResult?.(data);
     });
     // The server lets a window's attack go with its connection.
-    newSocket.on('disconnect', () => onAttackOver?.());
+    newSocket.on('disconnect', () => { onAttackOver?.(); onConnection?.(false); });
 
     newSocket.on('musicState', (data: any) => onMusicState?.(data));
     newSocket.on('musicLoad', (data: any) => onMusicLoad?.(data));
@@ -295,10 +327,11 @@ export function useSocket({
     // Every edit request still waiting, as the server keeps them: at sign-in and whenever they change.
     newSocket.on('editingRequests', (list: PendingRequest[]) => setPendingRequests(list));
 
-    newSocket.on('editingStarted', (data: { userId: string; location: Location }) => {
+    newSocket.on('editingStarted', (data: { userId: string; location?: Location; bridge?: Bridge }) => {
       setIsSomeoneEditing(true);
       if (data.userId === userNameRef.current) {
-        setActiveEditLocation(data.location);
+        setActiveEditLocation(data.location ?? null);
+        setActiveEditBridge(data.bridge ?? null);
         setIsEditModalOpen(true);
       }
     });
@@ -312,8 +345,16 @@ export function useSocket({
     newSocket.on('editingRevoked', (data: { userId: string }) => {
       setIsEditModalOpen(false);
       setActiveEditLocation(null);
+      setActiveEditBridge(null);
       setIsSomeoneEditing(false);
-      if (data.userId === userNameRef.current) onNotification('ACCESS_TO_DATA_POINT_REVOKED');
+      if (data.userId === userNameRef.current) {
+        // The server has taken the rights back. Kept here, their page went on as an editor's: buttons that did nothing, and no way to ask again.
+        tokenRef.current = '';
+        wasGrantedForEditRef.current = false;
+        onTokenUpdate('');
+        onIsAdminUpdate(false);
+        onNotification('ACCESS_TO_DATA_POINT_REVOKED');
+      }
     });
 
     newSocket.on('location_pinged', (pingData: { owner?: string; x: number; y: number; z: number; color: string }) => {
@@ -357,6 +398,7 @@ export function useSocket({
     isSomeoneEditing, setIsSomeoneEditing,
     isEditModalOpen, setIsEditModalOpen,
     activeEditLocation, setActiveEditLocation,
+    activeEditBridge,
     emit,
   };
 }

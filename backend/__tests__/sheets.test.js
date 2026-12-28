@@ -341,7 +341,7 @@ describe('POST /api/sheets/portrait', () => {
     expect(res.status).toBe(200);
     const updated = await get(db, `SELECT portrait_url FROM character_sheets WHERE id = ?`, [lastID]);
     expect(updated.portrait_url).toMatch(/\.png$/);
-    expect(emitted.map((e) => e.event)).toEqual(['dataUpdated']);
+    expect(emitted.map((e) => e.event)).toEqual(['dataUpdated', 'npcPictureChanged']);
   });
 
   it('an NPC\'s, on a token: its open token window told, as a stock headshot\'s is (2026-12-18)', async () => {

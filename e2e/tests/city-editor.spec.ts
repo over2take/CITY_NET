@@ -1,0 +1,172 @@
+import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { signInAsGm, gmToken, asGm } from './helpers';
+
+// The city editor's roads (CG/city-journey: the city editor had server tests and no journey). Drawn on the map itself
+// by holding the left button and dragging, as a GM does: + DRAW_ROADS, FREE_DRAW and STRAIGHT, GENERATE_FROM_DRAWINGS; an
+// OVERPASS on the same tool; then PURGE_ROADS, the ERASER taking one segment, the SELECTOR a whole path, and PURGE ALL
+// OVERPASSES asked first. Each step checked on the server. Drawn left of the GM's panel, which covers the map's right.
+
+type Seg = { id: number; x1: number; z1: number; x2: number; z2: number };
+const roadsOf = async (request: APIRequestContext, gm: string): Promise<Seg[]> => asGm(request, gm, 'get', '/api/roads');
+const overpassesOf = async (request: APIRequestContext, gm: string): Promise<{ id: number }[]> => asGm(request, gm, 'get', '/api/overpasses');
+
+/** A drag across the map, left to right, at a height on the screen: what holding the button down and moving draws. */
+const drag = async (page: Page, y: number, from: number, to: number) => {
+  await page.mouse.move(from, y);
+  await page.mouse.down();
+  for (let x = from; x <= to; x += 15) await page.mouse.move(x, y, { steps: 2 });
+  await page.mouse.up();
+};
+
+/**
+ * A click on a road while PURGE_ROADS is open, until as many of these are left as there should be. Clicked again if not:
+ * a road the map has just been given is hit only once it's drawn, which a click made at once can beat. Where a road was
+ * taken from nothing is left to hit, so a click too many takes nothing.
+ */
+const clickRoad = async (page: Page, request: APIRequestContext, gm: string, x: number, y: number, of: Seg[], left: (n: number) => boolean) => {
+  await expect(page.getByText(/^ROAD_SEGMENTS: \d+$/)).toHaveText(`ROAD_SEGMENTS: ${(await roadsOf(request, gm)).length}`);
+  await expect(async () => {
+    await page.mouse.move(x, y);
+    await page.mouse.click(x, y);
+    await expect.poll(async () => left((await roadsOf(request, gm)).filter((r) => of.some((o) => o.id === r.id)).length), { timeout: 2_000 }).toBe(true);
+  }).toPass({ timeout: 30_000 });
+};
+
+/** The SYSTEM_ALERT said, then put away. */
+const alertSays = async (page: Page, words: RegExp) => {
+  const alert = page.getByText('!! SYSTEM_ALERT !!').locator('..');
+  await expect(alert).toContainText(words);
+  await alert.getByRole('button', { name: 'ACKNOWLEDGE', exact: true }).click();
+  await expect(alert).toBeHidden();
+};
+
+test('roads drawn on the map: FREE_DRAW and STRAIGHT, an OVERPASS, then the ERASER, the SELECTOR and PURGE ALL OVERPASSES', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const gm = await gmToken(request);
+  const before = await roadsOf(request, gm);
+  const known = new Set(before.map((r) => r.id));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+
+  // FREE_DRAW: a path dragged along, made into segments.
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  await expect(page.getByText('SYSTEM_PROMPT: HOLD LEFT-CLICK + DRAG TO DRAW PATH')).toBeVisible();
+  await drag(page, 400, 250, 600);
+  await expect(page.getByText('PATHS_DRAWN: 1', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+  await alertSays(page, /DRAWN NETWORK GENERATED: \d+ SEGMENTS/);
+  await expect.poll(async () => (await roadsOf(request, gm)).filter((r) => !known.has(r.id)).length).toBeGreaterThan(1);
+  const free = (await roadsOf(request, gm)).filter((r) => !known.has(r.id));
+  for (const r of free) known.add(r.id);
+
+  // STRAIGHT: only where the drag began and ended, one segment, higher up the screen.
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  await page.getByRole('button', { name: 'STRAIGHT', exact: true }).click();
+  await drag(page, 220, 250, 600);
+  await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+  await alertSays(page, /DRAWN NETWORK GENERATED: 1 SEGMENTS/);
+  await expect.poll(async () => (await roadsOf(request, gm)).filter((r) => !known.has(r.id)).length).toBe(1);
+  const straight = (await roadsOf(request, gm)).filter((r) => !known.has(r.id));
+  for (const r of straight) known.add(r.id);
+
+  // OVERPASS, on the same tool: one span.
+  const overpassesBefore = (await overpassesOf(request, gm)).length;
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  await drag(page, 580, 250, 600);
+  await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
+  await expect.poll(async () => (await overpassesOf(request, gm)).length).toBe(overpassesBefore + 1);
+
+  // PURGE_ROADS. The ERASER, to start: a click on the straight road takes that one segment, and one in the free road's
+  // middle takes only that one, leaving the path in two.
+  expect(free.length, 'segments enough for both halves to have several').toBeGreaterThanOrEqual(4);
+  await page.getByRole('button', { name: 'CLEAN_UP', exact: true }).click();
+  await page.getByRole('button', { name: 'PURGE_ROADS', exact: true }).click();
+  await expect(page.getByText('ERASER MODE: CLICK SEGMENT TO DELETE')).toBeVisible();
+  await clickRoad(page, request, gm, 425, 220, straight, (n) => n === 0);
+  await clickRoad(page, request, gm, 425, 400, free, (n) => n === free.length - 1);
+  // The SELECTOR: a click on each half takes all of it, the rest of the free road gone in two clicks.
+  await page.getByRole('button', { name: 'SELECTOR', exact: true }).click();
+  await expect(page.getByText('SELECTOR MODE: CLICK SEGMENT TO DELETE PATH')).toBeVisible();
+  await clickRoad(page, request, gm, 265, 400, free, (n) => n > 0 && n < free.length - 1);
+  await clickRoad(page, request, gm, 540, 400, free, (n) => n === 0);
+  // Every road there was before is still there.
+  expect((await roadsOf(request, gm)).filter((r) => before.some((b) => b.id === r.id))).toHaveLength(before.length);
+
+  // PURGE_ALL_OVERPASSES asks first: CANCEL keeps them, CONFIRM takes them all.
+  await page.getByRole('button', { name: 'PURGE_ALL_OVERPASSES', exact: true }).click();
+  await expect(page.getByText(/^PURGE ALL \d+ OVERPASSES\?$/)).toBeVisible();
+  await page.getByRole('button', { name: 'CANCEL', exact: true }).click();
+  expect((await overpassesOf(request, gm)).length).toBe(overpassesBefore + 1);
+  await page.getByRole('button', { name: 'PURGE_ALL_OVERPASSES', exact: true }).click();
+  await page.getByRole('button', { name: 'CONFIRM', exact: true }).click();
+  await alertSays(page, /ALL OVERPASSES PURGED/);
+  await expect.poll(async () => (await overpassesOf(request, gm)).length).toBe(0);
+});
+
+test('water drawn on the map: DRAWING_MODE saves the line SMOOTH or AS_DRAWN, and UNDO takes each back', async ({ page, request }) => {
+  type P = { x: number; z: number };
+  const gm = await gmToken(request);
+  const waterOf = async () => (await asGm(request, gm, 'get', '/api/water')) as { id: number; points_json: string }[];
+  const known = (await waterOf()).map((w) => w.id);
+  const area = (p: P[]) => Math.abs(p.reduce((sum, a, i) => sum + a.x * p[(i + 1) % p.length].z - p[(i + 1) % p.length].x * a.z, 0)) / 2;
+  /** How far the line turns, all told: a full circle is one. */
+  const turns = (p: P[]) => p.reduce((sum, b, i) => {
+    const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length];
+    return sum + Math.abs(Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)));
+  }, 0) / (2 * Math.PI);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: '+ DRAW_WATER', exact: true }).click();
+  // SMOOTH unless the GM picks otherwise.
+  await expect(page.getByRole('button', { name: 'SMOOTH', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  // The same lake twice, by a hand that shakes: every other point is 8 pixels farther out. It's saved when the button is let go.
+  const saved: P[][] = [];
+  for (const mode of ['AS_DRAWN', 'SMOOTH']) {
+    await page.getByRole('button', { name: mode, exact: true }).click();
+    await expect(page.getByRole('button', { name: mode, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const at = (i: number): [number, number] => {
+      const out = 120 + (i % 2) * 8, t = (i / 60) * 2 * Math.PI;
+      return [420 + out * Math.cos(t), 420 + out * Math.sin(t)];
+    };
+    await page.mouse.move(...at(0));
+    await page.mouse.down();
+    for (let i = 1; i < 60; i++) await page.mouse.move(...at(i));
+    await page.mouse.up();
+    const fresh = async () => (await waterOf()).filter((w) => !known.includes(w.id));
+    await expect.poll(async () => (await fresh()).length, { message: mode }).toBe(1);
+    saved.push(JSON.parse((await fresh())[0].points_json) as P[]);
+    await page.getByRole('button', { name: '⟲ UNDO', exact: true }).click();
+    await expect.poll(async () => (await fresh()).length, { message: `${mode} undone` }).toBe(0);
+  }
+  const [drawn, smooth] = saved;
+  expect(turns(drawn)).toBeGreaterThan(3);
+  expect(turns(smooth)).toBeLessThan(1.5);
+  expect(area(smooth) / area(drawn)).toBeGreaterThan(0.95);
+  expect(area(smooth) / area(drawn)).toBeLessThan(1.05);
+});
+
+test('CLEAR_MAP in CLEAN_UP: asks about what is not saved, then empties the map and leaves the players on it', async ({ page, request }) => {
+  const gm = await gmToken(request);
+  const names = async () => ((await asGm(request, gm, 'get', '/api/locations')) as { name: string }[]).map((l) => l.name);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: 'CLEAN_UP', exact: true }).click();
+  const thing = { description: '', x: 0, y: 0, z: 0, width: 4, height: 4, depth: 4 };
+  await asGm(request, gm, 'post', '/api/locations', { ...thing, name: 'CLEARED_TOWER', shape: 'box' });
+  await asGm(request, gm, 'post', '/api/locations', { ...thing, name: 'CLEAR_MAP_PLAYER', shape: 'rhombus', owner: 'CLEAR_MAP_PLAYER' });
+  // The GM's page has heard of both, so it knows that something is not saved.
+  await expect.poll(() => page.evaluate(() => (window as { hasUnsavedChanges?: boolean }).hasUnsavedChanges)).toBe(true);
+  await page.getByRole('button', { name: 'CLEAR_MAP', exact: true }).click();
+  await expect(page.getByText('UNSAVED_CHANGES_DETECTED. PROCEED_WITH_NEW_MAP?')).toBeVisible();
+  await page.getByRole('button', { name: 'PROCEED', exact: true }).click();
+  await expect(page.getByText('CLEAR_ACTIVE_MAP?')).toBeVisible();
+  expect(await names()).toContain('CLEARED_TOWER');
+  await page.getByRole('button', { name: 'PURGE_MAP', exact: true }).click();
+  await expect.poll(names).not.toContain('CLEARED_TOWER');
+  expect(await names()).toContain('CLEAR_MAP_PLAYER');
+  await expect(page.getByRole('button', { name: 'CLEAR_MAP', exact: true })).toBeEnabled();
+});

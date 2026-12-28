@@ -1,3 +1,6 @@
+/** What a tracker's entry carries of a face: the picture, and where CROP.EXE has the face in it. */
+export interface TrackerFace { portraitUrl?: string; portraitCrop?: string }
+
 /**
  * The portrait an NPC's initiative entry may carry.
  *
@@ -8,4 +11,5 @@
 export const npcInitiativePortrait = (
   url: string | null | undefined,
   shadowFilter: number | string | null | undefined,
-): string | undefined => (!url || Number(shadowFilter ?? 0) !== 0 ? undefined : url);
+  crop?: string | null,
+): TrackerFace => (!url || Number(shadowFilter ?? 0) !== 0 ? {} : { portraitUrl: url, portraitCrop: crop ?? undefined });

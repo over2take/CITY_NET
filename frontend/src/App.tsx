@@ -1,14 +1,20 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useEffectEvent } from 'react';
 import { infoWindowAt } from './utils/infoWindowAt';
+import { smoothWater } from './utils/waterShapes';
 import { LIVE_THEME_KEY } from './utils/liveTheme';
 import { useTheme } from './hooks/useTheme';
 import { useFont } from './hooks/useFont';
 import { fontOnContainer } from './sheets/userFonts';
 import { useTextSize, TextSizeContext } from './hooks/useTextSize';
 import { zoomOf } from './sheets/textSize';
+import { useRenderDistance } from './hooks/useRenderDistance';
+import { useTokensMove } from './hooks/useTokensMove';
+import { TokenRing } from './components/TokenRing';
+import { reachOf, START_DISTANCE } from './utils/renderDistance';
+import { RenderDistanceLimit } from './components/RenderDistance';
 import { createPortal } from 'react-dom';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
-import { OrbitControls, CameraControls, PerspectiveCamera, Grid, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
+import { OrbitControls, CameraControls, PerspectiveCamera, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
 import { BattleMapManager } from './BattleMapManager';
 import { BattleMapScene } from './BattleMapScene';
 import { HealthBar } from './HealthBar';
@@ -41,7 +47,7 @@ import { BootScreen } from './components/BootScreen';
 import { WhatsNewWindow } from './components/WhatsNewWindow';
 import { createBootSounds, type BootSounds } from './sounds/bootSounds';
 import { useAmbientHum } from './sounds/useAmbientHum';
-import { buildTokenActions, fightTokens, createPlayerTokenRow, hitPointsTarget, linkedHealthTarget, isTokenShape, tokenView, stabilizeHelpers, type TokenViewer } from './components/tokenActions';
+import { buildTokenActions, fightTokens, createPlayerTokenRow, ownHealthTarget, linkedHealthTarget, tokenView, stabilizeHelpers, type TokenViewer } from './components/tokenActions';
 import { sendTargets } from './sheets/sendTo';
 import { healTargets } from './sheets/healTo';
 import { QuickActions } from './components/QuickActions';
@@ -55,6 +61,7 @@ import { HitPointsPanel, HealthReviewPanel } from './components/HitPoints';
 import { SecureLogin } from './components/SecureLogin';
 import { MeasurementTool, MeasurementVisualizer } from './components/MeasurementTool';
 import { CityDataBaseMenu } from './components/CityDatabase';
+import { MapLoadingSign } from './components/MapLoadingSign';
 import { AdminBankWindow, AdminPayWindow, BankWindow, formatBankValue } from './components/BankWindows';
 import type { BankCurrencyAccount } from './sheets/currencies';
 import { AdminXpWindow } from './components/XpWindow';
@@ -79,6 +86,9 @@ import { useVehicleRoster } from './hooks/useVehicleRoster';
 import { useEnemyVehicles } from './hooks/useEnemyVehicles';
 import { hasVehicles } from './sheets/vehicleSystems';
 import { viewCenterOf } from './utils/viewCenter';
+import { areaPoints } from './utils/cityArea';
+import { DEFAULT_LAYOUT } from './utils/cityMenu';
+import { CityAreaOutline } from './components/CityAreaOutline';
 import { useNpcMapDrop } from './hooks/useNpcMapDrop';
 import { MapDrawnRef, NpcDropWords } from './components/NpcMapDrop';
 import { placeNpc } from './utils/placeNpc';
@@ -101,6 +111,8 @@ import { getTemplate } from './sheets';
 import { DiceTrayWindow, DiceScene } from './components/DiceTray';
 import { useTrayNotify } from './hooks/useTrayNotify';
 import { useRollFlash } from './hooks/useRollFlash';
+import { useWindowOpen } from './hooks/useWindowOpen';
+import { putBack } from './components/windowFocus';
 import { rollOpensTray } from './utils/rollNotify';
 import { trayBeside } from './utils/trayBeside';
 import { CustomDieBuilder } from './components/CustomDieBuilder';
@@ -114,23 +126,43 @@ import './App.css';
 
 
 import { ZONE_TYPE_NAMES, isUserDefinedName, getStructLabel } from './utils/locationHelpers';
+import { structureColor } from './utils/structureColor';
 import { renderBaseGeometry } from './utils/threeHelpers';
 import { mergeRhombusHealthFromLocation, resolveDeployHealth } from './utils/rhombusHelpers';
 import { Building, InstancedBuildings, generateThemedBuildingsForPlot } from './components/Buildings';
-import { DistrictInteractions, WaterBody, WaterBodies, Roads, GhostTraffic, RoadEraser } from './components/MapElements';
+import { DistrictInteractions, WaterBody, WaterBodies, Roads, RoadEraser } from './components/MapElements';
+import { GhostTraffic } from './components/GhostTraffic';
+import type { TrafficLevel } from './traffic/levels';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
+import { bridgeLandings } from './utils/overpassHelpers';
+import type { LookColumns } from './utils/bridgeLook';
+import { mapDecks } from './utils/decks';
+import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
+import { BridgeWindow } from './components/BridgeWindow';
+import { BridgeEditor } from './components/BridgeEditor';
+import { BattleMapsButton, BattleSwords } from './components/BattleMarks';
+import { useBattleMaps } from './hooks/useBattleMaps';
+import { battleMapsUrl, battlePlace, battlePlaceOf, isFightingAt, mapScale } from './utils/battlePlaces';
+import { askToEdit } from './utils/editRequests';
+import { TokenPreview } from './components/TokenPreview';
+import { mapStreets } from './utils/joinedStreets';
+import { StreetLights } from './modules/lights/StreetLights';
+import { GroundGrid } from './components/GroundGrid';
 import { Sidewalks } from './components/Sidewalks';
-import { healthBarsShown, tokenConditionsShown } from './sheets/tableSwitches';
-import { Signs, AutoSignage, useSignEditing, type SignData } from './modules/signs';
+import { healthBarsShown, photoTokens, tokenConditionsShown } from './sheets/tableSwitches';
+import { Signs, AutoSignage, SignArtWindow, placeSigns, signedBuildings, standBefore, useSignArt, useSignEditing, type ArtPlace, type SignData, type SignRules } from './modules/signs';
 import { type RemoteFont } from './utils/fontLoader';
-import type { LayoutType, WaterType, RoundaboutDensity } from './cityGen';
-import { AboveGround, GlobalCameraCapture, CursorPivotControls, CameraController, KeepView, KeyboardPan, type KeptView } from './components/Camera';
+import type { CityDetails, LayoutType, WaterType, RoundaboutDensity } from './cityGen';
+import { boundsOf } from './cityGen/v2/sites/partSizes';
+import { useTokenMoves } from './hooks/useTokenMoves';
+import { drawnAt, sendTokenPath } from './utils/tokenMoves';
+import { AboveGround, GlobalCameraCapture, CursorPivotControls, CameraController, CameraOnFoot, KeepView, KeyboardPan, type KeptView } from './components/Camera';
 import { CITY_CAMERA, CITY_CONTROLS } from './utils/cameraMoves';
 import { keyboardPanOn } from './utils/keyboardPan';
 import { AdminPanel } from './components/AdminPanel';
 import MapExportController, { type MapExportApi } from './components/MapExportController';
 import type { MapExportOptions } from './hooks/useMapExport';
-import { InitiativeWindow, useInitiative, useTurnAsks, useTurnPips, npcInitiativePortrait } from './modules/initiative';
+import { InitiativeWindow, useInitiative, useTurnAsks, useTurnPips, npcInitiativePortrait, type TrackerFace } from './modules/initiative';
 import { getInitiativeSystem } from './modules/initiative/systems';
 import { SpectatorCameraRig, AdminCameraBroadcaster, SpectatorBattleMapRig, AdminBattleMapBroadcaster, computeBroadcastFraming } from './components/Streamer';
 import { AttackAnimations } from './components/AttackAnimations';
@@ -149,13 +181,22 @@ import { IS_SPECTATOR } from './streamerMode';
 import { isDirecting, keepDirector, keptDirector } from './utils/directorKeep';
 import { answerMainWindowAsks, askOfLink, type MainWindowAsk } from './utils/mainWindow';
 
+/** The form for whoever the GM let in: in front of every window, the one it was asked for in included, and behind what the page tells them. */
+const EDIT_FORM = { zIndex: 9500 };
 function App() {
   const controlsRef = useRef<any>(null);
   /** Where the city was seen from, for the way back out of a battle map. */
   const cityView = useRef<KeptView>(null);
   // NPCs dragged from the library onto the map (Phase 9).
   const npcMapDrop = useNpcMapDrop();
-  const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, setMapAuthToken } = useMapData();
+  const { locations, setLocations, districts, setDistricts, roads, setRoads, waterBodies, setWaterBodies, overpasses, signs, fetchLocations, fetchDistricts, fetchRoads, fetchWaterBodies, fetchOverpasses, fetchSigns, fetchAll, mapLoad, mapsLeft, leaveMap, loadMap, expectMap, mapReplaced, mapPlaced, mapRefused, mapConnection, tryMapAgain, setMapAuthToken } = useMapData();
+  const { onPath: onTokenPath, settle: settleTokens } = useTokenMoves(locations, setLocations);
+  /** The bridge in EDIT_BRIDGE with the look that is picked there, on this map alone until it is saved. */
+  const [bridgeLook, setBridgeLook] = useState<{ id: number; columns: LookColumns } | null>(null);
+  const shownOverpasses = useMemo(() => (bridgeLook ? overpasses.map(o => (o.id === bridgeLook.id ? { ...o, ...bridgeLook.columns } : o)) : overpasses), [overpasses, bridgeLook]);
+  // The streets change only where a bridge's sidewalk comes or goes, not with its towers.
+  const landings = useMemo(() => JSON.stringify(shownOverpasses.flatMap(bridgeLandings)), [shownOverpasses]);
+  const streets = useMemo(() => mapStreets(roads, JSON.parse(landings)), [roads, landings]);
   const tokenRows = useTokenRows(locations);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
   // Picking buildings is its own mode now, not a side effect of having a district open.
@@ -166,13 +207,20 @@ function App() {
   // building up on the map so they can see what REMOVE is about to take out.
   const [hoveredStructureId, setHoveredStructureId] = useState<number | null>(null);
   const [overlapIds, setOverlapIds] = useState<number[]>([]);
-  const [selectedLocation, setSelectedLocation] = useState<Location | null>(null);
+  const [selectedLocation, setLocation] = useState<Location | null>(null);
+  /** The bridge that's picked instead (utils/bridges.ts). One thing is picked at a time, whichever kind it is. */
+  const [pickedBridge, setPickedBridge] = useState<PickedBridge | null>(null);
+  const setSelectedLocation: typeof setLocation = useCallback((next) => { setPickedBridge(null); setLocation(next); }, []);
+  const setSelectedBridge = useCallback((bridge: Bridge | null) => {
+    setLocation(null);
+    setPickedBridge(bridge && { id: bridge.id, points: bridge.row.points });
+  }, []);
   /** The building whose shop is open, or null. Its own state so closing the info panel
       does not take the shop with it. */
   const [shopLocation, setShopLocation] = useState<Location | null>(null);
-  const [showBattleMapManager, setShowBattleMapManager] = useState(false);
+  /** The building or bridge whose BATTLE MAPS are open (utils/battlePlaces.ts), or null. */
+  const [battleMapsOf, setBattleMapsOf] = useState<number | null>(null);
   const [tempBattleMapScale, setTempBattleMapScale] = useState<number | string | null>(null);
-  const [tempCityMapScale, setTempCityMapScale] = useState<number | string | null>(null);
   const [globalSettings, setGlobalSettings] = useState<GlobalSettings>({});
   const fetchGlobalSettings = async () => {
     try {
@@ -191,7 +239,6 @@ function App() {
       fetchGlobalSettings();
   }, []);
 
-  const [currentLocBattleMaps, setCurrentLocBattleMaps] = useState<BattleMap[]>([]);
   const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
   /** The camera is the person's again: they moved it themselves, or it is there. */
   const stopZoom = useCallback(() => setCameraTarget(null), []);
@@ -206,16 +253,6 @@ function App() {
       isPrimaryAdmin = !payload.isTemporary;
     } catch (e) { }
   }
-
-  // NPC sheets and silhouetted faces come with the map only for the GM, so the list is
-  // fetched again on signing in (to get them) and out (to drop them).
-  const mapListToken = useRef('');
-  useEffect(() => {
-    setMapAuthToken(token);
-    if (token === mapListToken.current) return;
-    mapListToken.current = token;
-    fetchLocations();
-  }, [token, setMapAuthToken, fetchLocations]);
 
   // Check env var status on admin login
   useEffect(() => {
@@ -267,6 +304,10 @@ function App() {
   // The person's TEXT SIZE (2026-12-18): every window and the sidebar's panels grown by it, not the map.
   const [textSize, setTextSize] = useTextSize(token || playerToken);
   const windowZoom = zoomOf(textSize);
+  const [tokenAnimation, setTokenAnimation] = useTokensMove(token || playerToken);
+  // How far their city map is drawn (2026-12-26). The stream shows what the GM's camera sees, from as far as it may be.
+  const [renderDistance, setRenderDistance] = useRenderDistance();
+  const reach = reachOf(IS_SPECTATOR ? START_DISTANCE : renderDistance);
   // A theme picked on the login screen just before signing in is the account's from then on (the GM's too, whose sign-in
   // doesn't carry it): chosen again once signed in, saving it there over what the account had.
   const pickedOnLogin = useRef<ThemeName | null>(null);
@@ -287,13 +328,13 @@ function App() {
   const [tempUserName, setTempUserName] = useState('');
   const [currentController, setCurrentController] = useState<string>('');
   const [activeSidebarMenu, setActiveSidebarMenu] = useState<SidebarMenu>('none');
-  const [isDiceTrayOpen, setIsDiceTrayOpen] = useState(false);
+  const [isDiceTrayOpen, setIsDiceTrayOpen, trayShowing] = useWindowOpen('DICE_TRAY.EXE');
   // The roll that opened the tray (2026-10-31): it arrives before the tray is there to hear it, so the
   // tray is handed it to throw. Read through a ref by the socket handler, which outlives renders.
   const [trayOpener, setTrayOpener] = useState<unknown>(null);
   const trayOpenRef = useRef(false);
   useEffect(() => { trayOpenRef.current = isDiceTrayOpen; }, [isDiceTrayOpen]);
-  const [isCustomDieBuilderOpen, setIsCustomDieBuilderOpen] = useState(false);
+  const [isCustomDieBuilderOpen, setIsCustomDieBuilderOpen] = useWindowOpen('CUSTOM_DIE.EXE');
   const [editingCustomDie, setEditingCustomDie] = useState<CustomDie | null>(null);
   const [customDieBuilderPos, setCustomDieBuilderPos] = useState(() => ({
     x: Math.max(0, window.innerWidth / 2 - 160), y: 80,
@@ -333,13 +374,13 @@ function App() {
     setCustomDiceError(null);
     setEditingCustomDie(die ?? null);
     setIsCustomDieBuilderOpen(true);
-  }, [setCustomDiceError]);
+  }, [setCustomDiceError, setIsCustomDieBuilderOpen]);
 
   const closeCustomDieBuilder = useCallback(() => {
     setCustomDiceError(null);
     setIsCustomDieBuilderOpen(false);
     setEditingCustomDie(null);
-  }, [setCustomDiceError]);
+  }, [setCustomDiceError, setIsCustomDieBuilderOpen]);
 
   const [attackAnimations, setAttackAnimations] = useState<{ id: string; hit: boolean; attackType: 'melee' | 'ranged'; animation?: string | null; damageType?: string | null; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number }; targetId: number; isBattleMap: boolean }[]>([]);
 
@@ -349,9 +390,9 @@ function App() {
     playing: false, trackId: null, src: null, name: null, position: 0, shuffle: false, loop: false,
   });
   const [musicVolume, setMusicVolume] = useState(() => parseFloat(localStorage.getItem('musicVolume') ?? '0.8'));
-  const [isRadioFeedOpen, setIsRadioFeedOpen] = useState(false);
-  const [isRadioPlayerOpen, setIsRadioPlayerOpen] = useState(false);
-  const [isInitiativeOpen, setIsInitiativeOpen] = useState(false);
+  const [isRadioFeedOpen, setIsRadioFeedOpen, radioFeedShowing] = useWindowOpen('RADIO_LIBRARY.EXE');
+  const [isRadioPlayerOpen, setIsRadioPlayerOpen, radioPlayerShowing] = useWindowOpen('RADIO.EXE');
+  const [isInitiativeOpen, setIsInitiativeOpen, initiativeShowing] = useWindowOpen('INITIATIVE.EXE');
 
   const [radioFeedPos, setRadioFeedPos] = useState(() => ({ x: window.innerWidth / 2 - 176, y: window.innerHeight / 2 - 220 }));
   const [radioPlayerPos, setRadioPlayerPos] = useState(() => ({ x: window.innerWidth / 2 - 176 + 340 + 8, y: window.innerHeight / 2 - 220 }));
@@ -359,12 +400,10 @@ function App() {
 
   useEffect(() => { localStorage.setItem('musicVolume', String(musicVolume)); }, [musicVolume]);
 
-  // Which folder the token window has open, and a request to open one - HIT_POINTS opens
-  // HEALTH. The sequence number makes asking twice for the same folder still count.
-  const [tokenFolder, setTokenFolder] = useState<TokenFolder>('info');
+  // A request to open one of the token window's folders, HEALTH. The sequence number makes asking twice for it still count.
   const [tokenFolderRequest, setTokenFolderRequest] = useState<{ folder: TokenFolder; seq: number } | null>(null);
 
-  const [isNpcLibraryOpen, setIsNpcLibraryOpen] = useState(false);
+  const [isNpcLibraryOpen, setIsNpcLibraryOpen] = useWindowOpen('NPC_LIBRARY.EXE');
   const [npcLibraryPos, setNpcLibraryPos] = useState(() => ({ x: Math.max(60, window.innerWidth / 2 - 380), y: Math.max(16, window.innerHeight / 2 - 330) }));
   /**
    * The builder, taking over the window while open (4a2b): the system open in it (none until the
@@ -376,7 +415,7 @@ function App() {
   const [controlledNpc, setControlledNpc] = useState<{ locationId: number; name: string } | null>(null);
   // NPC sheet linked to the currently selected token (admin) - drives
   // GENERATE_SHEET vs OPEN_SHEET on the token menu
-  const [tokenSheetLink, setTokenSheetLink] = useState<{ location_id: number; sheet_id: number; system?: string; npc_label: string; portrait_url?: string | null; sheet_name?: string | null; sheet_description?: string | null; portrait_shadow_filter?: number | null } | null>(null);
+  const [tokenSheetLink, setTokenSheetLink] = useState<{ location_id: number; sheet_id: number; system?: string; npc_label: string; portrait_url?: string | null; portrait_crop?: string | null; sheet_name?: string | null; sheet_description?: string | null; portrait_shadow_filter?: number | null } | null>(null);
   // Admin view of another player's sheet (opened from their token)
   const [openPlayerSheetUser, setOpenPlayerSheetUser] = useState<string | null>(null);
   /** A player's character that is put away, opened by the GM from the NPC library. */
@@ -401,7 +440,7 @@ function App() {
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           if (cancelled) return;
-          setTokenSheetLink(data?.sheet_name || data?.portrait_url ? { location_id: loc.id, sheet_id: 0, npc_label: '', portrait_url: data.portrait_url ?? null, sheet_name: data.sheet_name ?? null, sheet_description: data.sheet_description ?? null, portrait_shadow_filter: data.portrait_shadow_filter ?? null } : null);
+          setTokenSheetLink(data?.sheet_name || data?.portrait_url ? { location_id: loc.id, sheet_id: 0, npc_label: '', portrait_url: data.portrait_url ?? null, portrait_crop: data.portrait_crop ?? null, sheet_name: data.sheet_name ?? null, sheet_description: data.sheet_description ?? null, portrait_shadow_filter: data.portrait_shadow_filter ?? null } : null);
         })
         .catch(() => { if (!cancelled) setTokenSheetLink(null); });
       return () => { cancelled = true; };
@@ -411,7 +450,7 @@ function App() {
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (cancelled) return;
-        setTokenSheetLink(data?.sheet_id ? { location_id: loc.id, sheet_id: data.sheet_id, system: data.system ?? undefined, npc_label: data.npc_label, portrait_url: data.portrait_url ?? null, sheet_name: data.sheet_name ?? null, sheet_description: data.sheet_description ?? null, portrait_shadow_filter: data.portrait_shadow_filter ?? null } : null);
+        setTokenSheetLink(data?.sheet_id ? { location_id: loc.id, sheet_id: data.sheet_id, system: data.system ?? undefined, npc_label: data.npc_label, portrait_url: data.portrait_url ?? null, portrait_crop: data.portrait_crop ?? null, sheet_name: data.sheet_name ?? null, sheet_description: data.sheet_description ?? null, portrait_shadow_filter: data.portrait_shadow_filter ?? null } : null);
       })
       .catch(() => { if (!cancelled) setTokenSheetLink(null); });
     return () => { cancelled = true; };
@@ -426,16 +465,20 @@ function App() {
   const [bankPos, setBankPos] = useState(() => ({ x: window.innerWidth / 2 - 200, y: window.innerHeight / 2 - 150 }));
   const [adminBankPlayer, setAdminBankPlayer] = useState<string | null>(null);
   const [adminBankPos, setAdminBankPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 100 }));
-  const [isAdminPayOpen, setIsAdminPayOpen] = useState(false);
+  const [isAdminPayOpen, setIsAdminPayOpen] = useWindowOpen('PAYROLL.EXE');
   const [isAdminXpOpen, setIsAdminXpOpen] = useState(false);
+  /** Its name goes by the game, so it is told when it is asked for again rather than put back by it. */
+  const [xpAsked, setXpAsked] = useState(0);
   // GIVE.EXE (4g4b): the GM handing out items, free.
-  const [isGiveOpen, setIsGiveOpen] = useState(false);
+  const [isGiveOpen, setIsGiveOpen] = useWindowOpen('GIVE.EXE');
   // Who GIVE.EXE ticks on opening: the character whose token's GIVE_ITEM opened it (4g4c).
   const [giveFor, setGiveFor] = useState<string[]>([]);
   const [givePos, setGivePos] = useState(() => ({ x: window.innerWidth / 2 - 380, y: window.innerHeight / 2 - 260 }));
   const [adminXpPos, setAdminXpPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 150 }));
   // Where a GM adds to what the shops sell. Opened from the GAME tab, under the buy-back rate.
-  const [isCatalogueOpen, setIsCatalogueOpen] = useState(false);
+  const [isCatalogueOpen, setIsCatalogueOpen] = useWindowOpen('CATALOGUES.EXE');
+  const [isSignArtOpen, setIsSignArtOpen] = useWindowOpen('SIGN_ART.EXE');
+  const [signArtPos, setSignArtPos] = useState(() => ({ x: 20, y: 80 }));
   const [cataloguePos, setCataloguePos] = useState(() => ({ x: window.innerWidth / 2 - 280, y: 80 }));
   const [adminPayPos, setAdminPayPos] = useState(() => ({ x: window.innerWidth / 2 - 150, y: window.innerHeight / 2 - 150 }));
   useEffect(() => {
@@ -443,28 +486,28 @@ function App() {
     window.addEventListener('clearUnsavedChanges', handleClear);
     return () => window.removeEventListener('clearUnsavedChanges', handleClear);
   }, []);
-  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen, chatShowing] = useWindowOpen('COMMS.EXE');
   const [hasUnreadChat, setHasUnreadChat] = useState(false);
   // DICE_TRAY.EXE's bell and flash (6c4g): someone else's roll while the tray is shut flashes its
   // buttons till it opens, and it opens on the roll history.
   const [trayBell, setTrayBell] = useTrayNotify(token || playerToken);
-  const rollFlash = useRollFlash(userName, isDiceTrayOpen, trayBell === 'on');
-  const [isBankOpen, setIsBankOpen] = useState(false);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [isVehiclesOpen, setIsVehiclesOpen] = useState(false);
+  const rollFlash = useRollFlash(userName, trayShowing, trayBell === 'on');
+  const [isBankOpen, setIsBankOpen, bankShowing] = useWindowOpen('BANK.EXE');
+  const [isSheetOpen, setIsSheetOpen, sheetShowing] = useWindowOpen(`SHEET.EXE · ${userName.toUpperCase()}`);
+  const [isVehiclesOpen, setIsVehiclesOpen, vehiclesShowing] = useWindowOpen('VEHICLES.EXE');
   // MY_CHARACTERS.EXE, and one of theirs put away that VIEW opened (Phase 9).
-  const [isMyCharactersOpen, setIsMyCharactersOpen] = useState(false);
+  const [isMyCharactersOpen, setIsMyCharactersOpen, myCharactersShowing] = useWindowOpen('MY_CHARACTERS.EXE');
   const [myCharactersPos, setMyCharactersPos] = useState(() => ({ x: Math.max(10, window.innerWidth / 2 - 420), y: 70 }));
   const [viewedCharacter, setViewedCharacter] = useState<{ id: number; name: string } | null>(null);
   const [viewedPos, setViewedPos] = useState(() => ({ x: Math.max(10, window.innerWidth / 2 - 180), y: 90 }));
-  const [isEnemyVehiclesOpen, setIsEnemyVehiclesOpen] = useState(false);
+  const [isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, enemyVehiclesShowing] = useWindowOpen('ENEMY_VEHICLES.EXE');
   const [sheetPos, setSheetPos] = useState(() => ({ x: window.innerWidth / 2 - 220, y: 60 }));
-  const [isNewCharacterOpen, setIsNewCharacterOpen] = useState(false);
+  const [isNewCharacterOpen, setIsNewCharacterOpen] = useWindowOpen('NEW_CHARACTER.EXE');
   const [newCharacterPos, setNewCharacterPos] = useState(() => ({ x: window.innerWidth / 2 - 240, y: 80 }));
   // Read by the socket handler when a roll opens the tray, as trayOpenRef is: null while it is shut.
   const newCharacterAt = useRef<{ x: number; y: number } | null>(null);
   const [raiseNewCharacter, setRaiseNewCharacter] = useState(0);
-  const [isLevelUpOpen, setIsLevelUpOpen] = useState(false);
+  const [isLevelUpOpen, setIsLevelUpOpen] = useWindowOpen('LEVEL_UP.EXE');
   const [levelUpPos, setLevelUpPos] = useState(() => ({ x: window.innerWidth / 2 - 200, y: 100 }));
   // As NEW_CHARACTER.EXE's: where LEVEL_UP.EXE is while open, so a health roll's tray (7d5b) opens beside it, not over it.
   const levelUpAt = useRef<{ x: number; y: number } | null>(null);
@@ -486,8 +529,8 @@ function App() {
   }, [userName, locations.length]);
 
   useEffect(() => {
-    if (isChatOpen) setHasUnreadChat(false);
-  }, [isChatOpen]);
+    if (chatShowing) setHasUnreadChat(false);
+  }, [chatShowing]);
 
   const [notification, setNotification] = useState<string | null>(null);
   const [audioEnabled, setAudioEnabled] = useState(() => { const saved = localStorage.getItem('audioEnabled'); return saved !== null ? JSON.parse(saved) : true; });
@@ -502,21 +545,34 @@ function App() {
   const [roadSelectionBounds, setRoadSelectionBounds] = useState<{ min: THREE.Vector3, max: THREE.Vector3 } | null>(null);
   const [roadTrail, setRoadTrail] = useState<THREE.Vector3[][]>([]);
   const [waterTrail, setWaterTrail] = useState<THREE.Vector3[]>([]);
+  const [waterSmooth, setWaterSmooth] = useState(true);
   const [roadDrawMode, setRoadDrawMode] = useState<'free' | 'straight'>('free');
   const [snapToGrid, setSnapToGrid] = useState(false);
     const [snapRotation, setSnapRotation] = useState(false);
   const [drawingRoadWidth, setDrawingRoadWidth] = useState(2.4);
   const [roadLayerMode, setRoadLayerMode] = useState<'road' | 'overpass'>('road');
+  const [renderMeshLines, setRenderMeshLines] = useState(false);
   const [renderSidewalks, setRenderSidewalks] = useState(true);
   const [renderSignage, setRenderSignage] = useState(false); // the server says, at every sign-in
   const [signageDensity, setSignageDensity] = useState(1);
+  const [bigBanners, setBigBanners] = useState<SignRules['banners']>('SOME');
+  const [movingSigns, setMovingSigns] = useState(true);
+  const [groundGlow, setGroundGlow] = useState(true);
+  const [lightLines, setLightLines] = useState(true);
+  const [streetLights, setStreetLights] = useState(true);
+  const [lightDensity, setLightDensity] = useState(.5);
+  const [traffic, setTraffic] = useState<TrafficLevel>('NORMAL');
   // Map export: drops is_hidden structures for the duration of a capture.
   const [exportSuppressHidden, setExportSuppressHidden] = useState(false);
   // City generator: drag a rectangle, or trace a boundary polygon to generate inside.
   const [cityGenDrawMode, setCityGenDrawMode] = useState<'rect' | 'draw'>('rect');
   const [genBoundaryTrail, setGenBoundaryTrail] = useState<any[]>([]);
-  // BSP is what generation has always produced, so it stays the default.
-  const [cityLayout, setCityLayout] = useState<LayoutType>('BSP');
+  // The generator lets go of the camera once a city is made, with its area still picked (2026-12-25).
+  const [lookingAround, setLookingAround] = useState(false);
+  const cityArea = useMemo(() => areaPoints(cityGenDrawMode, roadSelectionBounds, genBoundaryTrail), [cityGenDrawMode, roadSelectionBounds, genBoundaryTrail]);
+  // Hiding the dashboard unmounts the panel. Keep generation settings with the seed.
+  const cityDetailState = useState<CityDetails>({});
+  const [cityLayout, setCityLayout] = useState<LayoutType>(DEFAULT_LAYOUT);
   // Blank means roll a fresh one; after generating it holds the seed that was used,
   // so a city worth keeping can be written down.
   // The input is a *request*: blank means roll a fresh seed, so repeated generates
@@ -596,7 +652,7 @@ function App() {
   const groupedLocations = useMemo(() => {
     const groups: any = {};
     locations.forEach(loc => {
-      const pid = loc.parent_id || 'root';
+      const pid = loc.shape === 'alley' || loc.shape === 'alley_marked' || loc.shape === 'court_walk' ? 'alleys' : loc.parent_id || 'root';
       if (!groups[pid]) groups[pid] = [];
       groups[pid].push(loc);
     });
@@ -605,29 +661,17 @@ function App() {
 
   const toggleSelection = (id: number) => { setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]); };
 
-  const fetchCurrentLocBattleMaps = useCallback(() => {
-    if (selectedLocation && selectedLocation.shape !== 'rhombus' && selectedLocation.shape !== 'enemy_rhombus') {
-      fetch(`/api/locations/${selectedLocation.id}/battle_maps`)
-        .then(res => res.json())
-        .then(data => setCurrentLocBattleMaps(Array.isArray(data) ? data : []))
-        .catch(() => setCurrentLocBattleMaps([]));
-    }
-  }, [selectedLocation?.id]);
+  // Those of the building or bridge that's picked. A token has none.
+  const pickedPlace = pickedBridge ? battlePlaceOf(pickedBridge.id)
+    : selectedLocation && selectedLocation.shape !== 'rhombus' && selectedLocation.shape !== 'enemy_rhombus' ? selectedLocation.id : null;
+  const [currentLocBattleMaps, fetchCurrentLocBattleMaps] = useBattleMaps(pickedPlace);
 
-  useEffect(() => {
-    if (selectedLocation && selectedLocation.shape !== 'rhombus' && selectedLocation.shape !== 'enemy_rhombus') {
-      fetchCurrentLocBattleMaps();
-    } else {
-      setCurrentLocBattleMaps([]);
-    }
-  }, [selectedLocation?.id]);
-
-
+  /** Onto the battle map of a building or a bridge, by its number (utils/battlePlaces.ts). */
   const enterBattleMap = (locId: number) => {
     if (currentLocBattleMaps.length === 0) return;
     
     let targetFloor = 0;
-    const userInMap = activeUsers.find((u: any) => u.isAdmin && u.currentBattleMapId && Number(u.currentBattleMapId) === Number(locId)) || activeUsers.find((u: any) => u.currentBattleMapId && Number(u.currentBattleMapId) === Number(locId));
+    const userInMap = activeUsers.find(u => u.isAdmin && isFightingAt([u], locId)) || activeUsers.find(u => isFightingAt([u], locId));
     if (userInMap && userInMap.currentFloorIndex !== undefined) {
       targetFloor = Number(userInMap.currentFloorIndex);
     }
@@ -690,6 +734,11 @@ function App() {
     if (token) updateDirector({ battleMap: null });
   };
 
+  /** Picked again, the one whose window is minimized has it put back. */
+  const selectPlace = (loc: Location | null) => {
+    if (loc && selectedLocation?.id === loc.id) { putBack('SITE.EXE'); putBack('ID.EXE'); }
+    setSelectedLocation(loc);
+  };
   const handleBuildingClick = (loc: any) => {
     if (measureMode) return;
     // While the signs editor is open, only signs are selectable. The two share the scene
@@ -796,20 +845,9 @@ function App() {
             
             // If a generation type is already selected, resize at the new dimensions
             if (editorGenType) {
-                if (editorGenType === 'CUSTOM' && editorGenParts.length > 0) {
+                if ((editorGenType === 'CUSTOM' || editorGenType === 'ARCHITECTURE') && editorGenParts.length > 0) {
                     // Custom structures: scale the existing parts to fit the copied size
-                    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
-                    editorGenParts.forEach((p: any) => {
-                        if (p.x - p.width/2 < minX) minX = p.x - p.width/2;
-                        if (p.x + p.width/2 > maxX) maxX = p.x + p.width/2;
-                        if (p.y < minY) minY = p.y;
-                        if (p.y + p.height > maxY) maxY = p.y + p.height;
-                        if (p.z - p.depth/2 < minZ) minZ = p.z - p.depth/2;
-                        if (p.z + p.depth/2 > maxZ) maxZ = p.z + p.depth/2;
-                    });
-                    const curW = maxX - minX || 1;
-                    const curH = maxY - minY || 1;
-                    const curD = maxZ - minZ || 1;
+                    const room = boundsOf(editorGenParts), curW = room.x.size || 1, curH = room.y.size || 1, curD = room.z.size || 1;
                     if (targetObject) targetObject.scale.set(totalW / curW, totalH / curH, totalD / curD);
                 } else if (editorGenType !== 'CUSTOM') {
                     const raw: any[] = [];
@@ -837,7 +875,7 @@ function App() {
         setIsCopyingSize(false);
         return;
     }
-    if (view === 'editor' || view === 'generator') return;
+    if (view === 'editor' || view === 'bridge_editor' || view === 'generator') return;
     if (isBatchSelecting) {
       toggleSelection(loc.id);
     } else if (view === 'district' && assigningDistrict) {
@@ -935,12 +973,18 @@ function App() {
   // Streamer mode: on the admin this is the source of truth (edited via director
   // panel / BROADCAST_THIS); on the spectator it's received via directorUpdate.
   const [directorState, setDirectorState] = useState<DirectorState>(() => (IS_SPECTATOR ? DEFAULT_DIRECTOR_STATE : keptDirector()));
+  // The raised roads tokens stand on: none on a battle map, nor where a stream hides the roads.
+  const onRoads = view !== 'battle_map' && (!IS_SPECTATOR || directorState.visibility.showRoads);
+  const decks = useMemo(() => (onRoads ? mapDecks(overpasses, renderSidewalks) : null), [onRoads, overpasses, renderSidewalks]);
+  const bridges = useMemo(() => mapBridges(overpasses, waterBodies), [overpasses, waterBodies]);
+  // The stream has the GM's pick, everyone else their own.
+  const selectedBridge = IS_SPECTATOR ? bridges.find(b => b.id === directorState.selectedBridgeId) : findBridge(bridges, pickedBridge);
   const directorRef = useRef(directorState);
   useEffect(() => { directorRef.current = directorState; }, [directorState]);
   const [spectatorCount, setSpectatorCount] = useState(0);
   /** How often the server has said it knows who this is: on signing in, and on every reconnect. */
   const [timesKnown, setTimesKnown] = useState(0);
-  const [showDirectorPanel, setShowDirectorPanel] = useState(false);
+  const [showDirectorPanel, setShowDirectorPanel, directorShowing] = useWindowOpen('BROADCAST.EXE');
   const [directorPanelPos, setDirectorPanelPos] = useState(() => ({ x: window.innerWidth - 340, y: 70 }));
 
   // Spectator boot path: no login, no chime, straight to the map.
@@ -960,20 +1004,34 @@ function App() {
     isSomeoneEditing, setIsSomeoneEditing,
     isEditModalOpen, setIsEditModalOpen,
     activeEditLocation, setActiveEditLocation,
+    activeEditBridge,
     emit,
   } = useSocket({
     userName, token, playerToken, isLoggedIn, isSpectator: IS_SPECTATOR,
-    notificationsEnabled, isChatOpen,
+    notificationsEnabled, isChatOpen: chatShowing,
     onFetchAll: fetchAll,
     onFetchGlobalSettings: fetchGlobalSettings,
     onFetchLocations: fetchLocations,
+    onMapChanging: () => expectMap('player'),
+    onMapReplaced: mapReplaced,
+    onMapEmptied: leaveMap,
+    onConnection: mapConnection,
+    onTokenPath,
     onFetchRoads: fetchRoads,
     onFetchOverpasses: fetchOverpasses,
     onFetchSigns: fetchSigns,
     onFetchDistricts: fetchDistricts,
     onFetchWaterBodies: fetchWaterBodies,
     onFetchBattleMaps: fetchCurrentLocBattleMaps,
-    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw }) => {
+    onViewSettingsUpdate: ({ renderSignage: rs, signageDensity: sd, renderSidewalks: rw, renderMeshLines: lines, traffic: cars, bigBanners: banners, movingSigns: moving, groundGlow: glow, lightLines: tubes, streetLights: lights, lightDensity: many }) => {
+      if (lights !== undefined) setStreetLights(lights);
+      if (many !== undefined) setLightDensity(many);
+      if (banners) setBigBanners(banners);
+      if (moving !== undefined) setMovingSigns(moving);
+      if (glow !== undefined) setGroundGlow(glow);
+      if (tubes !== undefined) setLightLines(tubes);
+      if (cars) setTraffic(cars);
+      if (lines !== undefined) setRenderMeshLines(lines);
       setRenderSignage(rs);
       setSignageDensity(sd);
       setRenderSidewalks(rw);
@@ -1122,6 +1180,15 @@ function App() {
     },
   });
 
+  /** The GM's own pictures on the city's signs, and the way to one that is on the map. */
+  const signArt = useSignArt(socket, token);
+  const showSign = (place: ArtPlace): boolean => {
+    if (activeBattleMapData) return false;
+    const buildings = signedBuildings(locations), there = standBefore(place, placeSigns(buildings, roads, { density: signageDensity, banners: bigBanners }).signs, buildings, window.innerWidth / window.innerHeight);
+    if (there) setCameraTarget({ ...there, size: 1 });
+    return !!there;
+  };
+
   // Re-fetch global settings whenever the game system changes so initiativeSystem stays current
   useEffect(() => {
     if (!socket) return;
@@ -1180,6 +1247,12 @@ function App() {
     setIsSheetOpen(true);
   };
   const initiative = useInitiative(socketRef, initiativeSceneKey, initiativeSystem);
+  const initiativeNeedsRoll = !!initiative.state && (
+    // SR6 new round — everyone must reroll
+    !!initiative.state.newRound ||
+    // Initiative just started — player hasn't rolled yet
+    (!token && !initiative.state.combatants.some((c: any) => c.id === `player:${userName}`))
+  );
   // The EACH TURN rolls waiting (8a9c): the GM's, for the tracker's NPC rows and its WAITING ON line.
   const turnAsks = useTurnAsks(socketRef, isAdmin);
   // THIS TURN's pips in the tracker (2026-12-17): asked of the scene the tracker shows.
@@ -1196,12 +1269,12 @@ function App() {
 
   const initiativeSceneLabel = view === 'battle_map' && activeBattleMapData
     ? (() => {
-        const loc = locations.find((l: any) => l.id === activeBattleMapData.locationId);
+        const place = battlePlace(activeBattleMapData.locationId, locations, bridges);
         if (sharedBuildingInit) {
-          return loc ? loc.name.toUpperCase() : `BUILDING ${activeBattleMapData.locationId}`;
+          return place ? place.label.toUpperCase() : `BUILDING ${activeBattleMapData.locationId}`;
         }
         const floor = activeBattleMapData.maps[activeBattleMapData.currentFloorIndex]?.designation ?? `LV ${activeBattleMapData.currentFloorIndex}`;
-        return loc ? `${loc.name.toUpperCase()} — ${floor}` : `SCENE ${activeBattleMapData.locationId}`;
+        return place ? `${place.label.toUpperCase()} — ${floor}` : `SCENE ${activeBattleMapData.locationId}`;
       })()
     : 'CITY MAP';
 
@@ -1277,11 +1350,12 @@ function App() {
 
   // Admin: mirror the current selection to spectators (info card + highlight).
   useEffect(() => {
-    const picked = selectedLocation?.id ?? null;
-    if (IS_SPECTATOR || !token || directorRef.current.selectedLocationId === picked) return;
-    updateDirector({ selectedLocationId: picked });
+    const picked = { selectedLocationId: selectedLocation?.id ?? null, selectedBridgeId: selectedBridge?.id ?? null };
+    const told = directorRef.current;
+    if (IS_SPECTATOR || !token || (told.selectedLocationId === picked.selectedLocationId && told.selectedBridgeId === picked.selectedBridgeId)) return;
+    updateDirector(picked);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedLocation?.id, token]);
+  }, [selectedLocation?.id, selectedBridge?.id, token]);
 
   // Spectator: follow the admin's selection.
   useEffect(() => {
@@ -1296,7 +1370,7 @@ function App() {
     if (!IS_SPECTATOR) return;
     const bm = directorState.battleMap;
     if (bm) {
-      fetch(`/api/locations/${bm.locationId}/battle_maps`)
+      fetch(battleMapsUrl(bm.locationId))
         .then(res => res.json())
         .then(maps => {
           if (Array.isArray(maps) && maps.length > 0) {
@@ -1312,8 +1386,19 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directorState.battleMap?.locationId]);
 
+  // NPC sheets and silhouetted faces come with the map only for the GM, so the list is
+  // fetched again on signing in (to get them) and out (to drop them).
+  const mapListToken = useRef('');
   useEffect(() => {
-    if (isLoggedIn) fetchAll();
+    setMapAuthToken(token);
+    if (token === mapListToken.current) return;
+    mapListToken.current = token;
+    // Before that the whole map is still to come (loadMap below), and drawing it here would hold the page up without its sign.
+    if (isLoggedIn) fetchLocations();
+  }, [token, isLoggedIn, setMapAuthToken, fetchLocations]);
+
+  useEffect(() => {
+    if (isLoggedIn) void loadMap();
   }, [isLoggedIn]);
 
   useEffect(() => {
@@ -1329,6 +1414,17 @@ function App() {
     setNotificationsEnabled(nextState);
     emit('updateNotifications', { userName, enabled: nextState });
   };
+
+  /** At eye level on the city map, from where their own token stands, which goes along: over once anything else takes the camera. */
+  const [onFoot, setOnFoot] = useState<{ x: number; z: number } | null>(null);
+  const tokenLook = useMemo(() => ({ photo: photoTokens(globalSettings), moving: tokenAnimation === 'on', background: THEMES[currentTheme].background }), [globalSettings, tokenAnimation, currentTheme]);
+  /** Theirs on whichever map it is. */
+  const ownToken = locations.find((l) => l.shape === 'rhombus' && l.owner === userName);
+  const myToken = IS_SPECTATOR || view === 'battle_map' ? undefined : locations.find((l) => l.shape === 'rhombus' && l.owner === userName && l.battle_map_id == null);
+  const walking = !!onFoot && !!myToken && !builder && !cameraTarget;
+  /** Its new place written down first, or it is drawn again where they set out. */
+  const endWalk = useCallback(() => { settleTokens(); setOnFoot(null); }, [settleTokens]);
+  useEffect(() => (walking ? endWalk : undefined), [walking, endWalk]);
 
   // High-performance render list split
   const renderLists = useMemo(() => {
@@ -1347,7 +1443,7 @@ function App() {
       const isSelected = !isBatchSelecting && view !== 'district' && view !== 'join' && selectedLocation?.id === loc.id;
       const isBatchSelected = selectedIds.includes(loc.id) || districtSelection.includes(loc.id) || joinSelection.includes(loc.id) || hoveredStructureId === loc.id;
       const isOverlapped = overlapIds.includes(loc.id) || children.some((c: any) => overlapIds.includes(c.id));
-      const isBattleActive = activeUsers && activeUsers.some((user: any) => user.currentBattleMapId && Number(user.currentBattleMapId) === Number(loc.id));
+      const isBattleActive = isFightingAt(activeUsers, loc.id);
 
       if (!isSelected && !isBatchSelected && !isOverlapped && !isBattleActive && !loc.is_hidden) {
         const pushSimple = (p: any) => {
@@ -1437,6 +1533,12 @@ function App() {
   const [editorStyleIndex, setEditorStyleIndex] = useState(0);
   const [isCopyingSize, setIsCopyingSize] = useState(false);
   const [isPlantingTrees, setIsPlantingTrees] = useState(false);
+  // Only while a click on the map picks something, not while it draws, measures, plants, copies a size or puts a token there.
+  const bridgesClickable = (view === 'list' || (view === 'city_gen' && lookingAround)) && !measureMode && !isBatchSelecting && !isCopyingSize && !isPlantingTrees && !rhombusState.active;
+  const handleBridgeClick = useCallback((id: number) => {
+    const bridge = bridges.find(b => b.id === id);
+    setSelectedBridge(bridge && bridge.id !== selectedBridge?.id ? bridge : null);
+  }, [bridges, selectedBridge, setSelectedBridge]);
   const [isDeployingEnemy, setIsDeployingEnemy] = useState(false);
   const [isDeployingFriendly, setIsDeployingFriendly] = useState(false);
   const [treeBatchSize, setTreeBatchSize] = useState(5);
@@ -1569,7 +1671,7 @@ function App() {
           const res = await fetch('/api/water', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-              body: JSON.stringify({ points })
+              body: JSON.stringify({ points: waterSmooth ? smoothWater(points) : points })
           });
           if (res.ok) {
               fetchWaterBodies();
@@ -1674,13 +1776,10 @@ function App() {
     setPendingResets(prev => prev.filter(r => r.requestId !== requestId));
   };
 
-  /** HIT_POINTS: the token window, open on HEALTH - whose, hitPointsTarget() decides. */
+  /** A player's own token's window, open on HEALTH, from their sheet's linked health. */
   const openHealth = () => {
-    const found = hitPointsTarget({ isGm: token !== '', selected: selectedLocation, locations, userName });
-    if (!found) return;
-    if ('notice' in found) { setNotification(found.notice); return; }
-    if (selectedLocation?.id !== found.token.id) setSelectedLocation(found.token);
-    setTokenFolderRequest((r) => ({ folder: 'health', seq: (r?.seq ?? 0) + 1 }));
+    const found = ownHealthTarget(locations, userName);
+    if (found) openHealthAt(found);
   };
   /** The map's ! (8w2): that token's window, open on HEALTH at its waiting hits. */
   const openHealthAt = (loc: Location) => {
@@ -1708,20 +1807,20 @@ function App() {
   // same action, as an effect event so the listener reads the current state without restarting on every render.
   const onSheetTabAsk = useEffectEvent((what: MainWindowAsk) => openSheetWindow(what));
   useEffect(() => (userName ? answerMainWindowAsks(userName, (what) => onSheetTabAsk(what)) : undefined), [userName]);
-  const healthShowing = !!selectedLocation && isTokenShape(selectedLocation.shape) && tokenFolder === 'health';
 
   /**
    * Every window App opens, closed: on TERMINATE_SESSION, and when the GM's panel signs out. One list, so a
    * new window is closed by adding it here once (GIVE.EXE and a dozen others had been left open).
    */
   const closeAllWindows = () => {
+    putBack();
     setIsChatOpen(false);
     setIsDiceTrayOpen(false);
     setTrayOpener(null);
     setIsCustomDieBuilderOpen(false);
     setShowAdminPanel(false);
     setShowPendingPanel(false);
-    setShowBattleMapManager(false);
+    setBattleMapsOf(null);
     setShowDirectorPanel(false);
     setIsBankOpen(false);
     setIsAdminPayOpen(false);
@@ -1730,6 +1829,7 @@ function App() {
     setIsGiveOpen(false);
     setGiveFor([]);
     setIsCatalogueOpen(false);
+    setIsSignArtOpen(false);
     setIsSheetOpen(false);
     setOpenNpcSheet(null);
     setOpenPutAway(null);
@@ -1799,6 +1899,37 @@ function App() {
       }
   };
 
+  // Another map: its numbers are the old one's again, so a window left open would write to a different building.
+  useEffect(() => {
+    if (mapsLeft === 0) return;
+    if (view === 'battle_map') void exitBattleMap();
+    else setView('list');
+    if (isEditModalOpen) cleanupEditModal();
+    setSelectedLocation(null);
+    setShopLocation(null);
+    setBattleMapsOf(null);
+    setAttackPending(null);
+    setTargetObject(null);
+    setEditId(null);
+    setEditingDistrict(null);
+    setAssigningDistrict(null);
+    setIsBatchSelecting(false);
+    setSelectedIds([]);
+    setDistrictSelection([]);
+    setJoinSelection([]);
+    setRoadSelectionBounds(null);
+    setGenBoundaryTrail([]);
+    setLookingAround(false);
+    setRoadTrail([]);
+    setWaterTrail([]);
+    setSelectedSignId(null);
+    setIsPlacingSign(false);
+    setIsPlantingTrees(false);
+    setIsDragging(false);
+    setCameraTarget(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapsLeft]);
+
   return (
     // The theme for everything drawn from code rather than CSS: the map, and windows such as
     // DICE_TRAY.EXE and the building window's render, which once sat outside it and drew Classic.
@@ -1853,8 +1984,8 @@ function App() {
       {isLoggedIn && (
         <>
           {!IS_SPECTATOR && <div className="ui-overlay">
-      {showBattleMapManager && (selectedLocation || activeEditLocation || editId) && (
-        <BattleMapManager locationId={selectedLocation ? selectedLocation.id : (activeEditLocation ? activeEditLocation.id : (editId as number))} token={token} onClose={() => setShowBattleMapManager(false)} onMapsChanged={fetchCurrentLocBattleMaps} />
+      {battleMapsOf !== null && (
+        <BattleMapManager place={battleMapsOf} token={token} onClose={() => setBattleMapsOf(null)} onMapsChanged={fetchCurrentLocBattleMaps} />
       )}
       {/* The floor's name and EXIT, at the windows' height: gone while the builder takes over the screen. */}
       {view === 'battle_map' && activeBattleMapData && !builder && (
@@ -1902,27 +2033,43 @@ function App() {
       )}
             {notification && <div className="modal-overlay" onClick={() => setNotification(null)} style={{cursor: 'pointer', zIndex: 10000}}><div className="panel" style={{color: 'var(--danger)', borderColor: 'var(--danger)'}}><h2 style={{fontSize: '2rem'}}>{notification}</h2></div></div>}
             {isEditModalOpen && activeEditLocation && (
-              <div className="modal-overlay"><div className="panel"><h2>EDIT_DATA_POINT</h2><form onSubmit={async (e) => { e.preventDefault(); const res = await fetch(`/api/locations/${activeEditLocation.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(editData) }); if (res.ok) { setNotification("DATA_POINT_UPDATED"); cleanupEditModal(); } }} style={{display: 'flex', flexDirection: 'column', gap: '10px'}}><label>NAME</label><input placeholder="Name" value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} style={{width: '100%'}} /><div style={{display: 'flex', gap: '10px', width: '100%'}}><div style={{flex: 1}}><label>DESCRIPTION</label><textarea placeholder="Description" value={editData.description} onChange={e => setEditData({...editData, description: e.target.value})} style={{width: '100%', height: '100px'}} /></div><div style={{flex: 1}}><label>RESIDENTS</label><textarea placeholder="NPCs" value={editData.npcs} onChange={e => setEditData({...editData, npcs: e.target.value})} style={{width: '100%', height: '100px'}} /></div></div><div style={{display: 'flex', gap: '10px', marginTop: '10px'}}><button type="button" className={`utility-btn star-btn ${editData.isFavorite ? 'active' : ''}`} onClick={() => setEditData({...editData, isFavorite: !editData.isFavorite, isDanger: false})}><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg></button><button type="button" className={`utility-btn priority-danger-btn ${editData.isDanger ? 'active' : ''}`} onClick={() => setEditData({...editData, isDanger: !editData.isDanger, isFavorite: false})}>!</button></div>{isAdmin && isPrimaryAdmin && editData.shape !== 'enemy_rhombus' && <button type="button" className="upload-btn" style={{backgroundColor: '#5500ff'}} onClick={() => setShowBattleMapManager(true)}>BATTLE MAPS</button>}<button type="submit" className="upload-btn">SAVE</button><button type="button" className="utility-btn" onClick={() => { cleanupEditModal(); }}>CLOSE</button></form></div></div>
+              <div className="modal-overlay" style={EDIT_FORM}><div className="panel"><h2>EDIT_DATA_POINT</h2><form onSubmit={async (e) => { e.preventDefault(); const res = await fetch(`/api/locations/${activeEditLocation.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(editData) }); if (res.ok) { setNotification("DATA_POINT_UPDATED"); cleanupEditModal(); } }} style={{display: 'flex', flexDirection: 'column', gap: '10px'}}><label>NAME</label><input placeholder="Name" value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} style={{width: '100%'}} /><div style={{display: 'flex', gap: '10px', width: '100%'}}><div style={{flex: 1}}><label>DESCRIPTION</label><textarea placeholder="Description" value={editData.description} onChange={e => setEditData({...editData, description: e.target.value})} style={{width: '100%', height: '100px'}} /></div><div style={{flex: 1}}><label>RESIDENTS</label><textarea placeholder="NPCs" value={editData.npcs} onChange={e => setEditData({...editData, npcs: e.target.value})} style={{width: '100%', height: '100px'}} /></div></div><div style={{display: 'flex', gap: '10px', marginTop: '10px'}}><button type="button" className={`utility-btn star-btn ${editData.isFavorite ? 'active' : ''}`} onClick={() => setEditData({...editData, isFavorite: !editData.isFavorite, isDanger: false})}><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg></button><button type="button" className={`utility-btn priority-danger-btn ${editData.isDanger ? 'active' : ''}`} onClick={() => setEditData({...editData, isDanger: !editData.isDanger, isFavorite: false})}>!</button></div>{isAdmin && isPrimaryAdmin && editData.shape !== 'enemy_rhombus' && <BattleMapsButton onClick={() => setBattleMapsOf(activeEditLocation.id)}>BATTLE MAPS</BattleMapsButton>}<button type="submit" className="upload-btn">SAVE</button><button type="button" className="utility-btn" onClick={() => { cleanupEditModal(); }}>CLOSE</button></form></div></div>
+            )}
+            {isEditModalOpen && activeEditBridge && (
+              <div className="modal-overlay" style={EDIT_FORM}><div className="panel" style={{ width: 'min(420px, 92vw)', boxSizing: 'border-box' }}>
+                <BridgeEditor key={activeEditBridge.id} bridge={activeEditBridge} token={token} photoAndNotes={false}
+                  onClose={cleanupEditModal} onSaved={() => { setNotification('DATA_POINT_UPDATED'); cleanupEditModal(); }} />
+              </div></div>
             )}
             <Sidebar
+              decks={decks}
               activeMenu={activeSidebarMenu}
               setActiveMenu={setActiveSidebarMenu}
               locations={locations}
-              isBankOpen={isBankOpen}
+              isBankOpen={bankShowing}
               setIsBankOpen={setIsBankOpen}
-              isSheetOpen={isSheetOpen}
+              isSheetOpen={sheetShowing}
               setIsSheetOpen={openSheet}
-              newCharacterWaiting={newCharacter === 'new' || (levelReady && !isSheetOpen)}
-              isMyCharactersOpen={isMyCharactersOpen}
+              newCharacterWaiting={newCharacter === 'new' || (levelReady && !sheetShowing)}
+              isMyCharactersOpen={myCharactersShowing}
               setIsMyCharactersOpen={setIsMyCharactersOpen}
-              isVehiclesOpen={isVehiclesOpen}
-              isEnemyVehiclesOpen={isEnemyVehiclesOpen}
+              isVehiclesOpen={vehiclesShowing}
+              isEnemyVehiclesOpen={enemyVehiclesShowing}
               setIsEnemyVehiclesOpen={setIsEnemyVehiclesOpen}
               setIsVehiclesOpen={setIsVehiclesOpen}
               gameSystem={gameSystem}
-              onSelect={setSelectedLocation}
+              mapBusy={mapLoad !== null}
+              onMapLoading={(name) => expectMap('gm', name)}
+              onMapPlaced={mapPlaced}
+              onMapRefused={mapRefused}
+              onSelect={selectPlace}
               onZoom={setCameraTarget}
+              onWalk={myToken && (() => { const { x, z } = drawnAt(myToken.id) ?? myToken; setCameraTarget(null); setOnFoot({ x, z }); })}
+              onFoot={walking}
               selectedLocation={selectedLocation}
+              bridges={bridges}
+              selectedBridge={selectedBridge}
+              onSelectBridge={setSelectedBridge}
               userName={userName}
               token={token}
               writeToken={token || playerToken}
@@ -1937,15 +2084,13 @@ function App() {
               setRhombusState={setRhombusState}
               refreshLocations={fetchLocations}
               socketRef={socketRef}
-              isChatOpen={isChatOpen}
+              isChatOpen={chatShowing}
               setIsChatOpen={setIsChatOpen}
               hasUnreadChat={hasUnreadChat}
               hasUnseenRoll={rollFlash.flashing}
               syncRhombusToDB={syncRhombusToDB}
               view={view}
               activeBattleMapData={activeBattleMapData}
-              isHitPointsOpen={healthShowing}
-              setIsHitPointsOpen={(open) => (open ? openHealth() : setSelectedLocation(null))}
               activeUsers={activeUsers}
               setIsDiceTrayOpen={setIsDiceTrayOpen}
               customDice={customDice}
@@ -1956,13 +2101,13 @@ function App() {
               setMeasureMode={setMeasureMode}
               attackPending={attackPending}
               onCancelAttack={() => setAttackPending(null)}
-              isRadioOpen={isAdmin ? isRadioFeedOpen : isRadioPlayerOpen}
+              isRadioOpen={isAdmin ? radioFeedShowing : radioPlayerShowing}
               onToggleRadio={() => {
                 if (isAdmin) {
-                  setIsRadioFeedOpen((v) => !v);
+                  setIsRadioFeedOpen(!radioFeedShowing);
                   if (!isRadioPlayerOpen) setIsRadioPlayerOpen(true);
                 } else {
-                  setIsRadioPlayerOpen((v) => !v);
+                  setIsRadioPlayerOpen(!radioPlayerShowing);
                 }
               }}
               musicPlaying={musicState.playing}
@@ -1973,15 +2118,16 @@ function App() {
               onFontChange={setFont}
               textSize={textSize}
               onTextSizeChange={setTextSize}
-              isInitiativeOpen={isInitiativeOpen}
-              onToggleInitiative={() => setIsInitiativeOpen((v) => !v)}
+              tokenAnimation={tokenAnimation}
+              onTokenAnimationChange={setTokenAnimation}
+              tokenRing={tokenLook.photo && (token || playerToken) ? <TokenRing authToken={token || playerToken || ''} background={tokenLook.background} moving={tokenLook.moving}
+                who={{ portrait_url: ownToken?.portrait_url, portrait_crop: ownToken?.portrait_crop, name: ownToken?.name || userName, color: rhombusState.color }} /> : undefined}
+              renderDistance={renderDistance}
+              onRenderDistanceChange={setRenderDistance}
+              isInitiativeOpen={initiativeShowing}
+              onToggleInitiative={() => setIsInitiativeOpen(!initiativeShowing)}
               initiativeActive={!!initiative.state}
-              initiativeNeedsRoll={!!initiative.state && (
-                // SR6 new round — everyone must reroll
-                !!initiative.state.newRound ||
-                // Initiative just started — player hasn't rolled yet
-                (!token && !initiative.state.combatants.some((c: any) => c.id === `player:${userName}`))
-              )}
+              initiativeNeedsRoll={initiativeNeedsRoll}
               activeCombats={initiative.activeCombats}
               attackFight={fightTokens(initiative.state?.combatants)}
               onListCombats={initiative.listCombats}
@@ -1996,7 +2142,7 @@ function App() {
                     ? Number(sceneKey.split(':')[1])
                     : Number(sceneKey.split(':')[0]);
                   const floorIndex = isBuilding ? 0 : Number(sceneKey.split(':')[1]);
-                  fetch(`/api/locations/${locId}/battle_maps`)
+                  fetch(battleMapsUrl(locId))
                     .then((r) => r.json())
                     .then((maps) => {
                       // Said, not a silent click (8i2): a fight whose building lost its battle maps has nowhere to go.
@@ -2017,7 +2163,7 @@ function App() {
                 locations.filter((l: any) => l.shape === 'enemy_rhombus' && inScene(l)).forEach((l: any) => {
                   const sheet = l.sheet_data ? (typeof l.sheet_data === 'string' ? JSON.parse(l.sheet_data) : l.sheet_data) : undefined;
                   const { score, breakdown, diceResults, exploded } = getInitiativeSystem(initiativeSystem).rollNpc(sheet, initiativeRollOptions);
-                  initiative.submitRoll({ id: `npc:${l.id}`, name: l.name || `ENEMY_${l.id}`, portraitUrl: npcInitiativePortrait(l.portrait_url, l.portrait_shadow_filter), score, breakdown, diceResults, exploded, isNpc: true, floorIndex: activeBattleMapData?.currentFloorIndex });
+                  initiative.submitRoll({ id: `npc:${l.id}`, name: l.name || `ENEMY_${l.id}`, ...npcInitiativePortrait(l.portrait_url, l.portrait_shadow_filter, l.portrait_crop), score, breakdown, diceResults, exploded, isNpc: true, floorIndex: activeBattleMapData?.currentFloorIndex });
                 });
               }}
               onRollFriendlies={() => {
@@ -2027,7 +2173,7 @@ function App() {
                 locations.filter((l: any) => l.shape === 'friendly_rhombus' && inScene(l)).forEach((l: any) => {
                   const sheet = l.sheet_data ? (typeof l.sheet_data === 'string' ? JSON.parse(l.sheet_data) : l.sheet_data) : undefined;
                   const { score, breakdown, diceResults, exploded } = getInitiativeSystem(initiativeSystem).rollNpc(sheet, initiativeRollOptions);
-                  initiative.submitRoll({ id: `npc:${l.id}`, name: l.name || `FRIENDLY_${l.id}`, portraitUrl: npcInitiativePortrait(l.portrait_url, l.portrait_shadow_filter), score, breakdown, diceResults, exploded, isNpc: true, isFriendly: true, floorIndex: activeBattleMapData?.currentFloorIndex });
+                  initiative.submitRoll({ id: `npc:${l.id}`, name: l.name || `FRIENDLY_${l.id}`, ...npcInitiativePortrait(l.portrait_url, l.portrait_shadow_filter, l.portrait_crop), score, breakdown, diceResults, exploded, isNpc: true, isFriendly: true, floorIndex: activeBattleMapData?.currentFloorIndex });
                 });
               }}
               />
@@ -2037,12 +2183,12 @@ function App() {
 
                 {cameraTarget && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_ACTION: ZOOM TO POI IN PROGRESS `}<span style={{ width: '10px', display: 'inline-block' }}>{['|', '/', '-', '\\'][Math.floor(Date.now() / 150) % 4]}</span></div>}
                 {showZoomComplete && !cameraTarget && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_STATUS: ZOOM COMPLETE`}</div>}
-                {view === 'city_gen' && !roadSelectionBounds && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA`}</div>}
+                {view === 'city_gen' && !lookingAround && !cityArea && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA`}</div>}
                 {view === 'draw_roads' && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_PROMPT: HOLD LEFT-CLICK + DRAG TO DRAW PATH`}</div>}
                 {view === 'purge_roads' && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: '#ff3300', fontSize: '0.8rem', fontWeight: 'bold', textShadow: '0 0 8px #ff3300', padding: '5px 15px', background: 'rgba(20, 0, 0, 0.6)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300, border: '1px solid #ff3300' }}>{roadEraseMode === 'segment' ? 'ERASER MODE: CLICK SEGMENT TO DELETE' : 'SELECTOR MODE: CLICK SEGMENT TO DELETE PATH'}</div>}
                 {measureMode && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: view === 'battle_map' ? '140px' : '20px', color: '#ff4444', fontSize: '0.8rem', fontWeight: 'bold', textShadow: '0 0 5px var(--danger)', padding: '5px 15px', background: 'rgba(20, 0, 0, 0.6)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300, border: '1px solid #ff4444' }}>{`SYSTEM_ALERT: MAP CAMERA LOCKED // MEASUREMENT ACTIVE`}</div>}
                 <div style={{display: 'flex', gap: '10px'}}>
-                  {token && <button className={`admin-toggle ${spectatorCount > 0 && !showDirectorPanel ? 'unread-flash' : ''}`} onClick={() => setShowDirectorPanel(p => !p)}>{spectatorCount > 0 ? '● BROADCAST' : 'BROADCAST'}</button>}
+                  {token && <button className={`admin-toggle ${spectatorCount > 0 && !directorShowing ? 'unread-flash' : ''}`} onClick={() => setShowDirectorPanel(!directorShowing)}>{spectatorCount > 0 ? '● BROADCAST' : 'BROADCAST'}</button>}
                   {token && <button className={`admin-toggle ${pendingRequests.length > 0 && !showAdminPanel ? 'unread-flash' : ''}`} onClick={() => setShowAdminPanel(!showAdminPanel)}>{showAdminPanel ? 'HIDE_DASHBOARD' : 'SHOW_DASHBOARD'}</button>}
                   {token && pendingRegistrations.length > 0 && (
                     <button className={`admin-toggle unread-flash`} onClick={() => setShowPendingPanel(p => !p)}>
@@ -2088,15 +2234,18 @@ function App() {
               </div>
             ))}
             {token && showAdminPanel && (
+              <div style={{ display: 'contents' }} inert={mapLoad !== null}>
               <AdminPanel
+                decks={decks}
+                mapBusy={mapLoad !== null}
                 gameSystem={gameSystem}
                 isAdmin={isAdmin}
                 setIsAdminPayOpen={setIsAdminPayOpen}
-                setIsAdminXpOpen={setIsAdminXpOpen}
+                setIsAdminXpOpen={(open: boolean) => { setIsAdminXpOpen(open); setXpAsked((n) => n + 1); }}
                 setIsGiveOpen={(open: boolean) => { setGiveFor([]); setIsGiveOpen(open); }}
                 setIsCatalogueOpen={setIsCatalogueOpen}
                 isPrimaryAdmin={isPrimaryAdmin}
-                setShowBattleMapManager={setShowBattleMapManager}
+                openBattleMaps={setBattleMapsOf}
                 isPlantingTrees={isPlantingTrees} setIsPlantingTrees={setIsPlantingTrees}
                   treeBatchSize={treeBatchSize} setTreeBatchSize={setTreeBatchSize}
                   isDeployingEnemy={isDeployingEnemy} setIsDeployingEnemy={setIsDeployingEnemy}
@@ -2107,8 +2256,6 @@ function App() {
                 userName={userName}
                 controlsRef={controlsRef}
                 onLogout={() => { setToken(''); setIsAdmin(false); closeAllWindows(); }}
-                tempCityMapScale={tempCityMapScale}
-                setTempCityMapScale={setTempCityMapScale}
                 globalSettings={globalSettings}
                 fetchGlobalSettings={fetchGlobalSettings}
                 tempBattleMapScale={tempBattleMapScale}
@@ -2139,6 +2286,10 @@ function App() {
                 setBlockBuildings={setBlockBuildings} 
                 selectedLocation={selectedLocation} 
                 setSelectedLocation={setSelectedLocation} 
+                bridges={bridges}
+                selectedBridge={selectedBridge}
+                setSelectedBridge={setSelectedBridge}
+                setBridgeLook={setBridgeLook}
                 setTargetObject={setTargetObject} 
                 view={view} 
                 setView={setView} 
@@ -2164,6 +2315,8 @@ function App() {
                 setRoadTrail={setRoadTrail} 
                 waterTrail={waterTrail}
                 setWaterTrail={setWaterTrail}
+                waterSmooth={waterSmooth}
+                setWaterSmooth={setWaterSmooth}
                 fetchWaterBodies={fetchWaterBodies}
                 roadDrawMode={roadDrawMode} 
                 setRoadDrawMode={setRoadDrawMode} 
@@ -2201,18 +2354,39 @@ function App() {
                 setCityRoundabouts={setCityRoundabouts}
                 lastCitySeed={lastCitySeed}
                 setLastCitySeed={setLastCitySeed}
+                cityDetailState={cityDetailState}
                 cityLayout={cityLayout}
                 setCityLayout={setCityLayout}
                 cityGenDrawMode={cityGenDrawMode}
                 setCityGenDrawMode={setCityGenDrawMode}
+                onLocateCity={setCameraTarget}
                 genBoundaryTrail={genBoundaryTrail}
                 setGenBoundaryTrail={setGenBoundaryTrail}
+                lookingAround={lookingAround}
+                setLookingAround={setLookingAround}
+                renderMeshLines={renderMeshLines}
+                setRenderMeshLines={(val: boolean) => { setRenderMeshLines(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines: val }); }}
                 renderSidewalks={renderSidewalks}
-                setRenderSidewalks={(val: boolean) => { setRenderSidewalks(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks: val }); }}
+                setRenderSidewalks={(val: boolean) => { setRenderSidewalks(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks: val, renderMeshLines }); }}
                 renderSignage={renderSignage}
-                setRenderSignage={(val: boolean) => { setRenderSignage(val); socketRef.current?.emit('updateViewSettings', { renderSignage: val, signageDensity, renderSidewalks }); }}
+                setRenderSignage={(val: boolean) => { setRenderSignage(val); socketRef.current?.emit('updateViewSettings', { renderSignage: val, signageDensity, renderSidewalks, renderMeshLines }); }}
                 signageDensity={signageDensity}
-                setSignageDensity={(val: number) => { setSignageDensity(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity: val, renderSidewalks }); }}
+                setSignageDensity={(val: number) => { setSignageDensity(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity: val, renderSidewalks, renderMeshLines }); }}
+                bigBanners={bigBanners}
+                setBigBanners={(val: SignRules['banners']) => { setBigBanners(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, bigBanners: val }); }}
+                movingSigns={movingSigns}
+                setMovingSigns={(val: boolean) => { setMovingSigns(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, movingSigns: val }); }}
+                lightLines={lightLines}
+                setLightLines={(val: boolean) => { setLightLines(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, lightLines: val }); }}
+                streetLights={streetLights}
+                setStreetLights={(val: boolean) => { setStreetLights(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, streetLights: val }); }}
+                lightDensity={lightDensity}
+                setLightDensity={(val: number) => { setLightDensity(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, lightDensity: val }); }}
+                onOpenSignArt={() => setIsSignArtOpen(true)}
+                groundGlow={groundGlow}
+                setGroundGlow={(val: boolean) => { setGroundGlow(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, groundGlow: val }); }}
+                traffic={traffic}
+                setTraffic={(val: TrafficLevel) => { setTraffic(val); socketRef.current?.emit('updateViewSettings', { renderSignage, signageDensity, renderSidewalks, renderMeshLines, traffic: val }); }}
                 overpasses={overpasses}
                 refreshOverpasses={fetchOverpasses}
                 onRoadEraseModeChange={setRoadEraseMode}
@@ -2260,6 +2434,7 @@ function App() {
                   ? () => setBuilder({ id: isCustomSystem(gameSystem) ? gameSystem : null, page: 'systems' })
                   : undefined}
                 />
+              </div>
             )}
             {adminBankPlayer && (
               <AdminBankWindow
@@ -2281,6 +2456,9 @@ function App() {
                   system={gameSystem}
               />
             )}
+            {isSignArtOpen && isAdmin && token && (
+              <SignArtWindow art={signArt ?? []} token={token} pos={signArtPos} setPos={setSignArtPos} onClose={() => setIsSignArtOpen(false)} onShow={showSign} />
+            )}
             {isGiveOpen && isAdmin && (
               <GiveItemWindow
                   pos={givePos}
@@ -2295,6 +2473,7 @@ function App() {
             )}
             {isAdminXpOpen && (
               <AdminXpWindow
+                  raiseOn={xpAsked}
                   pos={adminXpPos}
                   setPos={setAdminXpPos}
                   onClose={() => setIsAdminXpOpen(false)}
@@ -2342,6 +2521,7 @@ function App() {
             />
             {isSheetOpen && (
               <CharacterSheetWindow
+                news={levelReady}
                 pos={sheetPos}
                 setPos={setSheetPos}
                 onClose={() => setIsSheetOpen(false)}
@@ -2459,6 +2639,7 @@ function App() {
                   socket={socketRef.current}
                   token={token}
                   isChatOpen={isChatOpen}
+                  news={hasUnreadChat}
               />
             {/* Hidden audio element for Radio Feed — persists regardless of window visibility */}
             <audio ref={audioRef} style={{ display: 'none' }} loop={musicState.loop} />
@@ -2497,6 +2678,7 @@ function App() {
             {/* ── Initiative Tracker — admin floating window ────────────────────── */}
             {token && isInitiativeOpen && (
               <InitiativeWindow
+                news={initiativeNeedsRoll}
                 state={initiative.state}
                 activeCombats={initiative.activeCombats}
                 sceneKey={initiativeSceneKey}
@@ -2549,6 +2731,7 @@ function App() {
             {/* ── Initiative Tracker — player floating window ────────────────────── */}
             {!token && isInitiativeOpen && initiative.state && (
               <InitiativeWindow
+                news={initiativeNeedsRoll}
                 state={initiative.state}
                 activeCombats={[]}
                 sceneKey={initiativeSceneKey}
@@ -2573,6 +2756,7 @@ function App() {
                       id: `player:${userName}`,
                       name: userName,
                       portraitUrl: (userRhombus as any)?.portrait_url ?? undefined,
+                      portraitCrop: (userRhombus as any)?.portrait_crop ?? undefined,
                       score,
                       breakdown,
                       diceResults,
@@ -2614,7 +2798,7 @@ function App() {
                 tokensOnMap={locations.filter((l) => ['enemy_rhombus', 'friendly_rhombus'].includes(l.shape)).length}
                 onMapDrag={npcMapDrop.setDrag}
                 onPlace={(npc, as, n, at) => placeNpc({ fetch: (url, init) => fetch(url, init), authToken: token, refresh: fetchLocations },
-                  npc, as, placeSpot(at ?? viewCenterOf(controlsRef.current), n), activeBattleMapData)}
+                  npc, as, placeSpot(at ?? viewCenterOf(controlsRef.current, decks), n), activeBattleMapData)}
               />
             )}
             {builder && token && isPrimaryAdmin && (
@@ -2680,13 +2864,15 @@ function App() {
                 pos={npcSheetPos}
                 setPos={setNpcSheetPos}
                 onClose={() => setOpenNpcSheet(null)}
+                look={tokenLook}
+                side={openNpcSheet.token_shape === 'enemy_rhombus' ? 'enemy' : openNpcSheet.token_shape === 'friendly_rhombus' ? 'friendly' : undefined}
                 onRollInitiative={(() => {
                   if (!initiative.state || !initiativeOn) return undefined;
                   const id = openNpcSheet.locationId ? `npc:${openNpcSheet.locationId}` : `npc:sheet:${openNpcSheet.id}`;
                   if (initiative.state.combatants.some(c => c.id === id)) return undefined;
-                  return (portraitUrl: string | undefined) => {
+                  return (face: TrackerFace) => {
                     const { score, breakdown, diceResults, exploded } = getInitiativeSystem(initiativeSystem).rollNpc(openNpcSheet, initiativeRollOptions);
-                    initiative.submitJoin({ id, name: openNpcSheet.npc_label, portraitUrl, score, breakdown, diceResults, exploded, isNpc: true, floorIndex: activeBattleMapData?.currentFloorIndex });
+                    initiative.submitJoin({ id, name: openNpcSheet.npc_label, ...face, score, breakdown, diceResults, exploded, isNpc: true, floorIndex: activeBattleMapData?.currentFloorIndex });
                   };
                 })()}
               />
@@ -2717,6 +2903,7 @@ function App() {
                     bell={trayBell === 'on'}
                     onToggleBell={() => setTrayBell(trayBell === 'on' ? 'off' : 'on')}
                     openHistory={rollFlash.openOnHistory}
+                    news={rollFlash.flashing}
                     openingRoll={trayOpener}
                     // SEND TO (8b7b): the GM's map and floor, its fight first; only the GM's tray is told a line may be sent.
                     sendTargets={isAdmin ? sendTargets(locations, mapLevel, initiative.state?.combatants, (activeUsers || []).filter((u: { isNPC?: boolean }) => !u.isNPC).map((u: { userName?: string }) => u.userName ?? '').filter(Boolean)) : undefined}
@@ -2799,6 +2986,28 @@ function App() {
                     setPos={setInfoPanelPos}
                     onClose={() => setSelectedLocation(null)}
                     actions={actions}
+                    isPrimaryAdmin={isAdmin && isPrimaryAdmin}
+                    token={token}
+                  />
+                );
+              }
+
+              if (selectedBridge && (!token || !showAdminPanel)) {
+                return (
+                  <BridgeWindow
+                    bridge={selectedBridge}
+                    feetPerSquare={Number(globalSettings?.map_scale_multiplier) || 5}
+                    gameSystem={gameSystem}
+                    pos={infoMoved ?? infoWindowAt({ width: window.innerWidth, height: window.innerHeight }, !!token && showAdminPanel)}
+                    setPos={setInfoPanelPos}
+                    onClose={() => setSelectedBridge(null)}
+                    onEnterBattleMap={currentLocBattleMaps.length > 0 ? () => enterBattleMap(battlePlaceOf(selectedBridge.id)) : undefined}
+                    onPing={() => socketRef.current?.emit('ping_location', { ...bridgePing(selectedBridge), color: rhombusState.color || '#00ccff', battle_map_id: null, floor_index: null })}
+                    onBroadcast={isAdmin ? () => updateDirector({ cameraMode: 'director', target: computeBroadcastFraming(bridgeShot(selectedBridge)) }) : undefined}
+                    onRequestEdit={isAdmin ? undefined : () => askToEdit({
+                      userName, someoneEditing: isSomeoneEditing, notify: setNotification,
+                      emit: (event, payload) => socketRef.current?.emit(event, payload),
+                    }, { bridgeId: selectedBridge.id }, selectedBridge.label)}
                     isPrimaryAdmin={isAdmin && isPrimaryAdmin}
                     token={token}
                   />
@@ -2918,9 +3127,9 @@ function App() {
                     // all, so a hidden face is never shown by another route. A player's is
                     // public - it is on their ID card.
                     portrait={isNpc
-                      ? (tokenSheetLink?.portrait_url ? { src: tokenSheetLink.portrait_url, silhouette: Number(tokenSheetLink.portrait_shadow_filter ?? 0) !== 0 } : null)
+                      ? (tokenSheetLink?.portrait_url ? { src: tokenSheetLink.portrait_url, crop: tokenSheetLink.portrait_crop, silhouette: Number(tokenSheetLink.portrait_shadow_filter ?? 0) !== 0 } : null)
                       // A player's from the token list as it is now, not as it was when clicked (2026-12-18: a new picture never showed).
-                      : ((src: string | null | undefined) => (src ? { src, silhouette: false } : null))((locations.find((l) => l.id === selectedLocation.id) ?? selectedLocation).portrait_url)}
+                      : ((l) => (l.portrait_url ? { src: l.portrait_url, crop: l.portrait_crop, silhouette: false } : null))(locations.find((l) => l.id === selectedLocation.id) ?? selectedLocation)}
                     description={tokenSheetLink?.sheet_description || selectedLocation.description || ''}
                     actions={tokenActions}
                     operator={isPlayerRhombus && selectedLocation.owner ? selectedLocation.owner : null}
@@ -2944,7 +3153,7 @@ function App() {
                             initiative.submitRoll({
                               id: `npc:${selectedLocation.id}`,
                               name: npcName,
-                              portraitUrl: npcInitiativePortrait((selectedLocation as any).portrait_url, (selectedLocation as any).portrait_shadow_filter),
+                              ...npcInitiativePortrait(selectedLocation.portrait_url, selectedLocation.portrait_shadow_filter, selectedLocation.portrait_crop),
                               score,
                               breakdown: `MANUAL(${score}) = ${score}`,
                               diceResults: {},
@@ -2967,7 +3176,6 @@ function App() {
                         : attackPending ? `Attack in progress vs ${attackPending.targetName}` : null}
                     gmNotesToken={tokenFolders.gmNotes ? token : undefined}
                     folderRequest={tokenFolderRequest}
-                    onFolderChange={setTokenFolder}
                     tierPicker={isAdmin && isNpc && !sheetHere && tiers && tiers.length > 0
                       ? { tiers, value: genTier, onChange: setGenTier, ...(isCustomSystem(gameSystem) ? { level: genLevel, onLevelChange: setGenLevel } : {}) }
                       : undefined}
@@ -2979,26 +3187,13 @@ function App() {
             <div className="bottom-bar"><p>{token ? 'EDITOR_ACTIVE // USE GIZMO TO MANIPULATE DATA_POINT' : <StatusBarText />}</p></div>
           </div>}
             <NpcDropWords into={npcMapDrop.words} />
-            <Canvas shadows frameloop="always" {...npcMapDrop.zone} onPointerDown={() => { if (!rhombusState.active) setActiveSidebarMenu('none'); }} onPointerMissed={() => {}}>
+            <MapLoadingSign load={mapLoad} onTryAgain={tryMapAgain} />
+            <Canvas shadows frameloop="always" style={mapLoad ? { pointerEvents: 'none' } : undefined} {...npcMapDrop.zone} onPointerDown={() => { if (!rhombusState.active) setActiveSidebarMenu('none'); }} onPointerMissed={() => {}}>
               <StreamerVisibilityContext.Provider value={IS_SPECTATOR ? directorState.visibility : ALL_VISIBLE}>
             <CursorPingListener socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} pingColor={rhombusState.color || '#00ccff'} />
-            <MeasurementTool measureMode={measureMode} socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} mapScaleMultiplier={view === 'battle_map' ? (() => {
-                const loc = locations.find((l:any) => l.id === activeBattleMapData?.locationId);
-                if (!loc) return 5;
-                let scaleData: any = loc.map_scale_multiplier;
-                let finalScale = 5;
-                if (typeof scaleData === 'string' && scaleData.startsWith('[')) {
-                    try {
-                        const arr = JSON.parse(scaleData);
-                        const idx = activeBattleMapData?.currentFloorIndex || 0;
-                        if (arr[idx] !== undefined && arr[idx] !== null) finalScale = arr[idx];
-                        else finalScale = arr[0] || 5;
-                    } catch(e) {}
-                } else {
-                    finalScale = parseFloat(scaleData) || 5;
-                }
-                return finalScale;
-            })() : (globalSettings?.map_scale_multiplier || 5)} color={rhombusState.color || '#00ff00'} userName={userName} system={gameSystem} />
+            <MeasurementTool measureMode={measureMode} socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} mapScaleMultiplier={view === 'battle_map'
+              ? mapScale(activeBattleMapData && battlePlace(activeBattleMapData.locationId, locations, bridges)?.scales, activeBattleMapData?.currentFloorIndex || 0)
+              : (globalSettings?.map_scale_multiplier || 5)} color={rhombusState.color || '#00ff00'} userName={userName} system={gameSystem} />
             <MeasurementVisualizer socket={socketRef.current} view={view} activeBattleMapData={activeBattleMapData} userName={userName} system={gameSystem} />
             {view === 'battle_map' && IS_SPECTATOR && (
               <SpectatorBattleMapRig socket={socketRef.current} cameraMode={directorState.cameraMode} letterbox={directorState.letterbox} />
@@ -3100,17 +3295,21 @@ function App() {
               )
             ) : (
               <>
-                <PerspectiveCamera makeDefault name={CITY_CAMERA} position={[0, 200, 250]} />
-            <MapDrawnRef into={npcMapDrop.drawn} />
-            <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR} {...CITY_CONTROLS} />
-            {!IS_SPECTATOR && <AboveGround />}
-            {!IS_SPECTATOR && <KeepView keptRef={cityView} />}
+                <PerspectiveCamera makeDefault name={CITY_CAMERA} position={[0, 200, 250]} far={reach.see} />
+            <RenderDistanceLimit reach={reach} background={THEMES[currentTheme].background} />
+            <MapDrawnRef into={npcMapDrop.drawn} decks={decks} />
+            <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR && !walking} {...CITY_CONTROLS} maxDistance={reach.zoomOut} />
+            {!IS_SPECTATOR && !walking && <AboveGround />}
+            {!IS_SPECTATOR && !walking && <KeepView keptRef={cityView} />}
+            {walking && <CameraOnFoot from={onFoot} token={myToken.id} socket={socketRef.current} onEnd={endWalk} dragging={isDragging}
+              onMoved={(way) => sendTokenPath(socketRef.current, myToken.id, way)} decks={decks} water={waterBodies}
+              blocks={[...renderLists.simple, ...renderLists.interactive.flatMap((of) => [of.loc, ...of.children])]} />}
             {IS_SPECTATOR && <SpectatorCameraRig socket={socketRef.current} controlsRef={controlsRef} directorState={directorState} />}
-            {!IS_SPECTATOR && token !== '' && <AdminCameraBroadcaster socket={socketRef.current} enabled={directorState.cameraMode === 'mirror' && spectatorCount > 0} />}
+            {!IS_SPECTATOR && token !== '' && <AdminCameraBroadcaster socket={socketRef.current} enabled={directorState.cameraMode === 'mirror' && spectatorCount > 0 && !walking} />}
             <OverlapChecker locations={locations} setOverlapIds={setOverlapIds} />
             <GlobalCameraCapture />
-            {!IS_SPECTATOR && <CursorPivotControls onTakeOver={stopZoom} />}
-            <KeyboardPan active={keyboardPanOn({ spectator: IS_SPECTATOR })} onTakeOver={stopZoom} />
+            {!IS_SPECTATOR && !walking && <CursorPivotControls onTakeOver={stopZoom} />}
+            <KeyboardPan active={keyboardPanOn({ spectator: IS_SPECTATOR }) && !walking} onTakeOver={stopZoom} />
             <color attach="background" args={[THEMES[currentTheme].background]} />
             {/* @ts-ignore */}
             {isPlantingTrees && (
@@ -3119,26 +3318,26 @@ function App() {
                     <meshBasicMaterial visible={false} />
                 </mesh>
             )}
-            <Grid name="city-grid" raycast={() => null} infiniteGrid fadeDistance={750} fadeStrength={1.5} cellSize={1} cellThickness={0.7} sectionSize={10} sectionThickness={1.2} sectionColor={THEMES[currentTheme].gridSection} cellColor={THEMES[currentTheme].gridCell} />
+            <GroundGrid sectionColor={THEMES[currentTheme].gridSection} cellColor={THEMES[currentTheme].gridCell} fade={reach.grid} />
             {token !== '' && (
               <group name="city-ref-lines" position={[0, 0.01, 0]}>
                 {/* Center Lines (Blue) */}
                 <mesh position={[0, 0, 0]} raycast={() => null}>
-                  <boxGeometry args={[0.2, 0.01, 2000]} />
+                  <boxGeometry args={[0.2, 0.01, 2 * reach.grid]} />
                   <meshBasicMaterial color="#0044ff" transparent opacity={0.6} />
                 </mesh>
                 <mesh position={[0, 0, 0]} raycast={() => null}>
-                  <boxGeometry args={[2000, 0.01, 0.2]} />
+                  <boxGeometry args={[2 * reach.grid, 0.01, 0.2]} />
                   <meshBasicMaterial color="#0044ff" transparent opacity={0.6} />
                 </mesh>
 
                 {/* Bifurcating Lines (White) */}
                 <mesh position={[0, 0, 0]} rotation={[0, Math.PI / 4, 0]} raycast={() => null}>
-                  <boxGeometry args={[0.1, 0.01, 2000]} />
+                  <boxGeometry args={[0.1, 0.01, 2 * reach.grid]} />
                   <meshBasicMaterial color="#ffffff" transparent opacity={0.4} />
                 </mesh>
                 <mesh position={[0, 0, 0]} rotation={[0, -Math.PI / 4, 0]} raycast={() => null}>
-                  <boxGeometry args={[0.1, 0.01, 2000]} />
+                  <boxGeometry args={[0.1, 0.01, 2 * reach.grid]} />
                   <meshBasicMaterial color="#ffffff" transparent opacity={0.4} />
                 </mesh>
               </group>
@@ -3148,12 +3347,15 @@ function App() {
               <>
                 {view === 'purge_roads'
                   ? <RoadEraser roads={roads} overpasses={overpasses} token={token} eraseMode={roadEraseMode} refreshRoads={fetchRoads} refreshOverpasses={fetchOverpasses} />
-                  : <Roads roads={roads} />
+                  : <Roads streets={streets} alleys={groupedLocations.alleys} />
                 }
-                <GhostTraffic roads={roads} overpasses={overpasses} />
-                <Overpasses overpasses={overpasses} roads={roads} />
-                {renderSidewalks && <Sidewalks locations={locations} roads={roads} />}
-                {renderSignage && <AutoSignage locations={locations} density={signageDensity} />}
+                {traffic !== 'OFF' && <GhostTraffic roads={roads} overpasses={overpasses} buildings={locations} level={traffic} />}
+                <Overpasses overpasses={shownOverpasses} roads={roads} sidewalks={renderSidewalks}
+                  bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
+                {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
+                {renderSidewalks && <Sidewalks streets={streets} />}
+                {streetLights && <StreetLights roads={roads} streets={streets} overpasses={shownOverpasses} water={waterBodies} locations={locations} density={lightDensity} glow={groundGlow} />}
+                {renderSignage && <AutoSignage locations={locations} roads={roads} density={signageDensity} banners={bigBanners} moving={movingSigns && !isSignArtOpen} glow={groundGlow} lines={lightLines} art={signArt} />}
               </>
             )}
             <Signs
@@ -3174,7 +3376,7 @@ function App() {
                 roads={roads}
               />
             )}
-            <WaterBodies waterBodies={waterBodies} />
+            <WaterBodies waterBodies={waterBodies} overpasses={overpasses} locations={locations} />
             {isAdmin && (
               <MapExportController
                 locations={locations as any}
@@ -3184,16 +3386,17 @@ function App() {
                 onReady={setMapExportApi}
               />
             )}
-            <DistrictInteractions view={view} locations={locations} onSelectionChange={(data: any) => { if (view === 'city_gen') { setRoadSelectionBounds(data); } else if (view === 'district' && assigningDistrict) { setDistrictSelection(prev => [...new Set([...prev, ...data])]); } else if (isBatchSelecting) { setSelectedIds(prev => [...new Set([...prev, ...data])]); } }} roadTrail={roadTrail} setRoadTrail={setRoadTrail} waterTrail={waterTrail} setWaterTrail={setWaterTrail} onWaterDrawEnd={handleWaterDrawn} roadDrawMode={roadDrawMode} snapToGrid={snapToGrid} drawingRoadWidth={drawingRoadWidth} isBatchSelecting={isBatchSelecting} setSelectedIds={setSelectedIds} rhombusState={rhombusState} setRhombusState={setRhombusState} userName={userName} refreshLocations={fetchLocations} token={token || playerToken} roadLayerMode={roadLayerMode} cityGenDrawMode={cityGenDrawMode} genBoundaryTrail={genBoundaryTrail} setGenBoundaryTrail={setGenBoundaryTrail} onBoundaryDrawEnd={(pts: any[]) => setGenBoundaryTrail(pts)} />
-            {roadSelectionBounds && view === 'city_gen' && (
+            <DistrictInteractions decks={decks} view={view} locations={locations} onSelectionChange={(data: any) => { if (view === 'city_gen') { setRoadSelectionBounds(data); } else if (view === 'district' && assigningDistrict) { setDistrictSelection(prev => [...new Set([...prev, ...data])]); } else if (isBatchSelecting) { setSelectedIds(prev => [...new Set([...prev, ...data])]); } }} roadTrail={roadTrail} setRoadTrail={setRoadTrail} waterTrail={waterTrail} setWaterTrail={setWaterTrail} onWaterDrawEnd={handleWaterDrawn} roadDrawMode={roadDrawMode} snapToGrid={snapToGrid} drawingRoadWidth={drawingRoadWidth} isBatchSelecting={isBatchSelecting} setSelectedIds={setSelectedIds} rhombusState={rhombusState} setRhombusState={setRhombusState} userName={userName} refreshLocations={fetchLocations} token={token || playerToken} roadLayerMode={roadLayerMode} cityGenDrawMode={cityGenDrawMode} genBoundaryTrail={genBoundaryTrail} setGenBoundaryTrail={setGenBoundaryTrail} onBoundaryDrawEnd={(pts: any[]) => setGenBoundaryTrail(pts)} lookingAround={lookingAround} cityArea={cityArea} />
+            {view === 'city_gen' && lookingAround && cityArea && <CityAreaOutline points={cityArea} />}
+            {roadSelectionBounds && view === 'city_gen' && !lookingAround && cityGenDrawMode !== 'draw' && (
               <mesh position={[(roadSelectionBounds.min.x + roadSelectionBounds.max.x) / 2, 0.02, (roadSelectionBounds.min.z + roadSelectionBounds.max.z) / 2]}>
                 <boxGeometry args={[Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x), 0.05, Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z)]} />
-                <meshBasicMaterial color="#00ff66" wireframe transparent opacity={0.3} />
+                <meshBasicMaterial color={THEMES[currentTheme].highlight} wireframe transparent opacity={0.3} />
               </mesh>
             )}
-<InstancedBuildings buildings={renderLists.simple} onSelect={handleBuildingClick} isDragging={isDragging} />
+<InstancedBuildings meshLines={renderMeshLines} buildings={renderLists.simple} onSelect={handleBuildingClick} isDragging={isDragging} />
             {renderLists.interactive.map(({ loc, children, isSelected, isBatchSelected, isOverlapped }: any) => (
-              <Building key={loc.id} location={loc} children={children} onClick={() => handleBuildingClick(loc)} isSelected={isSelected} isBatchSelected={isBatchSelected} isOverlapped={isOverlapped} isHidden={!!loc.is_hidden} setTargetObject={setTargetObject} editMeshRef={editMeshRef} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} isDragging={isDragging} socket={socketRef.current} activeUsers={activeUsers} />
+              <Building key={loc.id} meshLines={renderMeshLines} location={loc} children={children} onClick={() => handleBuildingClick(loc)} isSelected={isSelected} isBatchSelected={isBatchSelected} isOverlapped={isOverlapped} isHidden={!!loc.is_hidden} setTargetObject={setTargetObject} editMeshRef={editMeshRef} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} isDragging={isDragging} socket={socketRef.current} activeUsers={activeUsers} />
             ))}
             </>
             )}
@@ -3214,25 +3417,25 @@ function App() {
                 instead of carrying a coloured hotspot wherever a token stood. */}
             <group name="city-tokens">
             {/* Dedicated Player Rhombus Rendering */}
-            {tokenRows.filter(l => l.shape === 'rhombus' && (
+            {tokenRows.filter(l => l.shape === 'rhombus' && !(onFoot && l.id === myToken?.id) && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <PlayerRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <PlayerRhombus key={loc.id} look={tokenLook} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} activeUsers={activeUsers} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Enemy Rhombus Rendering */}
             {tokenRows.filter(l => l.shape === 'enemy_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <EnemyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <EnemyRhombus key={loc.id} look={tokenLook} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             {/* Dedicated Friendly NPC Rendering */}
             {tokenRows.filter(l => l.shape === 'friendly_rhombus' && (
                 (view === 'battle_map' && activeBattleMapData && Number(l.battle_map_id) === Number(activeBattleMapData.locationId) && Number(l.floor_index) === Number(activeBattleMapData.currentFloorIndex)) ||
                 (view !== 'battle_map' && l.battle_map_id == null)
             )).map(loc => (
-              <FriendlyRhombus key={loc.id} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
+              <FriendlyRhombus key={loc.id} look={tokenLook} decks={decks} gameSystem={gameSystem} location={loc} onClick={() => handleBuildingClick(loc)} isSelected={selectedLocation?.id === loc.id} setTargetObject={setTargetObject} token={token} userName={userName} refreshLocations={fetchLocations} setIsDragging={setIsDragging} socket={socketRef.current} roads={roads} isBattleMap={view === 'battle_map'} measureMode={measureMode} healthBars={healthBarsShown(globalSettings)} conditionsOn={tokenConditionsShown(globalSettings)} waitingHit={waitingTokens.has(loc.id)} onWaitingHit={() => openHealthAt(loc)} />
             ))}
             </group>
             {token && view === 'editor' && !editId && (
@@ -3246,25 +3449,19 @@ function App() {
                       </mesh>
                     )}
                     {editorGenParts.map((b, i) => {
-                      const renderGenGeometry = () => { switch (b.shape) { case 'none': return <boxGeometry args={[0.001, 0.001, 0.001]} />; case 'cylinder': return <cylinderGeometry args={[0.5, 0.5, 1, 5]} />; case 'sphere': return <sphereGeometry args={[0.5, 6, 6]} />; case 'pyramid': return <cylinderGeometry args={[0, 0.5, 1, 4]} />; default: return <boxGeometry args={[1, 1, 1]} />; } };
+                      const renderGenGeometry = () => {
+                        if (editorGenType === 'ARCHITECTURE') return renderBaseGeometry(b.shape, b.polyCount);
+                        switch (b.shape) { case 'none': return <boxGeometry args={[0.001, 0.001, 0.001]} />; case 'cylinder': return <cylinderGeometry args={[0.5, 0.5, 1, 5]} />; case 'sphere': return <sphereGeometry args={[0.5, 6, 6]} />; case 'pyramid': return <cylinderGeometry args={[0, 0.5, 1, 4]} />; default: return <boxGeometry args={[1, 1, 1]} />; } };
                       return (
                         <mesh key={i} userData={{ id: b.id }} position={[b.x, b.y + (b.height / 2), b.z]} scale={[b.width, b.height, b.depth]} rotation={new THREE.Euler(b.rotation_x || 0, b.rotation || 0, b.rotation_z || 0, 'YXZ')}>
                           {renderGenGeometry()}
-                          <meshBasicMaterial color={b.color || "#00ff00"} wireframe />
+                          <meshBasicMaterial color={structureColor(b.color, null, THEMES[currentTheme].primary)} wireframe />
                         </mesh>
                       );
                     })}
                   </>
-                ) : editData.shape === 'enemy_rhombus' ? (
-                  <mesh position={[0, editData.height / 4, 0]} scale={[editData.width, editData.height, editData.depth]}>
-                    <octahedronGeometry args={[0.5]} />
-                    <meshBasicMaterial color="#ff0000" wireframe />
-                  </mesh>
-                ) : editData.shape === 'friendly_rhombus' ? (
-                  <mesh position={[0, editData.height / 4, 0]} scale={[editData.width, editData.height, editData.depth]}>
-                    <coneGeometry args={[0.5, 0.8, 4]} />
-                    <meshBasicMaterial color="#00ccff" wireframe />
-                  </mesh>
+                ) : editData.shape === 'enemy_rhombus' || editData.shape === 'friendly_rhombus' ? (
+                  <TokenPreview enemy={editData.shape === 'enemy_rhombus'} width={editData.width} height={editData.height} depth={editData.depth} decks={decks} />
                 ) : (
                   <mesh position={[0, editData.height / 2, 0]} scale={[editData.width, editData.height, editData.depth]}>
                     {renderBaseGeometry(editData.shape, editData.polyCount || 5)}
@@ -3298,7 +3495,7 @@ function App() {
             <ambientLight intensity={0.5} />
               </StreamerVisibilityContext.Provider>
             </Canvas>
-        {IS_SPECTATOR && <StreamerOverlay socket={socketRef.current} directorState={directorState} selectedLocation={selectedLocation} gameSystem={gameSystem} battleMapLabel={view === 'battle_map' && activeBattleMapData ? activeBattleMapData.maps[activeBattleMapData.currentFloorIndex]?.designation : null} />}
+        {IS_SPECTATOR && <StreamerOverlay socket={socketRef.current} directorState={directorState} selectedLocation={selectedLocation} bridge={selectedBridge} gameSystem={gameSystem} battleMapLabel={view === 'battle_map' && activeBattleMapData ? activeBattleMapData.maps[activeBattleMapData.currentFloorIndex]?.designation : null} />}
         </>
       )}
     </div>

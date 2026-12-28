@@ -158,6 +158,10 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
   const picked = tracks ? (tracks.find((t) => t.id === track) ?? tracks[0]) : null;
   const send = async (action: VitalsAction, n: number) => {
     if (action !== 'set_temp' && n === 0) return;
+    // Emptied as it goes, not once it is answered, or the next amount typed meanwhile went with it; back if it was not taken.
+    const typed = action === 'set_temp' || action === 'set_max' ? '' : amount;
+    const giveBack = () => { if (typed) setAmount((now) => now || typed); };
+    if (typed) setAmount('');
     setBusy(true);
     setRefused(null);
     setSaid(null);
@@ -169,14 +173,16 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
       const answer = pretend ? tried : await res!.json().catch(() => null);
       if (pretend ? !!tried?.error : !res!.ok) {
         setRefused(answer?.error ?? 'NOT CHANGED');
+        giveBack();
         return;
       }
       // As HEALTH says it: a full track's damage spilling into the other.
       if (tracks && answer?.overflow) setSaid(`${tracks[1].label.toUpperCase()} FULL · ${answer.overflow} SPILLED INTO ${tracks[0].label.toUpperCase()}`);
       // The server tells every open sheet (sheetUpdated), this one with them: the numbers follow.
-      if (action === 'set_temp') setTempText(null); else if (action === 'set_max') setMaxText(null); else setAmount('');
+      if (action === 'set_temp') setTempText(null); else if (action === 'set_max') setMaxText(null);
     } catch {
       setRefused('NOT CHANGED: NO CONNECTION');
+      giveBack();
     } finally {
       setBusy(false);
     }

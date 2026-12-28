@@ -9,7 +9,7 @@ import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { createRequire } from 'module';
-import { makeTestDb, run } from './helpers/testDb.js';
+import { makeTestDb, get, run } from './helpers/testDb.js';
 import { drain } from './helpers/until.js';
 import locationsRouteFactory from '../routes/locations.js';
 
@@ -101,6 +101,12 @@ describe('the sheet carries it', () => {
     const id = (await token('kes')).lastID;
     const got = await sheetFor('generic', { sheet: false });
     expect(got.token).toMatchObject({ id });
+  });
+
+  it('and one made in a new game takes the ring of their token along from the last one, as it does the picture (2026-12-27)', async () => {
+    await run(db, `INSERT INTO character_sheets (username, system, data, portrait_url, token_ring) VALUES ('kes', 'cwn', '{}', '/k.png', 'neon')`);
+    await sheetFor('generic', { sheet: false });
+    expect(await get(db, `SELECT portrait_url, token_ring FROM character_sheets WHERE username = 'kes' AND system = 'generic'`)).toEqual({ portrait_url: '/k.png', token_ring: 'neon' });
   });
 
   it('none on the map: null', async () => {

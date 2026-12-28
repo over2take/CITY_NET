@@ -20,9 +20,13 @@ export const drawnAt = (pos: { x: number; y: number }, zoom: number): { left: nu
 
 /**
  * A grown window kept on the screen: `size` as laid out (offsetWidth and offsetHeight, before it grows), its top edge pinned where it
- * is taller than the screen so the title bar stays in reach.
+ * is taller than the screen so the title bar stays in reach. And beside the sidebar, which ends at `left` (2026-12-27); one too wide for that
+ * goes over it as far as it must, or its × would be off the screen.
  */
-export const keptOnScreen = (pos: { x: number; y: number }, size: { w: number; h: number }, zoom: number, screen: { w: number; h: number }): { x: number; y: number } => ({
-  x: Math.max(0, Math.min(pos.x, screen.w - size.w * zoom)),
-  y: Math.max(0, Math.min(pos.y, screen.h - size.h * zoom)),
-});
+export const keptOnScreen = (pos: { x: number; y: number }, size: { w: number; h: number }, zoom: number, screen: { w: number; h: number; left?: number }): { x: number; y: number } => {
+  const most = Math.max(0, screen.w - size.w * zoom);
+  return {
+    x: Math.max(Math.min(screen.left ?? 0, most), Math.min(pos.x, most)),
+    y: Math.max(0, Math.min(pos.y, screen.h - size.h * zoom)),
+  };
+};

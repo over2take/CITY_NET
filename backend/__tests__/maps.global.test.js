@@ -42,6 +42,22 @@ beforeEach(async () => {
 
 // ─── POST /api/maps/load/:name ────────────────────────────────────────────────
 
+describe('the undo history', () => {
+  // Its steps go by number, and the next map uses the same numbers: UNDO would take buildings off the map just loaded.
+  it.each([['load/city_base'], ['clear']])('is for the map there was: gone after %s', async (path) => {
+    await seedSavedMap(db, 'city_base', { locations: [{ id: 1, name: 'Bar', x: 0, y: 0, z: 0, shape: 'box' }] });
+    await run(db, `INSERT INTO action_history (type, payload) VALUES ('location_create', '{"ids":[1]}')`);
+    await request(app).post(`/api/maps/${path}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`).expect(200);
+    expect(await all(db, 'SELECT * FROM action_history')).toEqual([]);
+  });
+
+  it('is kept when the map asked for is not there', async () => {
+    await run(db, `INSERT INTO action_history (type, payload) VALUES ('location_create', '{"ids":[1]}')`);
+    await request(app).post('/api/maps/load/nowhere').set('Authorization', `Bearer ${ADMIN_TOKEN}`).expect(404);
+    expect(await all(db, 'SELECT * FROM action_history')).toHaveLength(1);
+  });
+});
+
 describe('POST /api/maps/load/:name', () => {
   it('clears all non-rhombus locations including named ones', async () => {
     await insertLocation(db, { name: 'Yakuza HQ' });
@@ -244,6 +260,63 @@ describe('POST /api/maps/save', () => {
     const rows = await all(db, `SELECT * FROM saved_maps WHERE name = 'city'`);
     expect(rows).toHaveLength(1);
     expect(JSON.parse(rows[0].roads_data)).toHaveLength(2);
+  });
+});
+
+describe('a map saved and loaded again', () => {
+  it('keeps the mark on 2.0 roads, the look of a 2.0 bridge, and knows its generated river from a drawn lake', async () => {
+    await run(db, `INSERT INTO roads (x1, z1, x2, z2, width, joined) VALUES (0, 0, 10, 0, 9, 1), (10, 0, 20, 0, 4, 0)`);
+    await run(db, `INSERT INTO water_bodies (points_json, generated) VALUES ('[{"x":5,"z":5}]', 1), ('[{"x":9,"z":9}]', 0)`);
+    await run(db, `INSERT INTO overpasses (points, height, width, ramp_length) VALUES ('[{"x":0,"z":0,"eased":true,"look":{"style":"needle","sky":80.5,"banks":[3,6],"walk":true}},{"x":9,"z":0}]', 3, 6, 3)`);
+    const world = async () => [await all(db, 'SELECT * FROM roads ORDER BY id'), await all(db, 'SELECT * FROM water_bodies ORDER BY id'),
+      await all(db, 'SELECT * FROM overpasses ORDER BY id')];
+    const before = await world();
+    const post = (url, body) => request(app).post(url).set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(body);
+
+    await post('/api/maps/save', { name: 'river_city' });
+    await run(db, 'DELETE FROM roads');
+    await run(db, 'DELETE FROM water_bodies');
+    await run(db, 'DELETE FROM overpasses');
+    expect((await post('/api/maps/load/river_city')).status).toBe(200);
+    expect(await world()).toEqual(before);
+
+    // The next road drawn takes the number after the last one loaded.
+    const { lastID } = await run(db, `INSERT INTO roads (x1, z1, x2, z2) VALUES (0, 0, 5, 5)`);
+    expect(lastID).toBe(before[0][1].id + 1);
+  });
+
+  it('keeps which kind of structure each one is, a renamed one too (2026-12-26)', async () => {
+    await run(db, `INSERT INTO locations (id, name, x, y, z, shape, structure_type) VALUES (70, 'NOODLE BAR', 0, 0, 0, 'box', 'MARKETS'), (71, 'My shed', 9, 0, 9, 'box', NULL)`);
+    const post = (url, body) => request(app).post(url).set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(body);
+    await post('/api/maps/save', { name: 'typed_city' });
+    await post('/api/maps/clear', {});
+    expect((await post('/api/maps/load/typed_city')).status).toBe(200);
+    expect(await all(db, 'SELECT id, structure_type FROM locations WHERE id > 60 ORDER BY id')).toEqual([{ id: 70, structure_type: 'MARKETS' }, { id: 71, structure_type: null }]);
+  });
+
+  it('keeps how much TRAFFIC the map has, beside the rest of its look, and tells everyone (2026-12-26)', async () => {
+    const told = [], own = express().use(express.json()).use('/api/maps', mapsRouteFactory(db, { emit: (event, data) => told.push([event, data]) }, { emitUpdate: () => {}, recordAction: () => {} }));
+    const post = (url, body = {}) => request(own).post(url).set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(body);
+    const look = (more) => run(db, "INSERT INTO global_settings (key, value) VALUES ('map_view', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [JSON.stringify({ renderSignage: true, signageDensity: 2, renderSidewalks: false, renderMeshLines: true, ...more })]);
+    await look({ traffic: 'QUIET' });
+    await post('/api/maps/save', { name: 'sleepy_town' });
+    await look({ traffic: 'BUSY' });
+    await seedSavedMap(db, 'before_traffic', {});
+    for (const [name, traffic] of [['sleepy_town', 'QUIET'], ['before_traffic', 'NORMAL']]) {
+      expect((await post(`/api/maps/load/${name}`)).status).toBe(200);
+      // Told a moment after the answer.
+      await expect.poll(() => told.shift()).toEqual(['viewSettingsUpdated', { renderSignage: true, signageDensity: 2, renderSidewalks: false, renderMeshLines: true, traffic, bigBanners: 'SOME', movingSigns: true, groundGlow: true, lightLines: true, streetLights: true, lightDensity: 0.5 }]);
+    }
+    // Saved again under its name, with what it has now.
+    await look({ traffic: 'OFF' });
+    await post('/api/maps/save', { name: 'sleepy_town' });
+    expect((await get(db, "SELECT traffic FROM saved_maps WHERE name = 'sleepy_town'")).traffic).toBe('OFF');
+  });
+
+  it('gives no mark to the roads of a map saved before there was one', async () => {
+    await seedSavedMap(db, 'old_city', { roads: [{ id: 4, x1: 0, z1: 0, x2: 10, z2: 0, width: 6 }] });
+    await request(app).post('/api/maps/load/old_city').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(await all(db, 'SELECT * FROM roads')).toEqual([{ id: 4, x1: 0, z1: 0, x2: 10, z2: 0, width: 6, joined: 0 }]);
   });
 });
 
@@ -465,5 +538,37 @@ describe('active map name', () => {
       .set('Authorization', `Bearer ${ADMIN_TOKEN}`);
 
     expect(await activeMapName(db)).toBeUndefined();
+  });
+});
+
+// ─── what everybody is told ───────────────────────────────────────────────────
+
+describe('telling everybody about another map', () => {
+  const listen = () => {
+    const said = [];
+    const app = express();
+    app.use(express.json());
+    app.use('/api/maps', mapsRouteFactory(db, { emit: (event) => said.push(event) }, { emitUpdate: (payload) => said.push(payload), recordAction: () => {} }));
+    const post = (path) => request(app).post(path).set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    return { said, post };
+  };
+
+  it('says it is changing before it changes, and that it is another map when it is in place', async () => {
+    await seedSavedMap(db, 'city_told', { locations: [{ id: 4, name: 'TOLD', x: 0, y: 0, z: 0, shape: 'box' }] });
+    const { said, post } = listen();
+    expect((await post('/api/maps/load/city_told')).status).toBe(200);
+    expect(said.slice(0, 2)).toEqual(['mapChanging', { newMap: true }]);
+  });
+
+  it('says an emptied map is empty, with nothing to wait for', async () => {
+    const { said, post } = listen();
+    expect((await post('/api/maps/clear')).status).toBe(200);
+    expect(said).toEqual([{ emptied: true }]);
+  });
+
+  it('says nothing of a map it does not have', async () => {
+    const { said, post } = listen();
+    expect((await post('/api/maps/load/no_such_city')).status).toBe(404);
+    expect(said).toEqual([]);
   });
 });

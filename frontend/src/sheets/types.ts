@@ -355,6 +355,10 @@ export interface CharacterSheet {
   system: string;
   data: SheetData;
   portrait_url: string | null;
+  /** Where CROP.EXE has the face (utils/portraitCrop.ts). */
+  portrait_crop?: string | null;
+  /** An NPC's token's color, the GM's (components/NpcToken.tsx): none, its side's. */
+  token_color?: string | null;
   is_npc: number;
   npc_label?: string | null;
   /** Envelope fields the server attaches, not stored on the sheet. */

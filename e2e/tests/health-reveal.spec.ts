@@ -1,17 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, clearMap, openNpc } from './helpers';
 
-// REVEAL at the table (8b4b, a friendly NPC: QUICK_ACCESS lists those, not enemies; the user, 2026-11-24: kept on the NPC's sheet, NPCs only, players see nothing until something
+// REVEAL at the table (8b4b, the user, 2026-11-24: kept on the NPC's sheet, NPCs only, players see nothing until something
 // is revealed). An NPC that RESISTS COLD and is VULNERABLE to FIRE: the GM's HEALTH draws both dotted with a GM mark; a
 // player looking sees no rows at all. The GM reveals COLD: the player sees RESIST COLD, its helper on hover saying what it
 // means but never where it comes from, and still no VULNERABILITIES. REVEAL ALL: the player sees VULNERABLE FIRE too.
 
-/** A token's window by its name, from QUICK_ACCESS, on its HEALTH folder: the panel. */
+/** A token's window by its name, on its HEALTH folder: the panel. */
 const healthOf = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-  const list = page.locator('.quick-access-panel');
-  await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(name, { exact: true }).click();
+  await openNpc(page, name);
   await page.getByRole('tab', { name: /HEALTH/ }).click();
   return page.getByRole('tabpanel');
 };
@@ -20,6 +17,7 @@ test('the GM reveals an NPC\'s RESIST COLD, then ALL; a player sees nothing, the
   test.setTimeout(150_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Revealfall${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],

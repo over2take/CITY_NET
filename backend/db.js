@@ -128,6 +128,9 @@ db.serialize(() => {
     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
   )`);
 
+  // Entries that are one change, such as a generated city, share this (history.js).
+  db.run(`ALTER TABLE action_history ADD COLUMN change_id TEXT`, () => {});
+
   db.run(`CREATE TABLE IF NOT EXISTS chat_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     sender TEXT NOT NULL,
@@ -207,6 +210,10 @@ db.serialize(() => {
   // Free text in the column, checked against a known list at the route: a value nobody
   // recognises would put a SHOP button on a building that cannot sell anything.
   db.run(`ALTER TABLE locations ADD COLUMN building_type TEXT`, (err) => {});
+
+  // Which of the PREMADE STRUCTURES it is, or the kind of block it was generated on (buildings/structureTypes.js).
+  // NULL is a building of the GM's own, or one from before this, whose name still says it.
+  db.run(`ALTER TABLE locations ADD COLUMN structure_type TEXT`, (err) => {});
 
   // What this shop pays for something sold back to it, as a percentage of the book price.
   //
@@ -294,10 +301,18 @@ db.serialize(() => {
   // is loaded, so notes left behind in their own table would land on whatever building of
   // the next map happened to get the same id.
   db.run(`ALTER TABLE saved_maps ADD COLUMN gm_notes_data TEXT`, () => {});
+  // How much traffic the map has (2026-12-26).
+  db.run(`ALTER TABLE saved_maps ADD COLUMN traffic TEXT`, () => {});
   // And which of a game's own shops each building is, per game (8a7b3c1), for the same reason.
   db.run(`ALTER TABLE saved_maps ADD COLUMN shops_data TEXT`, () => {});
+  // Which roads join their neighbors in one outline: City Gen 2.0's. Every road already on a map
+  // defaults to 0 and keeps the look it has.
+  db.run(`ALTER TABLE roads ADD COLUMN joined INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_start REAL`, () => {});
   db.run(`ALTER TABLE overpasses ADD COLUMN ramp_length_end REAL`, () => {});
+  // A bridge's name, story and chosen look, and the GM's notes on it.
+  for (const sql of require('./bridges/details').SCHEMA) db.run(sql, () => {});
+  for (const sql of require('./buildings/savedBattleMaps').SCHEMA) db.run(sql, () => {});
 
   db.run(`CREATE TABLE IF NOT EXISTS structure_prefabs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -320,6 +335,18 @@ db.serialize(() => {
   db.run(`CREATE TABLE IF NOT EXISTS global_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
+  )`);
+
+  // The GM's own pictures on the city's generated signs (SIGN_ART, 2026-12-26): each cut to its sign, and as it was picked (signArt.js).
+  db.run(`CREATE TABLE IF NOT EXISTS sign_art (
+    kind TEXT NOT NULL,
+    cell INTEGER NOT NULL,
+    picture TEXT NOT NULL,
+    original TEXT NOT NULL,
+    fit TEXT NOT NULL,
+    across INTEGER NOT NULL,
+    light TEXT NOT NULL,
+    PRIMARY KEY (kind, cell)
   )`);
 
   // A person's own settings (6c4b3a: the dice tray's ROLL or LANDED), on their account: kind is

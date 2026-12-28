@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
-import { signInAsGm, gmToken, asGm } from './helpers';
+import { signInAsGm, gmToken, asGm, someFrames } from './helpers';
 
 // The camera, for real (the user, 2026-12-24: "There is a bug somewhere in that camera"): a zoom from QUICK_ACCESS ends on the place, a
 // battle map is whole on the screen and leaves the city as it was, and the stream shows what the GM sees.
@@ -23,17 +23,22 @@ const apartOn = async (one: Page, other: Page) => {
   for (const p of [[0, 0, 0], [60, 10, -40], [-50, 0, 30]]) most = Math.max(most, apart(await seen(one, p), await seen(other, p)));
   return most;
 };
-/** Once the camera has come to rest: the same twice, a third of a second apart. */
+/** Once the camera has come to rest: the same twice, a third of a second and a few frames apart. */
 const atRest = async (page: Page) => {
-  await expect.poll(async () => { const was = await pose(page); await page.waitForTimeout(300); const now = await pose(page); return was && now ? apart(was, now) : 99; }, { timeout: 20_000 }).toBeLessThan(0.02);
+  await expect.poll(async () => { const was = await pose(page); await page.waitForTimeout(300); await someFrames(page); const now = await pose(page); return was && now ? apart(was, now) : 99; }, { timeout: 20_000 }).toBeLessThan(0.02);
   return (await pose(page))!;
 };
-/** A drag on the map, which has to have moved it: one that lands on a window moves nothing. Where the camera then is. */
+/** Until the map has the mouse there: not while the city is still loading (its sign is up, and the map takes no presses), nor under a window. */
+const onMap = (page: Page, at: [number, number]) => expect.poll(() => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, at), { message: 'the map under the mouse', timeout: 20_000 }).toBe('CANVAS');
+/** A drag on the map, which has to have moved it. Where the camera then is. */
 const drag = async (page: Page, button: 'left' | 'right', from: [number, number], to: [number, number]) => {
+  await onMap(page, from);
   const was = await atRest(page);
   await page.mouse.move(...from);
   await page.mouse.down({ button });
   await page.mouse.move(...to, { steps: 8 });
+  // Held as long as a hand would: over between two frames, it moves nothing.
+  await someFrames(page);
   await page.mouse.up({ button });
   const now = await atRest(page);
   expect(apart(was, now), `a ${button} drag`).toBeGreaterThan(3);
@@ -181,4 +186,48 @@ test('the stream follows a GM who signs in after it opened, and again after thei
   await drag(page, 'left', [700, 450], [620, 380]);
   await expect.poll(off, { timeout: 15_000 }).toBeLessThan(0.01);
   await context.close();
+});
+
+test('RENDER DISTANCE: NEAR brings the camera in and stops the zoom, kept after a refresh; NO LIMIT zooms out past it; a building is still clicked (2026-12-26)', async ({ page, request }, info) => {
+  test.setTimeout(120_000);
+  const name = `Reach Tower${info.retry ? `_${info.retry + 1}` : ''}`;
+  // A place of its own: the other journeys' towers all stand on one spot, and a click finds whichever is on top.
+  const spot = [-90, 5, 70];
+  await asGm(request, await gmToken(request), 'post', '/api/locations', { name, description: '', shape: 'box', x: spot[0], y: 0, z: spot[2], width: 10, height: 10, depth: 10 });
+  await ready(page);
+  const away = async () => { const [x, y, z] = (await pose(page))!; return Math.hypot(x, y, z); };
+  const reach = () => page.evaluate(() => (window as unknown as { globalCamera: { far: number } }).globalCamera.far);
+  const pick = async (label: string) => {
+    await page.getByRole('button', { name: 'SYSTEM_INFO', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Render distance' }).selectOption({ label });
+    await page.getByRole('button', { name: 'SYSTEM_INFO', exact: true }).click();
+  };
+  /** The wheel, turned back over the middle of the map until the camera is that far. */
+  const zoomOut = async (past: number) => {
+    await page.mouse.move(700, 400);
+    await expect.poll(async () => { await page.mouse.wheel(0, 600); return away(); }, { timeout: 30_000 }).toBeGreaterThan(past);
+  };
+  expect(await reach()).toBe(20000);
+  await zoomOut(700);
+  await pick('NEAR');
+  await expect.poll(reach).toBe(700);
+  await expect.poll(away, { timeout: 15_000 }).toBeLessThan(480);
+  const near = await away();
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 600);
+  await atRest(page);
+  expect(await away()).toBeLessThan(near + 80);
+
+  await ready(page);
+  await expect.poll(reach, { timeout: 15_000 }).toBe(700);
+  await pick('NO LIMIT');
+  await expect.poll(reach).toBe(20000);
+  await zoomOut(700);
+
+  // What is clicked is never drawn, and still catches the click.
+  await (await lineOf(page, name)).getByRole('button', { name: '◎' }).click();
+  await atRest(page);
+  await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
+  const box = (await page.locator('canvas').first().boundingBox())!, [x, y] = await seen(page, spot);
+  await page.mouse.click(box.x + (x + 1) / 2 * box.width, box.y + (1 - y) / 2 * box.height);
+  await expect(page.locator('.win95-title-bar').filter({ hasText: name.toUpperCase() })).toBeVisible({ timeout: 15_000 });
 });

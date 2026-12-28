@@ -23,11 +23,23 @@ const { CONDITIONS_CHANGED_EVENT } = await import('../useConditionList');
 
 afterEach(() => { cleanup(); for (const k of Object.keys(listeners)) delete listeners[k]; });
 
-const mount = () => renderHook(() => useSocket({
+const mount = (onFetchLocations = vi.fn(), onFetchRoads = vi.fn()) => renderHook(() => useSocket({
   userName: 'gm', token: 'admintoken', isLoggedIn: true, notificationsEnabled: false, isChatOpen: false,
-  onFetchAll: vi.fn(), onFetchLocations: vi.fn(), onFetchRoads: vi.fn(), onFetchDistricts: vi.fn(), onFetchWaterBodies: vi.fn(),
+  onFetchAll: vi.fn(), onFetchLocations, onFetchRoads, onFetchDistricts: vi.fn(), onFetchWaterBodies: vi.fn(),
   onBankUpdate: vi.fn(), onNotification: vi.fn(), onHasUnreadChat: vi.fn(), onTokenUpdate: vi.fn(), onIsAdminUpdate: vi.fn(),
 }));
+
+it('routes city batches only to locations and leaves ordinary updates immediate', () => {
+  const locations = vi.fn(), roads = vi.fn();
+  mount(locations, roads);
+  const [update] = listeners.dataUpdated;
+  update({ cityBatch: true, isRhombusOnly: false });
+  expect(locations.mock.calls).toEqual([['city']]);
+  expect(roads).not.toHaveBeenCalled();
+  update({});
+  expect(locations.mock.calls).toEqual([['city'], []]);
+  expect(roads).toHaveBeenCalledTimes(1);
+});
 
 /** How many times the windows were told, when the server sends `event`. */
 const toldOn = (event: string, data: unknown) => {

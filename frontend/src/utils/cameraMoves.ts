@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { CameraControlsImpl } from '@react-three/drei';
+import { pointInWater, type WaterPolygon } from '../cityGen/water';
+import { deckAt, type Decks } from './decks';
+import { DECK_THICKNESS } from './overpassHelpers';
 
 // How the cameras of the city and the battle maps move, and how the stream's camera matches the GM's (the user, 2026-12-24). Pure: the
 // components in Camera.tsx, Streamer.tsx and BattleMapScene.tsx only pass on what these work out.
@@ -9,7 +12,7 @@ export const mapControls = (controls: unknown) => ((controls as CameraControlsIm
 
 /** The camera never comes nearer the ground than this. */
 export const LOWEST = 2;
-/** Nor farther than this from what it turns around: the map isn't drawn beyond 2000, so scrolling on only lost it. */
+/** Nor farther than this from what it turns around, and nearer still with a RENDER DISTANCE (renderDistance.ts zoomOut). */
 export const FARTHEST = 1800;
 /** Nor nearer than this. */
 export const NEAREST = 3;
@@ -45,6 +48,15 @@ export const groundUnder = ({ origin, direction }: { origin: THREE.Vector3; dire
 /** The level the map is dragged at: that of what was grabbed, but well under the camera, or a roof beside it would throw the map about. */
 export const grabHeight = (grabbed: number, camera: number) => Math.min(grabbed, camera / 2);
 
+/** Straight over some places on the ground, high enough to see all of them with room around, and never nearer than the generator's own view. */
+export const viewFromAbove = (places: { x: number; z: number }[], { fov, aspect }: { fov: number; aspect: number }, farthest = FARTHEST) => {
+  const xs = places.map((p) => p.x), zs = places.map((p) => p.z);
+  const [left, right, back, front] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const slope = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+  const height = 1.3 * Math.max((front - back) / 2 / slope, (right - left) / 2 / (slope * aspect));
+  return { x: (left + right) / 2, z: (back + front) / 2, height: THREE.MathUtils.clamp(height, 100, farthest) };
+};
+
 /** Every key that moves the camera, as [right, forward]. W and the up arrow do the same. */
 export const MOVE_KEYS: Record<string, readonly [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1],
@@ -66,6 +78,53 @@ export const citySpeed = (height: number) => THREE.MathUtils.clamp(height * 0.55
 
 /** And a battle map: half of what is seen of it, a second. */
 export const battleSpeed = (size: Size, zoom: number) => size.height / zoom / 2;
+
+// ─── On foot ─────────────────────────────────────────────────────────────────
+
+/** How high the eyes are above what is stood on, some two cars', how fast they go, and with Shift, how near a wall they come, and what is stepped onto or over. */
+export const EYES = 1, WALK = 14, RUN = 35, BESIDE = 0.4, STEP = 0.8;
+
+/** How far they turn for each pixel the mouse goes. */
+export const LOOK = 0.002;
+
+/** As much of a building's part as stands in the way. Its `y` is its foot; turned upright only. */
+export interface Block { shape: string; x: number; y: number; z: number; width: number; height: number; depth: number; rotation?: number | null }
+export interface Around { blocks: Block[]; decks: Decks; water: WaterPolygon[] }
+/** Where someone is on foot, and how high what they stand on is. */
+export interface Foot { x: number; z: number; floor: number }
+
+const within = (b: Block, x: number, z: number) => {
+  const [cos, sin] = [Math.cos(b.rotation || 0), Math.sin(b.rotation || 0)];
+  const across = ((x - b.x) * cos - (z - b.z) * sin) / (b.width / 2 + BESIDE), deep = ((x - b.x) * sin + (z - b.z) * cos) / (b.depth / 2 + BESIDE);
+  return b.shape === 'box' ? Math.max(Math.abs(across), Math.abs(deep)) < 1 : Math.hypot(across, deep) < 1;
+};
+const floorAt = (decks: Decks, x: number, z: number, from: number) => deckAt(decks, x, z, from + STEP) ?? 0;
+/** Everything that keeps someone at this height out of a spot: walls, a road too low to go under, and water with no road over it. */
+const inTheWay = ({ blocks, decks, water }: Around, { x, z, floor }: Foot): unknown[] => {
+  const head = floor + EYES + BESIDE;
+  const found: unknown[] = blocks.filter((b) => b.y < head && b.y + b.height > floor + STEP && within(b, x, z));
+  if ((deckAt(decks, x, z, head + DECK_THICKNESS) ?? 0) > floor + STEP) found.push('road');
+  if (floor === 0 && pointInWater(water, x, z)) found.push('water');
+  return found;
+};
+
+/** One move on foot: up and down the ramps, along a wall rather than stuck to it, never off the side of a raised road. What someone is in the
+ * middle of already, a token put inside a building, lets them out. */
+export const onFoot = (from: Foot, dx: number, dz: number, around: Around): Foot => {
+  // In short steps, or a slow computer walks through a thin wall.
+  const steps = Math.ceil(Math.hypot(dx, dz) / BESIDE);
+  let at = from;
+  for (let i = 0; i < steps; i++) {
+    const already = inTheWay(around, at);
+    const next = [[dx, dz], [dx, 0], [0, dz]].map(([a, b]) => {
+      const [x, z] = [at.x + a / steps, at.z + b / steps];
+      return { x, z, floor: floorAt(around.decks, x, z, at.floor) };
+    }).find((to) => at.floor - to.floor <= STEP && inTheWay(around, to).every((w) => already.includes(w)));
+    if (!next) break;
+    at = next;
+  }
+  return at;
+};
 
 /** A battle map's height, whatever its picture's size. */
 export const MAP_HEIGHT = 200;

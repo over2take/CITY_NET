@@ -87,3 +87,6 @@ export const describeGrant = (row: { shape?: string; controllers?: unknown }): s
   if (users.length) return users.join(', ');
   return 'NOBODY — admin only';
 };
+
+/** A player's, an enemy's or a friendly token, not a building. */
+export const isToken = (loc: { shape?: string | null }) => ['rhombus', 'enemy_rhombus', 'friendly_rhombus'].includes(loc.shape ?? '');

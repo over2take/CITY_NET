@@ -47,10 +47,10 @@ test('NPC_LIBRARY.EXE: three placed at once; one dragged onto the map; one onto 
   expect(three.map((t) => t.hp_max)).toEqual([9, 9, 9]);
   expect(new Set(three.map((t) => t.x)).size).toBe(3);
 
-  // Let go on the map, below the window: placed there, not in the middle of the view.
+  // Let go on the map, left of the window: placed there, not in the middle of the view.
   await lib.getByRole('spinbutton', { name: 'HOW MANY' }).fill('1');
-  const screen = page.viewportSize()!;
-  const spot = { x: Math.round(screen.width * 0.3), y: screen.height - 90 };
+  const box = (await lib.boundingBox())!;
+  const spot = { x: Math.round(box.x * 0.6), y: Math.round(box.y + box.height * 0.75) };
   const clear = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [spot.x, spot.y]);
   expect(clear).toBe('CANVAS');
   const words = page.getByTestId('npc-drop-words');
@@ -65,7 +65,12 @@ test('NPC_LIBRARY.EXE: three placed at once; one dragged onto the map; one onto 
   // Let go on that token, the other NPC: asked first, since it has a sheet.
   await expect(row(chief)).toContainText('1 TOKEN');
   await drag(page, await middle(grunt), spot);
-  await expect(words).toHaveText(`GIVE THIS TOKEN ${grunt.toUpperCase()}'S SHEET`, { timeout: 15_000 });
+  // Moved about a little, as a hand is: the map answers only when the mouse moves, and the token may still be growing in.
+  await expect(async () => {
+    await page.mouse.move(spot.x + 1, spot.y);
+    await page.mouse.move(spot.x, spot.y);
+    await expect(words).toHaveText(`GIVE THIS TOKEN ${grunt.toUpperCase()}'S SHEET`, { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
   await page.mouse.up();
   await expect(lib.getByRole('alertdialog', { name: 'Change sheet' })).toContainText(`THIS TOKEN ALREADY USES ${chief.toUpperCase()}. GIVE IT ${grunt.toUpperCase()} INSTEAD?`);
   await button('YES, CHANGE IT').click();

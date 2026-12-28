@@ -29,6 +29,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/test/setup.ts',
+    // CI's machines are four to five times slower than a developer's, so a test gets as much more time there (2026-12-24).
+    testTimeout: process.env.CI ? 20_000 : 5_000,
   },
   server: {
     host: '0.0.0.0',

@@ -1,5 +1,6 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
+const { changeOf } = require('../history');
 
 module.exports = (db, io, { emitUpdate, recordAction }) => {
   const router = express.Router();
@@ -13,15 +14,15 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
 
   router.post('/', authenticate, (req, res) => {
     const roads = Array.isArray(req.body) ? req.body : [req.body];
-    const sql = `INSERT INTO roads (x1, z1, x2, z2, width) VALUES (?, ?, ?, ?, ?)`;
+    const sql = `INSERT INTO roads (x1, z1, x2, z2, width, joined) VALUES (?, ?, ?, ?, ?, ?)`;
     db.serialize(() => {
       const ids = [];
       const stmt = db.prepare(sql);
-      roads.forEach(r => stmt.run([r.x1, r.z1, r.x2, r.z2, r.width || 4], function(err) {
+      roads.forEach(r => stmt.run([r.x1, r.z1, r.x2, r.z2, r.width || 4, r.joined ? 1 : 0], function(err) {
         if (!err) ids.push(this.lastID);
       }));
       stmt.finalize(() => {
-        if (ids.length > 0) recordAction('road_create', { ids });
+        if (ids.length > 0) recordAction('road_create', { ids }, changeOf(req));
         emitUpdate();
         res.json({ message: `Stored ${roads.length} road segments` });
       });

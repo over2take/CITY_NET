@@ -1,8 +1,9 @@
 import type { Block, Bounds, Rng, RoadSegment } from './types';
 import type { OverpassSpec } from './bridges';
 import { normalizeBounds, splitCity } from './bsp';
-import { clipSegmentToLand, clipSegmentToBoundary, pointInPolygon, type Polygon, type WaterPolygon } from './water';
+import { clipSegmentToLand, clipSegmentToBoundary, pointInPolygon, pointInWater, type Polygon, type WaterPolygon } from './water';
 import { seedPoints, voronoiCells, cellEdges, inscribedRect, VORONOI_SPACING } from './voronoi';
+import { metropolisLayout } from './metropolis';
 import { perimeterLots } from './lots';
 
 /**
@@ -20,7 +21,7 @@ export type LayoutFn = (
   boundary?: Polygon
 ) => { blocks: Block[]; roads: RoadSegment[]; overpasses?: OverpassSpec[] };
 
-export type LayoutType = 'BSP' | 'GRID' | 'SUPERBLOCK' | 'RING' | 'VORONOI' | 'PERIMETER';
+export type LayoutType = 'BSP' | 'GRID' | 'SUPERBLOCK' | 'RING' | 'VORONOI' | 'PERIMETER' | 'METROPOLIS';
 
 /** Target block size for the regular grid, before jitter. */
 const GRID_CELL = 55;
@@ -296,11 +297,14 @@ export const ringLayout: LayoutFn = (bounds, excludeRoads, rng, water = [], boun
   for (let i = 0; i < SPOKE_COUNT; i++) {
     const a = i * sector + (rng() - 0.5) * sector * 0.2;
     if (excludeRoads) continue;
+    const points = [
+      { x: centerX + Math.cos(a) * innerR, z: centerZ + Math.sin(a) * innerR },
+      { x: centerX + Math.cos(a) * maxR, z: centerZ + Math.sin(a) * maxR },
+    ];
+    // Keep the angle draw and allow midspan crossings, but both ramps need dry landings.
+    if (points.some(p => pointInWater(water, p.x, p.z))) continue;
     overpasses.push({
-      points: [
-        { x: centerX + Math.cos(a) * innerR, z: centerZ + Math.sin(a) * innerR },
-        { x: centerX + Math.cos(a) * maxR, z: centerZ + Math.sin(a) * maxR },
-      ],
+      points,
       height: SPOKE_DECK_HEIGHT,
       width: SPOKE_ROAD_WIDTH,
       ramp_length: rampLength,
@@ -440,6 +444,7 @@ export const LAYOUTS: Record<LayoutType, LayoutFn> = {
   RING: ringLayout,
   VORONOI: voronoiLayout,
   PERIMETER: perimeterLayout,
+  METROPOLIS: metropolisLayout,
 };
 
 export * from './voronoi';

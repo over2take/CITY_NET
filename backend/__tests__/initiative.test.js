@@ -39,7 +39,6 @@ beforeEach(async () => {
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
   await run(db, `CREATE TABLE dice_rolls (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, total INTEGER, results TEXT, color TEXT, historyString TEXT,
     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)`);
-  await run(db, `CREATE TABLE battle_maps (id INTEGER PRIMARY KEY AUTOINCREMENT, location_id INTEGER, designation TEXT, order_index INTEGER, image_url TEXT)`);
   await run(db, "INSERT INTO global_settings (key, value) VALUES ('game_system', 'generic')");
   emitted = [];
   let connect;
@@ -339,10 +338,10 @@ describe('END on one scene (multi initiative)', () => {
 describe('the combats list', () => {
   it('each combat with its scenes by name (the city map, a building, a floor) and each scene\'s own count', async () => {
     const plaza = (await run(db, "INSERT INTO locations (name, x, y, z, shape) VALUES ('Neon Plaza', 0, 0, 0, 'box')")).lastID;
-    await run(db, "INSERT INTO battle_maps (location_id, designation, order_index) VALUES (?, 'Ground floor', 0), (?, 'Roof', 1)", [plaza, plaza]);
+    await run(db, "INSERT INTO battle_maps (location_id, designation, image_url, order_index) VALUES (?, 'Ground floor', '', 0), (?, 'Roof', '', 1)", [plaza, plaza]);
     // A whole building's tracker (FOLLOWS BUILDING), named by itself.
     const arcade = (await run(db, "INSERT INTO locations (name, x, y, z, shape) VALUES ('Arcade', 0, 0, 0, 'box')")).lastID;
-    await run(db, "INSERT INTO battle_maps (location_id, designation, order_index) VALUES (?, 'Floor', 0)", [arcade]);
+    await run(db, "INSERT INTO battle_maps (location_id, designation, image_url, order_index) VALUES (?, 'Floor', '', 0)", [arcade]);
     const id = await start('city:0');
     await start(`${plaza}:1`, { combatId: id });
     await start(`building:${arcade}`);
@@ -356,6 +355,22 @@ describe('the combats list', () => {
       scene_labels: { 'city:0': 'CITY MAP', [`${plaza}:1`]: 'NEON PLAZA — ROOF' },
     });
     expect(listed[1].scene_labels).toEqual({ [`building:${arcade}`]: 'ARCADE' });
+  });
+
+  it('a fight on a bridge by the bridge\'s name, or BRIDGE until it has one (the map knows its number)', async () => {
+    const addBridge = async (name) => (await run(db, "INSERT INTO overpasses (points, height, width, ramp_length, name) VALUES ('[]', 6, 8, 12, ?)", [name])).lastID;
+    const [named, plain] = [await addBridge('Mercy Crossing'), await addBridge(null)].map((id) => -1 - id);
+    for (const place of [named, plain]) {
+      await run(db, "INSERT INTO battle_maps (location_id, designation, image_url, order_index) VALUES (?, 'Level 1', '', 1), (?, 'Lobby', '', 0)", [place, place]);
+    }
+    const id = await start(`${named}:1`);
+    await start(`${plain}:0`, { combatId: id });
+    await start(`building:${plain}`, { combatId: id });
+    handlers['initiative:list_combats']();
+    await until(async () => emitted.some((e) => e.event === 'initiative:combats'), { label: 'listed' });
+    expect(emitted.find((e) => e.event === 'initiative:combats').data[0].scene_labels).toEqual({
+      [`${named}:1`]: 'MERCY CROSSING — LEVEL 1', [`${plain}:0`]: 'BRIDGE — LOBBY', [`building:${plain}`]: 'BRIDGE',
+    });
   });
 
   it('none running: an empty list', async () => {

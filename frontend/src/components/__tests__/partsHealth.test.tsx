@@ -17,7 +17,7 @@ import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/custo
 
 /**
  * A custom system with token health turned off, in the windows (3b6d2): no health bar on the
- * map or on stream, no HIT_POINTS button, and no health panel in the
+ * map or on stream, and no health panel in the
  * token window, whose HEALTH folder stays only for what the GM keeps there. All as today under
  * every built-in system and a custom one that kept token health. The server refuses health
  * actions there anyway (system_builder_parts_health.test.js).
@@ -87,28 +87,6 @@ describe('the token window', () => {
     // No combat either: the defense goes too, and the folder with it, unless initiative is in it.
     expect(read(BARE, gm)).toEqual({ folder: false, panel: false });
     expect(read(BARE, { ...gm, onAddToInit: vi.fn() })).toEqual({ folder: true, panel: false });
-  });
-});
-
-describe('the sidebar', () => {
-  const props = (gameSystem: string): any => ({
-    activeMenu: null, setActiveMenu: vi.fn(), locations: [], onSelect: vi.fn(), onZoom: vi.fn(), selectedLocation: null,
-    userName: 'GHOST', token: '', onLogout: vi.fn(), audioEnabled: false, setAudioEnabled: vi.fn(), masterVolume: 1,
-    setMasterVolume: vi.fn(), musicVolume: 1, setMusicVolume: vi.fn(), rhombusState: { color: '#00ff00' }, setRhombusState: vi.fn(),
-    refreshLocations: vi.fn(), socketRef: { current: socket() }, isChatOpen: false, setIsChatOpen: vi.fn(), hasUnreadChat: false,
-    syncRhombusToDB: vi.fn(), view: 'list', activeBattleMapData: null, isHitPointsOpen: false, setIsHitPointsOpen: vi.fn(),
-    activeUsers: [], setIsDiceTrayOpen: vi.fn(), setNotification: vi.fn(), measureMode: false, setMeasureMode: vi.fn(),
-    isBankOpen: false, setIsBankOpen: vi.fn(), isSheetOpen: false, setIsSheetOpen: vi.fn(), gameSystem, activeCombats: [],
-  });
-  const hitPoints = (system: string) => {
-    render(<Sidebar {...props(system)} />);
-    const there = screen.queryByLabelText('HIT_POINTS') !== null;
-    cleanup();
-    return there;
-  };
-  it('has HIT_POINTS as today wherever the game has token health, and not where it does not', () => {
-    for (const system of WITH_HEALTH) expect(hitPoints(system), system).toBe(true);
-    expect(hitPoints(NOHEALTH)).toBe(false);
   });
 });
 

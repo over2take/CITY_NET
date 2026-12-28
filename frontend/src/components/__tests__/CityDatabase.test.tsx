@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CityDataBaseMenu } from '../CityDatabase';
 
@@ -134,5 +134,62 @@ describe('CityDataBaseMenu', () => {
     await userEvent.click(within(alphaRow).getByText('DELETE'));
     await userEvent.click(screen.getByText('ABORT_OPERATION'));
     expect(screen.queryByText(/CONFIRM_DELETE_MAP/)).not.toBeInTheDocument();
+  });
+});
+
+describe('a map asked for', () => {
+  const press = async (button: string, res: () => Promise<unknown>) => {
+    const loading = vi.fn(), placed = vi.fn(), refused = vi.fn();
+    render(<CityDataBaseMenu token="gm" emitUpdate={vi.fn()} onLoading={loading} onPlaced={placed} onRefused={refused} />);
+    await screen.findByText('ALPHA');
+    global.fetch = vi.fn(res) as unknown as typeof fetch;
+    await userEvent.click(screen.getAllByRole('button', { name: button })[0]);
+    if (button === 'NEW_MAP') await userEvent.click(screen.getByRole('button', { name: 'PURGE_MAP' }));
+    return { loading, placed, refused };
+  };
+
+  const again = () => { cleanup(); global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => MAPS }); };
+
+  it('LOAD says which before the server is asked, and what came of it', async () => {
+    const fine = await press('LOAD', async () => ({ ok: true }));
+    expect(fine.loading).toHaveBeenCalledExactlyOnceWith('ALPHA');
+    expect(fine.placed).toHaveBeenCalledOnce();
+    expect(fine.refused).not.toHaveBeenCalled();
+    again();
+    const refused = await press('LOAD', async () => ({ ok: false }));
+    expect(refused.refused).toHaveBeenCalledExactlyOnceWith(false);
+    expect(refused.placed).not.toHaveBeenCalled();
+    expect(screen.getByText('LOAD_FAILED')).toBeInTheDocument();
+    again();
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const lost = await press('LOAD', async () => { throw new Error('gone'); });
+    expect(lost.refused).toHaveBeenCalledExactlyOnceWith(true);
+    // The sign says it, so no box does.
+    expect(screen.queryByText('LOAD_FAILED')).toBeNull();
+  });
+
+  it("NEW_MAP's question closes once it is answered (2026-12-27)", async () => {
+    await press('NEW_MAP', async () => ({ ok: true }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'NEW_MAP' })).toBeEnabled());
+    expect(screen.queryByText('CLEAR_ACTIVE_MAP?')).toBeNull();
+  });
+
+  it('NEW_MAP has nothing to load, so no sign; failed, it says so', async () => {
+    const fine = await press('NEW_MAP', async () => ({ ok: true }));
+    for (const said of Object.values(fine)) expect(said).not.toHaveBeenCalled();
+    expect(screen.queryByText('CLEAR_FAILED')).toBeNull();
+    again();
+    await press('NEW_MAP', async () => ({ ok: false }));
+    expect(screen.getByText('CLEAR_FAILED')).toBeInTheDocument();
+    again();
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    await press('NEW_MAP', async () => { throw new Error('gone'); });
+    expect(screen.getByText('CLEAR_FAILED')).toBeInTheDocument();
+  });
+
+  it('waits while a map is loading', async () => {
+    render(<CityDataBaseMenu token="gm" emitUpdate={vi.fn()} mapBusy />);
+    await screen.findByText('ALPHA');
+    for (const name of ['LOAD', 'DELETE', 'SAVE', 'NEW_MAP']) for (const b of screen.getAllByRole('button', { name })) expect(b).toBeDisabled();
   });
 });

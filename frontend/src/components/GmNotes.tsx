@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-// The GM's notes on a location - a building or an NPC token - read and edited in place in
-// its window. Shared by BuildingWindow and TokenWindow.
+// The GM's notes on a location - a building or an NPC token - or on a bridge, read and edited
+// in place in its window. Shared by BuildingWindow, TokenWindow and BridgeWindow.
 //
 // Nothing here decides who may see them: the caller only offers this to the main admin, and
 // the server refuses anyone else. The notes never travel with the location itself.
@@ -13,8 +13,10 @@ import React, { useEffect, useRef, useState } from 'react';
  * carried with the building - they never leave the server except through a request that
  * checks for the main admin.
  */
-export function GmNotes({ locationId, token, gm }: {
+export function GmNotes({ locationId, kind = 'locations', token, gm }: {
   locationId: number | undefined;
+  /** Where the server keeps what the notes are on: a bridge is an overpass. */
+  kind?: 'locations' | 'overpasses';
   token: string;
   /** What the running system calls the GM (today's GM unless a custom system renamed it), for the screen-reader label. */
   gm: string;
@@ -30,7 +32,7 @@ export function GmNotes({ locationId, token, gm }: {
     setNotes(null); setDraft(null); setError(null);
     if (locationId === undefined) return;
     asked.current = locationId;
-    fetch(`/api/locations/${locationId}/gm-notes`, { headers: { Authorization: `Bearer ${token}` } })
+    fetch(`/api/${kind}/${locationId}/gm-notes`, { headers: { Authorization: `Bearer ${token}` } })
       .then(async (r) => {
         const body = await r.json().catch(() => ({}));
         if (asked.current !== locationId) return;
@@ -38,13 +40,13 @@ export function GmNotes({ locationId, token, gm }: {
         setNotes(String(body.notes ?? ''));
       })
       .catch(() => { if (asked.current === locationId) setError('Could not load the notes.'); });
-  }, [locationId, token]);
+  }, [locationId, kind, token]);
 
   const save = async () => {
     if (draft === null || locationId === undefined) return;
     setSaving(true); setError(null);
     try {
-      const r = await fetch(`/api/locations/${locationId}/gm-notes`, {
+      const r = await fetch(`/api/${kind}/${locationId}/gm-notes`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ notes: draft }),

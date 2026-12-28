@@ -47,3 +47,16 @@ describe('a GAME tab folder', () => {
     expect(screen.queryByText('PAY_PLAYERS')).toBeNull();
   });
 });
+
+it('one that starts shut, in a box of its own with a note, opens and stays open (2026-12-27)', async () => {
+  const draw = () => render(<GameFolder boxed startShut id="tidy" name="TIDY" note="2 LEFT"><span>INSIDE</span></GameFolder>), name = () => screen.getByRole('button', { name: 'TIDY' });
+  const first = draw();
+  expect(screen.queryByText('INSIDE')).toBeNull();
+  expect(name()).toHaveAttribute('aria-expanded', 'false');
+  expect(name()).toHaveTextContent('▸ TIDY2 LEFT');
+  await userEvent.click(name());
+  expect(screen.getByText('INSIDE')).toBeInTheDocument();
+  first.unmount();
+  draw();
+  expect(name()).toHaveTextContent('▾ TIDY');
+});

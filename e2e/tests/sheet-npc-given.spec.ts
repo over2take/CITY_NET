@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, spellLine } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, spellLine, clearMap, openNpc } from './helpers';
 
 // An NPC the GM gives a player, played and not changed (the user, 2026-12-15): the GM grants a friendly Ogre Mage to the players; the
 // player opens it from its token, its Bow's HIT worked out (+3), FIREs, CASTs Gale from its slots, the log saying it by the Ogre's
@@ -9,6 +9,7 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
   test.setTimeout(150_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Givengrove${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }] }],
@@ -34,10 +35,7 @@ test('a player plays the NPC the GM gave them: worked-out rolls, FIRE and CAST o
 
   // The GM: the Ogre's token, EDIT, PLAYER_CONTROL to ALL PLAYERS.
   const pickOut = async (p: typeof page) => {
-    await p.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-    const list = p.locator('.quick-access-panel');
-    if (!(await list.getByText(ogre, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-    await list.getByText(ogre, { exact: true }).click();
+    await openNpc(p, ogre);
   };
   // ID.EXE, opened with the token, leaves the dashboard's EDIT clear (2026-12-17).
   await page.setViewportSize({ width: 1280, height: 900 });

@@ -1,9 +1,16 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { makeTestDb, all, run } from './helpers/testDb.js';
 import roadsRouteFactory from '../routes/roads.js';
+
+const require_ = createRequire(import.meta.url);
 
 const ADMIN_TOKEN = jwt.sign(
   { id: 1, username: 'testadmin', role: 'admin', isTemporary: false },
@@ -89,6 +96,17 @@ describe('POST /api/roads', () => {
     expect(rows[0].width).toBe(4);
   });
 
+  it('keeps the mark of a City Gen 2.0 road, and gives none to any other', async () => {
+    const at = (x1, more) => ({ x1, z1: 0, x2: x1 + 10, z2: 0, width: 4, ...more });
+    await request(app)
+      .post('/api/roads')
+      .set('Authorization', `Bearer ${ADMIN_TOKEN}`)
+      .send([at(0, { joined: 1 }), at(10), at(20, { joined: 0 }), at(30, { joined: 'yes' })]);
+
+    const res = await request(app).get('/api/roads');
+    expect(res.body.map(r => [r.x1, r.joined])).toEqual([[0, 1], [10, 0], [20, 0], [30, 1]]);
+  });
+
   it('returns 401 without a token', async () => {
     const res = await request(app)
       .post('/api/roads')
@@ -148,5 +166,35 @@ describe('DELETE /api/roads', () => {
   it('returns 401 without a token', async () => {
     const res = await request(app).delete('/api/roads');
     expect(res.status).toBe(401);
+  });
+});
+
+// ─── An existing server ───────────────────────────────────────────────────────
+
+describe('a database from before roads had a mark', () => {
+  it('gets the column when db.js opens it, and its roads keep the look they have', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'citynet-roads-'));
+    try {
+      const script = `
+        process.env.DB_PATH = ${JSON.stringify(path.join(dir, 'city.db'))};
+        console.log = () => {}; console.warn = () => {};
+        const sqlite3 = require(${JSON.stringify(require_.resolve('sqlite3'))});
+        const old = new sqlite3.Database(process.env.DB_PATH);
+        old.serialize(() => {
+          old.run('CREATE TABLE roads (id INTEGER PRIMARY KEY AUTOINCREMENT, x1 REAL NOT NULL, z1 REAL NOT NULL, x2 REAL NOT NULL, z2 REAL NOT NULL, width REAL DEFAULT 4)');
+          old.run('INSERT INTO roads (x1, z1, x2, z2, width) VALUES (0, 0, 10, 0, 6)');
+        });
+        old.close(() => {
+          const db = require(${JSON.stringify(require_.resolve('../db.js'))});
+          db.all('SELECT x2, width, joined FROM roads', (err, rows) => {
+            // Exit rather than close: db.js's other startup work may still be queued.
+            process.stdout.write(JSON.stringify({ err: err && err.message, rows }), () => process.exit(0));
+          });
+        });`;
+      const out = JSON.parse(execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 60000 }));
+      expect(out).toEqual({ err: null, rows: [{ x2: 10, width: 6, joined: 0 }] });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

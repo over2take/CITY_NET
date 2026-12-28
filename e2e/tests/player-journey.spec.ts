@@ -43,11 +43,11 @@ test('a player makes a character on a custom game, and gets what the GM gives an
   const playerContext = await browser.newContext({ baseURL: info.project.use.baseURL });
   const playerPage = await playerContext.newPage();
   await signInAsPlayer(playerPage, player);
-  await expect(playerPage.getByRole('button', { name: 'WOUNDS', exact: true })).toBeVisible();
 
   // Their sheet, made the first time it opens, is the system's: its name, its stats, its formula.
   await playerPage.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await playerPage.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
+  await expect(playerPage.getByTitle('click to open WOUNDS')).toBeVisible({ timeout: 15_000 });
   await expect(playerPage.getByText(`LANTERNFALL${again.toUpperCase()}`, { exact: true })).toBeVisible();
   // The name on the CHARACTER tab, the numbers on STATS.
   await sheetTab(playerPage, 'CHARACTER');

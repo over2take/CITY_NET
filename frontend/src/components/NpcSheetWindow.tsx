@@ -17,14 +17,21 @@ import { actsOn, gmActsOn, restsOn, rollsOn, type Which } from '../sheets/playSh
 import { WhichTokens, type TokenAsked } from './WhichTokens';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
 import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
-import { npcInitiativePortrait } from '../modules/initiative/npcPortrait';
+import { CropWindow } from './CropWindow';
+import { NpcToken } from './NpcToken';
+import { besidePortrait } from '../utils/portraitCrop';
+import { npcInitiativePortrait, type TrackerFace } from '../modules/initiative/npcPortrait';
 import { canImport, canImportNpc } from '../sheets/importable';
 import { themeRoot } from '../utils/themeRoot';
+import { RHOMBUS_LOOK, type TokenLook } from '../utils/tokenLook';
 
 // Admin view/edit of an NPC or player sheet. Unlike the player window
 // (socket-based, self-only), this goes through the admin REST routes:
 // NPC mode:    GET/PUT /api/sheets/npcs/:id
 // player mode: GET/PUT /api/sheets/user/:username (set playerUsername)
+
+/** A title bar's button whose strip is open: read on the bar's green as on its black. */
+const PRESSED: React.CSSProperties = { background: 'var(--green)', color: 'var(--black)', outline: '1px solid var(--black)', outlineOffset: '-3px' };
 
 interface NpcSheetWindowProps {
   /** A linked field (HP, cash) opens the window that owns it: the character's health, a player's bank. */
@@ -43,8 +50,11 @@ interface NpcSheetWindowProps {
   /** When provided, the window re-fetches on dataUpdated so linked token HP
    *  stays live (attacks, HIT_POINTS edits). */
   socket?: any;
+  /** How this map draws tokens, for TOKEN, and the side of the one it was opened from. */
+  look?: TokenLook;
+  side?: 'enemy' | 'friendly';
   /** When provided, a ROLL INIT button appears in the title bar. */
-  onRollInitiative?: (portraitUrl: string | undefined) => void;
+  onRollInitiative?: (face: TrackerFace) => void;
   /**
    * The NPC's token, when the sheet was opened from one: its roll buttons then roll as the NPC,
    * from its own sheet, named in the log (4b5b4). Before, the GM could not roll from an NPC sheet.
@@ -52,7 +62,7 @@ interface NpcSheetWindowProps {
   locationId?: number;
 }
 
-export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headshots = ALL_HEADSHOTS, pos, setPos, onClose, socket, onRollInitiative, locationId, onOpenLink }: NpcSheetWindowProps) {
+export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headshots = ALL_HEADSHOTS, pos, setPos, onClose, socket, onRollInitiative, locationId, onOpenLink, look = RHOMBUS_LOOK, side }: NpcSheetWindowProps) {
   const apiPath = playerUsername
     ? `/api/sheets/user/${encodeURIComponent(playerUsername)}`
     // The token it was opened from (2026-12-22): one sheet can be on several, and its health, armor and conditions are that one's.
@@ -83,6 +93,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   const [reloadKey, setReloadKey] = useState(0);
   const [ruleSettings, setRuleSettings] = useState<{ key: string; value: string }[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [tokenOpen, setTokenOpen] = useState(false);
   const [pickerIndex, setPickerIndex] = useState(0);
   const pendingSaves = useRef<Map<string, { timer: ReturnType<typeof setTimeout>; save: () => Promise<void> }>>(new Map());
   // Which character's sheet this is, sent with a change to a player's: they may be playing another by the time it lands.
@@ -208,10 +219,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
     });
     if (res.ok) {
       const { portrait_url } = await res.json();
-      setSheet(prev => (prev ? { ...prev, portrait_url } : prev));
+      setSheet(prev => (prev ? { ...prev, portrait_url, portrait_crop: null } : prev));
     }
   }, [npcId, playerUsername, token]);
 
+  const [cropping, setCropping] = useState(false);
   const handleSetStockPortrait = useCallback(async (url: string) => {
     const res = await fetch(`/api/sheets/portrait-url`, {
       method: 'POST',
@@ -219,7 +231,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
       body: JSON.stringify(playerUsername ? { username: playerUsername, url } : { npc_id: npcId, url }),
     });
     if (res.ok) {
-      setSheet(prev => (prev ? { ...prev, portrait_url: url } : prev));
+      setSheet(prev => (prev ? { ...prev, portrait_url: url, portrait_crop: null } : prev));
     }
   }, [npcId, playerUsername, token]);
 
@@ -258,7 +270,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
               title="Roll 1d20 and add to initiative (appended to bottom)"
               className="win95-close-btn"
               style={{ fontSize: '9px', width: 'auto', padding: '0 5px' }}
-              onClick={() => onRollInitiative(npcInitiativePortrait(sheet?.portrait_url, sheet?.data?.portrait_shadow_filter as number | undefined))}
+              onClick={() => onRollInitiative(npcInitiativePortrait(sheet?.portrait_url, sheet?.data?.portrait_shadow_filter as number | undefined, sheet?.portrait_crop))}
             >
               ROLL INIT
             </button>
@@ -267,16 +279,28 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             <button
               title="Choose a stock NPC headshot"
               className="win95-close-btn"
-              style={{ fontSize: '9px', width: 'auto', padding: '0 5px', background: pickerOpen ? 'color-mix(in srgb, var(--green) 12%, transparent)' : undefined }}
+              style={{ fontSize: '9px', width: 'auto', padding: '0 5px', ...(pickerOpen ? PRESSED : {}) }}
               onClick={() => {
                 if (!pickerOpen && sheet?.portrait_url) {
                   const idx = headshots.indexOf(sheet.portrait_url);
                   if (idx !== -1) setPickerIndex(idx);
                 }
                 setPickerOpen(o => !o);
+                setTokenOpen(false);
               }}
             >
               HEADSHOTS
+            </button>
+          )}
+          {!playerUsername && (
+            <button
+              title="Its token's color and ring"
+              aria-expanded={tokenOpen}
+              className="win95-close-btn"
+              style={{ fontSize: '9px', width: 'auto', padding: '0 5px', ...(tokenOpen ? PRESSED : {}) }}
+              onClick={() => { setTokenOpen(o => !o); setPickerOpen(false); }}
+            >
+              TOKEN
             </button>
           )}
           {template && (
@@ -324,6 +348,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
           >{'>'}</button>
         </div>
       )}
+      {tokenOpen && !playerUsername && sheet && (
+        <NpcToken key={npcId} authToken={token} npcId={npcId} side={side} look={look} color={sheet.token_color ?? null}
+          onColor={(token_color) => setSheet(prev => (prev ? { ...prev, token_color } : prev))}
+          who={{ name: String(sheet.data.name || npcLabel), portrait_url: sheet.portrait_url, portrait_crop: sheet.portrait_crop, shadow: shadowFilter }} />
+      )}
       {which && (
         <WhichTokens what={(which.rest ? template?.resting?.rests.find((r) => r.id === which.rest)?.name ?? 'REST' : 'RECOVERY DICE').toUpperCase()} tokens={which.tokens} several={!!which.rest}
           onPick={(ids) => { which.again(ids); setWhich(null); }} onCancel={() => setWhich(null)} />
@@ -341,7 +370,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
         <SheetRenderer
           template={template}
           data={sheet.data}
-          portraitUrl={sheet.portrait_url}
+          portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop}
           onFieldChange={handleFieldChange}
           onOpenLink={onOpenLink}
           // GM-only in both modes: the GM sets the values a system keeps for the GM.
@@ -353,6 +382,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             onRollAbility: (formula: string, label: string) => socket.emit('rollAbility', { formula, label, location_id: locationId }),
           } : {})}
           onPortraitUpload={handlePortraitUpload}
+          onCropPortrait={() => setCropping(true)}
           portraitShadow={shadowFilter}
           // The vitals box on a player's sheet in the GM's view (8s3d2), the GM's sign-in sent; none on an NPC's.
           vitals={playerUsername && sheet.token !== undefined
@@ -374,6 +404,11 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
         </div>
       )}
     </DraggableWindow>
+    {cropping && sheet?.portrait_url && (
+      <CropWindow key={sheet.portrait_url} authToken={token} name={playerUsername ?? npcLabel} at={besidePortrait(pos)} onClose={() => setCropping(false)}
+        whose={playerUsername ? `?username=${encodeURIComponent(playerUsername)}` : `?npc_id=${npcId}`}
+        onSaved={(portrait_crop) => setSheet((prev) => (prev ? { ...prev, portrait_crop } : prev))} />
+    )}
     {fillingIn && playerUsername && socket && (
       <FillInForThemWindow key={playerUsername} token={token} socket={socket} username={playerUsername} pos={fillInPos} setPos={setFillInPos} onClose={() => setFillingIn(false)} />
     )}

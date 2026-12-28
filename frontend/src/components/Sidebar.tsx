@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { setSidebarEdge } from './windowFocus';
 import { createPortal } from 'react-dom';
 import { themeRoot } from '../utils/themeRoot';
 import { navControls } from '../utils/navControls';
@@ -12,11 +13,17 @@ import { CityDataBaseMenu } from './CityDatabase';
 import type { CustomDie, AttackVehicle } from '../types';
 import { InitiativeWindow } from '../modules/initiative';
 import { InitiativeNavPanel } from '../modules/initiative/components/InitiativeNavPanel';
+import type { Bridge } from '../utils/bridges';
 import { isUserDefinedName, getStructLabel, zoomTo } from '../utils/locationHelpers';
+import { isToken } from '../utils/tokenControl';
+import { standAt, type Decks } from '../utils/decks';
 import { CurrencyIcon } from './BankWindows';
 import { THEMES } from '../theme/themes';
 import { MapSlowHelp } from './MapSlowHelp';
-import { FontPicker, TextSizePicker } from './FontPicker';
+import { FontPicker, TextSizePicker, TokenAnimationPicker } from './FontPicker';
+import type { OnOff } from '../hooks/useTokensMove';
+import { RenderDistancePicker } from './RenderDistance';
+import type { RenderDistance } from '../utils/renderDistance';
 import type { ThemeName } from '../theme/themes';
 import { getTemplate } from '../sheets';
 import { useWords, asLabel } from '../sheets/words';
@@ -152,10 +159,12 @@ function CheckUpdateButton({ token }: { token: string }) {
 interface NavControlsMenuProps {
   onToggleHelp: (val: boolean) => void;
   view: string;
+  onWalk?: () => void;
+  onFoot?: boolean;
 }
 
-/** How to move, on the map being looked at (utils/navControls.ts): a battle map isn't turned, and its ⌂ shows all of it. */
-export function NavControlsMenu({ onToggleHelp, view }: NavControlsMenuProps) {
+/** How to move, on the map being looked at (utils/navControls.ts): a battle map isn't turned, and its ⌂ shows all of it. `onFoot` at eye level. */
+export function NavControlsMenu({ onToggleHelp, view, onWalk, onFoot }: NavControlsMenuProps) {
   return (
     <div className="panel sidebar-panel">
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -163,12 +172,19 @@ export function NavControlsMenu({ onToggleHelp, view }: NavControlsMenuProps) {
         <button onClick={() => onToggleHelp(false)} className="close-btn" style={{ position: 'static' }}>◀</button>
       </header>
       <div style={{ fontSize: '0.75rem', lineHeight: '1.6' }}>
-        {navControls(view).map(({ name, how }) => (
+        {navControls(view, onFoot).map(({ name, how }) => (
           <div key={name} style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
             <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>{name}</span>
             {how.map((line) => <div key={line}>{line}</div>)}
           </div>
         ))}
+        {onWalk && !onFoot && <button type="button" className="nav-last" onClick={onWalk} aria-label="JACK_IN">
+          <span>JACK_IN</span>
+          {/* Health Icons' ppe-goggles (healthicons.org), in the public domain (CC0). Seen while the mouse is on it. */}
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" style={{ stroke: 'none' }} aria-hidden="true">
+            <path fillRule="evenodd" clipRule="evenodd" d="M4 15.866a1 1 0 0 1-.1-.066l-.238-.179a4 4 0 0 1-1.372-4.53l.618-1.754A8 8 0 0 1 10.452 4h3.31a8 8 0 0 1 7.675 5.743l.435 1.477a4 4 0 0 1-1.438 4.33l-.334.25a1 1 0 0 1-.1.066v.555A3.58 3.58 0 0 1 16.42 20h-.078a4.17 4.17 0 0 1-3.705-2.26l-.02-.039a.673.673 0 0 0-1.204.016A4.04 4.04 0 0 1 7.777 20H7.6A3.6 3.6 0 0 1 4 16.4zm.794-5.863A6 6 0 0 1 10.452 6h3.31a6 6 0 0 1 5.756 4.307l.435 1.478a2 2 0 0 1-.215 1.613A5 5 0 0 0 15 10H9a5 5 0 0 0-4.717 3.336a2 2 0 0 1-.107-1.58zM10 11.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5" />
+          </svg>
+        </button>}
       </div>
     </div>
   );
@@ -202,9 +218,11 @@ interface CharacterControlsMenuProps {
   isEnemyVehiclesOpen?: boolean;
   setIsEnemyVehiclesOpen?: (v: boolean) => void;
   gameSystem?: string;
+  /** TOKEN_RING (TokenRing.tsx), where the table's tokens are photos. */
+  tokenRing?: React.ReactNode;
 }
 
-export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedLocation, setSelectedLocation, refreshLocations, token, userName, locations, socketRef, syncRhombusToDB, view, activeBattleMapData, measureMode, setMeasureMode, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, gameSystem }: CharacterControlsMenuProps) {
+export function CharacterControlsMenu({ tokenRing, rhombusState, setRhombusState, selectedLocation, setSelectedLocation, refreshLocations, token, userName, locations, socketRef, syncRhombusToDB, view, activeBattleMapData, measureMode, setMeasureMode, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, gameSystem }: CharacterControlsMenuProps) {
   const userRhombus = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName && (
     view === 'battle_map' && activeBattleMapData
       ? (l.battle_map_id == activeBattleMapData.locationId && l.floor_index == activeBattleMapData.currentFloorIndex)
@@ -290,6 +308,8 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
           />
         </div>
 
+        {tokenRing}
+
         {/* 3 — Remove */}
         {userRhombus && (
           <button className="upload-btn danger-btn" onClick={() => removeRhombus(userRhombus.id)} style={{ width: '100%', fontSize: '0.65rem' }}>REMOVE_MY_TOKEN</button>
@@ -363,9 +383,15 @@ interface SystemInfoMenuProps {
   /** The person's TEXT SIZE (2026-12-18, sheets/textSize.ts), under FONT. */
   textSize?: string;
   onTextSizeChange?: (size: string) => void;
+  /** Whether tokens move on their map (hooks/useTokensMove.ts), under TEXT SIZE. */
+  tokenAnimation?: OnOff;
+  onTokenAnimationChange?: (value: OnOff) => void;
+  /** How far their city map is drawn (utils/renderDistance.ts), over MAP SLOW?. */
+  renderDistance?: RenderDistance;
+  onRenderDistanceChange?: (distance: RenderDistance) => void;
 }
 
-export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange }: SystemInfoMenuProps) {
+export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, tokenAnimation, onTokenAnimationChange, renderDistance, onRenderDistanceChange }: SystemInfoMenuProps) {
   let isPrimaryAdmin = false;
   if (token) { try { isPrimaryAdmin = !JSON.parse(atob(token.split('.')[1])).isTemporary; } catch { } }
 
@@ -408,6 +434,8 @@ export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange, f
         </div>
         {onFontChange && font && <FontPicker font={font} onChange={onFontChange} />}
         {onTextSizeChange && textSize && <TextSizePicker size={textSize} onChange={onTextSizeChange} />}
+        {onTokenAnimationChange && tokenAnimation && <TokenAnimationPicker value={tokenAnimation} onChange={onTokenAnimationChange} />}
+        {onRenderDistanceChange && renderDistance && <RenderDistancePicker distance={renderDistance} onChange={onRenderDistanceChange} />}
         {/* A slow map's likely cause and its fix, and the warning's setting (2026-10-31). */}
         <MapSlowHelp />
         <div style={{ borderTop: '1px solid var(--dark-green)', paddingTop: '15px', fontSize: '0.7rem' }}>
@@ -995,16 +1023,28 @@ interface QuickAccessMenuProps {
   setIsOpen: (v: boolean) => void;
   view: string;
   activeUsers: any[];
+  /** The map's raised roads: a token on one is found up there. */
+  decks?: Decks;
+  /** The map's bridges, listed as its buildings are once someone has said something about them. */
+  bridges?: Bridge[];
+  selectedBridge?: Bridge;
+  onSelectBridge?: (bridge: Bridge) => void;
 }
 
-export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation, isOpen, setIsOpen, view, activeUsers }: QuickAccessMenuProps) {
+/** What a row of QUICK_ACCESS says and does. */
+interface QuickRow { key: React.Key; name: string; isDanger: unknown; isFavorite: unknown; selected: boolean; select: () => void; zoom: () => void }
+
+export function QuickAccessMenu({
+  locations, onSelect, onZoom, selectedLocation, isOpen, setIsOpen, view, activeUsers, decks = null, bridges = [], selectedBridge, onSelectBridge,
+}: QuickAccessMenuProps) {
   const [showDanger, setShowDanger] = useState(false);
   const [showStarred, setShowStarred] = useState(false);
   const [showDistricts, setShowDistricts] = useState(false);
   const [showOthers, setShowOthers] = useState(false);
 
   const filteredLocations = locations.filter((l: any) => {
-    if (l.shape === 'enemy_rhombus' || l.battle_map_id != null) return false;
+    // No NPC, whichever side it is on: a friendly listed and an enemy not said which it was (the user, 2026-12-27).
+    if (l.shape === 'enemy_rhombus' || l.shape === 'friendly_rhombus' || l.battle_map_id != null) return false;
     if (l.shape === 'rhombus' && !activeUsers?.some((u: any) => u.userName === l.owner)) return false;
     return true;
   });
@@ -1030,21 +1070,36 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
   const danger = definedLocations.filter((l: any) => l.isDanger);
   const starred = definedLocations.filter((l: any) => l.isFavorite);
   const others = definedLocations.filter((l: any) => !l.isDanger && !l.isFavorite && !l.district_name);
+  // After the buildings, by the same rule: a name or a description puts one here.
+  const definedBridges = bridges.filter(({ row }) => row.name || row.description);
+  const dangerBridges = definedBridges.filter(({ row }) => row.isDanger);
+  const starredBridges = definedBridges.filter(({ row }) => row.isFavorite && !row.isDanger);
+  const otherBridges = definedBridges.filter(({ row }) => !row.isDanger && !row.isFavorite);
 
   // Rows drawn by a function, not a component made here: that was a new one at each render, so its rows were replaced, and a click with
   // a render between press and release was lost (2026-12-22, seen on CI).
-  const listItem = (loc: any) => (
-    <div key={loc.id} className={`list-item ${selectedLocation?.id === loc.id ? 'selected' : ''}`} onClick={() => onSelect(loc)} style={{ cursor: 'pointer', paddingLeft: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+  const row = (r: QuickRow) => (
+    <div key={r.key} className={`list-item ${r.selected ? 'selected' : ''}`} onClick={r.select} style={{ cursor: 'pointer', paddingLeft: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {!!loc.isDanger && <span style={{ color: 'var(--danger)', marginRight: '5px' }}>!</span>}
-        {!!loc.isFavorite && <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="#ff7b00" style={{marginRight:'5px',verticalAlign:'middle',flexShrink:0}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>}
-        {isUserDefinedName(loc.name) ? loc.name : getStructLabel(loc)}
+        {!!r.isDanger && <span style={{ color: 'var(--danger)', marginRight: '5px' }}>!</span>}
+        {!!r.isFavorite && <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="#ff7b00" style={{marginRight:'5px',verticalAlign:'middle',flexShrink:0}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>}
+        {r.name}
       </span>
       {view !== 'battle_map' && (
-        <button className="utility-btn" onClick={(e) => { e.stopPropagation(); onZoom(zoomTo([loc, ...locations.filter((l: any) => l.parent_id === loc.id)])); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', marginLeft: '5px' }}>◎</button>
+        <button className="utility-btn" onClick={(e) => { e.stopPropagation(); r.zoom(); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', marginLeft: '5px' }}>◎</button>
       )}
     </div>
   );
+  const listItem = (loc: any) => row({
+    key: loc.id, name: isUserDefinedName(loc.name) ? loc.name : getStructLabel(loc), isDanger: loc.isDanger, isFavorite: loc.isFavorite,
+    selected: selectedLocation?.id === loc.id, select: () => onSelect(loc),
+    zoom: () => onZoom(zoomTo(isToken(loc) ? [{ ...loc, y: standAt(decks, loc.y || 0, loc.x, loc.z) }] : [loc, ...locations.filter((l: any) => l.parent_id === loc.id)])),
+  });
+  // A bridge can have the id of a building, so its rows go by both.
+  const bridgeItem = (b: Bridge) => row({
+    key: `bridge-${b.id}`, name: b.label, isDanger: b.row.isDanger, isFavorite: b.row.isFavorite,
+    selected: selectedBridge?.id === b.id, select: () => onSelectBridge?.(b), zoom: () => onZoom(zoomTo([b.box])),
+  });
 
   return (
     <div className="panel quick-access-panel">
@@ -1058,20 +1113,20 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
         onClick={() => onZoom({ pos: [0, 0, 0], size: 80 })}
       >⌂ {view === 'battle_map' ? 'SHOW_WHOLE_MAP' : 'RETURN_TO_ORIGIN'}</button>
       <div className="location-list" style={{ maxHeight: 'calc(100vh - 250px)' }}>
-        {danger.length > 0 && (
+        {danger.length + dangerBridges.length > 0 && (
           <>
             <h4 className="category-header danger-text" onClick={() => setShowDanger(!showDanger)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showDanger ? '▼' : '▶'}</span>!! CRITICAL_SITES ({danger.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showDanger ? '▼' : '▶'}</span>!! CRITICAL_SITES ({danger.length + dangerBridges.length})
             </h4>
-            {showDanger && danger.map((loc: any) => listItem(loc))}
+            {showDanger && [...danger.map(listItem), ...dangerBridges.map(bridgeItem)]}
           </>
         )}
-        {starred.length > 0 && (
+        {starred.length + starredBridges.length > 0 && (
           <>
             <h4 className="category-header starred-text" onClick={() => setShowStarred(!showStarred)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showStarred ? '▼' : '▶'}</span><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{marginRight:'5px',verticalAlign:'middle'}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg> PRIORITY_NODES ({starred.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showStarred ? '▼' : '▶'}</span><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{marginRight:'5px',verticalAlign:'middle'}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg> PRIORITY_NODES ({starred.length + starredBridges.length})
             </h4>
-            {showStarred && starred.map((loc: any) => listItem(loc))}
+            {showStarred && [...starred.map(listItem), ...starredBridges.map(bridgeItem)]}
           </>
         )}
         {Object.keys(districts).length > 0 && (
@@ -1092,15 +1147,15 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
             ))}
           </>
         )}
-        {others.length > 0 && (
+        {others.length + otherBridges.length > 0 && (
           <>
             <h4 className="category-header" onClick={() => setShowOthers(!showOthers)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showOthers ? '▼' : '▶'}</span>DEFINED_STRUCTURES ({others.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showOthers ? '▼' : '▶'}</span>DEFINED_STRUCTURES ({others.length + otherBridges.length})
             </h4>
-            {showOthers && others.map((loc: any) => listItem(loc))}
+            {showOthers && [...others.map(listItem), ...otherBridges.map(bridgeItem)]}
           </>
         )}
-        {definedLocations.length === 0 && Object.keys(districts).length === 0 && (
+        {definedLocations.length + definedBridges.length === 0 && Object.keys(districts).length === 0 && (
           <p style={{ fontSize: '0.7rem', opacity: 0.5 }}>NO_DEFINED_DATA_POINTS</p>
         )}
       </div>
@@ -1111,11 +1166,24 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
 
 interface SidebarProps {
+  /** A map is loading; the GM asked for one; the server did it, or did not (hooks/useMapData). */
+  mapBusy?: boolean;
+  onMapLoading?: (name: string) => void;
+  onMapPlaced?: () => void;
+  onMapRefused?: (lost: boolean) => void;
   activeMenu: string;
   setActiveMenu: (v: any) => void;
   locations: any[];
   onSelect: (loc: any) => void;
   onZoom: (target: any) => void;
+  onWalk?: () => void;
+  onFoot?: boolean;
+  /** The map's raised roads, to find a token on one. */
+  decks?: Decks;
+  /** The map's bridges, for QUICK_ACCESS, and the one that's picked. */
+  bridges?: Bridge[];
+  selectedBridge?: Bridge;
+  onSelectBridge?: (bridge: Bridge) => void;
   selectedLocation: any;
   userName: string;
   token: string;
@@ -1143,8 +1211,6 @@ interface SidebarProps {
   syncRhombusToDB: (s: any) => void;
   view: string;
   activeBattleMapData: any;
-  isHitPointsOpen: boolean;
-  setIsHitPointsOpen: (v: boolean) => void;
   activeUsers: any[];
   setIsDiceTrayOpen: (v: any) => void;
   setNotification: (msg: string) => void;
@@ -1187,12 +1253,20 @@ interface SidebarProps {
   onFontChange?: (font: string) => void;
   textSize?: string;
   onTextSizeChange?: (size: string) => void;
+  /** Whether tokens move on their map (hooks/useTokensMove.ts), under TEXT SIZE. */
+  tokenAnimation?: OnOff;
+  onTokenAnimationChange?: (value: OnOff) => void;
+  /** How far their city map is drawn (utils/renderDistance.ts), over MAP SLOW?. */
+  renderDistance?: RenderDistance;
+  onRenderDistanceChange?: (distance: RenderDistance) => void;
+  /** For CHARACTER_CONTROLS, where the table's tokens are photos. */
+  tokenRing?: React.ReactNode;
   customDice?: CustomDie[];
   onOpenCustomDieBuilder?: (die?: CustomDie) => void;
   onDeleteCustomDie?: (id: number | string) => void;
 }
 
-export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, isHitPointsOpen, setIsHitPointsOpen, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight }: SidebarProps) {
+export function Sidebar({ tokenRing, tokenAnimation, onTokenAnimationChange, activeMenu, setActiveMenu, locations, onSelect, onZoom, onWalk, onFoot, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, renderDistance, onRenderDistanceChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight, mapBusy, onMapLoading, onMapPlaced, onMapRefused }: SidebarProps) {
   /** The rail label under the pointer, positioned from the button it belongs to. */
   const [railTip, setRailTip] = useState<{ label: string; x: number; y: number } | null>(null);
   // A custom system's own words for the rail's labels; today's text otherwise.
@@ -1209,10 +1283,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
   const bankIcon = mainCurrency ? mainCurrency.icon ?? mainCurrency.symbol ?? 'credits' : currencyIcon;
   // A custom system with initiative off has no tracker button or panel (3b6a).
   const initiativeOn = parts('initiative');
-  // And with token health off, no HIT_POINTS button (3b6d).
-  const healthOn = parts('token_health');
   const characterControls = `${asLabel(word('character', 'singular', 'CHARACTER'))}_CONTROLS`;
-  const hitPoints = asLabel(word('hp', 'plural', 'HIT POINTS'));
   const userRhombus = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName && (
     view === 'battle_map' && activeBattleMapData
       ? (l.battle_map_id == activeBattleMapData.locationId && l.floor_index == activeBattleMapData.currentFloorIndex)
@@ -1220,6 +1291,18 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
   ));
   const isSelectedRhombus = selectedLocation?.shape === 'rhombus' || selectedLocation?.shape === 'enemy_rhombus' || selectedLocation?.shape === 'friendly_rhombus';
   const targetRhombus = isSelectedRhombus ? selectedLocation : userRhombus;
+
+  // Windows keep beside it (2026-12-27): told where it ends as its panel opens, not while that slides, or every window is moved 20 times.
+  const barRef = useRef<HTMLDivElement>(null);
+  const panelOpen = activeMenu !== 'none';
+  useLayoutEffect(() => {
+    const wide = (part: string) => barRef.current?.querySelector<HTMLElement>(part)?.offsetWidth ?? 0;
+    const tell = () => setSidebarEdge(wide('.icon-rail') + (panelOpen ? wide('.menu-content') + 1 : 0));
+    tell();
+    window.addEventListener('resize', tell);
+    return () => window.removeEventListener('resize', tell);
+  }, [panelOpen]);
+  useEffect(() => () => setSidebarEdge(0), []);
 
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const volumeHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1243,7 +1326,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
       // whatever the rest of the app is wearing. See utils/themeRoot.
       themeRoot(),
     )}
-    <div className={`sidebar ${activeMenu !== 'none' ? 'expanded' : ''}`}>
+    <div ref={barRef} className={`sidebar ${activeMenu !== 'none' ? 'expanded' : ''}`}>
       {/* One listener for the whole rail rather than handlers on fourteen buttons: the
           label a button wants is on the button, and the rail reads it on the way past. */}
       <div
@@ -1300,11 +1383,15 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
               <path d="m5.219 11.34l5.96-7.925a1.02 1.02 0 0 1 1.642 0l5.96 7.925c.292.388.292.932 0 1.32l-5.96 7.925a1.02 1.02 0 0 1-1.642 0L5.22 12.66a1.1 1.1 0 0 1 0-1.32" />
             </svg>
           </button>
-          {healthOn && <button className={`rail-btn ${isHitPointsOpen ? 'active' : ''}`} onClick={() => setIsHitPointsOpen(!isHitPointsOpen)} aria-label={hitPoints} data-tip={hitPoints}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          {/* Their sheet in one click, where the heart was (the user, 2026-12-27). Named by its window: CHARACTER_CONTROLS has a CHARACTER_SHEET too. */}
+          <button className={`rail-btn ${isSheetOpen ? 'active' : ''} ${newCharacterWaiting && !isSheetOpen ? 'unread-flash' : ''}`} onClick={() => setIsSheetOpen(!isSheetOpen)} aria-label="SHEET.EXE" aria-pressed={isSheetOpen} data-tip="CHARACTER_SHEET">
+            {/* Bootstrap Icons' file-earmark-person, and its -fill while the sheet is open. MIT License, copyright (c) 2019-2024 The Bootstrap Authors. */}
+            <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" style={{ stroke: 'none' }}>
+              {isSheetOpen
+                ? <path d="M9.293 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.707A1 1 0 0 0 13.707 4L10 .293A1 1 0 0 0 9.293 0M9.5 3.5v-2l3 3h-2a1 1 0 0 1-1-1M11 8a3 3 0 1 1-6 0a3 3 0 0 1 6 0m2 5.755V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-.245S4 12 8 12s5 1.755 5 1.755" />
+                : <path d="M11 8a3 3 0 1 1-6 0a3 3 0 0 1 6 0m3 6V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2M9.5 3A1.5 1.5 0 0 0 11 4.5h2v9.255S12 12 8 12s-5 1.755-5 1.755V2a1 1 0 0 1 1-1h5.5z" />}
             </svg>
-          </button>}
+          </button>
           <button
             className={`rail-btn ${activeMenu === 'dice_menu' ? 'active' : ''} ${hasUnseenRoll ? 'unread-flash' : ''}`}
             onClick={() => {
@@ -1448,11 +1535,11 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
       </div>
       <div className="menu-container">
         <div className="menu-content">
-          {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} />}
-          {activeMenu === 'quick_access' && <QuickAccessMenu locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
-          {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} />}
-          {activeMenu === 'character_controls' && <CharacterControlsMenu rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
-          {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} />}
+          {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} tokenAnimation={tokenAnimation} onTokenAnimationChange={onTokenAnimationChange} renderDistance={renderDistance} onRenderDistanceChange={onRenderDistanceChange} />}
+          {activeMenu === 'quick_access' && <QuickAccessMenu decks={decks} bridges={bridges} selectedBridge={selectedBridge} onSelectBridge={onSelectBridge} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
+          {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} onWalk={onWalk} onFoot={onFoot} />}
+          {activeMenu === 'character_controls' && <CharacterControlsMenu tokenRing={tokenRing} rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
+          {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} mapBusy={mapBusy} onLoading={onMapLoading} onPlaced={onMapPlaced} onRefused={onMapRefused} />}
           {activeMenu === 'dice_menu' && <DiceMenu userName={userName} token={token} writeToken={writeToken} locations={locations} socketRef={socketRef} rhombusState={rhombusState} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={setNotification} attackPending={attackPending} onCancelAttack={onCancelAttack} gameSystem={gameSystem} customDice={customDice} onOpenCustomDieBuilder={onOpenCustomDieBuilder} onDeleteCustomDie={onDeleteCustomDie} hasUnseenRoll={hasUnseenRoll} fight={attackFight} />}
           {activeMenu === 'initiative_tracker' && initiativeOn && (
             <InitiativeNavPanel
@@ -1460,6 +1547,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
               initiativeActive={!!initiativeActive}
               activeCombats={activeCombats || []}
               locations={locations}
+              bridges={bridges}
               onRollEnemies={onRollEnemies}
               onRollFriendlies={onRollFriendlies}
               onToggleTracker={onToggleInitiative}

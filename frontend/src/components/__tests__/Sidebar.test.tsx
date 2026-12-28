@@ -2,9 +2,11 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NavControlsMenu, SystemInfoMenu, DiceMenu, QuickAccessMenu, CharacterControlsMenu } from '../Sidebar';
+import { mapDecks } from '../../utils/decks';
+import { mapBridges } from '../../utils/bridges';
 
 vi.mock('../../assets/Credits.png', () => ({ default: 'credits.png' }));
 vi.mock('../CityDatabase', () => ({
@@ -33,6 +35,26 @@ describe('NavControlsMenu', () => {
     render(<NavControlsMenu onToggleHelp={vi.fn()} view="battle_map" />);
     expect(screen.getByText('PAN / MOVE VIEW')).toBeInTheDocument();
     expect(screen.queryByText('ROTATE / TILT VIEW')).toBeNull();
+  });
+
+  it('its last line is there only with somewhere to go', async () => {
+    const onWalk = vi.fn();
+    const { rerender } = render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" />);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    rerender(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={onWalk} />);
+    expect(screen.getAllByRole('button')[1]).toHaveAccessibleName('JACK_IN');
+    await userEvent.click(screen.getAllByRole('button')[1]);
+    expect(onWalk).toHaveBeenCalledTimes(1);
+  });
+
+  it('at eye level says only how to move there, and the map\'s again after', () => {
+    const { rerender } = render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={vi.fn()} onFoot />);
+    expect(screen.getByText('MOUSE ON / OFF')).toBeInTheDocument();
+    expect(screen.queryByText('ROTATE / TILT VIEW')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    rerender(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={vi.fn()} />);
+    expect(screen.getByText('ROTATE / TILT VIEW')).toBeInTheDocument();
+    expect(screen.queryByText('MOUSE ON / OFF')).toBeNull();
   });
 
   it('calls onToggleHelp(false) on back button click', async () => {
@@ -277,6 +299,65 @@ describe('QuickAccessMenu', () => {
     fireEvent.click(screen.getByText(/DEFINED_STRUCTURES/));
     for (const b of screen.getAllByText('◎')) fireEvent.click(b);
     expect(onZoom.mock.calls).toEqual([[{ pos: [10.5, 32, 20], size: 64 }], [{ pos: [90, 1, 20], size: 8 }]]);
+  });
+
+  it('◎ aims at a token up on the raised road it stands on, and picking its row still gives the row as it is (2026-12-24)', () => {
+    const [onZoom, onSelect] = [vi.fn(), vi.fn()];
+    const decks = mapDecks([{ id: 1, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 8, width: 6, ramp_length: 20, pillar_spacing: 12 }]);
+    const token = (id: number, name: string, z: number) => ({ id, name, shape: 'rhombus', owner: name, x: 30, y: 0.1, z, width: 2, height: 2, depth: 2 });
+    const locations = [token(1, 'Rook', 0), token(2, 'Vesper', 20), { ...token(3, 'Pier', 0), shape: 'box' }];
+    render(<QuickAccessMenu decks={decks} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[{ userName: 'Rook' }, { userName: 'Vesper' }]} />);
+    fireEvent.click(screen.getByText(/DEFINED_STRUCTURES/));
+    for (const b of screen.getAllByText('◎')) fireEvent.click(b);
+    expect(onZoom.mock.calls.map(([to]) => to.pos[1])).toEqual([expect.closeTo(9.25, 5), expect.closeTo(1.1, 5), expect.closeTo(1.1, 5)]);
+    fireEvent.click(screen.getByText('Rook'));
+    expect(onSelect).toHaveBeenCalledWith(locations[0]);
+  });
+
+  it('lists no NPC, enemy or friendly, starred and in a district too (2026-12-27)', () => {
+    const npc = (id: number, shape: string, more = {}) => makeLocation({ id, name: `NPC ${id}`, description: 'x', shape, ...more });
+    render(<QuickAccessMenu locations={[npc(1, 'enemy_rhombus'), npc(2, 'friendly_rhombus'), npc(3, 'friendly_rhombus', { isFavorite: 1 }), npc(4, 'friendly_rhombus', { district_name: 'Docks' }), makeLocation({ id: 5, name: 'Pier' })]}
+      onSelect={vi.fn()} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
+    for (const h of screen.queryAllByText(/DEFINED_STRUCTURES|STARRED|DISTRICTS/)) fireEvent.click(h);
+    expect(screen.getByText('Pier')).toBeInTheDocument();
+    expect(screen.queryByText(/NPC \d/)).toBeNull();
+    expect(screen.queryByText(/Docks/i)).toBeNull();
+  });
+
+  it('lists a bridge with a name or a description as a building is, picks it and aims at the middle of it (2026-12-24)', () => {
+    const [onSelect, onSelectBridge, onZoom] = [vi.fn(), vi.fn(), vi.fn()];
+    const bridge = (id: number, more: object) => ({
+      id, points: [{ x: 0, z: id * 10 }, { x: 60, z: id * 10 }], height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, isFavorite: 0, isDanger: 0, npcs: 'Someone', ...more,
+    });
+    const bridges = mapBridges([bridge(1, { name: 'Rustwater Span' }), bridge(2, { description: 'Leaks.' }), bridge(3, {}), bridge(4, { name: 'Gate Span', isDanger: 1 }), bridge(5, { name: 'Toll Span', isFavorite: 1 })], []);
+    const menu = (more: object = {}) => <QuickAccessMenu locations={[makeLocation({ id: 1 })]} onSelect={onSelect} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]}
+      bridges={bridges} onSelectBridge={onSelectBridge} {...more} />;
+    const { container, rerender } = render(menu());
+    for (const heading of [/CRITICAL_SITES \(1\)/, /PRIORITY_NODES \(1\)/, /DEFINED_STRUCTURES \(3\)/]) fireEvent.click(screen.getByText(heading));
+    const rows = () => [...container.querySelectorAll('.list-item')];
+    // After the buildings; one with only someone there is not listed, as a building isn't.
+    expect(rows().map((r) => r.textContent)).toEqual(['!Gate Span◎', 'Toll Span◎', 'GHOST_HQ◎', 'Rustwater Span◎', 'BRIDGE 2◎']);
+    fireEvent.click(screen.getByText('Rustwater Span'));
+    expect(onSelectBridge.mock.calls).toEqual([[bridges[0]]]);
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(within(rows()[3] as HTMLElement).getByText('◎'));
+    expect(onZoom.mock.calls).toEqual([[{ pos: [30, 2, 10], size: 66 }]]);
+    expect(onSelectBridge).toHaveBeenCalledTimes(1);
+    // A building and a bridge with the same number are not both picked.
+    const picked = () => rows().filter((r) => r.classList.contains('selected')).map((r) => r.textContent);
+    rerender(menu({ selectedBridge: bridges[0] }));
+    expect(picked()).toEqual(['Rustwater Span◎']);
+    rerender(menu({ selectedLocation: { id: 1 } }));
+    expect(picked()).toEqual(['GHOST_HQ◎']);
+  });
+
+  it('with only bridges to list is not empty, and with none that say anything is (2026-12-24)', () => {
+    const menu = (more: object) => <QuickAccessMenu locations={[]} onSelect={vi.fn()} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]}
+      bridges={mapBridges([{ id: 1, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, photo_url: '/a.png', ...more }], [])} />;
+    const { rerender } = render(menu({ description: 'Leaks.' }));
+    expect(screen.queryByText('NO_DEFINED_DATA_POINTS')).toBeNull();
+    rerender(menu({}));
+    expect(screen.getByText('NO_DEFINED_DATA_POINTS')).toBeInTheDocument();
   });
 
   it('a row pressed is still there when the app redraws before the release, so the click counts (2026-12-22)', () => {

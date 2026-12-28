@@ -85,6 +85,35 @@ describe('DAMAGE, HEAL and TEMP', () => {
     await vi.waitFor(() => expect(screen.queryByRole('spinbutton', { name: 'Temp HP' })).toBeNull());
   });
 
+  it('an amount typed while the last is still being answered is kept; one refused, or never answered, is back in the box unless another was typed (2026-12-27)', async () => {
+    const box = () => (amount() as HTMLInputElement).value;
+    let reply: (answer: unknown) => void = () => {}, fail = () => {};
+    draw();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((done, no) => { reply = done; fail = () => no(new Error('gone')); })));
+    const damage = async (n: string) => { await userEvent.clear(amount()); await userEvent.type(amount(), n); await userEvent.click(screen.getByRole('button', { name: 'DAMAGE' })); };
+    const answered = async (how: () => void) => { how(); await vi.waitFor(() => expect((screen.getByRole('button', { name: 'DAMAGE' }) as HTMLButtonElement).disabled).toBe(false)); };
+    const no = { ok: false, json: async () => ({ error: 'NO' }) };
+    await damage('8');
+    expect(box()).toBe('');
+    await userEvent.type(amount(), '20');
+    await answered(() => reply({ ok: true, json: async () => ({}) }));
+    expect(box()).toBe('20');
+    await damage('7');
+    await answered(() => reply(no));
+    expect(box()).toBe('7');
+    await damage('6');
+    await userEvent.type(amount(), '9');
+    await answered(() => reply(no));
+    expect(box()).toBe('9');
+    await damage('5');
+    await answered(fail);
+    expect(box()).toBe('5');
+    // Setting TEMP has nothing to do with it.
+    await userEvent.click(screen.getByRole('button', { name: 'Temp HP: 3. Click to set it' }));
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'Temp HP' }), '{Enter}');
+    expect(box()).toBe('5');
+  });
+
   it('a minus typed in TEMP is 0, in MAX nothing; a token stored below 0 before reads as none (2026-12-17)', async () => {
     draw({ token: { ...TOKEN, hp_temp: -4 } });
     await userEvent.click(screen.getByRole('button', { name: 'Temp HP: 0. Click to set it' }));

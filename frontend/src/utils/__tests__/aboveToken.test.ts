@@ -51,7 +51,11 @@ describe('reachOf', () => {
     expect(reachOf('player', sides, true, false)).toBeCloseTo(5.25);
     expect([reachOf('enemy', sides, false, true), reachOf('friendly', sides, false, false)]).toEqual([0.94, 1.2]);
     expect([reachOf('enemy', sides, true, false), reachOf('friendly', sides, true, false)]).toEqual([3.76, 4.8]);
-    expect((['enemy', 'friendly', 'player'] as const).map((k) => reachOf(k, sides, true, true))).toEqual([10, 10, 10]);
+    // With its health round it on a battle map, over that; and over a head that comes out higher still.
+    const over = (temp: number, photo?: number) => (['enemy', 'friendly', 'player'] as const).map((k) => reachOf(k, { ...sides, hp_temp: temp }, true, true, photo));
+    [5.508, 6.548, 6.998].forEach((edge, i) => expect(over(0)[i]).toBeCloseTo(edge));
+    [6.496, 7.536, 7.986].forEach((edge, i) => expect(over(5)[i]).toBeCloseTo(edge));
+    expect([over(0, 8.36)[2], over(5, 8.36)[2], over(5, 10.488)[2], reachOf('player', sides, true, false, 8.36), reachOf('player', sides, false, true, 2.64)].map((n) => n.toFixed(3))).toEqual(['9.348', '10.336', '10.488', '8.360', '2.640']);
   });
 });
 

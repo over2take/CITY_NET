@@ -180,8 +180,13 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
              FROM battle_maps bm
              JOIN locations l ON l.id = bm.location_id
              WHERE bm.location_id IN (${placeholders})
-             ORDER BY bm.location_id, bm.order_index`,
-            locationIds,
+             UNION ALL
+             SELECT bm.location_id, bm.designation, bm.order_index, COALESCE(o.name, 'BRIDGE')
+             FROM battle_maps bm
+             JOIN overpasses o ON -1 - o.id = bm.location_id
+             WHERE bm.location_id IN (${placeholders})
+             ORDER BY 1, 3`,
+            [...locationIds, ...locationIds],
             (err3, floors) => {
               const labelMap = { 'city:0': 'CITY MAP' };
               const byLoc = {};

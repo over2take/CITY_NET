@@ -57,3 +57,9 @@ export function seedFrom(input: string | number): number {
   if (Number.isSafeInteger(n) && n >= 0 && n < 4294967296) return n >>> 0;
   return hashString(trimmed);
 }
+
+/** A stable stage name isolates new generation steps from one another.
+ * Keep these names stable once a preset has shipped. */
+export function stageRng(seed: number, stage: string): Rng {
+  return seededRng(hashString(String(seed >>> 0) + ':' + stage));
+}

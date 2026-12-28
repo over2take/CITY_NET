@@ -3,6 +3,8 @@ const { jsonBody } = require('../middleware/jsonBody');
 const fs = require('fs');
 const path = require('path');
 const { uploadsPath } = require('../uploadsRoot');
+const { battlePlaceOf } = require('../bridges/battleMaps');
+const { deleteUnused } = require('../buildings/battleMapFiles');
 const crypto = require('crypto');
 const multer = require('multer');
 const { authenticate } = require('../middleware/auth');
@@ -33,8 +35,10 @@ const IMAGE_EXT = new Set([
   '.webm', '.mp4', '.m4v',
 ]);
 
-module.exports = (db, io, { emitUpdate }) => {
+/** The maps of buildings, or of bridges: the same but for the number they go by. */
+module.exports = (db, io, { emitUpdate }, kind = 'building') => {
   const router = express.Router({ mergeParams: true });
+  const placeIn = (req) => (kind === 'bridge' ? battlePlaceOf(req.params.id) : req.params.id);
 
   const uploadsDir = uploadsPath('battle_maps');
   if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
@@ -116,7 +120,7 @@ module.exports = (db, io, { emitUpdate }) => {
 
   // List maps for a specific location.
   router.get('/', (req, res) => {
-    db.all('SELECT * FROM battle_maps WHERE location_id = ? ORDER BY order_index ASC', [req.params.id], (err, rows) => {
+    db.all('SELECT * FROM battle_maps WHERE location_id = ? ORDER BY order_index ASC', [placeIn(req)], (err, rows) => {
       if (err) return res.status(500).json({ error: err.message });
       res.json(rows);
     });
@@ -201,7 +205,7 @@ module.exports = (db, io, { emitUpdate }) => {
     }
 
     const imageUrl = '/uploads/battle_maps/' + filename;
-    upsertMap(req.params.id, designation, imageUrl, res);
+    upsertMap(placeIn(req), designation, imageUrl, res);
   });
 
   // Assign an image that is already on the server to this location/designation.
@@ -216,7 +220,7 @@ module.exports = (db, io, { emitUpdate }) => {
     const filepath = path.join(uploadsDir, filename);
     if (!fs.existsSync(filepath)) return res.status(404).json({ error: 'Image not found on server' });
 
-    upsertMap(req.params.id, designation, imageUrl, res);
+    upsertMap(placeIn(req), designation, imageUrl, res);
   });
 
   router.delete('/:mapId', authenticate, (req, res) => {
@@ -226,15 +230,9 @@ module.exports = (db, io, { emitUpdate }) => {
       if (err) return res.status(500).json({ error: err.message });
       if (!row) return res.status(404).json({ error: 'Map not found' });
 
-      // Only delete the file if no other battle_map record references it.
-      db.get('SELECT COUNT(*) as cnt FROM battle_maps WHERE image_url = ? AND id != ?', [row.image_url, req.params.mapId], (err2, refRow) => {
-        if (!err2 && refRow && refRow.cnt === 0) {
-          const filePath = path.join(uploadsDir, path.basename(row.image_url));
-          if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        }
-
-        db.run('DELETE FROM battle_maps WHERE id = ?', [req.params.mapId], (err3) => {
-          if (err3) return res.status(500).json({ error: err3.message });
+      db.run('DELETE FROM battle_maps WHERE id = ?', [req.params.mapId], (err2) => {
+        if (err2) return res.status(500).json({ error: err2.message });
+        deleteUnused(db, [row.image_url], () => {
           emitUpdate();
           res.json({ message: 'Battle map deleted' });
         });

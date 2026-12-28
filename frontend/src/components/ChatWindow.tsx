@@ -18,9 +18,11 @@ interface ChatWindowProps {
   socket: any;
   token: string;
   isChatOpen: boolean;
+  /** A message not seen yet: its title blinks while it is minimized. */
+  news?: boolean;
 }
 
-export function ChatWindow({ pos, setPos, onClose, messages, activeUsers, userName, onSendMessage, notificationsEnabled, onToggleNotifications, isPrimaryAdmin, onGrantAccess, onRevokeAccess, onOpenPlayerInfo, socket, token, isChatOpen }: ChatWindowProps) {
+export function ChatWindow({ pos, setPos, onClose, messages, activeUsers, userName, onSendMessage, notificationsEnabled, onToggleNotifications, isPrimaryAdmin, onGrantAccess, onRevokeAccess, onOpenPlayerInfo, socket, token, isChatOpen, news }: ChatWindowProps) {
   const [inputText, setInputText] = useState('');
 
   const [activeTab, setActiveTab] = useState('GLOBAL');
@@ -193,6 +195,7 @@ export function ChatWindow({ pos, setPos, onClose, messages, activeUsers, userNa
         pos={pos}
         setPos={setPos}
         onClose={onClose}
+        news={news}
         windowStyle={{ maxWidth: 'none', width: '600px', height: '400px', minWidth: '400px', minHeight: '300px', resize: 'both', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
         contentStyle={{ maxHeight: 'none', padding: 0, flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
         notificationsEnabled={notificationsEnabled}

@@ -11,6 +11,8 @@ import { useWords } from '../../../sheets/words';
 import { useParts } from '../../../sheets/parts';
 
 interface Props {
+  /** A roll of theirs is waited for: its title blinks while it is minimized. */
+  news?: boolean;
   state: InitiativeState | null;
   activeCombats: ActiveCombat[];
   sceneKey: string | null;
@@ -52,7 +54,7 @@ export function InitiativeWindow(props: Props) {
 }
 
 function InitiativeTracker({
-  state, activeCombats, sceneKey, sceneLabel, isAdmin,
+  news, state, activeCombats, sceneKey, sceneLabel, isAdmin,
   onClose, onStart, onListCombats, onNext, onEnd, onRemove, onReorder,
   playerCombatantId, onJoin,
   inSidebar = false,
@@ -310,6 +312,7 @@ function InitiativeTracker({
   return (
     <DraggableWindow
       title={headerLabel}
+      news={news}
       pos={pos}
       setPos={setPos}
       onClose={onClose}

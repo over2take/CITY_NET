@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InitiativeNavPanel, sceneLabel } from '../components/InitiativeNavPanel';
 import type { ActiveCombat } from '../hooks/useInitiative';
+import { mapBridges } from '../../../utils/bridges';
 
 const locations = [
   { id: 42, name: 'Neon Plaza' },
@@ -155,6 +156,13 @@ describe('InitiativeNavPanel — active combats list', () => {
     expect(screen.getByRole('button', { name: '▶ CITY MAP · ROUND 3' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '▶ NEON PLAZA — GROUND FLOOR · ROUND 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '▶ WAREHOUSE — LEVEL 2 · ROUND 1' })).toBeInTheDocument();
+  });
+
+  it('a fight on a bridge nobody named has the number the map gives it (2026-12-24)', () => {
+    const bridges = mapBridges([3, 5].map((id) => ({ id, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, battle_maps: 1 })), []);
+    render(<InitiativeNavPanel {...baseProps({ bridges, activeCombats: [{ id: 3, scene_keys: ['-6:0', '42:0'], scene_labels: { '-6:0': 'BRIDGE — LOBBY', '42:0': 'NEON PLAZA — LOBBY' } }] })} />);
+    expect(screen.getByRole('button', { name: '▶ BRIDGE 2 — LOBBY' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '▶ NEON PLAZA — LOBBY' })).toBeInTheDocument();
   });
 
   it('a scene the server gave no count says none (8a8)', () => {

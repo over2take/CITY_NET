@@ -68,9 +68,9 @@ export function makeExportCamera(
 /**
  * Widen the ground grid's fade radius for the duration of an export.
  *
- * `<Grid fadeDistance={750}>` is tuned for the interactive camera. Both export paths
- * frame the whole city from far above it, so the grid would fade to nothing exactly
- * when INCLUDE_GRID says to show it.
+ * How far the grid goes is each person's RENDER DISTANCE. Both export paths frame the
+ * whole city from far above it, so a near one would fade to nothing exactly when
+ * INCLUDE_GRID says to show it. Never drawn nearer than it was.
  */
 export function boostGridFade(scene: THREE.Scene, distance: number): () => void {
   const grid = scene.getObjectByName(GRID_NAME) as THREE.Mesh | undefined;
@@ -79,7 +79,7 @@ export function boostGridFade(scene: THREE.Scene, distance: number): () => void 
   if (!fade) return () => {};
 
   const previous = fade.value;
-  fade.value = distance;
+  fade.value = Math.max(previous, distance);
   return () => { fade.value = previous; };
 }
 
@@ -100,6 +100,13 @@ export function maxRenderSize(renderer: THREE.WebGLRenderer): number {
   } catch {
     return 4096;
   }
+}
+
+/** An export shows the whole city, whatever RENDER DISTANCE the map fades out by for this person. */
+export function clearFade(scene: THREE.Scene): () => void {
+  const { fog } = scene;
+  scene.fog = null;
+  return () => { scene.fog = fog; };
 }
 
 /** Scene object names the export toggles. Set via `name` props in App.tsx. */
@@ -302,7 +309,9 @@ export function useMapExport({
         // The ortho camera sits well past the grid's usual fade radius too, so the
         // grid would wash out toward the edges of a large city.
         const restoreGrid = boostGridFade(scene, Math.hypot(worldW, worldH) * 1.5);
+        const restoreFade = clearFade(scene);
         restore = () => {
+          restoreFade();
           restoreGrid();
           restoreScene();
           scene.background = savedBackground;
@@ -367,7 +376,8 @@ export function useMapExport({
 
       const restoreScene = hideNonExportObjects(scene, opts);
       const restoreGrid = boostGridFade(scene, Math.hypot(worldW, worldD) * 1.5);
-      const restoreAll = () => { restoreGrid(); restoreScene(); };
+      const restoreFade = clearFade(scene);
+      const restoreAll = () => { restoreFade(); restoreGrid(); restoreScene(); };
       restoreRef.current = restoreAll;
 
       // Traffic still animates: the live render loop keeps advancing the scene, and

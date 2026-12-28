@@ -55,10 +55,12 @@ function makeTestDb() {
         has_signage INTEGER DEFAULT 1,
         vehicle_state TEXT,
         building_type TEXT,
+        structure_type TEXT,
         -- Nullable with no default on purpose: NULL means "use the global buy-back rate",
         -- which is a different thing from 0, a shop that buys nothing back.
         buyback_pct REAL,
-        photo_url TEXT
+        photo_url TEXT,
+        is_hidden INTEGER DEFAULT 0
       )`);
 
       // Its own table, never a column on locations - see db.js for why.
@@ -79,7 +81,8 @@ function makeTestDb() {
 
       db.run(`CREATE TABLE roads (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        x1 REAL, z1 REAL, x2 REAL, z2 REAL, width REAL
+        x1 REAL, z1 REAL, x2 REAL, z2 REAL, width REAL,
+        joined INTEGER DEFAULT 0
       )`);
 
       db.run(`CREATE TABLE overpasses (
@@ -97,6 +100,7 @@ function makeTestDb() {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT UNIQUE NOT NULL,
         locations_data TEXT,
+        traffic TEXT,
         districts_data TEXT,
         roads_data TEXT,
         overpasses_data TEXT,
@@ -105,6 +109,29 @@ function makeTestDb() {
         gm_notes_data TEXT,
         shops_data TEXT,
         timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+      )`);
+
+      // A bridge's name, story and look, and the GM's notes on it: the same SQL db.js runs.
+      for (const sql of require('../../bridges/details').SCHEMA) db.run(sql);
+      for (const sql of require('../../buildings/savedBattleMaps').SCHEMA) db.run(sql);
+
+      db.run(`CREATE TABLE battle_maps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        location_id INTEGER NOT NULL,
+        designation TEXT NOT NULL,
+        image_url TEXT NOT NULL,
+        order_index INTEGER NOT NULL
+      )`);
+
+      db.run(`CREATE TABLE battle_map_defaults (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        location_id INTEGER NOT NULL,
+        floor_index INTEGER NOT NULL,
+        rhombus_id INTEGER,
+        rhombus_owner TEXT,
+        x REAL NOT NULL,
+        z REAL NOT NULL,
+        is_enemy INTEGER DEFAULT 0
       )`);
 
       db.run(`CREATE TABLE custom_structure_library (
@@ -162,7 +189,8 @@ function makeTestDb() {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         type TEXT NOT NULL,
         payload TEXT NOT NULL,
-        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+        change_id TEXT
       )`);
 
       db.run(`CREATE TABLE admin (
@@ -200,6 +228,16 @@ function makeTestDb() {
       db.run(`CREATE TABLE global_settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
+      )`);
+      db.run(`CREATE TABLE sign_art (
+        kind TEXT NOT NULL,
+        cell INTEGER NOT NULL,
+        picture TEXT NOT NULL,
+        original TEXT NOT NULL,
+        fit TEXT NOT NULL,
+        across INTEGER NOT NULL,
+        light TEXT NOT NULL,
+        PRIMARY KEY (kind, cell)
       )`);
       db.run(`CREATE TABLE account_settings (
         kind TEXT NOT NULL,

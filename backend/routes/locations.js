@@ -1,7 +1,6 @@
 const express = require('express');
-const fs = require('fs');
-const path = require('path');
-const { uploadedFile } = require('../uploadsRoot');
+const { changeOf } = require('../history');
+const { deleteUnused } = require('../buildings/battleMapFiles');
 const { authenticate, optionalAuthenticate, verifyHeader, isMainAdmin } = require('../middleware/auth');
 const identity = require('../sheets/identity');
 const { mutateSheet, patchSheet } = require('../sheets/mutate');
@@ -28,12 +27,13 @@ const { poolAfter } = require('../tokens/poolHealth');
 const { withMaxSet } = require('../systemBuilder/tokenMax');
 const { HAND_KEY, REVEALED_KEY, handProblem, handAfter, revealedProblem } = require('../systemBuilder/resistances');
 const { resistancesShown } = require('../systemBuilder/resistancesShown');
+const { structureTypeOf } = require('../buildings/structureTypes');
 
 /** A change to a token refused (tokens/tokenAccess.js): 401 when nobody said who they are. */
 const refuse = (res, caller, message = 'You can only change your own token') =>
   res.status(caller.editor || caller.player ? 403 : 401).json({ error: message });
 
-const ZONE_TYPE_NAMES = new Set(['CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL', 'PARK', 'HOLOTREE_CANOPY', 'LANDMARK', 'MARKETS', 'CUSTOM']);
+const ZONE_TYPE_NAMES = new Set(['CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL', 'PARK', 'HOLOTREE_TRUNK', 'HOLOTREE_CANOPY', 'LANDMARK', 'MARKETS', 'CUSTOM']);
 const isUserDefinedName = (name) => !!name && name.trim() !== '' && !ZONE_TYPE_NAMES.has(name.trim());
 
 /** Player, enemy and friendly tokens. Map content is everything that is not one. */
@@ -122,14 +122,16 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
     if (shErr) return res.status(500).json({ error: shErr.message });
     db.all(
       `SELECT l.*, COALESCE(npc_cs.portrait_url, CASE WHEN l.shape = 'rhombus' THEN player_cs.portrait_url END) AS portrait_url,
+              CASE WHEN npc_cs.portrait_url IS NOT NULL THEN npc_cs.portrait_crop WHEN l.shape = 'rhombus' THEN player_cs.portrait_crop END AS portrait_crop,
+              CASE WHEN l.shape = 'rhombus' THEN player_cs.token_ring ELSE npc_cs.token_ring END AS token_ring, npc_cs.token_color,
               npc_cs.data AS sheet_data,
               json_extract(npc_cs.data, '$.portrait_shadow_filter') AS portrait_shadow_filter
        FROM locations l
        LEFT JOIN npc_sheet_links nsl ON nsl.location_id = l.id
        LEFT JOIN character_sheets npc_cs ON npc_cs.id = nsl.sheet_id
        LEFT JOIN (
-         SELECT username, portrait_url FROM character_sheets
-         WHERE is_npc = 0 AND portrait_url IS NOT NULL AND system = ?
+         SELECT username, portrait_url, portrait_crop, token_ring FROM character_sheets
+         WHERE is_npc = 0 AND system = ?
          GROUP BY username
        ) player_cs ON player_cs.username = l.owner`,
       // The running game's picture (2026-12-18): a player with a sheet in another game got that one's now and then.
@@ -159,7 +161,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       db.run('UPDATE locations SET is_hidden = ? WHERE id = ?', [next, req.params.id], (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });
         emitUpdate();
-        recordAction(req.params.id, next ? 'hidden' : 'revealed');
+        recordAction('location_update_batch', { data: [{ id: Number(req.params.id), old_data: { is_hidden: row.is_hidden } }] });
         res.json({ is_hidden: next });
       });
     });
@@ -334,7 +336,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             let points;
             try { points = JSON.parse(o.points); } catch { return false; }
             if (!Array.isArray(points) || points.length === 0) return false;
-            const mid = points[Math.floor(points.length / 2)];
+            // A straight one has only its ends, and those of a highway are on the edge of the region.
+            const [a, b] = points, mid = points.length === 2 ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : points[Math.floor(points.length / 2)];
             return mid && inRegion(mid.x, mid.z);
           });
 
@@ -373,7 +376,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
                 roads,
                 overpasses,
                 water,
-              });
+              }, changeOf(req));
               emitUpdate();
               res.json({
                 locations: ids.length,
@@ -412,75 +415,72 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       }
     }
 
-    const sql = `INSERT INTO locations (name, description, npcs, x, y, z, width, height, depth, shape, color, district_name, district_color, parent_id, isFavorite, isDanger, owner, rotation, rotation_x, rotation_z, classification, polyCount, battle_map_id, floor_index, hp_current, hp_max, hp_temp, map_scale_multiplier, has_signage)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const errors = [];
+    locations.forEach((loc, index) => {
+      if (loc.x === undefined || loc.y === undefined || loc.z === undefined) {
+        errors.push(`Location at index ${index} missing coordinates`);
+      }
+    });
+    if (errors.length) return res.status(500).json({ error: 'All insertions failed', details: errors });
+    if (!locations.length) return res.json({ message: 'Processed 0 locations', data: [] });
 
-    db.serialize(() => {
-      const results = [];
-      const errors = [];
-      const stmt = db.prepare(sql);
-
-      locations.forEach((loc, index) => {
-        if (loc.x === undefined || loc.y === undefined || loc.z === undefined) {
-          errors.push(`Location at index ${index} missing coordinates`);
-          return;
-        }
-        stmt.run([
-          loc.name, loc.description || null, loc.npcs || null, loc.x, loc.y, loc.z,
-          loc.width || 1, loc.height || 1, loc.depth || 1, loc.shape || 'box',
-          loc.color || '#00ff00', loc.district_name || null, loc.district_color || null,
-          loc.parent_id || null, loc.isFavorite ? 1 : 0, loc.isDanger ? 1 : 0, loc.owner || null,
-          loc.rotation || 0, loc.rotation_x || 0, loc.rotation_z || 0, loc.classification || null, loc.polyCount || 5,
-          loc.battle_map_id || null, loc.floor_index !== undefined ? loc.floor_index : null,
-          loc.hp_current !== undefined ? loc.hp_current : null,
-          loc.hp_max !== undefined ? loc.hp_max : null,
-          loc.hp_temp !== undefined ? loc.hp_temp : null,
-          loc.map_scale_multiplier !== undefined ? loc.map_scale_multiplier : 5,
-          loc.has_signage !== undefined ? loc.has_signage : 1
-        ], function(err) {
-          if (err) {
-            console.error(`Database error during insert at index ${index}:`, err.message);
-            errors.push(`Index ${index}: ${err.message}`);
-          } else {
-            results.push({ id: this.lastID, ...loc });
-          }
+    // One statement gives the batch one implicit transaction without leaving
+    // BEGIN open across callbacks on the shared connection. One JSON parameter
+    // also avoids SQLite's bind limit for large uploads.
+    const rows = locations.map(loc => [
+      loc.name, loc.description || null, loc.npcs || null, loc.x, loc.y, loc.z,
+      loc.width || 1, loc.height || 1, loc.depth || 1, loc.shape || 'box',
+      loc.color || '#00ff00', loc.district_name || null, loc.district_color || null,
+      loc.parent_id || null, loc.isFavorite ? 1 : 0, loc.isDanger ? 1 : 0, loc.owner || null,
+      loc.rotation || 0, loc.rotation_x || 0, loc.rotation_z || 0, loc.classification || null, loc.polyCount || 5,
+      loc.battle_map_id || null, loc.floor_index !== undefined ? loc.floor_index : null,
+      loc.hp_current !== undefined ? loc.hp_current : null,
+      loc.hp_max !== undefined ? loc.hp_max : null,
+      loc.hp_temp !== undefined ? loc.hp_temp : null,
+      loc.map_scale_multiplier !== undefined ? loc.map_scale_multiplier : 5,
+      loc.has_signage !== undefined ? loc.has_signage : 1,
+      structureTypeOf(loc)
+    ]);
+    const fields = rows[0].map((_, i) => `json_extract(value, '$[${i}]')`);
+    const sql = `INSERT OR ABORT INTO locations (name, description, npcs, x, y, z, width, height, depth, shape, color, district_name, district_color, parent_id, isFavorite, isDanger, owner, rotation, rotation_x, rotation_z, classification, polyCount, battle_map_id, floor_index, hp_current, hp_max, hp_temp, map_scale_multiplier, has_signage, structure_type)
+                 SELECT ${fields.join(', ')} FROM json_each(?) ORDER BY key RETURNING id`;
+    db.all(sql, [JSON.stringify(rows)], (err, inserted) => {
+      if (err) return res.status(500).json({ error: 'All insertions failed', details: [err.message] });
+      // RETURNING order is unspecified. Auto-increment IDs follow the ordered input.
+      inserted.sort((a, b) => a.id - b.id);
+      const results = locations.map((loc, i) => ({ ...loc, id: inserted[i].id }));
+      const placed = () => {
+      if (results.length > 0) {
+        recordAction('location_create', { ids: results.map(r => r.id) }, changeOf(req));
+        results.forEach(loc => {
+          if (loc.shape === 'rhombus') io.emit('rhombusAppearing', { id: loc.id, owner: loc.owner });
         });
-      });
-
-      stmt.finalize(() => {
-        if (errors.length > 0 && results.length === 0) {
-          return res.status(500).json({ error: 'All insertions failed', details: errors });
-        }
-        const placed = () => {
-        if (results.length > 0) {
-          recordAction('location_create', { ids: results.map(r => r.id) });
-          results.forEach(loc => {
-            if (loc.shape === 'rhombus') io.emit('rhombusAppearing', { id: loc.id, owner: loc.owner });
+        // Player tokens take their name/description from the owner's
+        // character sheet (single source of truth)
+        const owners = [...new Set(results.filter(r => r.shape === 'rhombus' && r.owner).map(r => r.owner))];
+        if (owners.length > 0) {
+          db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (eGs, rowGs) => {
+            const system = rowGs ? rowGs.value : DEFAULT_SYSTEM;
+            owners.forEach(o => identity.syncToken(db, system, o, (changed) => {
+              if (changed) emitUpdate({ isRhombusOnly: true });
+            }));
           });
-          // Player tokens take their name/description from the owner's
-          // character sheet (single source of truth)
-          const owners = [...new Set(results.filter(r => r.shape === 'rhombus' && r.owner).map(r => r.owner))];
-          if (owners.length > 0) {
-            db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (eGs, rowGs) => {
-              const system = rowGs ? rowGs.value : DEFAULT_SYSTEM;
-              owners.forEach(o => identity.syncToken(db, system, o, (changed) => {
-                if (changed) emitUpdate({ isRhombusOnly: true });
-              }));
-            });
-          }
         }
-        const isRhombusOnly = results.length > 0 && results.every(r => r.shape === 'rhombus');
-        emitUpdate({ isRhombusOnly });
-        res.json({ message: `Processed ${results.length} locations`, data: results, errors: errors.length > 0 ? errors : undefined });
-        };
-        // A player's token has the health kept with their character, whatever their browser last knew (sheets/characterLibrary.js).
-        const theirs = results.filter((r) => r.shape === 'rhombus' && r.owner);
-        if (!theirs.length) return placed();
-        db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, async (eGs, row) => {
-          const system = row ? row.value : DEFAULT_SYSTEM;
-          for (const r of theirs) await claimHealth(db, io, { system, username: r.owner, tokenId: r.id });
-          placed();
-        });
+      }
+      const isRhombusOnly = results.length > 0 && results.every(r => r.shape === 'rhombus');
+      // A generation batch changes only locations. Keep token and ordinary edits immediate.
+      const cityBatch = req.user && req.get('X-City-Batch') === '1' && Array.isArray(req.body)
+        && results.length > 0 && results.every(row => row.shape !== 'rhombus');
+      emitUpdate(cityBatch ? { isRhombusOnly, cityBatch: true } : { isRhombusOnly });
+      res.json({ message: `Processed ${results.length} locations`, data: results });
+      };
+      // A player's token has the health kept with their character, whatever their browser last knew (sheets/characterLibrary.js).
+      const theirs = results.filter((r) => r.shape === 'rhombus' && r.owner);
+      if (!theirs.length) return placed();
+      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, async (eGs, row) => {
+        const system = row ? row.value : DEFAULT_SYSTEM;
+        for (const r of theirs) await claimHealth(db, io, { system, username: r.owner, tokenId: r.id });
+        placed();
       });
     });
   });
@@ -624,12 +624,14 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       const problem = tokenAccess.updateProblem(oldRow, req.body, caller);
       if (problem) return refuse(res, caller, problem);
 
-      const sql = `UPDATE locations SET name=?, description=?, npcs=?, x=?, y=?, z=?, width=?, height=?, depth=?, shape=?, color=?, district_name=?, district_color=?, parent_id=?, isFavorite=?, isDanger=?, owner=?, rotation=?, rotation_x=?, rotation_z=?, classification=?, polyCount=?, battle_map_id=?, floor_index=?, map_scale_multiplier=?, melee_ac=?, ranged_ac=?, has_sidewalk=?, has_signage=? WHERE id=?`;
+      const sql = `UPDATE locations SET name=?, description=?, npcs=?, x=?, y=?, z=?, width=?, height=?, depth=?, shape=?, color=?, district_name=?, district_color=?, parent_id=?, isFavorite=?, isDanger=?, owner=?, rotation=?, rotation_x=?, rotation_z=?, classification=?, polyCount=?, battle_map_id=?, floor_index=?, map_scale_multiplier=?, melee_ac=?, ranged_ac=?, has_sidewalk=?, has_signage=?, structure_type=? WHERE id=?`;
       const meleAcVal = melee_ac !== undefined ? (melee_ac === '' || melee_ac === null ? null : parseInt(melee_ac, 10)) : oldRow.melee_ac;
       const rangedAcVal = ranged_ac !== undefined ? (ranged_ac === '' || ranged_ac === null ? null : parseInt(ranged_ac, 10)) : oldRow.ranged_ac;
       const hasSidewalkVal = has_sidewalk !== undefined ? (has_sidewalk ? 1 : 0) : (oldRow.has_sidewalk ?? 1);
       const hasSignageVal = has_signage !== undefined ? (has_signage ? 1 : 0) : (oldRow.has_signage ?? 1);
-      const params = [name, description, npcs, x, y, z, width, height, depth, shape || 'box', color, district_name || null, district_color || null, parent_id || null, isFavorite ? 1 : 0, isDanger ? 1 : 0, owner || null, rotation || 0, rotation_x || 0, rotation_z || 0, classification || null, polyCount || 5, battle_map_id || null, floor_index !== undefined ? floor_index : null, map_scale_multiplier !== undefined ? map_scale_multiplier : oldRow.map_scale_multiplier, meleAcVal, rangedAcVal, hasSidewalkVal, hasSignageVal, req.params.id];
+      const params = [name, description, npcs, x, y, z, width, height, depth, shape || 'box', color, district_name || null, district_color || null, parent_id || null, isFavorite ? 1 : 0, isDanger ? 1 : 0, owner || null, rotation || 0, rotation_x || 0, rotation_z || 0, classification || null, polyCount || 5, battle_map_id || null, floor_index !== undefined ? floor_index : null, map_scale_multiplier !== undefined ? map_scale_multiplier : oldRow.map_scale_multiplier, meleAcVal, rangedAcVal, hasSidewalkVal, hasSignageVal,
+        // Renamed, a building from before it had a type would lose what its name said.
+        structureTypeOf(oldRow), req.params.id];
 
       db.run(sql, params, function(err) {
         if (err) return res.status(500).json({ error: err.message });
@@ -1142,21 +1144,15 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       if (!row) return res.status(404).json({ error: 'Not found' });
 
       db.all('SELECT image_url FROM battle_maps WHERE location_id = ?', [req.params.id], (errMaps, mapRows) => {
-        if (mapRows && mapRows.length > 0) {
-          mapRows.forEach(map => {
-            // Under the uploads (2026-12-07: it looked two folders up from routes/, at the repository's root, so a
-            // building's battle map images were never deleted with it).
-            const filePath = uploadedFile(map.image_url);
-            if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
-          });
-        }
         db.run('DELETE FROM battle_maps WHERE location_id = ?', [req.params.id], (errDelMaps) => {
           if (errDelMaps) console.error('Error deleting battle maps:', errDelMaps.message);
           db.run('DELETE FROM locations WHERE id = ?', req.params.id, (errDelLoc) => {
             if (errDelLoc) return res.status(500).json({ error: errDelLoc.message });
-            recordAction('location_delete', { data: [row] });
-            emitUpdate();
-            res.json({ message: 'Deleted' });
+            deleteUnused(db, (mapRows || []).map((map) => map.image_url), () => {
+              recordAction('location_delete', { data: [row] });
+              emitUpdate();
+              res.json({ message: 'Deleted' });
+            });
           });
         });
       });

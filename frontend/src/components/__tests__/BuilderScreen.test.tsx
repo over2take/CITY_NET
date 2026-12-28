@@ -1082,4 +1082,21 @@ describe('a catalogue\'s new items, while the builder is open (8a7a4a)', () => {
     await userEvent.click(within(sidebar()).getByLabelText('SAVE'));
     await waitFor(() => expect(drafts.at(-1)).toEqual({ format: 1, name: 'Hearth', items: { list: [{ id: 'hand_cannon', label: 'Hand Cannon' }] } }));
   });
+
+  it('taken in from the moment the system is on screen', async () => {
+    // Sent as the page is drawn, before anything else can run: on a busy machine it was missed.
+    const sent = new Promise<void>((done) => {
+      const watch = new MutationObserver(() => {
+        if (!screen.queryByTestId('save-status')) return;
+        watch.disconnect();
+        window.dispatchEvent(new CustomEvent('city:catalogue-items-added', { detail: { systemId: HEARTH, items: [{ id: 'hand_cannon', label: 'Hand Cannon' }] } }));
+        done();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    open({ startPage: 'setup' });
+    await waitFor(() => sent);
+    await userEvent.click(within(sidebar()).getByLabelText('SAVE'));
+    await waitFor(() => expect(drafts.at(-1)).toEqual({ format: 1, name: 'Hearth', items: { list: [{ id: 'hand_cannon', label: 'Hand Cannon' }] } }));
+  });
 });

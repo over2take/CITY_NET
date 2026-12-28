@@ -6,7 +6,7 @@ import { DEFAULT_DIRECTOR_STATE, type DirectorState } from '../../types';
 
 const set: DirectorState = {
   cameraMode: 'mirror', letterbox: true, sceneTitle: 'NIGHT MARKET', visibility: { showHealthBars: false, showPlayerNames: true, showRoads: true },
-  target: { pos: [1, 2, 3], lookAt: [4, 5, 6] }, battleMap: { locationId: 7, floorIndex: 1 }, selectedLocationId: 9,
+  target: { pos: [1, 2, 3], lookAt: [4, 5, 6] }, battleMap: { locationId: 7, floorIndex: 1 }, selectedLocationId: 9, selectedBridgeId: 4,
 };
 
 describe('the stream\'s settings', () => {
@@ -17,7 +17,7 @@ describe('the stream\'s settings', () => {
   it('come back after a reload, but not where the feed was, which the GM has left', () => {
     keepDirector(set);
     expect(isDirecting()).toBe(true);
-    expect(keptDirector()).toEqual({ ...set, target: null, battleMap: null, selectedLocationId: null });
+    expect(keptDirector()).toEqual({ ...set, target: null, battleMap: null, selectedLocationId: null, selectedBridgeId: null });
   });
 
   it('are the usual where what was kept makes no sense, or storage is refused', () => {

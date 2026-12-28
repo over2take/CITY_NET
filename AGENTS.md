@@ -16,6 +16,22 @@ from the code, `CHANGELOG.md` and the README.
   components only draw it.
 - `e2e/`: Playwright browser journeys against the real backend and frontend (`e2e/README.md`).
 
+## City generation
+
+**City Gen 2.0 containment (standing owner rule).** Put new V2 generation logic in `frontend/src/cityGen/v2/`. Start with `roads/corridor.ts`, `crossings/flyover.ts` and `presets/metropolis.ts`. Add capability folders only when needed. Keep shared stages pure and typed. Presets select stages, dimensions and defaults. Reuse existing pure geometry and seed helpers. Keep UI, rendering, network calls, persistence and manual tool behavior outside the planners.
+
+**V2-only scope.** Classify code by actual callers before moving it. Keep shared behavior and data in place, including PERIMETER lot subdivision, zoning, roads, water, bridge geometry, collision, RNG, tower fitting, manual architecture catalogs and library models. Split mixed files at the V2-only decision or placement rule. V2 may use shared helpers. Keep legacy generation independent of V2. Only the public pipeline and METROPOLIS registration connect those paths. Preserve existing saved formats and keep the boundary tests in both directions.
+
+Keep `cityGen/index.ts` as the public entry point. Limit changes outside V2 to integration, compatibility, tests and focused legacy fixes. Migrate existing stages incrementally. Preserve legacy layouts, saved maps, crossing appearances and random draw order. Give new optional stages independent seed streams. Compare full seeded outputs and the next RNG draw before and after moves. Test two configurations and production wiring. Run `v2Boundary.test.ts` and shrink its legacy list as files move. Never expand the list to bypass containment.
+
+**City Gen 2.0 crossings (standing owner direction).** Use `CG/<name>` for new city branches targeting `feature/city-generation`. Leave legacy generators, manual tools and existing saved crossings unchanged. Keep the familiar generator UI, terminology and presets as the starting point. Extend controls only for new V2 capabilities.
+
+Plan crossings with streets before placing buildings. V2 owns candidate selection, dimensions, connections and clearance. Reuse shared geometry and seed helpers. Never route V2 through legacy bridge siting or repair its output after placement. Ordinary water bridges end at the first river-facing sidewalk on each bank. Keep the connection through each waterfront intersection at street level. A crossing that skips the first road must clear the full road and its traffic underneath. Only deliberate urban overpasses carry a road above other streets and land farther inland. Preserve surface connections and verify traffic, grades and supports at both ends.
+
+Use docs/city-generation-reference/Crossing-Study.html as the functional and visual guide when present. Deliver reviewable generation capabilities in order, starting with river crossings and urban overpasses, then continuous elevated routes, regional networks and interchanges. Check clearance throughout. Keep cosmetic detailing separate. Show the owner a reproducible seed and the visible result at review.
+
+City branches target feature/city-generation. Read docs/handoff-map.md and docs/city-generation-framework.md when present. Preserve this rule in future handoffs.
+
 ## Commands
 
 | What | Where | Command |
@@ -63,6 +79,9 @@ for tests. The journeys start their own servers on ports 5055 and 5174.
   back. On Windows, don't pass quoted code to `node -e` from PowerShell: write a script file.
 - **Lint:** react-refresh allows no hooks or other exports beside an exported component, so hooks go
   in `frontend/src/hooks/`.
+- **README Project Structure:** When adding, renaming, moving or removing source or test files,
+  update the Project Structure tree in `README.md` in the same change. Before pushing, run
+  `npx vitest run __tests__/readme_structure.test.js --maxWorkers=2` from `backend/` and verify exit code 0.
 - **`RELEASE_NOTES.md`:** what the update notice shows. When a change is something a GM or player would
   notice and tell a friend about, add or reword a line under the coming version, in plain words, 12 lines at
   most. A new version number needs its own heading there (`releaseNotes.test.js`).

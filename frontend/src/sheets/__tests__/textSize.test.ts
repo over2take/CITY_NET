@@ -28,4 +28,11 @@ describe('a grown window', () => {
     expect(keptOnScreen({ x: 600, y: 100 }, { w: 528, h: 400 }, 1, screen)).toEqual({ x: 600, y: 100 });
     expect(keptOnScreen({ x: -20, y: 300 }, { w: 300, h: 700 }, 1.5, screen)).toEqual({ x: 0, y: 0 });
   });
+
+  it('beside the sidebar; over it only as far as one too wide must', () => {
+    const screen = { w: 1000, h: 900, left: 371 };
+    expect(keptOnScreen({ x: 10, y: 0 }, { w: 300, h: 200 }, 1, screen).x).toBe(371);
+    expect(keptOnScreen({ x: 10, y: 0 }, { w: 500, h: 200 }, 1.5, screen).x).toBe(250);
+    expect(keptOnScreen({ x: 10, y: 0 }, { w: 1200, h: 200 }, 1, screen).x).toBe(0);
+  });
 });

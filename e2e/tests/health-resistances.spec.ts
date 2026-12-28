@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, openHealth } from './helpers';
 
 // RESISTANCES and VULNERABILITIES at the table (8b3c2b; the user, 2026-11-24, draft 2 approved). A player in their HEALTH
 // window: none yet, + RESISTANCE, IMMUNE FIRE added, no VULNERABILITIES row and no + VULNERABILITY; SOAKED put on their
@@ -19,7 +19,7 @@ test('a player adds IMMUNE FIRE, sees SOAKED\'s VULNERABLE LIGHTNING and can\'t 
   await approvedPlayer(request, gm, player);
   const made = await asGm(request, gm, 'post', '/api/locations', {
     name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: 20, hp_max: 20, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: 20, hp_max: 20, hp_temp: 0,
   });
   const id = made.data[0].id;
   const handOf = async () => (await asGm(request, gm, 'get', `/api/locations/${id}/resistances`)).hand;
@@ -32,7 +32,7 @@ test('a player adds IMMUNE FIRE, sees SOAKED\'s VULNERABLE LIGHTNING and can\'t 
   await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
   const strip = mine.getByRole('group', { name: 'Vitals' });
   await expect(strip).toBeVisible({ timeout: 15_000 });
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   const health = mine.getByRole('tabpanel');
   const resist = health.getByRole('region', { name: 'Resistances' });
   await expect(resist).toContainText('None.', { timeout: 15_000 });

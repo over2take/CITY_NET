@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { SavedMap } from '../types';
+import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
 
 interface ConfirmDialogState {
   title: string;
@@ -13,12 +14,21 @@ interface ConfirmDialogState {
 interface CityDatabaseProps {
   token: string;
   emitUpdate: () => void;
+  /** A map is loading, this one or another GM's. */
+  mapBusy?: boolean;
+  /** Another map was asked for, by its name. NEW_MAP has nothing to load, so it says nothing. */
+  onLoading?: (name: string) => void;
+  /** The server did it. */
+  onPlaced?: () => void;
+  /** The server did not do it, or (`lost`) never answered. */
+  onRefused?: (lost: boolean) => void;
 }
 
-export function CityDataBaseMenu({ token, emitUpdate }: CityDatabaseProps) {
+export function CityDataBaseMenu({ token, mapBusy = false, onLoading, onPlaced, onRefused }: CityDatabaseProps) {
   const [maps, setMaps] = useState<SavedMap[]>([]);
   const [mapName, setMapName] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSending, setIsLoading] = useState(false);
+  const isLoading = isSending || mapBusy;
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   const showAlert = (message: string) => {
@@ -60,27 +70,17 @@ export function CityDataBaseMenu({ token, emitUpdate }: CityDatabaseProps) {
     }
   };
 
-  const handleNewMap = async () => {
+  const handleNewMap = () => {
     if (!token) return showAlert('ADMIN_ACCESS_REQUIRED');
 
-    const executeClear = async () => {
+    askToClear(mapUnsaved(), (message, confirmText, go) => {
+      setConfirmDialog({ title: '!! CRITICAL_WARNING !!', message, confirmText, onConfirm: () => { setConfirmDialog(null); go(); } });
+    }, async () => {
       setIsLoading(true);
-      try {
-        const res = await fetch('/api/maps/clear', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-        if (res.ok) { setMapName(''); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
-      } catch (e) { console.error(e); }
+      if (await clearMap(token)) setMapName('');
+      else showAlert('CLEAR_FAILED');
       setIsLoading(false);
-    };
-
-    const confirmClear = () => {
-      setConfirmDialog({ title: '!! CRITICAL_WARNING !!', message: 'CLEAR_ACTIVE_MAP?', confirmText: 'PURGE_MAP', onConfirm: () => { setConfirmDialog(null); executeClear(); } });
-    };
-
-    if ((window as any).hasUnsavedChanges) {
-      setConfirmDialog({ title: '!! CRITICAL_WARNING !!', message: 'UNSAVED_CHANGES_DETECTED. PROCEED_WITH_NEW_MAP?', confirmText: 'PROCEED', onConfirm: () => { setConfirmDialog(null); confirmClear(); } });
-    } else {
-      confirmClear();
-    }
+    });
   };
 
   const handleLoad = async (name: string) => {
@@ -88,15 +88,16 @@ export function CityDataBaseMenu({ token, emitUpdate }: CityDatabaseProps) {
 
     const executeLoad = async () => {
       setIsLoading(true);
+      onLoading?.(name);
       try {
         const res = await fetch(`/api/maps/load/${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-        if (res.ok) { setMapName(name); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
-        else showAlert('LOAD_FAILED');
-      } catch (e) { console.error(e); }
+        if (res.ok) { onPlaced?.(); setMapName(name); window.dispatchEvent(new CustomEvent('clearUnsavedChanges')); }
+        else { onRefused?.(false); showAlert('LOAD_FAILED'); }
+      } catch (e) { console.error(e); onRefused?.(true); }
       setIsLoading(false);
     };
 
-    if ((window as any).hasUnsavedChanges) {
+    if (mapUnsaved()) {
       setConfirmDialog({ title: '!! CRITICAL_WARNING !!', message: 'UNSAVED_CHANGES_DETECTED. PROCEED_WITH_LOAD?', confirmText: 'OVERWRITE_CURRENT', onConfirm: () => { setConfirmDialog(null); executeLoad(); } });
     } else {
       executeLoad();

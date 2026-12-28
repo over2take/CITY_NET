@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useWords } from '../sheets/words';
 
-// The building photo and the GM's notes, in the admin edit view.
+// The building photo and the GM's notes, in the admin edit view. A bridge's too.
 //
 // Beside the building's other properties because that is where a GM sets a building up -
 // and because, with the admin panel open, the building's own window is not shown at all.
@@ -21,6 +21,12 @@ import { useWords } from '../sheets/words';
 /** What a photo may be. Kept in step with PHOTO_EXT in backend/buildings/photoTypes.js. */
 export const PHOTO_ACCEPT = '.jpg,.jpeg,.png,.webp,.gif,.avif';
 
+/** What the photo and the notes are on: where the server keeps it, and the button that saves the form it's in. */
+const KINDS = {
+  building: { path: 'locations', save: 'UPDATE_DATA_POINT' },
+  bridge: { path: 'overpasses', save: 'UPDATE_BRIDGE' },
+};
+
 export interface BuildingExtrasHandle {
   /**
    * Save whatever was staged. Resolves to the problems, empty when everything saved.
@@ -30,6 +36,7 @@ export interface BuildingExtrasHandle {
 }
 
 interface Props {
+  kind?: keyof typeof KINDS;
   /** Null for a building not saved yet, which has nowhere to hang either. */
   locationId: number | null;
   token: string;
@@ -46,9 +53,10 @@ const hint: React.CSSProperties = { fontSize: '0.65rem', opacity: 0.8, marginTop
 const STALE = 'If the backend was just updated, restart it.';
 
 export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(function BuildingExtrasEditor(
-  { locationId, token, photoUrl, gameSystem },
+  { kind = 'building', locationId, token, photoUrl, gameSystem },
   ref,
 ) {
+  const { path, save } = KINDS[kind];
   const gm = useWords(gameSystem)('gm', 'short', 'GM');
   /** A photo chosen but not yet uploaded, and the local preview of it. */
   const [pending, setPending] = useState<{ file: File; preview: string } | null>(null);
@@ -70,7 +78,7 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
     setNotes(''); setSavedNotes(null); setLoadProblem(null);
     if (locationId == null) return;
     let live = true;
-    fetch(`/api/locations/${locationId}/gm-notes`, { headers: { Authorization: `Bearer ${token}` } })
+    fetch(`/api/${path}/${locationId}/gm-notes`, { headers: { Authorization: `Bearer ${token}` } })
       .then(async (r) => {
         const body = await r.json().catch(() => ({}));
         if (!live) return;
@@ -82,7 +90,7 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
       })
       .catch(() => { if (live) setLoadProblem('Could not load the notes.'); });
     return () => { live = false; };
-  }, [locationId, token]);
+  }, [locationId, path, token]);
 
   useImperativeHandle(ref, () => ({
     commit: async () => {
@@ -94,7 +102,7 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
         try {
           const form = new FormData();
           form.append('photo', pending.file);
-          const r = await fetch(`/api/locations/${locationId}/photo`, { method: 'POST', headers: auth, body: form });
+          const r = await fetch(`/api/${path}/${locationId}/photo`, { method: 'POST', headers: auth, body: form });
           const body = await r.json().catch(() => ({}));
           if (!r.ok) problems.push(body.error || 'The photo was not saved.');
           // A 200 is not proof: see STALE.
@@ -104,7 +112,7 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
         }
       } else if (removing) {
         try {
-          const r = await fetch(`/api/locations/${locationId}/photo`, { method: 'DELETE', headers: auth });
+          const r = await fetch(`/api/${path}/${locationId}/photo`, { method: 'DELETE', headers: auth });
           if (!r.ok) problems.push((await r.json().catch(() => ({}))).error || 'The photo was not removed.');
         } catch {
           problems.push('The photo was not removed.');
@@ -113,7 +121,7 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
 
       if (savedNotes !== null && notes !== savedNotes) {
         try {
-          const r = await fetch(`/api/locations/${locationId}/gm-notes`, {
+          const r = await fetch(`/api/${path}/${locationId}/gm-notes`, {
             method: 'PUT',
             headers: { ...auth, 'Content-Type': 'application/json' },
             body: JSON.stringify({ notes }),
@@ -128,7 +136,7 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
       }
       return problems;
     },
-  }), [locationId, token, pending, removing, notes, savedNotes, gm]);
+  }), [locationId, path, token, pending, removing, notes, savedNotes, gm]);
 
   if (locationId == null) {
     return (
@@ -138,23 +146,24 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
     );
   }
 
+  const noun = kind === 'bridge' ? 'Bridge' : 'Building';
   const shown = pending ? pending.preview : (!removing && photoUrl) || null;
   const photoHint = pending
-    ? 'Uploads when you press UPDATE_DATA_POINT.'
+    ? `Uploads when you press ${save}.`
     : removing
-      ? 'Removed when you press UPDATE_DATA_POINT.'
-      : 'Everyone sees it in the building window, in place of the 3D view.';
+      ? `Removed when you press ${save}.`
+      : `Everyone sees it in the ${kind} window, in place of the 3D view.`;
   const notesDirty = savedNotes !== null && notes !== savedNotes;
 
   return (
     <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div>
-        <label style={label}>BUILDING PHOTO</label>
+        <label style={label}>{kind.toUpperCase()} PHOTO</label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
           {shown && (
             <img
               src={shown}
-              alt="Building photo"
+              alt={`${noun} photo`}
               style={{ width: 64, height: 48, objectFit: 'cover', border: '1px solid var(--green)' }}
             />
           )}
@@ -162,7 +171,7 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
             ref={fileRef}
             type="file"
             accept={PHOTO_ACCEPT}
-            aria-label="Building photo file"
+            aria-label={`${noun} photo file`}
             style={{ display: 'none' }}
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -201,7 +210,7 @@ export const BuildingExtrasEditor = forwardRef<BuildingExtrasHandle, Props>(func
           style={{ width: '100%', height: 90, boxSizing: 'border-box' }}
         />
         <div style={hint}>
-          {loadProblem ?? (notesDirty ? 'Saves when you press UPDATE_DATA_POINT.' : 'Players never see these.')}
+          {loadProblem ?? (notesDirty ? `Saves when you press ${save}.` : 'Players never see these.')}
         </div>
       </div>
     </div>

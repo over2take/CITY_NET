@@ -14,10 +14,15 @@ export const skipBoot = (page: Page) => page.addInitScript(() => {
   try { sessionStorage.setItem('citynet_booted', '1'); } catch { /* storage refused: the boot plays, as before */ }
 });
 
+/** A few frames of the map drawn. It moves, and hears of what is pressed, only as it is drawn, and CI may draw none in a third of a second. */
+export const someFrames = (page: Page) => page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise((next) => requestAnimationFrame(next)); });
+
 /** Someone signs in on the real sign-in screen (Secure Mode), the GM and players alike. */
 const signIn = async (page: Page, who: { username: string; password: string }) => {
   await skipBoot(page);
   await page.goto('/');
+  // Until the server says it asks for passwords, the page has a box for a name alone. A name typed in that one is gone.
+  await expect(page.getByPlaceholder('PASSWORD')).toBeVisible({ timeout: 30_000 });
   await page.getByPlaceholder('OPERATOR_ID').fill(who.username);
   await page.getByPlaceholder('PASSWORD').fill(who.password);
   await page.getByRole('button', { name: 'LOGIN', exact: true }).click();
@@ -66,12 +71,75 @@ export const approvedPlayer = async (request: APIRequestContext, token: string, 
   await asGm(request, token, 'post', `/api/player/admin/players/${player.username}/approve`);
 };
 
+/** The dice tray a roll opened over the sheet, put away with Escape once it is there: pressed before, Escape closes the sheet instead. */
+export const closeTray = async (page: Page) => {
+  const tray = page.getByText('DICE_TRAY.EXE', { exact: true });
+  await expect(tray).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+  await expect(tray).toBeHidden();
+};
+
 /**
  * A tab of an open character sheet. A built system's starter has STATS (the numbers, and RESTS),
  * CHARACTER (the name and the picks: CLASSES, FEATS), ACTIONS where it has anything to act with, GEAR and NOTES; only the open tab is drawn.
  */
 export const sheetTab = (page: Page, tab: 'STATS' | 'CHARACTER' | 'ACTIONS' | 'GEAR' | 'NOTES') =>
   page.getByRole('button', { name: tab, exact: true }).click();
+
+/** Everything off the city map: what an earlier test left there could be over the token this one clicks. */
+export const clearMap = async (request: APIRequestContext, token: string) => {
+  for (const l of await asGm(request, token, 'get', '/api/locations') as { id: number }[]) await request.delete(`/api/locations/${l.id}`, { headers: { Authorization: `Bearer ${token}` } });
+};
+
+/**
+ * An NPC's ID.EXE, by a click on its token on the map as at the table: QUICK_ACCESS lists none (2026-12-27). The token has to be the only one on its
+ * spot (`clearMap`), and to be in sight: at z 125 it is
+ * under an open sheet, as a screen 900 high shows it. Clicked until it answers: a slow machine can still be putting the map up.
+ * `called`: its sheet's name, which its window has, where that is another.
+ */
+export const openNpc = async (page: Page, name: string, called = name) => {
+  const its = page.locator('.win95-window').filter({ hasText: `ID.EXE · ${called}` });
+  let clicked = false;
+  await expect(async () => {
+    // Open since the last click, and maybe over the token.
+    if (clicked && await its.count()) return;
+    const at = await page.evaluate(async (npc) => {
+      type Place = { x: number; y: number; z: number };
+      type M = { elements: number[] };
+      const { activeRhombuses, globalCamera: c } = window as unknown as { activeRhombuses?: Record<number, Place>; globalCamera: { position: Place; matrixWorldInverse: M; projectionMatrix: M } };
+      const rows = await (await fetch('/api/locations')).json() as { id: number; name: string; height: number; shape: string }[];
+      const row = rows.find((l) => l.name === npc && l.shape !== 'rhombus'), p = row && activeRhombuses?.[row.id];
+      if (!row || !p) return 'NOT ON THE MAP YET';
+      // Its middle as it is drawn, larger and lifted the further out the camera is (Rhombuses.tsx; utils/tokenGem.ts, liftOff).
+      const across = 1.875 * Math.max(1, Math.hypot(c.position.x - p.x, c.position.y - p.y, c.position.z - p.z) / 120);
+      const lift = Math.max(0, (row.shape === 'friendly_rhombus' ? 0.8 * across + 0.2 : 0.625 * across) + 0.05 - row.height / 4);
+      const by = ({ elements: e }: M, v: number[]) => [0, 1, 2, 3].map((r) => v.reduce((sum, n, i) => sum + n * e[i * 4 + r], 0));
+      const box = document.querySelector('canvas')!.getBoundingClientRect();
+      const on = (up: number) => {
+        const [a, b, , w] = by(c.projectionMatrix, by(c.matrixWorldInverse, [p.x, p.y + lift + up, p.z, 1]));
+        return { x: box.left + ((a / w + 1) / 2) * box.width, y: box.top + ((1 - b / w) / 2) * box.height };
+      };
+      const spot = [0, 0.15, -0.15].map((up) => on(up * across)).find(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS');
+      return spot ?? 'UNDER A WINDOW';
+    }, name);
+    expect(typeof at, String(at)).toBe('object');
+    const { x, y } = at as { x: number; y: number };
+    await page.mouse.click(x, y);
+    clicked = true;
+    await expect(its.first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 40_000 });
+};
+
+/** HEALTH of a player's token on the city map, theirs or another's: picked in QUICK_ACCESS, as the 3D map needs no clicking then. Leaves its panel shut. */
+export const openHealth = async (page: Page, name: string) => {
+  const rail = page.getByRole('button', { name: 'QUICK_ACCESS', exact: true });
+  await rail.click();
+  const list = page.locator('.quick-access-panel');
+  await list.getByText(/DEFINED_STRUCTURES/).click();
+  await list.getByText(name, { exact: true }).click();
+  await page.getByRole('tab', { name: /HEALTH/ }).click();
+  await rail.click();
+};
 
 /** EQUIP a thing on GEAR, then ACTIONS, where its HIT, DAMAGE, FIRE and USE are (2026-12-17). */
 export const equipAndAct = async (page: Page, name: string) => {

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, gmToken, asGm, runningSystem, sheetTab, openGameSystem } from './helpers';
+import { signInAsGm, gmToken, asGm, runningSystem, sheetTab, openGameSystem, clearMap, openNpc } from './helpers';
 
 // One NPC sheet behind two tokens (the user, 2026-12-15): a level up on it raises both goblins' max HP by as much, each keeping the
 // damage it has taken. A rest from the one it was opened from heals that one only; from the NPC library, which of them is asked.
@@ -8,6 +8,7 @@ test('an NPC\'s level raises every token on its sheet; its rests heal the ones t
   test.setTimeout(120_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Goblinfold${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }] }],
@@ -16,10 +17,10 @@ test('an NPC\'s level raises every token on its sheet; its rests heal the ones t
     rests: { short_rest: { name: 'Short rest', refills: [{ what: 'health', how: 'by', amount: '2' }] } },
     resting: { finish: 'sheet' },
   });
-  const goblin = async (name: string, hp: number) => (await asGm(request, gm, 'post', '/api/locations',
-    { name, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, hp_current: hp, hp_max: 10, hp_temp: 0 })).data[0].id as number;
+  const goblin = async (name: string, hp: number, x: number) => (await asGm(request, gm, 'post', '/api/locations',
+    { name, description: 'An NPC', shape: 'friendly_rhombus', x, y: 0, z: 0, width: 1, height: 1, depth: 1, hp_current: hp, hp_max: 10, hp_temp: 0 })).data[0].id as number;
   const [skab, nub] = [`Skab Fold${again}`, `Nub Fold${again}`];
-  const ids = [await goblin(skab, 4), await goblin(nub, 8)];
+  const ids = [await goblin(skab, 4, 0), await goblin(nub, 8, 30)];
   const label = `Fold Goblin${again}`;
   const npc = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: label, data: { name: skab } });
   for (const id of ids) await asGm(request, gm, 'post', `/api/sheets/npcs/${npc.id}/link`, { location_id: id });
@@ -31,10 +32,7 @@ test('an NPC\'s level raises every token on its sheet; its rests heal the ones t
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsGm(page);
-  await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-  const list = page.locator('.quick-access-panel');
-  if (!(await list.getByText(skab, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(skab, { exact: true }).click();
+  await openNpc(page, skab);
   await page.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
 
   await sheetTab(page, 'CHARACTER');

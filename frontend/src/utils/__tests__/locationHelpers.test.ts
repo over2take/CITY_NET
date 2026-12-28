@@ -55,9 +55,10 @@ describe('getStructLabel', () => {
     expect(getStructLabel({ id: 3, name: null })).toBe('STRUCT_3');
   });
 
-  it('returns STRUCT_id for HOLOTREE_CANOPY (no prefix)', () => {
-    // HOLOTREE_CANOPY is in ZONE_TYPE_NAMES but excluded from prefix
+  it('returns STRUCT_id for the parts of a tree (no prefix)', () => {
+    // In ZONE_TYPE_NAMES, as nobody named them, but not a kind of building.
     expect(getStructLabel({ id: 2, name: 'HOLOTREE_CANOPY' })).toBe('STRUCT_2');
+    expect(getStructLabel({ id: 4, name: 'HOLOTREE_TRUNK' })).toBe('STRUCT_4');
   });
 
   it('returns STRUCT_id for user-defined names', () => {

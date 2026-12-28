@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { DirectorState, Location } from '../types';
+import type { Bridge } from '../utils/bridges';
 import { HeartMonitor, PersonSVG } from './HitPoints';
 import { INJURY_ZONES } from './injuryZones';
 import { bandOf } from './healthBands';
@@ -22,12 +23,14 @@ interface DiceEvent {
 /** The spectator window's connection: it only hears rolls. Methods, so socket.io's own fits. */
 type OverlaySocket = { on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
 
-export function StreamerOverlay({ socket, directorState, selectedLocation, battleMapLabel, gameSystem }: { socket: OverlaySocket; directorState: DirectorState; selectedLocation: Location | null; battleMapLabel?: string | null; gameSystem?: string }) {
+export function StreamerOverlay({ socket, directorState, selectedLocation: picked, bridge, battleMapLabel, gameSystem }: { socket: OverlaySocket; directorState: DirectorState; selectedLocation: Location | null; bridge?: Bridge; battleMapLabel?: string | null; gameSystem?: string }) {
   // No heart monitor or injury map where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   // The running game's conditions, for the names and icons of a token's (4e2b1).
   const gameConditions = useConditionList(gameSystem);
   const [diceEvents, setDiceEvents] = useState<DiceEvent[]>([]);
+  /** What the card is about. A bridge has the same things to say as a building. */
+  const selectedLocation = picked ?? (bridge ? { ...bridge.row, name: bridge.label, shape: 'bridge' } as Partial<Location> as Location : null);
 
   useEffect(() => {
     if (!socket) return;
@@ -121,7 +124,7 @@ export function StreamerOverlay({ socket, directorState, selectedLocation, battl
               </div>
               {!isRhombus && (
                 <div>
-                  <span style={{ color: '#fff', fontWeight: 'bold', letterSpacing: '1px' }}>RESIDENTS: </span>
+                  <span style={{ color: '#fff', fontWeight: 'bold', letterSpacing: '1px' }}>{selectedLocation.shape === 'bridge' ? "WHO'S HERE: " : 'RESIDENTS: '}</span>
                   <span style={{ color: 'var(--green)' }}>{selectedLocation.npcs || 'UNKNOWN'}</span>
                 </div>
               )}

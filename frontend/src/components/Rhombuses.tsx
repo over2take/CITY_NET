@@ -1,9 +1,11 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useTokenAnimation } from '../hooks/useTokenAnimation';
 import { glide, tokenFrame } from '../utils/tokenMotion';
+import { grab, landing, tokenHeight, type Spot } from '../utils/decks';
+import { sendTokenPath } from '../utils/tokenMoves';
 import { dashOffset } from '../utils/tokenDash';
 import { HealthBar } from '../HealthBar';
 import { useStreamerVisibility } from '../context/StreamerVisibilityContext';
@@ -14,6 +16,11 @@ import { useParts } from '../sheets/parts';
 import { useConditionList } from '../hooks/useConditionList';
 import { parseOnToken, shownConditions, mapIcons } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
+import { TokenBody } from './TokenBody';
+import { useTokenBody } from '../hooks/useTokenBody';
+import { growsFrom, poseToken } from '../utils/tokenBody';
+import { RHOMBUS_LOOK } from '../utils/tokenLook';
+import { discOf } from '../utils/photoDisc';
 import { NPC_TOKEN } from '../utils/mapDrop';
 import { aboveToken, allButTokens, reachOf, TOKEN } from '../utils/aboveToken';
 
@@ -152,6 +159,9 @@ const useStreamerHover = (socket: any, locationId: number, isAdmin: boolean, isH
   return streamerHovered;
 };
 
+/** Moved less than so many pixels in all, a press on a token is a click: its window opens and it stays where it is. */
+const CLICK = 15;
+
 /** A melee attacker's dash in and back (utils/tokenDash.ts), on what is drawn alone. */
 function addDash(group: THREE.Group, id: number, at: THREE.Vector3) {
   const dash = dashOffset(id, at, Date.now());
@@ -168,26 +178,30 @@ function showToken(group: THREE.Group | null, id: number, position: THREE.Vector
   return scale > 0;
 }
 
-export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true }: any) => {
+export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
-  const meshRef = useRef<THREE.Mesh>(null);
-  const coreRef = useRef<THREE.Mesh>(null);
+  const body = useTokenBody('enemy', location, look.photo, isBattleMap);
+  const parts = useRef(body.parts);
   const lightRef = useRef<THREE.PointLight>(null);
   const groupRef = useRef<THREE.Group>(null);
   /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
   const aroundRef = useRef<THREE.Group>(null);
   const { controls, raycaster } = useThree();
-  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
-  const intersection = useMemo(() => new THREE.Vector3(), []);
   
   const isAdmin = token !== '';
   const streamerVis = useStreamerVisibility();
   const [isHovered, setIsHovered] = useState(false);
   const streamerHovered = useStreamerHover(socket, location.id, isAdmin, isHovered);
   const [isLocalDragging, setIsLocalDragging] = useState(false);
+  /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
+  const inHand = useRef(false);
+  /** The button went down on this token, not on the map with the token then in its way. */
+  const pressed = useRef(false);
+  useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
     useEffect(() => {
         const handleGlobalUp = () => {
+            pressed.current = false;
             setIsLocalDragging((prev) => {
                 if (prev) {
                     if (controls) (controls as any).enabled = true;
@@ -201,7 +215,8 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     }, [controls, setIsDragging]);
   const localPos = useRef({ x: location.x, z: location.z });
   const pathPoints = useRef<{ x: number; z: number }[]>([]);
-  const [dragOffset, setDragOffset] = useState(new THREE.Vector3());
+  /** How far beside the pointer the token was picked up. */
+  const held = useRef<Spot>({ x: 0, z: 0 });
 
   // Smooth movement interpolation
   const visualPos = useRef(new THREE.Vector3(location.x, location.y + (location.height / 4), location.z));
@@ -236,18 +251,15 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
   }, [location.id, socket]);
 
   useEffect(() => {
-    if (isAnimatingPath.current) return;
+    if (isAnimatingPath.current || inHand.current) return;
     localPos.current = { x: location.x, z: location.z };
   }, [location.x, location.z]);
 
   useFrame((state, delta) => {
-    if (!meshRef.current) return;
-
     // Interpolate towards localPos (35% slower + frame-rate independent)
-    const targetY = location.y + (location.height / 4);
     visualPos.current.x = glide(visualPos.current.x, localPos.current.x, delta);
     visualPos.current.z = glide(visualPos.current.z, localPos.current.z, delta);
-    visualPos.current.y = glide(visualPos.current.y, targetY, delta);
+    visualPos.current.y = tokenHeight(visualPos.current.y, location.height / 4, decks, location.y, localPos.current, visualPos.current, delta);
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
@@ -267,29 +279,21 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     }
 
     const d = state.camera.position.distanceTo(visualPos.current);
-    const zoomComp = Math.max(1, d / 120);
+    const zoomComp = Math.max(1, d / growsFrom('enemy', look.photo));
     aroundRef.current?.scale.setScalar(zoomComp);
     
-    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.9);
+    const { scaleMult, rotationSpeed } = tokenFrame(motion, Date.now());
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
-    const battleMapScale = isBattleMap ? 4 : 1;
-    meshRef.current.scale.setScalar(1.875 * scaleMult * zoomComp * battleMapScale);
-    meshRef.current.rotation.y += 0.04 * rotationSpeed;
-    meshRef.current.rotation.z += 0.02 * rotationSpeed;
+    const scale = 1.875 * (isBattleMap ? 4 : 1);
+    const time = look.moving ? state.clock.elapsedTime : 0;
+    const lift = poseToken(parts.current, { side: 'enemy', photo: look.photo, moving: look.moving, isBattleMap, camera: state.camera, time, seconds: delta, speed: rotationSpeed,
+      share: scaleMult, grown: zoomComp, far: d, size: [scale, scale, scale], middle: location.height / 4 });
+    if (lift !== null) groupRef.current!.position.y += lift;
 
-    // Red Pulsing Effect (Dramatic Red to Dark Red)
-    const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5);
-    if (meshRef.current.material) {
-        (meshRef.current.material as THREE.MeshBasicMaterial).color.setRGB(0.2 + pulse * 0.8, 0, 0);
-        (meshRef.current.material as any).opacity = baseOpacity;
-    }
-    if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * (baseOpacity / 0.9);
-    
-    if (coreRef.current) {
-        coreRef.current.rotation.y -= 0.06 * rotationSpeed;
-        coreRef.current.scale.setScalar((0.4 + pulse * 0.1) * scaleMult * battleMapScale);
-    }
+    // The light it throws around it beats.
+    const pulse = (0.5 + Math.sin(time * 6) * 0.5);
+    if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * scaleMult;
 
   });
 
@@ -307,6 +311,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
       if (measureMode) return;
       e.stopPropagation();
     dragDist.current = 0;
+    pressed.current = true;
 
     // Only allow dragging if the user is an Admin
     if (!isAdmin) return;
@@ -315,8 +320,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     try { e.target.setPointerCapture(e.pointerId); } catch (err) {}
     const currentRaycaster = e.raycaster || raycaster;
     if (currentRaycaster && currentRaycaster.ray) {
-        currentRaycaster.ray.intersectPlane(plane, intersection);
-        setDragOffset(new THREE.Vector3(localPos.current.x - intersection.x, 0, localPos.current.z - intersection.z));
+        held.current = grab(decks, currentRaycaster.ray, localPos.current);
     }
     if (controls) (controls as any).enabled = false;
     setIsLocalDragging(true);
@@ -325,27 +329,29 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
   const handlePointerMove = (e: any) => {
     if (measureMode) return;
-    if (!isAdmin || e.buttons !== 1) return;
+    if (!isAdmin || !pressed.current || e.buttons !== 1) return;
     dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY);
+    if (dragDist.current < CLICK) return;
     const currentRaycaster = e.raycaster || raycaster;
     if (currentRaycaster && currentRaycaster.ray) {
-        currentRaycaster.ray.intersectPlane(plane, intersection);
-        const targetX = intersection.x + dragOffset.x;
-        const targetZ = intersection.z + dragOffset.z;
-        localPos.current = { x: targetX, z: targetZ };
-        pathPoints.current.push({ x: targetX, z: targetZ });
+        const spot = landing(decks, currentRaycaster.ray, held.current);
+        if (!spot) return;
+        localPos.current = spot;
+        pathPoints.current.push(spot);
     }
   };
 
   const handlePointerUp = async (e: any) => {
       if (measureMode) return;
+    if (!pressed.current) return;
+    pressed.current = false;
       try { e.target.releasePointerCapture(e.pointerId); } catch (err) {}
     if (controls) (controls as any).enabled = true;
     setIsLocalDragging(false);
     setIsDragging(false);
 
     // EVERYONE can open the info window with a click
-    if (dragDist.current < 15) {
+    if (dragDist.current < CLICK) {
         e.stopPropagation();
         onClick(); // Stationary click -> open info window
     } else if (isAdmin) {
@@ -354,7 +360,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
           const idx = Math.round(i * (pts.length - 1) / 29);
           return pts[idx];
         });
-        socket.emit('moveRhombusPath', { id: location.id, waypoints });
+        sendTokenPath(socket, location.id, waypoints);
     }
   };
 
@@ -362,57 +368,36 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
     <group visible={false} userData={{ [TOKEN]: true, [NPC_TOKEN]: location.id }}
         ref={(group) => {
             groupRef.current = group as any;
-            if (group) {
-                if (group.position) group.position.copy(visualPos.current);
-            }
             if (isSelected && group) { setTargetObject(group); }
         }}
     >
-      <mesh 
-          ref={meshRef as any}
-          onPointerDown={interactive ? handlePointerDown : undefined}
-          onPointerMove={interactive ? handlePointerMove : undefined}
-          onPointerUp={interactive ? handlePointerUp : undefined}
-          onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
-          onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
-      >
-        <octahedronGeometry args={[0.5]} />
-        <meshBasicMaterial color="#ff0000" transparent opacity={0.9} />
-      </mesh>
-      
-      
+      <TokenBody side="enemy" look={look} body={body} ring={location.token_ring} selected={!!isSelected} isBattleMap={isBattleMap}
+        hands={interactive ? { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerOver: (e) => { e.stopPropagation(); setIsHovered(true); }, onPointerOut: (e) => { e.stopPropagation(); setIsHovered(false); } } : {}} />
 
-      {/* Enemy Core - Pulsing Void */}
-      <mesh ref={coreRef as any} scale={[0.5, 0.5, 0.5]}>
-        <octahedronGeometry args={[0.5]} />
-        <meshBasicMaterial color="#220000" />
-      </mesh>
-      
       {interactive && <group ref={aroundRef}>
         {isAdmin && healthOn && healthBars && (
-            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
+            <HealthBar key={look.photo ? 'photo' : 'gem'} hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={body.reach} edge={look.photo ? discOf(isBattleMap) : reachOf('enemy', location, isBattleMap, false)} />
         )}
 
-        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('enemy', location, isBattleMap, isAdmin && healthOn && healthBars)}
-          conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color="var(--danger)" name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
+        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('enemy', location, isBattleMap, isAdmin && healthOn && healthBars, body.reach)}
+          conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color={location.token_color || 'var(--danger)'} name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
       {/* Red Alert Light */}
-      <pointLight ref={lightRef as any} color="#ff0000" intensity={3} distance={15} decay={2} />
+      <pointLight ref={lightRef as any} color={body.color} intensity={3} distance={15} decay={2} />
     </group>
   );
 });
 
-export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true }: any) => {
+export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
   const groupRef = useRef<THREE.Group>(null);
   /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
   const aroundRef = useRef<THREE.Group>(null);
-  const meshGroupRef = useRef<THREE.Group>(null);
+  const body = useTokenBody('friendly', location, look.photo, isBattleMap);
+  const parts = useRef(body.parts);
   const lightRef = useRef<THREE.PointLight>(null);
   const { controls, raycaster } = useThree();
-  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
-  const intersection = useMemo(() => new THREE.Vector3(), []);
   
   const isAdmin = token !== '';
   // A friendly NPC can be handed to specific players, or to everyone. The server decides
@@ -422,8 +407,14 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   const [isHovered, setIsHovered] = useState(false);
   const streamerHovered = useStreamerHover(socket, location.id, isAdmin, isHovered);
   const [isLocalDragging, setIsLocalDragging] = useState(false);
+  /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
+  const inHand = useRef(false);
+  /** The button went down on this token, not on the map with the token then in its way. */
+  const pressed = useRef(false);
+  useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
   useEffect(() => {
       const handleGlobalUp = () => {
+          pressed.current = false;
           setIsLocalDragging((prev) => {
               if (prev) {
                   if (controls) (controls as any).enabled = true;
@@ -437,7 +428,8 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   }, [controls, setIsDragging]);
   const localPos = useRef({ x: location.x, z: location.z });
   const pathPoints = useRef<{ x: number; z: number }[]>([]);
-  const [dragOffset, setDragOffset] = useState(new THREE.Vector3());
+  /** How far beside the pointer the token was picked up. */
+  const held = useRef<Spot>({ x: 0, z: 0 });
   const waypointTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const visualPos = useRef(new THREE.Vector3(location.x, location.y + (location.height / 4), location.z));
@@ -471,17 +463,14 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
   }, [location.id, socket]);
 
   useEffect(() => {
-    if (isAnimatingPath.current) return;
+    if (isAnimatingPath.current || inHand.current) return;
     localPos.current = { x: location.x, z: location.z };
   }, [location.x, location.z]);
 
   useFrame((state, delta) => {
-    if (!meshGroupRef.current) return;
-    
-    const targetY = location.y + (location.height / 4);
     visualPos.current.x = glide(visualPos.current.x, localPos.current.x, delta);
     visualPos.current.z = glide(visualPos.current.z, localPos.current.z, delta);
-    visualPos.current.y = glide(visualPos.current.y, targetY, delta);
+    visualPos.current.y = tokenHeight(visualPos.current.y, location.height / 4, decks, location.y, localPos.current, visualPos.current, delta);
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
@@ -501,33 +490,22 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     }
 
     const d = state.camera.position.distanceTo(visualPos.current);
-    const zoomComp = Math.max(1, d / 120);
+    const zoomComp = Math.max(1, d / growsFrom('friendly', look.photo));
     aroundRef.current?.scale.setScalar(zoomComp);
     
-    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.9);
+    const { scaleMult, rotationSpeed } = tokenFrame(motion, Date.now());
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
-    const finalScaleMult = scaleMult * zoomComp;
-    const battleMapScale = isBattleMap ? 4 : 1;
-    const scale = 1.875 * finalScaleMult * battleMapScale;
-      
-    meshGroupRef.current.scale.set(scale, scale, scale);
-    const time = state.clock.elapsedTime;
-    meshGroupRef.current.rotation.y += 0.05 * rotationSpeed;
-    meshGroupRef.current.rotation.x = Math.sin(time * 1.5) * Math.PI * 0.2; 
-    meshGroupRef.current.rotation.z += 0.02 * rotationSpeed;
-    meshGroupRef.current.position.y = Math.sin(time * 3) * 0.2;
+    const scale = 1.875 * (isBattleMap ? 4 : 1);
+    const time = look.moving ? state.clock.elapsedTime : 0;
+    const lift = poseToken(parts.current, { side: 'friendly', photo: look.photo, moving: look.moving, isBattleMap, camera: state.camera, time, seconds: delta, speed: rotationSpeed,
+      share: scaleMult, grown: zoomComp, far: d, size: [scale, scale, scale], middle: location.height / 4 });
+    if (lift !== null) groupRef.current!.position.y += lift;
 
-    const pulse = (0.5 + Math.sin(state.clock.elapsedTime * 6) * 0.5);
-    
-    meshGroupRef.current.children.forEach(child => {
-        if ((child as any).isMesh && (child as any).material) {
-            ((child as any).material as THREE.MeshBasicMaterial).color.setRGB(0, 0.2 + pulse * 0.8, 0.2 + pulse * 0.8);
-            ((child as any).material as any).opacity = baseOpacity;
-        }
-    });
+    // The light it throws around it beats.
+    const pulse = (0.5 + Math.sin(time * 6) * 0.5);
 
-    if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * (baseOpacity / 0.9);
+    if (lightRef.current) lightRef.current.intensity = (1.0 + pulse * 4.0) * scaleMult;
 
   });
 
@@ -545,13 +523,13 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
       if (measureMode) return;
       e.stopPropagation();
     dragDist.current = 0;
+    pressed.current = true;
     if (!canMove) return;
     pathPoints.current = [{ x: localPos.current.x, z: localPos.current.z }];
     try { e.target.setPointerCapture(e.pointerId); } catch (err) {}
     const currentRaycaster = e.raycaster || raycaster;
     if (currentRaycaster && currentRaycaster.ray) {
-        currentRaycaster.ray.intersectPlane(plane, intersection);
-        setDragOffset(new THREE.Vector3(localPos.current.x - intersection.x, 0, localPos.current.z - intersection.z));
+        held.current = grab(decks, currentRaycaster.ray, localPos.current);
     }
     if (controls) (controls as any).enabled = false;
     setIsLocalDragging(true);
@@ -560,26 +538,28 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
   const handlePointerMove = (e: any) => {
     if (measureMode) return;
-    if (!canMove || e.buttons !== 1) return;
+    if (!canMove || !pressed.current || e.buttons !== 1) return;
     dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY);
+    if (dragDist.current < CLICK) return;
     const currentRaycaster = e.raycaster || raycaster;
     if (currentRaycaster && currentRaycaster.ray) {
-        currentRaycaster.ray.intersectPlane(plane, intersection);
-        const targetX = intersection.x + dragOffset.x;
-        const targetZ = intersection.z + dragOffset.z;
-        localPos.current = { x: targetX, z: targetZ };
-        pathPoints.current.push({ x: targetX, z: targetZ });
+        const spot = landing(decks, currentRaycaster.ray, held.current);
+        if (!spot) return;
+        localPos.current = spot;
+        pathPoints.current.push(spot);
     }
   };
 
   const handlePointerUp = async (e: any) => {
       if (measureMode) return;
+    if (!pressed.current) return;
+    pressed.current = false;
       try { e.target.releasePointerCapture(e.pointerId); } catch (err) {}
     if (controls) (controls as any).enabled = true;
     setIsLocalDragging(false);
     setIsDragging(false);
 
-    if (dragDist.current < 15) {
+    if (dragDist.current < CLICK) {
         e.stopPropagation();
         onClick();
     } else if (canMove) {
@@ -588,7 +568,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
           const idx = Math.round(i * (pts.length - 1) / 29);
           return pts[idx];
         });
-        socket.emit('moveRhombusPath', { id: location.id, waypoints });
+        sendTokenPath(socket, location.id, waypoints);
     }
   };
 
@@ -596,50 +576,35 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
     <group visible={false} userData={{ [TOKEN]: true, [NPC_TOKEN]: location.id }}
         ref={(group) => { 
             groupRef.current = group as any;
-            if (group) if (group.position) group.position.copy(visualPos.current);
             if (isSelected && group) setTargetObject(group);
         }}
     >
-      <group
-        ref={meshGroupRef as any}
-        onPointerDown={interactive ? handlePointerDown : undefined}
-        onPointerMove={interactive ? handlePointerMove : undefined}
-        onPointerUp={interactive ? handlePointerUp : undefined}
-        onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
-        onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
-      >
-        <mesh>
-          <coneGeometry args={[0.5, 0.8, 4]} />
-          <meshBasicMaterial color="#00ccff" transparent opacity={0.9} />
-        </mesh>
-      </group>
-      
+      <TokenBody side="friendly" look={look} body={body} ring={location.token_ring} selected={!!isSelected} isBattleMap={isBattleMap}
+        hands={interactive ? { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerOver: (e) => { e.stopPropagation(); setIsHovered(true); }, onPointerOut: (e) => { e.stopPropagation(); setIsHovered(false); } } : {}} />
+
       {interactive && <group ref={aroundRef}>
         {isAdmin && healthOn && healthBars && (
-            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} />
+            <HealthBar key={look.photo ? 'photo' : 'gem'} hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={body.reach} edge={look.photo ? discOf(isBattleMap) : reachOf('friendly', location, isBattleMap, false)} />
         )}
 
-        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('friendly', location, isBattleMap, isAdmin && healthOn && healthBars)}
-          conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color="#00ccff" name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
+        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('friendly', location, isBattleMap, isAdmin && healthOn && healthBars, body.reach)}
+          conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color={body.color} name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
-      <pointLight ref={lightRef as any} color="#00ccff" intensity={3} distance={15} decay={2} />
+      <pointLight ref={lightRef as any} color={body.color} intensity={3} distance={15} decay={2} />
     </group>
   );
 });
 
-export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true }: any) => {
+export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
-  const meshRef = useRef<THREE.Mesh>(null);
-  const glowRef = useRef<THREE.Mesh>(null);
-  const haloRef = useRef<THREE.Mesh>(null);
+  const body = useTokenBody('player', location, look.photo, isBattleMap);
+  const parts = useRef(body.parts);
   const lightRef = useRef<THREE.PointLight>(null);
   const groupRef = useRef<THREE.Group>(null);
   /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
   const aroundRef = useRef<THREE.Group>(null);
   const { controls, raycaster } = useThree();
-  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
-  const intersection = useMemo(() => new THREE.Vector3(), []);
   
   const isAdmin = token !== '';
   const isOwner = location.owner === userName;
@@ -651,8 +616,14 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
   const streamerHovered = useStreamerHover(socket, location.id, isAdmin, isHovered);
 
   const [isLocalDragging, setIsLocalDragging] = useState(false);
+  /** Held by the mouse: a place written down for it meanwhile, from the move before, is not where it goes. */
+  const inHand = useRef(false);
+  /** The button went down on this token, not on the map with the token then in its way. */
+  const pressed = useRef(false);
+  useEffect(() => { inHand.current = isLocalDragging; }, [isLocalDragging]);
     useEffect(() => {
         const handleGlobalUp = () => {
+            pressed.current = false;
             setIsLocalDragging((prev) => {
                 if (prev) {
                     if (controls) (controls as any).enabled = true;
@@ -666,7 +637,8 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     }, [controls, setIsDragging]);
   const localPos = useRef({ x: location.x, z: location.z });
   const pathPoints = useRef<{ x: number; z: number }[]>([]);
-  const [dragOffset, setDragOffset] = useState(new THREE.Vector3());
+  /** How far beside the pointer the token was picked up. */
+  const held = useRef<Spot>({ x: 0, z: 0 });
   const waypointTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const isAnimatingPath = useRef(false);
 
@@ -678,7 +650,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
   ));
 
   useEffect(() => {
-    if (isAnimatingPath.current) return;
+    if (isAnimatingPath.current || inHand.current) return;
     localPos.current = { x: location.x, z: location.z };
   }, [location.x, location.z]);
 
@@ -714,10 +686,9 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     const camPos = state.camera.position;
     
     // Interpolate towards localPos (35% slower + frame-rate independent)
-    const targetY = location.y + (location.height / 2);
     visualPos.current.x = glide(visualPos.current.x, localPos.current.x, delta);
     visualPos.current.z = glide(visualPos.current.z, localPos.current.z, delta);
-    visualPos.current.y = glide(visualPos.current.y, targetY, delta);
+    visualPos.current.y = tokenHeight(visualPos.current.y, location.height / 2, decks, location.y, localPos.current, visualPos.current, delta);
 
     if (groupRef.current) {
         groupRef.current.position.copy(visualPos.current);
@@ -738,45 +709,22 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
     const d = Math.sqrt((camPos.x - visualPos.current.x) ** 2 + (camPos.y - visualPos.current.y) ** 2 + (camPos.z - visualPos.current.z) ** 2);
 
-    if (!meshRef.current) return;
-    
-    const isClose = d < 150;
-    if (glowRef.current) glowRef.current.visible = isClose;
-    if (haloRef.current) haloRef.current.visible = isClose;
-    if (lightRef.current) lightRef.current.visible = isClose;
-    
-    const { baseOpacity, scaleMult, rotationSpeed } = tokenFrame(motion, Date.now(), 0.8);
+    if (lightRef.current) lightRef.current.visible = d < 150;
+
+    const { scaleMult, rotationSpeed } = tokenFrame(motion, Date.now());
     if (!showToken(groupRef.current, location.id, visualPos.current, scaleMult)) return;
 
-    const zoomComp = Math.max(1, d / 100); 
+    const zoomComp = Math.max(1, d / growsFrom('player', look.photo));
     aroundRef.current?.scale.setScalar(zoomComp);
-    const battleMapScale = isBattleMap ? 2.8 : 1;
-    const finalScaleMult = scaleMult * zoomComp * battleMapScale;
+    const time = look.moving ? state.clock.elapsedTime : 0;
+    const by = isBattleMap ? 2.8 : 1;
+    const lift = poseToken(parts.current, { side: 'player', photo: look.photo, moving: look.moving, isBattleMap, camera: state.camera, time, seconds: delta, speed: rotationSpeed,
+      share: scaleMult, grown: zoomComp, far: d, size: [location.width * by, location.height * by, location.depth * by], middle: location.height / 2 });
+    if (lift !== null) groupRef.current!.position.y += lift;
 
-    // Player Pulse Effect (Sync with their own color)
-    const pulse = (0.7 + Math.sin(state.clock.elapsedTime * 4) * 0.3);
-    const rotStepY = 0.02 * rotationSpeed;
-    const rotStepZ = 0.01 * rotationSpeed;
-    
-    meshRef.current.rotation.y += rotStepY;
-    meshRef.current.rotation.z += rotStepZ;
-    if (glowRef.current) {
-      glowRef.current.rotation.copy(meshRef.current.rotation);
-      glowRef.current.scale.set(location.width * 1.2 * finalScaleMult, location.height * 1.2 * finalScaleMult, location.depth * 1.2 * finalScaleMult);
-      if (glowRef.current.material) (glowRef.current.material as any).opacity = (baseOpacity * 0.4) * pulse;
-    }
-
-    if (haloRef.current) {
-      haloRef.current.scale.set(location.width * 1.6 * finalScaleMult, location.height * 1.6 * finalScaleMult, location.depth * 1.6 * finalScaleMult);
-      if (haloRef.current.material) (haloRef.current.material as any).opacity = (baseOpacity * 0.15) * pulse;
-    }
-
-    if (lightRef.current) {
-      lightRef.current.intensity = 2.5 * baseOpacity * pulse;
-    }
-
-    meshRef.current.scale.set(location.width * finalScaleMult, location.height * finalScaleMult, location.depth * finalScaleMult);
-    if (meshRef.current.material) (meshRef.current.material as any).opacity = baseOpacity * pulse;
+    // The light it throws around it beats.
+    const pulse = (0.7 + Math.sin(time * 4) * 0.3);
+    if (lightRef.current) lightRef.current.intensity = 2 * scaleMult * pulse;
   });
 
   useEffect(() => {
@@ -793,6 +741,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
       if (measureMode) return;
       e.stopPropagation();
     dragDist.current = 0;
+    pressed.current = true;
 
     // Only allow dragging if the user has management rights (Owner or Admin)
     if (!canManage) return;
@@ -801,8 +750,7 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
     try { e.target.setPointerCapture(e.pointerId); } catch (err) {}
     const currentRaycaster = e.raycaster || raycaster;
     if (currentRaycaster && currentRaycaster.ray) {
-        currentRaycaster.ray.intersectPlane(plane, intersection);
-        setDragOffset(new THREE.Vector3(localPos.current.x - intersection.x, 0, localPos.current.z - intersection.z));
+        held.current = grab(decks, currentRaycaster.ray, localPos.current);
     }
     if (controls) (controls as any).enabled = false;
     setIsLocalDragging(true);
@@ -811,27 +759,29 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
 
   const handlePointerMove = (e: any) => {
     if (measureMode) return;
-    if (!canManage || e.buttons !== 1) return;
+    if (!canManage || !pressed.current || e.buttons !== 1) return;
     dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY);
+    if (dragDist.current < CLICK) return;
     const currentRaycaster = e.raycaster || raycaster;
     if (currentRaycaster && currentRaycaster.ray) {
-        currentRaycaster.ray.intersectPlane(plane, intersection);
-        const targetX = intersection.x + dragOffset.x;
-        const targetZ = intersection.z + dragOffset.z;
-        localPos.current = { x: targetX, z: targetZ };
-        pathPoints.current.push({ x: targetX, z: targetZ });
+        const spot = landing(decks, currentRaycaster.ray, held.current);
+        if (!spot) return;
+        localPos.current = spot;
+        pathPoints.current.push(spot);
     }
   };
 
   const handlePointerUp = async (e: any) => {
       if (measureMode) return;
+    if (!pressed.current) return;
+    pressed.current = false;
       try { e.target.releasePointerCapture(e.pointerId); } catch (err) {}
     if (controls) (controls as any).enabled = true;
     setIsLocalDragging(false);
     setIsDragging(false);
 
     // EVERYONE can open the info window with a click
-    if (dragDist.current < 15) {
+    if (dragDist.current < CLICK) {
         e.stopPropagation();
         onClick(); // Stationary click -> open info window
     } else if (canManage) {
@@ -840,60 +790,32 @@ export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSele
           const idx = Math.round(i * (pts.length - 1) / 29);
           return pts[idx];
         });
-        socket.emit('moveRhombusPath', { id: location.id, waypoints });
+        sendTokenPath(socket, location.id, waypoints);
     }
   };
 
-  let baseColor = location.color || "#0c2b0c";
-  if (location.district_color) baseColor = location.district_color;
+  const { color: baseColor, reach: photoReach } = body;
+  const hands = interactive ? { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setIsHovered(true); }, onPointerOut: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setIsHovered(false); } } : {};
 
   return (
     <group visible={false} userData={{ [TOKEN]: true }}
         ref={(group) => { 
             groupRef.current = group as any;
-            if (group) {
-                if (group.position) group.position.copy(visualPos.current);
-            }
             if (isSelected && group) { setTargetObject(group); } 
         }}
     >
-      <mesh 
-          ref={meshRef as any}
-          onPointerDown={interactive ? handlePointerDown : undefined}
-          onPointerMove={interactive ? handlePointerMove : undefined}
-          onPointerUp={interactive ? handlePointerUp : undefined}
-          onPointerOver={interactive ? (e) => { e.stopPropagation(); setIsHovered(true); } : undefined}
-          onPointerOut={interactive ? (e) => { e.stopPropagation(); setIsHovered(false); } : undefined}
-      >
-        <octahedronGeometry args={[0.5]} />
-        <meshBasicMaterial transparent opacity={0.8} color={isSelected ? "#00ffff" : baseColor} />
-        {/* Solid Inner Core */}
-        <mesh scale={[0.4, 0.4, 0.4]}>
-          <octahedronGeometry args={[0.5]} />
-          <meshBasicMaterial color={isSelected ? "#ffffff" : baseColor} />
-        </mesh>
-      </mesh>
+      <TokenBody side="player" look={look} body={body} ring={location.token_ring} selected={!!isSelected} isBattleMap={isBattleMap} hands={hands} />
 
       {interactive && <group ref={aroundRef}>
         {/* What hangs above the token only while it is drawn: its owner offline, it has shrunk to nothing, so its health bar,
             vehicle and conditions go with it rather than float over an empty spot (the user, 2026-11-25). */}
         {isOnline && streamerVis.showHealthBars && healthOn && healthBars && (
-            <HealthBar hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={Math.max(location.width, location.height, location.depth) / 2} />
+            <HealthBar key={look.photo ? 'photo' : 'gem'} hpCurrent={location.hp_current} hpMax={location.hp_max} hpTemp={location.hp_temp} position={[0, 0, 0]} isBattleMap={isBattleMap} reach={photoReach ?? Math.max(location.width, location.height, location.depth) / 2} edge={look.photo ? discOf(isBattleMap) : reachOf('player', location, isBattleMap, false)} />
         )}
-        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('player', location, isBattleMap, isOnline && streamerVis.showHealthBars && healthOn && healthBars)}
+        <TokenTags location={location} gameSystem={gameSystem} isBattleMap={isBattleMap} reach={reachOf('player', location, isBattleMap, isOnline && streamerVis.showHealthBars && healthOn && healthBars, photoReach)}
           conditionsOn={conditionsOn} waiting={!!waitingHit} onWaiting={onWaitingHit} color={baseColor} name={isHovered || isSelected || (IS_SPECTATOR && streamerVis.showPlayerNames && streamerHovered) ? location.name : null} />
       </group>}
-      <>
-          <mesh ref={glowRef as any} scale={[1.2, 1.2, 1.2]} raycast={() => null}>
-              <octahedronGeometry args={[0.5]} />
-              <meshBasicMaterial color={baseColor} transparent opacity={0.4} blending={THREE.AdditiveBlending} depthWrite={false} />
-          </mesh>
-          <mesh ref={haloRef as any} scale={[1.6, 1.6, 1.6]} raycast={() => null}>
-              <sphereGeometry args={[0.5, 6, 6]} />
-              <meshBasicMaterial color={baseColor} transparent opacity={0.15} blending={THREE.AdditiveBlending} depthWrite={false} />
-          </mesh>
-          <pointLight ref={lightRef} color={baseColor} intensity={2.5} distance={15} decay={2} />
-      </>
+      <pointLight ref={lightRef} color={baseColor} intensity={2} distance={15} decay={2} />
     </group>
   );
 });

@@ -34,6 +34,20 @@ describe.each(BOTH)('%s', (label, key) => {
 
 });
 
+describe('TOKEN_STYLE (2026-12-27)', () => {
+  it('RHOMBUS till PHOTO is picked, kept for the table', async () => {
+    const post = vi.fn(async () => ({ ok: true })), again = vi.fn();
+    vi.stubGlobal('fetch', post);
+    const { rerender } = render(<TokenSwitches token="tok" globalSettings={{}} fetchGlobalSettings={again} />);
+    expect(screen.getByLabelText('TOKEN_STYLE')).toHaveValue('rhombus');
+    await userEvent.selectOptions(screen.getByLabelText('TOKEN_STYLE'), 'PHOTO');
+    expect(post).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'POST', body: JSON.stringify({ key: 'token_style', value: 'photo' }) }));
+    await waitFor(() => expect(again).toHaveBeenCalledTimes(1));
+    rerender(<TokenSwitches token="tok" globalSettings={{ token_style: 'photo' }} fetchGlobalSettings={again} />);
+    expect(screen.getByLabelText('TOKEN_STYLE')).toHaveValue('photo');
+  });
+});
+
 describe('a game whose tokens have no health', () => {
   it('is offered TOKEN_CONDITIONS alone', () => {
     registerCustomTemplate({ id: 'sys_cccccccccccccccc', name: 'Talk', parts: { token_health: { on: false } }, derived: [], sheet: { sections: [] }, words: {} });

@@ -40,14 +40,6 @@ let app;
 
 beforeEach(async () => {
   db = await makeTestDb();
-  // The shared helper does not carry this table; battle_maps.test.js creates it the same way.
-  await run(db, `CREATE TABLE IF NOT EXISTS battle_maps (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    location_id INTEGER NOT NULL,
-    designation TEXT NOT NULL,
-    image_url TEXT NOT NULL,
-    order_index INTEGER NOT NULL
-  )`);
   app = express();
   app.use(express.json());
   app.use('/api/locations/:id/battle_maps', battleMapsFactory(db, { emit: () => {} }, { emitUpdate: () => {} }));

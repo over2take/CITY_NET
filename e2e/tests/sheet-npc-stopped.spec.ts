@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, clearMap, openNpc } from './helpers';
 
 // What a condition stops, on an NPC's own sheet (2026-12-22), as on a player's (sheet-stopped.spec.ts): two tokens share one sheet and only
 // the second is STUNNED. The GM's window opened from it says so, and the player the GM gave it to sees the same; its Cutlass still rolls,
@@ -9,6 +9,7 @@ test('an NPC\'s sheet says what its token\'s condition stops, for the GM and the
   test.setTimeout(150_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Npcstunwell${again}`, core: { health: { model: 'pool' } },
     action_kinds: { list: [{ id: 'action', label: 'ACTION' }, { id: 'bonus', label: 'BONUS ACTION' }] },
@@ -33,13 +34,7 @@ test('an NPC\'s sheet says what its token\'s condition stops, for the GM and the
   for (const id of [first, second]) await asGm(request, gm, 'post', `/api/sheets/npcs/${npc.id}/link`, { location_id: id });
   const conditions = (list: { id: string }[]) => asGm(request, gm, 'put', `/api/locations/${second}/conditions`, { conditions: list });
 
-  const pickOut = async (p: Page, name: string) => {
-    const list = p.locator('.quick-access-panel');
-    // Pressed again, it would close.
-    if (!(await list.isVisible())) await p.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-    if (!(await list.getByText(name, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-    await list.getByText(name, { exact: true }).click();
-  };
+  const pickOut = (p: Page, name: string) => openNpc(p, name, 'Stunbrute');
   const openSheet = async (p: Page, name: string) => {
     await pickOut(p, name);
     await p.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();

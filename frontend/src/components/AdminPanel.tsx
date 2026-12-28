@@ -1,4 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import { uploadCityLocations } from '../cityGen/uploadCityLocations';
+import { alleyDefaults } from '../cityGen/v2/blocks/alleyDetails';
+import { resolveDetails, spotsChosen } from '../cityGen/v2/details/detailSettings';
+import { areaAround } from '../cityGen/v2/roads/waterfront';
+import { CityGenerator } from './CityGenerator';
+import type { PlacementRow } from '../cityGen/v2/details/placementReport';
+import { DEFAULT_LAYOUT, hasBlocks } from '../utils/cityMenu';
+import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
+import { newChange } from '../utils/oneChange';
+import { CampusModels, StructureRegistration } from './CampusModels';
+import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
+import { architectureCatalog } from '../cityGen/architectureCatalog';
+import { designType, siteCatalog } from '../cityGen/v2/sites/siteCatalog';
+import { boundsOf, stretched } from '../cityGen/v2/sites/partSizes';
+import { architectureParts } from '../cityGen/architecture';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { themeRoot } from '../utils/themeRoot';
 import { viewCenterOf } from '../utils/viewCenter';
 import { BUILDING_TYPES, shopsAvailable, cataloguesAvailable, giveAvailable, isShopIn, typeLabel, typeOn, ownShopsIn, buildingTypeIn } from '../data/buildingTypes';
 import { EmptyShopSteps } from './EmptyShopSteps';
@@ -10,31 +26,13 @@ import { xpAvailable } from './XpWindow';
 import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { isUserDefinedName, getStructLabel } from '../utils/locationHelpers';
+import { requestedPlace } from '../utils/editRequests';
 import { storedRotationOf } from '../utils/rotation';
 import { consolidateRoads } from '../utils/roadHelpers';
+import { joinDrawn } from '../utils/joinedStreets';
 import { generateThemedBuildingsForPlot } from './Buildings';
-import { generateCity, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
+import { generateCityChunked, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, makeRegionTest, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
 
-/** Street layouts offered in the generator, with what each one reads as. */
-const LAYOUT_OPTIONS: { value: LayoutType; label: string }[] = [
-  { value: 'BSP', label: 'ORGANIC — IRREGULAR BLOCKS (DEFAULT)' },
-  { value: 'GRID', label: 'GRID — PLANNED, SQUARE BLOCKS' },
-  { value: 'SUPERBLOCK', label: 'SUPERBLOCK — TOWER IN PARK' },
-  { value: 'RING', label: 'RING — BELTWAYS AND SPOKES' },
-  { value: 'VORONOI', label: 'ORGANIC_CELLS — GREW, NOT PLANNED' },
-  { value: 'PERIMETER', label: 'DOWNTOWN — DENSE BLOCKS, STREET WALL' },
-];
-
-/**
- * Water to generate. NONE is the default and the off switch — the selector doubles as
- * the disable, rather than a checkbox that could disagree with it.
- */
-const WATER_OPTIONS: { value: WaterType; label: string }[] = [
-  { value: 'NONE', label: 'NONE — DRAW YOUR OWN (DEFAULT)' },
-  { value: 'RIVER', label: 'RIVER — DIVIDES THE CITY, BRIDGES IT' },
-  { value: 'COAST', label: 'COAST — WATERFRONT ON ONE EDGE' },
-  { value: 'LAKE', label: 'LAKE — AN OBSTACLE INSIDE IT' },
-];
 import type { BankSoundKey } from './BankWindows';
 import { playCashRegister, playWompWomp, playCalibration, playProudFanfare, playHighRollerSound, CurrencyIcon } from './BankWindows';
 import { SignEditor, type SignData } from '../modules/signs';
@@ -44,7 +42,7 @@ import { BUILTIN_FONTS, type RemoteFont } from '../utils/fontLoader';
 
 import { PNG_EXPORT_PRESETS, DEFAULT_PNG_EXPORT_WIDTH } from '../utils/mapExportBounds';
 import { RECORD_DURATIONS, MAX_RECORD_SECONDS } from '../hooks/useMapExport';
-import { parseGrant, describeGrant } from '../utils/tokenControl';
+import { parseGrant, describeGrant, isToken } from '../utils/tokenControl';
 import { useWords, asLabel, type WordLookup } from '../sheets/words';
 import { useParts, partOn, type PartLookup } from '../sheets/parts';
 import { currenciesFor, isUploadedIcon, BUILT_IN_ICONS, type Currency } from '../sheets/currencies';
@@ -57,9 +55,16 @@ import { useHouseRules, changedRules } from '../sheets/houseRules';
 import { systemsApi } from '../sheets/systemsApi';
 import type { HouseRuleState } from '../sheets/types';
 import { TableConditionsPanel } from './TableConditionsPanel';
+import { BridgeEditor } from './BridgeEditor';
+import { BattleMapsButton } from './BattleMarks';
+import { battlePlace, battlePlaceOf, mapScale, withMapScale } from '../utils/battlePlaces';
+import { findBridge, knownBridgesIn, raisedNote, type Bridge, type PickedBridge } from '../utils/bridges';
+import { siteOf, type LookColumns } from '../utils/bridgeLook';
 import { GameRestsPanel } from './GameRestsPanel';
 import { RefillLuck, RefillPools } from './RefillLuck';
 import { GameFolder } from './GameFolder';
+import { BuildCity, CityGenButton, CleanUp, MapSettings } from './CityTab';
+import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
 import { npcsOnMap } from '../sheets/restCalls';
 import { shortfallRule } from '../sheets/moneyText';
 import { SYSTEMS_CHANGED_EVENT } from '../sheets/systemsLibrary';
@@ -69,7 +74,7 @@ import { SYSTEMS_CHANGED_EVENT } from '../sheets/systemsLibrary';
 
 function BattleAdminPanel({
   token, isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly,
-  tempBattleMapScale, setTempBattleMapScale, activeBattleMapData, locations, refreshLocations,
+  tempBattleMapScale, setTempBattleMapScale, activeBattleMapData, locations, refreshLocations, bridges = [], refreshOverpasses,
   handleSaveDefault, handleLoadDefault, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen, secureModeEnabled, onLogout,
   globalSettings, fetchGlobalSettings, onOpenNpcLibrary, onOpenSystems, activeUsers, isPrimaryAdmin, socket,
 }: any) {
@@ -78,19 +83,10 @@ function BattleAdminPanel({
   const bankOn = useParts(globalSettings?.game_system)('bank');
   const bankWord = asLabel(useWords(globalSettings?.game_system)('bank', 'singular', 'BANK'));
 
-  const resolvedBattleMapScale = (() => {
-    if (tempBattleMapScale !== null) return tempBattleMapScale;
-    const loc = locations.find((l: any) => l.id === activeBattleMapData?.locationId);
-    if (!loc) return 5;
-    const idx = activeBattleMapData?.currentFloorIndex || 0;
-    if (typeof loc.map_scale_multiplier === 'string' && loc.map_scale_multiplier.startsWith('[')) {
-      try {
-        const arr = JSON.parse(loc.map_scale_multiplier);
-        return arr[idx] ?? 5;
-      } catch { return 5; }
-    }
-    return parseFloat(loc.map_scale_multiplier) || 5;
-  })();
+  /** The building or bridge whose map this is, and which of its floors. */
+  const place = battlePlace(activeBattleMapData?.locationId, locations, bridges);
+  const floor = activeBattleMapData?.currentFloorIndex || 0;
+  const resolvedBattleMapScale = tempBattleMapScale ?? mapScale(place?.scales, floor);
 
   const tabStyle = (active: boolean): React.CSSProperties => ({
     flex: 1, padding: '6px 4px', fontSize: '0.65rem', letterSpacing: '1px',
@@ -101,7 +97,7 @@ function BattleAdminPanel({
   });
 
   return (
-    <div className="panel admin-panel" style={{ width: '300px', maxHeight: '90vh', overflowY: 'auto', pointerEvents: 'auto' }}>
+    <div className="panel admin-panel" style={{ width: '300px', overflowY: 'auto', pointerEvents: 'auto' }}>
       <h3 style={{ textShadow: 'var(--glow)', margin: '0 0 10px 0' }}>BATTLE ADMIN</h3>
 
       <div style={{ display: 'flex', borderBottom: '1px solid var(--dark-green)', marginBottom: '12px' }}>
@@ -126,24 +122,12 @@ function BattleAdminPanel({
               value={resolvedBattleMapScale}
               onChange={(e) => setTempBattleMapScale(e.target.value)} style={{ width: '60px', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '5px' }} />
             <button className="utility-btn" onClick={() => {
-              if (tempBattleMapScale === null) return;
-              const loc = locations.find((l: any) => l.id === activeBattleMapData.locationId);
-              if (loc) {
-                let currentArr: any[] = [];
-                if (typeof loc.map_scale_multiplier === 'string' && loc.map_scale_multiplier.startsWith('[')) {
-                  try { currentArr = JSON.parse(loc.map_scale_multiplier); } catch (e) {}
-                } else {
-                  currentArr = [parseFloat(loc.map_scale_multiplier) || 5];
-                }
-                const idx = activeBattleMapData?.currentFloorIndex || 0;
-                const parsedScale = parseFloat(tempBattleMapScale.toString());
-                currentArr[idx] = !isNaN(parsedScale) ? parsedScale : 5;
-                fetch(`/api/locations/${loc.id}`, {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                  body: JSON.stringify({ ...loc, map_scale_multiplier: JSON.stringify(currentArr) }),
-                }).then(() => { setTempBattleMapScale(null); refreshLocations(); });
-              }
+              if (tempBattleMapScale === null || !place) return;
+              fetch(place.url, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify(place.change(withMapScale(place.scales, floor, parseFloat(String(tempBattleMapScale))))),
+              }).then(() => { setTempBattleMapScale(null); refreshLocations(); refreshOverpasses?.(); });
             }}>APPLY</button>
           </div>
         </div>
@@ -199,7 +183,7 @@ export function AdminPanel(props: any) {
     token, isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly, tempBattleMapScale, setTempBattleMapScale,
     activeBattleMapData, locations, refreshLocations, handleSaveDefault, handleLoadDefault, setIsAdminPayOpen, setIsAdminXpOpen,
     setIsCatalogueOpen, setIsGiveOpen, secureModeEnabled, onLogout, globalSettings, fetchGlobalSettings, onOpenNpcLibrary, onOpenSystems,
-    activeUsers, isPrimaryAdmin, socketRef,
+    activeUsers, isPrimaryAdmin, socketRef, bridges, refreshOverpasses,
   } = props;
   return (
     <BattleAdminPanel
@@ -207,7 +191,7 @@ export function AdminPanel(props: any) {
       isDeployingEnemy={isDeployingEnemy} setIsDeployingEnemy={setIsDeployingEnemy}
       isDeployingFriendly={isDeployingFriendly} setIsDeployingFriendly={setIsDeployingFriendly}
       tempBattleMapScale={tempBattleMapScale} setTempBattleMapScale={setTempBattleMapScale}
-      activeBattleMapData={activeBattleMapData} locations={locations} refreshLocations={refreshLocations}
+      activeBattleMapData={activeBattleMapData} locations={locations} refreshLocations={refreshLocations} bridges={bridges} refreshOverpasses={refreshOverpasses}
       handleSaveDefault={handleSaveDefault} handleLoadDefault={handleLoadDefault}
       setIsAdminPayOpen={setIsAdminPayOpen} setIsAdminXpOpen={setIsAdminXpOpen} setIsCatalogueOpen={setIsCatalogueOpen} setIsGiveOpen={setIsGiveOpen} secureModeEnabled={secureModeEnabled} onLogout={onLogout}
       globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings}
@@ -226,34 +210,61 @@ function CityAdminPanel({
   assigningDistrict, setAssigningDistrict,
   hoveredStructureId, setHoveredStructureId,
   joinSelection, setJoinSelection, selectedClassification, setSelectedClassification, roadSelectionBounds, setRoadSelectionBounds,
-  roadTrail, setRoadTrail, waterTrail, setWaterTrail, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
+  roadTrail, setRoadTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
   roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
-  refreshOverpasses, overpasses, waterBodies,
-  renderSidewalks, setRenderSidewalks,
+  refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
+  renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
   renderSignage, setRenderSignage,
-  signageDensity, setSignageDensity,
+  signageDensity, setSignageDensity, bigBanners, setBigBanners, movingSigns, setMovingSigns, groundGlow, setGroundGlow, lightLines, setLightLines, onOpenSignArt, streetLights = true, setStreetLights, lightDensity, setLightDensity, traffic, setTraffic,
   onRoadEraseModeChange,
   genExcludeRoads, setGenExcludeRoads, setRhombusState, setActiveSidebarMenu,
   editorGenParts, setEditorGenParts, editorGenType, setEditorGenType, editorStyleIndex, setEditorStyleIndex,
-  isCopyingSize, setIsCopyingSize, isAdmin, isPrimaryAdmin, setShowBattleMapManager,
+  isCopyingSize, setIsCopyingSize, isAdmin, isPrimaryAdmin, openBattleMaps,
   isPlantingTrees, setIsPlantingTrees, treeBatchSize, setTreeBatchSize, userName,
-    tempCityMapScale, setTempCityMapScale, globalSettings, fetchGlobalSettings, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen,
+    mapBusy, globalSettings, fetchGlobalSettings, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen,
     secureModeEnabled, currentLocBattleMaps, enterBattleMap,
     signs, fetchSigns, remoteFonts, setRemoteFonts, isPlacingSign, setIsPlacingSign, pendingSignPos, setPendingSignPos, selectedSignId, setSelectedSignId, signTransformMode, setSignTransformMode, signTransformActive, setSignTransformActive, handleUpdateSign, signMesh,
     activeUsers, onGrantAccess, onRevokeAccess, onOpenNpcLibrary, onOpenSystems, onToggleHidden,
     onExportPng, onStartRecording, onStopRecording, isRecording, isExporting, recordSecondsLeft,
     gameSystem,
-    cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail,
-    cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityRoundabouts, setCityRoundabouts,
+    onLocateCity, cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, lookingAround, setLookingAround,
+    cityDetailState, cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityRoundabouts, setCityRoundabouts,
   }: any) {
   // A custom system's own words for the GAME tab; today's text otherwise.
   const word = useWords(gameSystem);
   const bankOn = useParts(gameSystem)('bank');
 
+  const [steps, setSteps] = useState<string[]>([]);
+  const [failure, setFailure] = useState<string>();
+  const [cityBusy, setCityBusy] = useState(false);
+  const localDetails = useState<CityDetails>({});
+  const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
+  const roleKey = 'cityNet.campusRoles.' + userName;
+  const [modelRoles, setModelRoles] = useState(() => savedRoles(roleKey));
+  const layout: LayoutType = cityLayout ?? DEFAULT_LAYOUT, metropolis = hasBlocks(layout);
+  const generation = {
+    ...details, alleyDetails: details.alleyDetails ?? alleyDefaults, openSpots: spotsChosen(details),
+    sectionType: citySectionType as SectionType, excludeRoads: !!genExcludeRoads,
+    layout, water: (cityWater ?? 'NONE') as WaterType,
+    parkPonds: !!cityParkPonds, roundabouts: (cityRoundabouts ?? 'off') as RoundaboutDensity,
+  };
+  const active = resolveDetails(generation);
+  const { enabled: detailsEnabled, alleys: alleysEnabled, parking } = active;
+  const { campusLayouts, openCourts } = details;
+  const updateDetails = (change: CityDetails) => setDetails(prev => ({ ...prev, ...change }));
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
+  const [raiseStreets, setRaiseStreets] = useState(true);
+  const [report, setReport] = useState<{ rows: PlacementRow[]; seed: number }>();
+  const [lastPlan, setLastPlan] = useState<string>();
+  const planKey = view === 'city_gen' ? JSON.stringify([
+    // An inactive standalone preference cannot change the generated map.
+    { ...generation, garageDensity: active.designs.length ? active.garageDensity : undefined },
+    overpassDensity, metropolis && raiseStreets, modelRoles, citySeed, cityGenDrawMode,
+    cityGenDrawMode === 'draw' ? genBoundaryTrail : roadSelectionBounds,
+  ]) : undefined;
   const [allowedShapes, setAllowedShapes] = useState<string[]>(['box', 'cylinder', 'sphere']);
   const [activeUserEditing, setActiveUserEditing] = useState<any>(null);
   const [copyBuffer, setCopyBuffer] = useState<any>(null);
@@ -282,15 +293,30 @@ function CityAdminPanel({
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket) return;
-    socket.on('editingStarted', (data: any) => setActiveUserEditing(data));
-    socket.on('editingStopped', () => setActiveUserEditing(null));
-    return () => { socket.off('editingStarted'); socket.off('editingStopped'); };
+    const started = (data: any) => setActiveUserEditing(data), stopped = () => setActiveUserEditing(null);
+    socket.on('editingStarted', started);
+    socket.on('editingStopped', stopped);
+    // These two alone: without naming them, closing the dashboard also took away useSocket's, which open the form for whoever is let in.
+    return () => { socket.off('editingStarted', started); socket.off('editingStopped', stopped); };
   }, [socketRef.current]);
 
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   /** The building photo and GM notes below the edit form; UPDATE_DATA_POINT commits them. */
   const extrasRef = React.useRef<BuildingExtrasHandle>(null);
-  const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; onConfirm: () => void } | null>(null);
+  /** The bridge in the form. Kept apart from what's picked, so picking something else doesn't lose what was typed. */
+  const [bridgeInForm, setBridgeInForm] = useState<PickedBridge | null>(null);
+  const editedBridge = view === 'bridge_editor' ? findBridge(bridges, bridgeInForm) : undefined;
+  const bridgeRoom = useMemo(() => (editedBridge ? siteOf(editedBridge, { roads, locations, waterBodies: waterBodies ?? [], overpasses: overpasses ?? [] }) : null),
+    [editedBridge, roads, locations, waterBodies, overpasses]);
+  const showBridgeLook = useCallback((columns: LookColumns | null) => setBridgeLook?.(columns && bridgeInForm ? { id: bridgeInForm.id, columns } : null), [setBridgeLook, bridgeInForm]);
+  // Gone while its form was open: deleted by someone else, or another map was loaded.
+  useEffect(() => { if (view === 'bridge_editor' && !editedBridge) setView('list'); }, [view, editedBridge, setView]);
+  const deleteBridge = async ({ id }: Bridge) => {
+    const res = await fetch(`/api/overpasses/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    if (res.ok) refreshOverpasses?.();
+    else setAdminAlert('THE BRIDGE WAS NOT DELETED');
+  };
+  const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; more?: string; yes?: string; onConfirm: () => void } | null>(null);
   const [adminAlert, setAdminAlert] = useState<string | null>(null);
   const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>(pendingRequests?.length ? 'players' : 'city');
   const [showOfflinePlayers, setShowOfflinePlayers] = useState(false);
@@ -320,6 +346,50 @@ function CityAdminPanel({
   }, [adminTab, fetchGlobalSettings]);
 
 
+  /** Onto the battle maps of the building or bridge that's picked, when it has any. */
+  /** Opens one of BUILD_CITY's tools. */
+  const openCityTool: Parameters<typeof BuildCity>[0]['onOpen'] = (tool) => {
+    if (tool === 'ADD_NEW_STRUCTURE') return startNew();
+    if (tool === 'CUSTOM_SIGNS') return setView('signs');
+    setSelectedLocation(null);
+    if (tool === 'BLOCK_GEN') {
+      const { tx, tz } = getCenterGroundTarget();
+      setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
+      setView('generator'); generateBlock();
+    }
+    if (tool === 'DRAW_ROADS') { setRoadTrail([]); setView('draw_roads'); }
+    if (tool === 'DRAW_WATER') { setWaterTrail([]); setView('draw_water'); }
+    if (tool === 'MNG_DISTRICT') { setDistrictSelection([]); setEditingDistrict(null); setAssigningDistrict(null); setView('district'); }
+    if (tool === 'COMBINE_STRUCTURES') { setJoinSelection([]); setView('join'); }
+  };
+
+  const saveCityScale = async (scale: number) => {
+    await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ key: 'map_scale_multiplier', value: scale }),
+    });
+    fetchGlobalSettings();
+  };
+
+  const purgeWater = async () => {
+    const res = await fetch('/api/water', { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+    if (res.ok) { setAdminAlert("ALL WATER CLEARED"); if (fetchWaterBodies) fetchWaterBodies(); }
+  };
+
+  const [clearing, setClearing] = useState(false);
+  const askClearMap = () => askToClear(mapUnsaved(), (label, yes, onConfirm) => setPurgeConfirm({
+    label, yes, onConfirm, more: "Players' tokens and saved maps stay. Everything else on the map goes, and UNDO can't bring it back.",
+  }), async () => {
+    setClearing(true);
+    if (!await clearMap(token)) setAdminAlert('CLEAR_FAILED');
+    setClearing(false);
+  });
+
+  const enterMapOf = (place: number) => currentLocBattleMaps?.length > 0 && (
+    <BattleMapsButton style={{ width: '100%', marginTop: '8px' }} onClick={() => enterBattleMap(place)}>ENTER_BATTLE_MAP ({currentLocBattleMaps.length})</BattleMapsButton>
+  );
+
   // The middle of the view, shared with the NPC library's PLACE (utils/viewCenter.ts).
   const getCenterGroundTarget = () => viewCenterOf(controlsRef.current);
 
@@ -333,7 +403,7 @@ function CityAdminPanel({
 
   const startNewEnemy = () => {
     setEditId(null); setSelectedLocation(null);
-    const { tx, tz } = getCenterGroundTarget();
+    const { tx, tz } = viewCenterOf(controlsRef.current, decks);
     setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
     setEditData({
         name: '', description: '', npcs: '', x: tx, y: 0, z: tz,
@@ -348,7 +418,7 @@ function CityAdminPanel({
 
   const startNewFriendly = () => {
     setEditId(null); setSelectedLocation(null);
-    const { tx, tz } = getCenterGroundTarget();
+    const { tx, tz } = viewCenterOf(controlsRef.current, decks);
     setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
     setEditData({
         name: '', description: '', npcs: '', x: tx, y: 0, z: tz,
@@ -396,6 +466,8 @@ function CityAdminPanel({
                 const isRoot = !part.parent_name;
                 const pos = new THREE.Vector3(part.x, part.y, part.z);
                 pos.multiply(targetObject.scale);
+                const size = editorGenType === 'ARCHITECTURE' ? stretched(part, targetObject.scale) : undefined;
+                if (size) pos.y = size.y;
                 pos.applyEuler(new THREE.Euler(targetObject.rotation.x, targetObject.rotation.y, targetObject.rotation.z, 'YXZ'));
                   pos.add(targetObject.position);
                   
@@ -412,17 +484,19 @@ function CityAdminPanel({
                       x: pos.x,
                       y: pos.y,
                       z: pos.z,
-                      width: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.width * targetObject.scale.x,
-                      height: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.height * targetObject.scale.y,
-                      depth: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.depth * targetObject.scale.z,
+                      width: size ? size.width : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.width * targetObject.scale.x,
+                      height: size ? size.height : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.height * targetObject.scale.y,
+                      depth: size ? size.depth : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.depth * targetObject.scale.z,
                       rotation: finalEuler.y,
                       rotation_x: finalEuler.x,
                       rotation_z: finalEuler.z,
                     shape: part.shape,
+                    polyCount: part.polyCount ?? editData.polyCount,
                     color: part.color,
                     parent_name: part.parent_name,
                     isFavorite: isRoot ? editData.isFavorite : false,
                     isDanger: isRoot ? editData.isDanger : false,
+                    structure_type: !isRoot ? null : editorGenType === 'ARCHITECTURE' ? designType(editorStyleIndex) : editorGenType || null,
                 };
             });
             const rootParts = finalDataArray.filter(p => !p.parent_name);
@@ -519,7 +593,9 @@ function CityAdminPanel({
             const r = Math.min(finalW, finalD);
             finalW = r; finalH = r; finalD = r;
         }
-        updates.push({ ...editData, x: targetObject.position.x, z: targetObject.position.z, y: targetObject.position.y, width: finalW, height: finalH, depth: finalD, ...storedRotationOf(targetObject) });
+        // A token is drawn above where it was put, by its own size and by the road it stands on.
+        const y = isToken(editData) ? editData.y : targetObject.position.y;
+        updates.push({ ...editData, x: targetObject.position.x, z: targetObject.position.z, y, width: finalW, height: finalH, depth: finalD, ...storedRotationOf(targetObject) });
     }
     const finalRoot = updates.find(u => u.id === editId) || updates[0];
     const res = await fetch(`/api/locations/${editId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoot) });
@@ -571,15 +647,24 @@ function CityAdminPanel({
     }
   };
 
+  // The server tells every open map what went back, this one too.
+  const [undoing, setUndoing] = useState(false);
   const handleUndo = async () => {
-    const res = await fetch('/api/undo', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-    if (res.ok) {
-        const data = await res.json();
+    setUndoing(true);
+    try {
+      const res = await fetch('/api/undo', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      if (res.ok) {
         refreshLocations();
-        if (data.type === 'water_create') fetchWaterBodies();
-    } else {
+        fetchWaterBodies?.();
+        setReport(undefined);
+      } else {
         const err = await res.json();
         setAdminAlert(err.error || "UNDO_FAILED");
+      }
+    } catch {
+      setAdminAlert("UNDO_FAILED");
+    } finally {
+      setUndoing(false);
     }
   };
 
@@ -591,9 +676,18 @@ function CityAdminPanel({
    * already standing — useful in its own right, but not a fresh city.
    */
   const runGeneration = async (purgeFirst: boolean) => {
+              setCityBusy(true);
+              setFailure(undefined);
+              setSteps([]);
+              // All it saves, and what it clears first, is one change: one UNDO.
+              const change = newChange();
+              // From the first step the map is free to look around, and no drag or click on it loses the area, made or failed.
+              const start = (label: string) => { setLookingAround?.(true); setSteps(previous => [...previous, label]); };
               try {
                 const drawing = cityGenDrawMode === 'draw';
-                const tracedPoints = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
+                const trail = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
+                // A line that crosses itself: clear, and build on, everything it goes around.
+                const tracedPoints = generation.layout === 'METROPOLIS' ? areaAround(trail).points : trail;
                 // Under three points cannot enclose an area; generateCity ignores such a
                 // boundary, so refuse here rather than silently generating over the bbox.
                 if (drawing && tracedPoints.length < 3) return setAdminAlert("TRACE AN AREA FIRST");
@@ -607,6 +701,11 @@ function CityAdminPanel({
                   ? { min: { x: Math.min(...xs), z: Math.min(...zs) }, max: { x: Math.max(...xs), z: Math.max(...zs) } }
                   : roadSelectionBounds;
 
+                // Read opted-in prefabs before a regenerate can remove map content.
+                const needsModels = Object.values(modelRoles).some(active.usesRole);
+                if (needsModels) start('Load custom models');
+                const library = needsModels
+                  ? await loadCampusModels(token) : [];
                 // Clear the previous generation before building, and use the world as
                 // it is *after* that — placement tests against existing locations, so
                 // stale ones would leave the new city avoiding buildings that are gone.
@@ -615,17 +714,27 @@ function CityAdminPanel({
                 let worldWater = waterBodies;
                 if (purgeFirst) {
                   const doomed = countGeneratedInRegion(locations, genBounds, drawing ? tracedPoints : null);
-                  if (doomed.removed > 0) {
+                  const lost = knownBridgesIn(bridges, makeRegionTest(genBounds, drawing ? tracedPoints : null));
+                  if (doomed.removed + lost > 0) {
                     const kept = doomed.kept > 0
                       ? ` ${doomed.kept} named structure${doomed.kept > 1 ? 's' : ''} will be kept.`
                       : '';
                     // Leads with the count: "regenerate?" invites a reflexive yes.
-                    if (!confirm(`This removes ${doomed.removed} generated structures.${kept}`)) return;
+                    const goes = [
+                      doomed.removed > 0 && `${doomed.removed} generated structures`,
+                      lost > 0 && `${lost} bridge${lost > 1 ? 's' : ''} you named or described`,
+                    ].filter(Boolean).join(' and ');
+                    if (!confirm(`This removes ${goes}.${kept}`)) {
+                      setSteps([]);
+                      return;
+                    }
                   }
 
+                  setReport(undefined);
+                  start('Clear generated area');
                   const purgeRes = await fetch('/api/locations/purge-region', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                     body: JSON.stringify(drawing ? { polygon: tracedPoints } : { bounds: genBounds }),
                   });
                   if (!purgeRes.ok) throw new Error(`Purge failed: ${purgeRes.status}`);
@@ -654,29 +763,26 @@ function CityAdminPanel({
                 // the purge having failed.
                 setLastCitySeed?.(String(seed));
 
-                const { blocks, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
+                if (!purgeFirst) setReport(undefined);
+                start('Generate city');
+                const { report: rows, blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = await generateCityChunked(
                   genBounds,
                   {
-                    sectionType: citySectionType as SectionType,
-                    excludeRoads: genExcludeRoads,
-                    overpassDensity,
-                    layout: cityLayout ?? 'BSP',
-                    water: cityWater ?? 'NONE',
-                    parkPonds: !!cityParkPonds,
-                    roundabouts: cityRoundabouts ?? 'off',
+                    ...generation, overpassDensity, overpasses: raiseStreets, modelRoles, includeReport: true,
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
-                  { locations: worldLocations, roads: worldRoads, waterBodies: worldWater },
+                  { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, library },
                   seededRng(seed)
                 );
 
                 // Water first: it shapes where the roads went, so it should exist
                 // before they are persisted. Marked generated so a later regenerate
                 // clears it without touching anything the GM drew.
+                if (newWater.length) start('Save water');
                 for (const w of newWater) {
                   const wRes = await fetch('/api/water', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                     body: JSON.stringify({ points: w.points, generated: true }),
                   });
                   if (!wRes.ok) throw new Error(`Water creation failed: ${wRes.status}`);
@@ -684,28 +790,44 @@ function CityAdminPanel({
                 if (newWater.length > 0) fetchWaterBodies?.();
 
                 if (finalRoads.length > 0) {
-                  const rRes = await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoads) });
+                  start('Save roads');
+                  const rRes = await fetch('/api/roads', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoads) });
                   if (!rRes.ok) throw new Error(`Road creation failed: ${rRes.status}`);
                 }
 
+                if (newOverpasses.length) start('Save bridges');
                 for (const o of newOverpasses) {
-                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
+                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
                   if (!oRes.ok) throw new Error(`Overpass creation failed: ${oRes.status}`);
                 }
                 
+                // Pedestrian passages share pavement geometry but remain independent of service lanes.
+                const walks = [...courts, ...layouts].map(({ passage }, i) => pavedPassage(passage, i, 'court_walk'));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
-                const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(rawBuildings.filter(b => !b.parent_name)) });
-                if (!res.ok) throw new Error(`Building creation failed: ${res.status}`);
-                
-                const rootData = await res.json();
-                if (rootData.data) {
+                const parts = [
+                  ...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks,
+                ];
+                if (parts.length) start('Save buildings and pavement');
+                const roots = await uploadCityLocations(parts, token, 'Building', change);
+                if (roots.length) {
                   const children: any[] = [];
                   // Reuse the generator's spatial hash to match each child to a
                   // nearby persisted root in O(1) instead of scanning all roots.
                   const rootGrid = new SpatialGrid();
-                  rootData.data.forEach((r: any) => rootGrid.add(r));
+                  // A wide courtyard can put a wing beyond the root's neighboring cells.
+                  // Keep proximity matching for plots with several independent roots.
+                  const byPlot = new Map<string, number | null>();
+                  for (const r of roots) {
+                    rootGrid.add(r);
+                    if (r.temp_block_id) byPlot.set(r.temp_block_id, byPlot.has(r.temp_block_id) ? null : r.id);
+                  }
 
                   rawBuildings.filter(b => b.parent_name === 'ROOT' || b.parent_name === 'CORP_ROOT').forEach(c => {
+                    const parent = c.temp_block_id ? byPlot.get(c.temp_block_id) : null;
+                    if (parent != null) {
+                      children.push({ ...c, parent_id: parent });
+                      return;
+                    }
                     for (const nKey of rootGrid.neighborKeys(c.x, c.z)) {
                       const cell = rootGrid.cells[nKey];
                       if (!cell) continue;
@@ -723,14 +845,27 @@ function CityAdminPanel({
                     }
                   });
 
-                  if (children.length > 0) {
-                    const cRes = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(children) });
-                    if (!cRes.ok) throw new Error(`Child building creation failed: ${cRes.status}`);
-                  }
+                  if (children.length) start('Save building details');
+                  await uploadCityLocations(children, token, 'Child building', change);
                 }
 
-                const bridgeNote = newOverpasses.length > 0 ? ` / ${newOverpasses.length} BRIDGE${newOverpasses.length > 1 ? 'S' : ''}` : '';
-                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}`);
+                const bridgeNote = raisedNote(newOverpasses, [...worldWater, ...newWater]);
+                const campusNote = detailsEnabled && campusLayouts ? ' / CAMPUSES · ' + layouts.length : '';
+                const courtNote = detailsEnabled && openCourts ? ' / OPEN COURTS · ' + courts.length : '';
+                const alleyNote = !detailsEnabled ? '' : alleysEnabled ? ' / PAVED ALLEYS · ' + alleys.length : ' / ALLEYS OFF';
+                const serviceNote = alleyCounts ? ' / MARKED · ' + alleyCounts.markings + ' / SERVICE PROPS · ' +
+                  (alleyCounts.utility + alleyCounts.bins + alleyCounts.loading + alleyCounts.vehicles) : '';
+                const garageNote = (active.designs.length ? ' / STANDALONE GARAGES · ' + (parkingAreas?.garages ?? 0) : '') +
+                  (active.courts.includes('garage')
+                    ? ' / GARAGE COURTS · ' + courts.filter(c => c.kind === 'garage').length : '');
+                const parkingNote = !detailsEnabled ? '' : !parking ? ' / PARKING OFF'
+                  : !active.streetDensity && !active.bays ? (active.garageDensity || active.courts.includes('garage') ? '' : ' / NO ACTIVE PARKING TYPES')
+                  : parkingAreas && (parkingAreas.street || parkingAreas.alley)
+                    ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY-SIDE`
+                    : ' / NO STREET OR ALLEY PARKING FIT · CHECK DENSITY AND CLEAR SPACE';
+                setReport(rows ? { rows, seed } : undefined);
+                setLastPlan(planKey);
+                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${campusNote}${courtNote}${alleyNote}${serviceNote}${parkingNote}${garageNote}`);
                 refreshLocations();
                 if (newOverpasses.length > 0) refreshOverpasses?.();
                 // Stay on the panel with the area still selected, so layout and
@@ -738,8 +873,12 @@ function CityAdminPanel({
                 // Generating again infills rather than overlapping: placement tests
                 // against existing locations, and roads consolidate onto existing ones.
             } catch (err: any) {
+              setFailure(err.message || 'Generation failed');
+              setReport(undefined);
               console.error(err);
               setAdminAlert(`SYSTEM_ERROR: ${err.message}. Area might be too large or complex.`);
+            } finally {
+              setCityBusy(false);
             }
   };
 
@@ -805,21 +944,21 @@ function CityAdminPanel({
   const resolvedDeleteTarget = deleteTarget?.parent_id ? locations.find((l: any) => l.id === deleteTarget.parent_id) || deleteTarget : deleteTarget;
 
   return (
-    <div className="panel admin-panel" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+    <div className="panel admin-panel" style={{ overflowY: 'auto' }}>
       {adminAlert && createPortal(
         <div className="modal-overlay" style={{ zIndex: 10000 }}>
-          <div className="panel critical-alert">
-            <h2 className="alert-text">!! SYSTEM_ALERT !!</h2>
+          <div className={`panel critical-alert admin-notice${adminAlert.startsWith('CITY GENERATED:') ? ' city-complete' : ''}`}>
+            <h2 className="alert-text">{adminAlert.startsWith('CITY GENERATED:') ? 'CITY_GENERATOR' : '!! SYSTEM_ALERT !!'}</h2>
             <p>{adminAlert}</p>
             <div className="button-group" style={{marginTop: '20px'}}>
-              <button className="upload-btn danger-btn" onClick={() => setAdminAlert(null)}>ACKNOWLEDGE</button>
+              <button className="upload-btn utility-btn" onClick={() => setAdminAlert(null)}>ACKNOWLEDGE</button>
             </div>
           </div>
         </div>,
-        document.body
+        themeRoot()
       )}
       {purgeConfirm && (
-        <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM !!</h2><p>{purgeConfirm.label}</p><div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={() => { purgeConfirm.onConfirm(); setPurgeConfirm(null); }}>CONFIRM</button><button className="utility-btn" onClick={() => setPurgeConfirm(null)}>CANCEL</button></div></div></div>
+        <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM !!</h2><p>{purgeConfirm.label}</p>{purgeConfirm.more && <p style={{fontSize: '0.75rem'}}>{purgeConfirm.more}</p>}<div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={() => { setPurgeConfirm(null); purgeConfirm.onConfirm(); }}>{purgeConfirm.yes ?? 'CONFIRM'}</button><button className="utility-btn" onClick={() => setPurgeConfirm(null)}>CANCEL</button></div></div></div>
       )}
       {deleteTarget && resolvedDeleteTarget && (
         <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM DELETE !!</h2><p>DELETE {locations.filter((l: any) => l.parent_id === resolvedDeleteTarget.id).length > 0 ? 'STRUCTURE GROUP' : 'STRUCTURE'}:</p><p className="highlight">[{isUserDefinedName(resolvedDeleteTarget.name) ? resolvedDeleteTarget.name : getStructLabel(resolvedDeleteTarget)}]</p><div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={executeDelete}>DELETE</button><button className="utility-btn" onClick={() => setDeleteTarget(null)}>CANCEL</button></div></div></div>
@@ -843,7 +982,7 @@ function CityAdminPanel({
                 FPS: {fps}
               </span>
             </div>
-            <button className="utility-btn" onClick={handleUndo} title="UNDO LAST CHANGE" style={{fontSize: '0.65rem', padding: '2px 8px'}}>⟲ UNDO</button>
+            <button className="utility-btn" onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST CHANGE" style={{fontSize: '0.65rem', padding: '2px 8px'}}>⟲ UNDO</button>
           </div>
 
           {/* Tab bar */}
@@ -887,20 +1026,12 @@ function CityAdminPanel({
                   </div>
                   <button
                     className="upload-btn"
-                    style={{ width: '100%', marginTop: '6px', backgroundColor: selectedLocation.is_hidden ? '#444' : 'transparent', borderColor: '#888', color: '#aaa' }}
+                    style={{ width: '100%', marginTop: '6px', background: selectedLocation.is_hidden ? 'var(--dark-green)' : 'transparent', opacity: 0.75 }}
                     onClick={handleToggleHidden}
                   >
                     {selectedLocation.is_hidden ? 'REVEAL_STRUCTURE' : 'HIDE_STRUCTURE'}
                   </button>
-                  {currentLocBattleMaps?.length > 0 && (
-                    <button
-                      className="upload-btn"
-                      style={{ width: '100%', marginTop: '8px', backgroundColor: '#5500ff' }}
-                      onClick={() => enterBattleMap(selectedLocation.id)}
-                    >
-                      ENTER_BATTLE_MAP ({currentLocBattleMaps.length})
-                    </button>
-                  )}
+                  {enterMapOf(selectedLocation.id)}
                 </>
               )}
               {copyBuffer && (
@@ -912,84 +1043,33 @@ function CityAdminPanel({
               )}
             </div>
           )}
-          <button className="upload-btn" onClick={startNew}>+ ADD_NEW_STRUCTURE</button>
-          <button className={`utility-btn ${isPlantingTrees ? 'active' : ''}`} onClick={() => setIsPlantingTrees(!isPlantingTrees)} style={{marginTop: '10px', width: '100%'}}>{isPlantingTrees ? 'PLANTING_TREES: ON' : 'PLANTING_TREES: OFF'}</button>
-          {isPlantingTrees && (
-              <div style={{marginTop: '10px', padding: '10px', border: '1px solid #00ff66', background: 'rgba(0, 255, 102, 0.1)'}}>
-                  <label style={{fontSize: '0.7rem', color: '#00ff66'}}>TREES_PER_CLICK: {treeBatchSize}</label>
-                  <input type="range" min="1" max="20" value={treeBatchSize} onChange={e => setTreeBatchSize(parseInt(e.target.value))} style={{width: '100%'}} />
+          {!isBatchSelecting && selectedBridge && (
+            <div className="panel selection-panel" style={{marginBottom: '10px'}}>
+              <button className="close-btn" onClick={() => setSelectedBridge(null)}>X</button>
+              <h4>CURRENT_SELECTION:</h4>
+              <p className="highlight">{selectedBridge.label}</p>
+              <div className="button-group">
+                <button className="upload-btn" onClick={() => { setBridgeInForm({ id: selectedBridge.id, points: selectedBridge.row.points }); setView('bridge_editor'); }}>EDIT</button>
+                <button className="upload-btn danger-btn" onClick={() => setPurgeConfirm({ label: `DELETE BRIDGE [${selectedBridge.label}]?`, onConfirm: () => deleteBridge(selectedBridge) })}>DEL</button>
               </div>
+              {enterMapOf(battlePlaceOf(selectedBridge.id))}
+            </div>
           )}
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { 
-                setSelectedLocation(null); 
-                const { tx, tz } = getCenterGroundTarget();
-                setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
-                setView('generator'); generateBlock(); 
-              }}>+ BLOCK_GEN</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadSelectionBounds(null); setView('city_gen'); }}>+ CITY_GEN</button>
-          </div>
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadTrail([]); setView('draw_roads'); }}>+ DRAW_ROADS</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setWaterTrail([]); setView('draw_water'); }}>+ DRAW_WATER</button>
-          </div>
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setDistrictSelection([]); setEditingDistrict(null); setAssigningDistrict(null); setView('district'); }}>+ MNG_DISTRICT</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setJoinSelection([]); setView('join'); }}>+ CUSTOM_STRUCT</button>
-          </div>
+          <CityGenButton onClick={() => { setSelectedLocation(null); setRoadSelectionBounds(null); setLookingAround?.(false); setView('city_gen'); }} />
+          <BuildCity onOpen={openCityTool} planting={isPlantingTrees} onPlanting={setIsPlantingTrees} trees={treeBatchSize} onTrees={setTreeBatchSize} signs={(signs || []).length} />
+          {/* Used while playing, so always in sight. */}
           <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
               <button className="utility-btn enemy-btn" style={{flex: 1}} onClick={startNewEnemy}>+ ADD_ENEMY</button>
               <button className="utility-btn friendly-btn" style={{flex: 1}} onClick={startNewFriendly}>+ ADD_FRIENDLY</button>
           </div>
-          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setView('signs')}>+ CUSTOM_SIGNS ({(signs || []).length})</button>
-          <div style={{ marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px' }}>
-              <label style={{ fontSize: '0.8rem', display: 'block', marginBottom: '5px' }}>
-                  GLOBAL MAP SCALE (FT/UNIT): {tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-              </label>
-              <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                  <input type="range" min="0.1" max="50" step="0.1" 
-                      value={tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-                      onChange={(e) => setTempCityMapScale(e.target.value)} style={{ flex: 1 }} />
-                  <input type="number" step="0.1" 
-                      value={tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-                      onChange={(e) => setTempCityMapScale(e.target.value)} style={{ width: '60px', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '5px' }} />
-                  <button className="utility-btn" onClick={() => {
-                      if (tempCityMapScale === null) return;
-                      fetch('/api/settings', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                          body: JSON.stringify({ key: 'map_scale_multiplier', value: !isNaN(parseFloat(tempCityMapScale.toString())) ? parseFloat(tempCityMapScale.toString()) : 5 })
-                      }).then(() => {
-                          setTempCityMapScale(null);
-                          fetchGlobalSettings();
-                      });
-                  }}>APPLY</button>
-              </div>
-          </div>
-
-          <div style={{display: 'flex', gap: '16px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--green)'}}>
-            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={renderSidewalks ?? true} onChange={e => setRenderSidewalks(e.target.checked)} />
-              SIDEWALKS
-            </label>
-            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={renderSignage ?? false} onChange={e => setRenderSignage(e.target.checked)} />
-              SIGNAGE
-            </label>
-          </div>
-          {renderSignage && (
-            <div style={{marginTop: '6px'}}>
-              <label style={{fontSize: '0.7rem', opacity: 0.8}}>SIGN_DENSITY: {(signageDensity ?? 1).toFixed(1)}</label>
-              <input type="range" min="0.5" max="5" step="0.5" value={signageDensity ?? 1} onChange={e => setSignageDensity(parseFloat(e.target.value))} style={{width: '100%'}} />
-            </div>
-          )}
-
-          <button className={`utility-btn ${isBatchSelecting ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => { if (isBatchSelecting) setSelectedIds([]); setIsBatchSelecting(!isBatchSelecting); }}>{isBatchSelecting ? 'CANCEL_SELECTION' : 'BATCH_SELECT_DELETE'}</button>
-          {isBatchSelecting && <button className="upload-btn danger-btn" style={{marginTop: '10px'}} onClick={batchDelete}>DELETE_SELECTED ({selectedIds.length})</button>}
-          <div style={{marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px'}}>
-            <button className="utility-btn danger-btn" style={{width: '100%'}} onClick={() => setView('purge_roads')}>PURGE_ROADS</button>
-            <button className="utility-btn danger-btn" style={{marginTop: '5px', width: '100%'}} onClick={() => setPurgeConfirm({ label: 'DELETE ALL WATER?', onConfirm: async () => { const res = await fetch('/api/water', { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } }); if (res.ok) { setAdminAlert("ALL WATER CLEARED"); if (fetchWaterBodies) fetchWaterBodies(); } } })}>PURGE_ALL_WATER</button>
-          </div>
+          <MapSettings scale={globalSettings?.map_scale_multiplier || 5} onScale={saveCityScale}
+            sidewalks={renderSidewalks} onSidewalks={setRenderSidewalks} meshLines={renderMeshLines} onMeshLines={setRenderMeshLines}
+            signage={renderSignage} onSignage={setRenderSignage} signDensity={signageDensity} onSignDensity={setSignageDensity}
+            banners={bigBanners} onBanners={setBigBanners} moving={movingSigns} onMoving={setMovingSigns} lines={lightLines} onLines={setLightLines} onArt={onOpenSignArt}
+            streetLights={streetLights} onStreetLights={setStreetLights} lightDensity={lightDensity} onLightDensity={setLightDensity} glow={groundGlow} onGlow={setGroundGlow}
+            traffic={traffic} onTraffic={setTraffic} />
+          <CleanUp selecting={isBatchSelecting} onSelecting={(on) => { if (!on) setSelectedIds([]); setIsBatchSelecting(on); }} picked={selectedIds.length} onDeletePicked={batchDelete}
+            onPurgeRoads={() => setView('purge_roads')} onPurgeWater={() => setPurgeConfirm({ label: 'DELETE ALL WATER?', onConfirm: purgeWater })} onClearMap={askClearMap} busy={mapBusy || clearing} />
           {!secureModeEnabled && <button onClick={onLogout} className="logout-btn">EXIT_ADMIN_MODE</button>}
           </> /* end CITY tab */}
 
@@ -1139,13 +1219,15 @@ function CityAdminPanel({
           {/* ── PLAYERS TAB ── */}
           {adminTab === 'players' && (
             <>
-              {pendingRequests.length > 0 && pendingRequests.map((req: any, i: number) => (
+              {pendingRequests.map((req: any, i: number) => {
+                const { name, opens } = requestedPlace(req, locations, bridges);
+                return (
                 <div key={i} className="panel" style={{marginBottom: '10px', borderColor: 'var(--green)'}}>
                   <h4>EDIT_REQUEST: {req.userName}</h4>
-                  <p style={{fontSize: '0.7rem'}}>TARGET: {isUserDefinedName(req.locationName) ? req.locationName : `STRUCT_${req.locationId}`}</p>
+                  <p style={{fontSize: '0.7rem'}}>TARGET: {name}{!opens && ' · NO LONGER ON THE MAP'}</p>
                   <div className="button-group" style={{marginTop: '10px'}}>
-                    <button className="upload-btn" onClick={() => {
-                      socketRef.current.emit('approveEditing', { userId: req.userId, location: locations.find((l: any) => String(l.id) === String(req.locationId)) });
+                    <button className="upload-btn" disabled={!opens} onClick={() => {
+                      socketRef.current.emit('approveEditing', { userId: req.userId, ...opens });
                       setPendingRequests((prev: any[]) => prev.filter(r => r.userId !== req.userId));
                     }}>APPROVE</button>
                     <button className="upload-btn danger-btn" onClick={() => {
@@ -1154,7 +1236,8 @@ function CityAdminPanel({
                     }}>DENY</button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
               {activeUserEditing && (
                 <div className="panel" style={{marginBottom: '10px', borderColor: 'var(--danger)'}}>
                   <h4>EDITING_NOW: {activeUserEditing.userName || activeUserEditing.userId}</h4>
@@ -1307,8 +1390,9 @@ function CityAdminPanel({
 
                 if (roadLayerMode === 'overpass') {
                   if (overpassPaths.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
+                  const change = newChange();
                   for (const pts of overpassPaths) {
-                    await fetch('/api/overpasses', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({
+                    await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({
                       points: pts, height: overpassHeight ?? 8, width: roadWidth,
                       ramp_length: overpassRampLength ?? 20,
                       ramp_length_start: overpassSplitRamps ? (overpassRampLengthStart ?? 20) : null,
@@ -1323,7 +1407,7 @@ function CityAdminPanel({
 
                 if (allNewSegments.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
 
-                const finalSegments = consolidateRoads(allNewSegments, roads);
+                const finalSegments = joinDrawn(consolidateRoads(allNewSegments, roads), roads);
                 await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalSegments) });
                 setAdminAlert(`DRAWN NETWORK GENERATED: ${finalSegments.length} SEGMENTS`); refreshLocations(); setView('list'); setRoadTrail([]);
             }}>GENERATE_FROM_DRAWINGS</button>
@@ -1398,7 +1482,8 @@ function CityAdminPanel({
                 <p style={{marginTop: '8px', color: '#ff3300'}}>PURGE ALL {(overpasses || []).length} OVERPASSES?</p>
                 <div style={{display: 'flex', gap: '5px', marginTop: '8px'}}>
                   <button className="upload-btn danger-btn" style={{flex: 1}} onClick={async () => {
-                    await Promise.all((overpasses || []).map((o: any) => fetch(`/api/overpasses/${o.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })));
+                    const change = newChange();
+                    await Promise.all((overpasses || []).map((o: any) => fetch(`/api/overpasses/${o.id}`, { method: 'DELETE', headers: { ...change, Authorization: `Bearer ${token}` } })));
                     setAdminAlert('ALL OVERPASSES PURGED'); refreshOverpasses?.(); setView('list');
                     setOverpassPurgeConfirming(false);
                   }}>CONFIRM</button>
@@ -1415,16 +1500,16 @@ function CityAdminPanel({
       {view === 'draw_water' && (
         <>
           <header style={{marginBottom: '10px'}}><h3>DRAW_WATER</h3><button onClick={() => { setView('list'); setWaterTrail([]); }} className="close-btn" style={{position: 'static'}}>X</button></header>
-          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>WATER_POINTS: {waterTrail.length}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO TRACE BOUNDARY</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setWaterTrail([])}>CLEAR_DRAWING</button></div>
-          <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => {
-                if (waterTrail.length < 3) return setAdminAlert("DRAW A POLYGON WITH AT LEAST 3 POINTS");
-                const points = waterTrail.map((p: any) => ({ x: p.x, z: p.z }));
-                await fetch('/api/water', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ points }) });
-                setAdminAlert(`WATER BODY SAVED`); fetchWaterBodies(); setView('list'); setWaterTrail([]);
-            }}>SAVE_WATER_BODY</button>
-          {/* Same server-side undo as the main admin header. Distinct from
-              CLEAR_DRAWING above, which only discards the untraced trail. */}
-          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
+          <div className="editor-controls">
+              <label id="water-line" style={{fontSize: '0.7rem'}}>DRAWING_MODE</label>
+              <div className="button-group" role="group" aria-labelledby="water-line" style={{marginTop: '5px'}}>
+                  <button className={waterSmooth ? 'active' : ''} aria-pressed={!!waterSmooth} onClick={() => setWaterSmooth?.(true)} title="Take the shakes of your hand out of the line when it is saved. Water already on the map stays as it is.">SMOOTH</button>
+                  <button className={waterSmooth ? '' : 'active'} aria-pressed={!waterSmooth} onClick={() => setWaterSmooth?.(false)}>AS_DRAWN</button>
+              </div>
+          </div>
+          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>HOLD LEFT-CLICK TO TRACE BOUNDARY</p><p style={{opacity: 0.7, marginTop: '5px'}}>SAVED WHEN YOU LET GO</p></div>
+          {/* The same server-side undo as in the panel's header. */}
+          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
         </>
       )}
 
@@ -1597,148 +1682,37 @@ function CityAdminPanel({
       )}
 
       {view === 'city_gen' && (
-        <>
-          <header style={{marginBottom: '10px'}}><h3>CITY_GENERATOR</h3><button onClick={() => { setView('list'); setRoadSelectionBounds(null); }} className="close-btn" style={{position: 'static'}}>X</button></header>
-          <div className="editor-controls">
-            <label style={{fontSize: '0.7rem'}}>SECTION_TYPE</label>
-            <div className="button-group" style={{marginTop: '5px', display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-              {['MIXED', 'CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL'].map(t => (
-                <button 
-                  key={t} 
-                  className={citySectionType === t ? 'active' : ''} 
-                  style={{ flex: '1 1 80px', minWidth: '80px' }}
-                  onClick={() => setCitySectionType(t as any)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <button className={`utility-btn ${genExcludeRoads ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => setGenExcludeRoads(!genExcludeRoads)}>{genExcludeRoads ? 'EXCLUDE_ROADS: ON' : 'EXCLUDE_ROADS: OFF'}</button>
-
-            <label style={{fontSize: '0.7rem', marginTop: '10px', display: 'block'}}>OVERPASS_DENSITY</label>
-            <div className="button-group" style={{marginTop: '5px', display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-              {(['off', 'sparse', 'normal', 'heavy'] as OverpassDensity[]).map(d => (
-                <button
-                  key={d}
-                  className={overpassDensity === d ? 'active' : ''}
-                  style={{ flex: '1 1 60px', minWidth: '60px' }}
-                  onClick={() => setOverpassDensity(d)}
-                  disabled={genExcludeRoads}
-                  title="How often a road crossing water is carried over by a bridge. Wide crossings are never bridged."
-                >
-                  {d.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label htmlFor="city-water" style={{fontSize: '0.7rem', opacity: 0.8, display: 'block', marginTop: '10px', marginBottom: '4px'}}>WATER</label>
-          <select
-            id="city-water"
-            value={cityWater ?? 'NONE'}
-            onChange={e => setCityWater?.(e.target.value)}
-            style={{width: '100%', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem'}}
-          >
-            {WATER_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-          <button
-            className={`utility-btn ${cityParkPonds ? 'active' : ''}`}
-            style={{marginTop: '8px', width: '100%'}}
-            title="Give some parks a pond. Independent of WATER — a pond sits inside its own plot and does not reshape the street grid."
-            onClick={() => setCityParkPonds?.(!cityParkPonds)}
-          >{cityParkPonds ? 'PARK_PONDS: ON' : 'PARK_PONDS: OFF'}</button>
-          <label style={{fontSize: '0.7rem', opacity: 0.8, display: 'block', marginTop: '10px', marginBottom: '4px'}}>ROUNDABOUTS</label>
-          <div className="button-group" style={{display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-            {(['off', 'sparse', 'normal'] as RoundaboutDensity[]).map(d => (
-              <button
-                key={d}
-                className={(cityRoundabouts ?? 'off') === d ? 'active' : ''}
-                style={{ flex: '1 1 60px', minWidth: '60px' }}
-                onClick={() => setCityRoundabouts?.(d)}
-                disabled={genExcludeRoads}
-                title="Put roundabouts where major roads meet. Applies to whichever layout is chosen; the island gets a monument or trees."
-              >
-                {d.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          <label htmlFor="city-seed" style={{fontSize: '0.7rem', opacity: 0.8, display: 'block', marginTop: '10px', marginBottom: '4px'}}>SEED <span style={{opacity: 0.6}}>(BLANK = RANDOM)</span></label>
-          <div style={{display: 'flex', gap: '6px'}}>
-            <input
-              id="city-seed"
-              value={citySeed ?? ''}
-              placeholder="RANDOM"
-              onChange={e => setCitySeed?.(e.target.value)}
-              style={{flex: 1, backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem', fontFamily: 'monospace'}}
-            />
-            <button className="utility-btn" title="CLEAR SEED" style={{padding: '2px 10px'}}
-              onClick={() => setCitySeed?.('')}>🗑</button>
-          </div>
-          {lastCitySeed
-            ? <p style={{fontSize: '0.65rem', opacity: 0.75, marginTop: '4px'}}>
-                LAST: <button
-                  onClick={() => setCitySeed?.(String(lastCitySeed))}
-                  title="REUSE THIS SEED"
-                  style={{background: 'none', border: 'none', color: 'var(--green)', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontFamily: 'monospace', fontSize: '0.65rem'}}
-                >{lastCitySeed}</button>
-              </p>
-            : null}
-          <p style={{fontSize: '0.65rem', opacity: 0.55, marginTop: '4px'}}>SAME SEED + SAME AREA + SAME OPTIONS = SAME CITY</p>
-          <label htmlFor="city-layout" style={{fontSize: '0.7rem', opacity: 0.8, display: 'block', marginTop: '10px', marginBottom: '4px'}}>LAYOUT</label>
-          <select
-            id="city-layout"
-            value={cityLayout ?? 'BSP'}
-            onChange={e => setCityLayout?.(e.target.value)}
-            style={{width: '100%', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem'}}
-          >
-            {LAYOUT_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-            <button className={`utility-btn ${cityGenDrawMode !== 'draw' ? 'active' : ''}`} style={{flex: 1}}
-              onClick={() => { setCityGenDrawMode?.('rect'); setGenBoundaryTrail?.([]); }}>DRAG_RECT</button>
-            <button className={`utility-btn ${cityGenDrawMode === 'draw' ? 'active' : ''}`} style={{flex: 1}}
-              onClick={() => { setCityGenDrawMode?.('draw'); setRoadSelectionBounds(null); }}>DRAW_AREA</button>
-          </div>
-          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}>{cityGenDrawMode === 'draw'
-            ? (genBoundaryTrail?.length > 2
-                ? <><p>BOUNDARY_TRACED: {genBoundaryTrail.length} POINTS</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setGenBoundaryTrail?.([])}>CLEAR_BOUNDARY</button></>
-                : <p style={{opacity: 0.7}}>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
-            : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p style={{opacity: 0.7}}>DRAG ON MAP TO SELECT GENERATION AREA</p>)}<p style={{opacity: 0.7, marginTop: '5px'}}>HIERARCHICAL BSP: ENABLED</p><p style={{opacity: 0.7}}>ZONING: {citySectionType}</p><p style={{opacity: 0.7}}>INFRASTRUCTURE: {genExcludeRoads ? 'BUILDINGS_ONLY' : 'ROADS_+_BUILDINGS'}</p></div>
-          <div style={{display: 'flex', gap: '10px', marginTop: '15px'}}>
-            <button className="upload-btn" style={{flex: 1, marginTop: 0}}
-              onClick={() => runGeneration(false)}>GENERATE_CITY_GRID</button>
-            <button className="upload-btn danger-btn" style={{flex: 1, marginTop: 0}}
-              title="CLEAR THE PREVIOUS GENERATION HERE, THEN BUILD AFRESH"
-              onClick={() => runGeneration(true)}>REGENERATE</button>
-          </div>
-          {/* Same server-side undo as the admin header. Generating leaves the panel
-              open, so reverting a bad result belongs here rather than three clicks away. */}
-          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
-        </>
+        <CityGenerator
+          layout={layout} onLayout={to => setCityLayout?.(to)} zoning={generation.sectionType} onZoning={setCitySectionType}
+          mode={cityGenDrawMode === 'draw' ? 'draw' : 'rect'} onMode={mode => { setCityGenDrawMode?.(mode); setLookingAround?.(false); }}
+          bounds={roadSelectionBounds} onBounds={setRoadSelectionBounds}
+          trail={genBoundaryTrail ?? []} onClearTrail={() => { setGenBoundaryTrail?.([]); setLookingAround?.(false); }}
+          seed={citySeed ?? ''} onSeed={seed => setCitySeed?.(seed)} lastSeed={lastCitySeed}
+          roads={!generation.excludeRoads} onRoads={on => setGenExcludeRoads(!on)}
+          bridges={overpassDensity} onBridges={setOverpassDensity} overpasses={raiseStreets} onOverpasses={setRaiseStreets}
+          roundabouts={generation.roundabouts} onRoundabouts={density => setCityRoundabouts?.(density)}
+          water={generation.water} onWater={water => setCityWater?.(water)} ponds={generation.parkPonds} onPonds={on => setCityParkPonds?.(on)}
+          details={details} active={active} updateDetails={updateDetails} report={report} onLocate={onLocateCity}
+          steps={steps} failure={failure} busy={cityBusy} changed={!!lastPlan && lastPlan !== planKey}
+          lookingAround={!!lookingAround} onLookAround={on => setLookingAround?.(on)} onUndo={handleUndo} undoing={undoing}
+          onGenerate={() => runGeneration(false)} onRegenerate={() => runGeneration(true)}
+          onClose={() => { setView('list'); setRoadSelectionBounds(null); setGenBoundaryTrail?.([]); }} />
       )}
 
       {view === 'join' && (
         <>
-          <header style={{marginBottom: '10px'}}><h3>CUSTOM_STRUCTURE</h3><button onClick={() => { setView('list'); setJoinSelection([]); setSelectedClassification(''); }} className="close-btn" style={{position: 'static'}}>X</button></header>
+          <header style={{marginBottom: '10px'}}><h3>COMBINE_STRUCTURES</h3><button onClick={() => { setView('list'); setJoinSelection([]); setSelectedClassification(''); }} className="close-btn" style={{position: 'static'}}>X</button></header>
           <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px', lineHeight: '1.7'}}>
             <p>SELECTION: {joinSelection.length} UNITS</p>
             <p style={{opacity: 0.7}}>Click buildings on the map to group them into a custom structure. The first building selected becomes the group root.</p>
           </div>
-          <div style={{marginTop: '15px'}}>
-            <label style={{fontSize: '0.7rem', display: 'block', marginBottom: '5px'}}>CLASSIFICATION <span style={{opacity: 0.5}}>(optional)</span></label>
-            <div className="button-group" style={{display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-              {['CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL', 'LANDMARK', 'MARKETS', 'CUSTOM'].map(t => (
-                <button key={t} type="button" className={selectedClassification === t ? 'active' : ''} onClick={() => setSelectedClassification(selectedClassification === t ? '' : t)} style={{fontSize: '0.7rem', padding: '4px 8px'}}>{t}</button>
-              ))}
-            </div>
-            {selectedClassification === 'CUSTOM' && (
-              <p style={{fontSize: '0.65rem', opacity: 0.6, marginTop: '8px', lineHeight: '1.6'}}>This group will be saved as a prefab and appear under ADD_NEW_STRUCTURE when NEXT_STYLE cycles to CUSTOM.</p>
-            )}
-          </div>
-          <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => { if (joinSelection.length < 1) return setAdminAlert("SELECT AT LEAST 1 UNIT"); const res = await fetch('/api/locations/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ ids: joinSelection, classification: selectedClassification || undefined }) }); if (res.ok) { setAdminAlert("STRUCTURES_CLASSIFIED/JOINED"); refreshLocations(); setView('list'); setJoinSelection([]); setSelectedClassification(''); } }}>SAVE_CUSTOM_STRUCTURE</button>
+          {!joinSelection.length && <div className="saved-models">
+            <CampusModels token={token} storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} />
+          </div>}
+          <StructureRegistration key={joinSelection[0] ?? 'empty'} ids={joinSelection} locations={locations}
+            classification={selectedClassification} classify={setSelectedClassification} token={token}
+            storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} notify={setAdminAlert}
+            finish={() => { refreshLocations(); setView('list'); setJoinSelection([]); setSelectedClassification(''); }} />
         </>
       )}
 
@@ -1758,6 +1732,11 @@ function CityAdminPanel({
         </>
       )}
 
+      {editedBridge && (
+        <BridgeEditor key={editedBridge.id} bridge={editedBridge} site={bridgeRoom} token={token} photoAndNotes={isAdmin && isPrimaryAdmin} gameSystem={gameSystem} onLook={showBridgeLook}
+          onBattleMaps={isAdmin && isPrimaryAdmin ? () => openBattleMaps(battlePlaceOf(editedBridge.id)) : undefined}
+          onClose={() => setView('list')} onSaved={async () => { setAdminAlert('CHANGES_SAVED'); /* Until the map has it: the form shows it meanwhile. */ await refreshOverpasses?.(); setView('list'); }} />
+      )}
       {view === 'editor' && (
         <>
           <header style={{marginBottom: '10px'}}><h3>{editData.shape === 'enemy_rhombus' ? (editId ? 'EDIT_ENEMY_DATA_POINT' : 'New_ENEMY_DATA_POINT') : (editData.shape === 'friendly_rhombus' ? (editId ? 'EDIT_FRIENDLY_NPC' : 'NEW_FRIENDLY_NPC') : (editId ? 'EDIT_DATA_POINT' : 'NEW_DATA_POINT'))}</h3><button onClick={() => setView('list')} className="close-btn" style={{position: 'static'}}>X</button></header>
@@ -1871,12 +1850,33 @@ function CityAdminPanel({
                           }}
                         >CUSTOM</button>
                       </div>
-                      {editorGenType && (() => {
+                      {!editId && <select aria-label="Architecture 2.0" style={{ marginTop: 6, width: '100%' }}
+                        value={editorGenType === 'ARCHITECTURE' ? editorStyleIndex : ''}
+                        onChange={e => {
+                          const index = Number(e.target.value);
+                          const plan = architectureCatalog[index], whole = siteCatalog[index - architectureCatalog.length];
+                          if (!plan && !whole) return;
+                          const parts = plan ? architectureParts(plan, { x: 0, z: 0, w: plan.width, d: plan.depth }, 'south') : whole.parts();
+                          const room = boundsOf(parts), { width, depth } = plan ?? { width: room.x.size, depth: room.z.size }, height = room.y.max;
+                          setEditorGenType('ARCHITECTURE');
+                          setEditorStyleIndex(index);
+                          setEditorGenParts(parts);
+                          setEditData({ ...editData, width, depth, height, baseWidth: width, baseDepth: depth, baseHeight: height });
+                          targetObject?.scale.set(1, 1, 1);
+                        }}>
+                        <option value="" disabled>ARCHITECTURE 2.0 · SELECT DESIGN</option>
+                        {Array.from(new Set([...architectureCatalog, ...siteCatalog].map(plan => plan.family))).map(family =>
+                          <optgroup key={family} label={family}>
+                            {[...architectureCatalog, ...siteCatalog].map((plan, index) => plan.family === family &&
+                              <option key={plan.name} value={index}>{plan.name}</option>)}
+                          </optgroup>)}
+                      </select>}
+                      {editorGenType && editorGenType !== 'ARCHITECTURE' && (() => {
                         if (editorGenType === 'CUSTOM') {
                           const maxStyle = customLibrary.length;
                           if (maxStyle === 0) return (
                             <div style={{ marginTop: '8px', fontSize: '0.65rem', opacity: 0.6 }}>
-                              {customLibraryLoading ? 'LOADING...' : 'No custom structures yet. Use CUSTOM_STRUCT → CUSTOM classification to add one.'}
+                              {customLibraryLoading ? 'LOADING...' : 'No custom structures yet. Use COMBINE_STRUCTURES → CUSTOM classification to add one.'}
                             </div>
                           );
                           const currentStyle = editorStyleIndex % maxStyle;
@@ -2130,7 +2130,7 @@ function CityAdminPanel({
                 {editData.shape === 'enemy_rhombus' ? (editId ? 'UPDATE_ENEMY_DATA' : 'UPLOAD_NEW_ENEMY') : (editData.shape === 'friendly_rhombus' ? (editId ? 'UPDATE_FRIENDLY_NPC' : 'UPLOAD_NEW_FRIENDLY') : (editId ? 'UPDATE_DATA_POINT' : 'UPLOAD_NEW'))}
             </button>
             {isAdmin && isPrimaryAdmin && editId && editData.shape !== 'enemy_rhombus' && editData.shape !== 'friendly_rhombus' && (
-                <button type="button" className="upload-btn" style={{backgroundColor: '#5500ff', marginTop: '10px'}} onClick={() => setShowBattleMapManager(true)}>BATTLE MAPS</button>
+                <BattleMapsButton style={{ marginTop: '10px' }} onClick={() => openBattleMaps(editId)}>BATTLE MAPS</BattleMapsButton>
             )}
           </form>
         </>

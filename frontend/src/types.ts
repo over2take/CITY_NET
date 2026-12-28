@@ -30,6 +30,8 @@ export interface Location {
    * which is the mesh a custom structure is drawn from. See data/buildingTypes.
    */
   building_type?: string | null;
+  /** Which of the PREMADE STRUCTURES it is, or the kind of block it was generated on; its name stops saying so once it is renamed. */
+  structure_type?: string | null;
   /** What this shop pays for second-hand goods. Null means "use the global rate". */
   buyback_pct?: number | null;
   /** A building's photo, which everyone sees in its info window. Null means none. */
@@ -41,6 +43,12 @@ export interface Location {
    * null to anyone but the GM.
    */
   portrait_url?: string | null;
+  /** Where CROP.EXE has the face (utils/portraitCrop.ts), silhouetted or not as the picture is. */
+  portrait_crop?: string | null;
+  /** The pattern of a photo token's ring (utils/ringPatterns.ts), a player's own or the GM's for an NPC, PLAIN for none. */
+  token_ring?: string | null;
+  /** The color the GM gave an NPC's token, none for its side's. A player's is `color`. */
+  token_color?: string | null;
   /** The linked NPC sheet's silhouette setting: nonzero hides the face. */
   portrait_shadow_filter?: number | null;
   /** The linked NPC sheet, for the GM's initiative rolls. Only sent to the GM. */
@@ -96,6 +104,8 @@ export interface Road {
   x2: number;
   z2: number;
   width: number;
+  /** 1 for a City Gen 2.0 road, which joins its neighbors in one outline. */
+  joined?: number;
 }
 
 export interface WaterBody {
@@ -131,9 +141,13 @@ export interface ActiveUser {
   currentFloorIndex?: number | null;
 }
 
+/** A player asking to edit a building or a bridge: one of the two numbers, and its name when they asked. */
 export interface PendingRequest {
   userId: string;
-  locationId: number;
+  userName: string;
+  locationId?: number;
+  bridgeId?: number;
+  locationName: string;
 }
 
 // ─── Chat & Messaging ─────────────────────────────────────────────────────────
@@ -212,6 +226,7 @@ export type AnimState = 'none' | 'appearing' | 'fading';
 export type ViewMode =
   | 'list'
   | 'editor'
+  | 'bridge_editor'
   | 'generator'
   | 'district'
   | 'join'
@@ -236,8 +251,11 @@ export type SidebarMenu =
   | 'initiative_tracker';
 
 export interface CameraTarget {
+  overhead?: boolean;
   pos: [number, number, number];
   size: number;
+  /** Where to look from, in place of a spot off to the side worked out from the size. */
+  from?: [number, number, number];
 }
 
 export interface ConfirmDialog {
@@ -310,6 +328,8 @@ export interface DirectorState {
   letterbox: boolean;
   battleMap: { locationId: number; floorIndex: number } | null;
   selectedLocationId: number | null;
+  /** A picked bridge: its ids are its own, so it can share one with a building. */
+  selectedBridgeId: number | null;
 }
 
 export const ALL_VISIBLE: StreamerVisibility = {
@@ -326,4 +346,5 @@ export const DEFAULT_DIRECTOR_STATE: DirectorState = {
   letterbox: false,
   battleMap: null,
   selectedLocationId: null,
+  selectedBridgeId: null,
 };

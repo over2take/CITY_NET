@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { NameBox } from './NameBox';
+import { PortraitFace } from './PortraitFace';
 import { placeWords, type LibraryGroup, type LibraryHeader, type LibrarySort, type NpcRow } from '../utils/npcLibrary';
 
 // NPC_LIBRARY.EXE's list (2026-12-22, approved mockup docs/mockups/npc-library.html): the open folder's NPCs as rows under columns
@@ -11,10 +12,10 @@ const mono: React.CSSProperties = { fontFamily: 'monospace', letterSpacing: 1 };
 const FACE: React.CSSProperties = { border: '1px solid var(--grid-section)', flexShrink: 0, objectFit: 'cover', display: 'flex', alignItems: 'center', justifyContent: 'center' };
 
 /** An NPC's picture, or the first letter of its name. */
-export function NpcFace({ npc, size }: { npc: Pick<NpcRow, 'npc_label' | 'portrait_url'>; size: number }) {
+export function NpcFace({ npc, size }: { npc: Pick<NpcRow, 'npc_label' | 'portrait_url' | 'portrait_crop'>; size: number }) {
   const box = { ...FACE, width: size, height: size };
   return npc.portrait_url
-    ? <img src={npc.portrait_url} alt="" draggable={false} style={box} />
+    ? <PortraitFace src={npc.portrait_url} crop={npc.portrait_crop} style={box} />
     : <span aria-hidden style={{ ...box, fontSize: Math.round(size * 0.55) }}>{(npc.npc_label[0] ?? '?').toUpperCase()}</span>;
 }
 

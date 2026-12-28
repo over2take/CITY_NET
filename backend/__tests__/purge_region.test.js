@@ -57,6 +57,42 @@ beforeEach(async () => {
 });
 
 describe('POST /api/locations/purge-region', () => {
+  it('reloads marked alleys and both walk widths and clears them with grouped props on regeneration', async () => {
+    const save = rows => request(app).post('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN).send(rows);
+    const read = () => request(app).get('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN);
+    const base = { name: 'URBAN', y: 0, z: 0, width: 2.5, depth: 65, height: .04, has_signage: 0 };
+    const paths = [{ ...base, x: -25, shape: 'alley_marked' }, { ...base, x: 0, shape: 'court_walk' },
+      { ...base, x: 25, shape: 'court_walk', width: 6 }];
+    const prop = { ...base, shape: 'box', x: -19, width: 1.8, depth: 1, height: 1 };
+    const added = await save([...paths, prop]);
+    expect(added.ok).toBe(true);
+    const parent_id = added.body.data[3].id;
+    expect((await save([{ ...prop, parent_id, y: 1, height: .1 }])).ok).toBe(true);
+    const rows = (await read()).body;
+    for (const { x, width, shape } of paths) expect(rows).toContainEqual(expect.objectContaining({ x, width, shape }));
+    expect(rows).toContainEqual(expect.objectContaining({ parent_id }));
+    expect((await purge(app)).ok).toBe(true);
+    expect((await read()).body).toHaveLength(0);
+  });
+
+  it('reloads a rotated standalone garage with linked ramps and purges the entire group', async () => {
+    const save = rows => request(app).post('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN).send(rows);
+    const read = () => request(app).get('/api/locations').set('Authorization', 'Bearer ' + ADMIN_TOKEN);
+    const deck = { name: 'URBAN', shape: 'box', x: 4, z: 0, y: 0, width: 40, depth: 21, height: .55,
+      rotation: Math.PI / 2, temp_block_id: 'gen_garage_0' };
+    const root = (await save([deck])).body.data[0];
+    expect(root.temp_block_id).toBe(deck.temp_block_id);
+    const ramps = [1, -1, 1].map((sign, i) => ({ ...deck, parent_id: root.id, x: -10.5, y: 1.75 + i * 3.5,
+      width: Math.hypot(20, 3.5), depth: 6.8, rotation_z: sign * Math.atan2(3.5, 20) }));
+    expect((await save(ramps)).ok).toBe(true);
+    const rows = (await read()).body;
+    for (const { y, rotation, rotation_z } of ramps) {
+      expect(rows).toContainEqual(expect.objectContaining({ parent_id: root.id, y, rotation, rotation_z }));
+    }
+    expect((await purge(app)).ok).toBe(true);
+    expect((await read()).body).toEqual([]);
+  });
+
   it('requires authentication', async () => {
     const res = await request(app).post('/api/locations/purge-region').send(REGION);
     expect(res.status).toBe(401);
@@ -65,6 +101,15 @@ describe('POST /api/locations/purge-region', () => {
   it('rejects a request with no region', async () => {
     const res = await purge(app, {});
     expect(res.status).toBe(400);
+  });
+
+  it('takes a tree whole, where its park reaches in from outside the region: no trunk left bare', async () => {
+    const { lastID: park } = await addLocation(db, { name: 'PARK', x: 60 });
+    await addLocation(db, { name: 'HOLOTREE_TRUNK', x: 45, parent_id: park });
+    await addLocation(db, { name: 'HOLOTREE_CANOPY', x: 45, parent_id: park });
+    const res = await purge(app);
+    expect(res.status).toBe(200);
+    expect((await all(db, 'SELECT name FROM locations')).map((l) => l.name)).toEqual(['PARK']);
   });
 
   it('removes generated structures inside the region', async () => {
@@ -128,6 +173,20 @@ describe('POST /api/locations/purge-region', () => {
     const res = await purge(app);
     expect(res.body.roads).toBe(1);
     expect(await all(db, 'SELECT * FROM roads')).toHaveLength(1);
+  });
+
+  it('removes a raised road by where its middle is, wherever its ends are', async () => {
+    const add = (...points) => run(db, 'INSERT INTO overpasses (points, height, width, ramp_length, pillar_spacing) VALUES (?, 9, 14.8, 0, 20)',
+      [JSON.stringify(points.map(([x, z]) => ({ x, z })))]);
+    // A highway from edge to edge, a hair past the edge, and a bent one with its middle place inside.
+    await add([-50, 0], [50.001, 10]);
+    await add([-90, 0], [10, 0], [90, 0]);
+    // One of the city next to it that ends on this one's edge, and a bent one with its middle place outside.
+    await add([-650, 0], [-50, 0]);
+    await add([0, 0], [70, 0], [0, 20]);
+
+    await purge(app);
+    expect((await all(db, 'SELECT id FROM overpasses')).map(o => o.id)).toEqual([3, 4]);
   });
 
   it('never touches hand-drawn water or signs', async () => {

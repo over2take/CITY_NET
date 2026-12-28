@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { DraggableWindow } from './DraggableWindow';
 import { SheetRenderer } from './SheetRenderer';
 import { SheetImportButton } from './SheetImportButton';
@@ -7,6 +7,8 @@ import { usePlayerSheet, uploadSheetPortrait } from '../hooks/usePlayerSheet';
 import { VehicleBadgeButton } from './VehicleBadgeButton';
 import type { SheetLinkSource } from '../sheets';
 import { withCreationLocks } from '../sheets/newCharacterFlow';
+import { CropWindow } from './CropWindow';
+import { besidePortrait } from '../utils/portraitCrop';
 import { SheetCreatingLine } from './SheetCreatingLine';
 import { useAttackShowsActions } from '../hooks/useAttackShowsActions';
 
@@ -23,7 +25,7 @@ interface CharacterSheetWindowProps {
   userName: string;
   playerToken?: string | null;
   adminToken?: string;
-  /** Open the window that owns a linked field (HIT_POINTS / BANK). */
+  /** Open the window that owns a linked field (HEALTH / BANK). */
   onOpenLink?: (source: SheetLinkSource) => void;
   /** Called when the player rolls from the sheet - App opens the dice tray
    *  so the result is visible. */
@@ -38,9 +40,11 @@ interface CharacterSheetWindowProps {
   onOpenLevelUp?: () => void;
   /** The tab it opens on (2026-12-18): ACTIONS when an attack opened it. */
   opensOn?: string;
+  /** LEVEL UP READY: its title blinks while it is minimized. */
+  news?: boolean;
 }
 
-export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
+export function CharacterSheetWindow({ opensOn, news, pos, setPos, onClose, socket, userName, playerToken, adminToken, onOpenLink, onRolled, onOpenVehicles, currentTheme, onContinueCreating, onOpenLevelUp }: CharacterSheetWindowProps) {
   // Every play prop comes from the shared hook, as the standalone tab's do (8s1a): spread whole, never picked.
   const { sheet, template, handleFieldChange, handleFieldsChange, sheetProps } = usePlayerSheet(socket, userName, { onRolled, authToken: adminToken || playerToken });
   // An attack they start turns this to ACTIONS (2026-12-17).
@@ -51,6 +55,9 @@ export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, us
     [adminToken, playerToken],
   );
 
+  const [cropping, setCropping] = useState(false);
+  const signedIn = adminToken || playerToken;
+
   return (
     <>
     <DraggableWindow
@@ -60,6 +67,7 @@ export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, us
       onClose={onClose}
       // In front on each attack (2026-12-18): over DICE_TRAY.EXE opening with it, as its HIT is what answers it.
       raiseOn={showTab?.at}
+      news={news}
       titleControls={
         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {/* Where you are, not what you own — the seating window is the shared record,
@@ -115,12 +123,13 @@ export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, us
           opensOn={opensOn}
           template={withCreationLocks(template, sheet.data)}
           data={sheet.data}
-          portraitUrl={sheet.portrait_url}
+          portraitUrl={sheet.portrait_url} portraitCrop={sheet.portrait_crop}
           onFieldChange={handleFieldChange}
           onFieldsChange={handleFieldsChange}
           gm={!!adminToken}
           onSectionAction={(id) => { if (id === 'vehicles') onOpenVehicles?.(); }}
           onPortraitUpload={(adminToken || playerToken) ? handlePortraitUpload : undefined}
+          onCropPortrait={signedIn ? () => setCropping(true) : undefined}
           onOpenLink={onOpenLink}
           onLevelUp={onOpenLevelUp}
           {...sheetProps}
@@ -129,6 +138,9 @@ export function CharacterSheetWindow({ opensOn, pos, setPos, onClose, socket, us
         <div style={{ fontSize: '0.7rem', opacity: 0.6, padding: '10px' }}>ACCESSING RECORD...</div>
       )}
     </DraggableWindow>
+    {cropping && signedIn && sheet?.portrait_url && (
+      <CropWindow key={sheet.portrait_url} authToken={signedIn} name={userName} at={besidePortrait(pos)} onClose={() => setCropping(false)} />
+    )}
     </>
   );
 }

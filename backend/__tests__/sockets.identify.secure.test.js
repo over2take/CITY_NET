@@ -84,6 +84,20 @@ beforeEach(async () => {
 });
 afterEach(() => { delete process.env.SECURE_MODE; });
 
+it('shares mesh lines only from the GM and accepts older view settings', async () => {
+  const { handlers, emitted } = boot(db);
+  const settings = { renderSignage: true, signageDensity: 1, renderSidewalks: true };
+  const updates = () => emitted.filter(e => e.event === 'viewSettingsUpdated').map(e => e.data);
+  handlers.updateViewSettings({ ...settings, renderMeshLines: false });
+  expect(updates()).toEqual([]);
+  handlers.identify({ userName: 'admin', isAdmin: true, token: ADMIN_TOKEN });
+  await flush();
+  handlers.updateViewSettings({ ...settings, renderMeshLines: false });
+  handlers.updateViewSettings(settings);
+  // Signed in, the saved settings sent first (viewSettings.js, from the builder); then the GM's two, older updates omit mesh lines.
+  expect(updates()).toEqual([{ renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL', bigBanners: 'SOME', movingSigns: true, groundGlow: true, lightLines: true, streetLights: true, lightDensity: 0.5 }, { ...settings, renderMeshLines: false }, settings]);
+});
+
 describe('Secure Mode gate on identify', () => {
   beforeEach(() => { process.env.SECURE_MODE = 'true'; });
 

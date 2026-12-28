@@ -245,7 +245,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     });
   };
 
-  // Players asking to edit a building, by name, until the GM or an editor answers: a request used to be passed on once, so a GM away,
+  // Players asking to edit a building or a bridge, by name, until the GM or an editor answers: a request used to be passed on once, so a GM away,
   // reloading or reconnecting just then never had it. In memory, like the grants themselves: a restart forgets both.
   const editRequests = new Map();
   const isHere = (username) => [...userSockets.values()].some((info) => info.userName === username);
@@ -387,12 +387,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
     // An edit request sent while the player's connection was down arrives as they reconnect, before this says who they are: it waits here.
     let askedEarly = null;
-    /** Ask to edit a building, as whoever this connection is signed in as, never a name in the message. One each: the last asked for. */
+    /**
+     * Ask to edit a building or a bridge, as whoever this connection is signed in as, never a name in the message. One each: the last asked for.
+     * The two are numbered apart, so the request says which it is.
+     */
     const askToEdit = (data) => {
-      if (!data || data.locationId === undefined || data.locationId === null) return;
+      const kind = ['bridgeId', 'locationId'].find((key) => data?.[key] !== undefined && data[key] !== null);
+      if (!kind) return;
       const userName = userSockets.get(socket.id)?.userName;
       if (!userName) { askedEarly = data; return; }
-      editRequests.set(userName, { userId: userName, userName, locationId: data.locationId, locationName: data.locationName });
+      editRequests.set(userName, { userId: userName, userName, [kind]: data[kind], locationName: data.locationName });
       tellEditRequests();
     };
 
@@ -686,7 +690,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       // Look up the real rhombus id so the fade event matches on all clients.
       const lookupCol = data.id ? 'id' : 'owner';
       const lookupVal = data.id || data.owner;
-      db.get(`SELECT id, owner FROM locations WHERE shape = "rhombus" AND ${lookupCol} = ?`, [lookupVal], (err, row) => {
+      db.get(`SELECT id, owner, battle_map_id, floor_index FROM locations WHERE shape = "rhombus" AND ${lookupCol} = ?`, [lookupVal], (err, row) => {
         if (!err && row) {
           io.emit('rhombusFading', { id: row.id, owner: row.owner });
         }
@@ -695,7 +699,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           if (data.id) {
             db.run('UPDATE locations SET battle_map_id = -1, floor_index = -1 WHERE id = ? AND shape = "rhombus"', [data.id], function(err2) {
               if (!err2 && this.changes > 0) {
-                recordAction('location_update', { data: [{ id: data.id, battle_map_id: -1, floor_index: -1 }] });
+                // The GM's own REMOVE can be undone. A player's isn't the GM's change, and would sit in front of it.
+                if (row && isAdminSocket(socket)) {
+                  recordAction('location_update_batch', { data: [{ id: row.id, old_data: { battle_map_id: row.battle_map_id, floor_index: row.floor_index } }] });
+                }
                 emitUpdate({ isRhombusOnly: true });
               }
             });
@@ -711,10 +718,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     socket.on('requestInstantRhombusPurge', (data) => {
       console.log(`Instant Purge Requested for ID: ${data.id}`);
       db.run('UPDATE locations SET battle_map_id = -1, floor_index = -1 WHERE id = ? AND shape = "rhombus"', [data.id], function(err) {
-        if (!err && this.changes > 0) {
-          recordAction('location_update', { data: [{ id: data.id, battle_map_id: -1, floor_index: -1 }] });
-          emitUpdate({ isRhombusOnly: true });
-        }
+        // The app's own doing, on the way into a battle map: nothing for UNDO.
+        if (!err && this.changes > 0) emitUpdate({ isRhombusOnly: true });
       });
     });
 
@@ -1487,20 +1492,20 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               // Auto-create a blank sheet on first open, carrying the portrait
               // over from the player's most recent sheet on another system
               db.get(
-                `SELECT portrait_url FROM character_sheets WHERE username = ? AND is_npc = 0 ORDER BY updated_at DESC`,
+                `SELECT portrait_url, portrait_crop, token_ring FROM character_sheets WHERE username = ? AND is_npc = 0 ORDER BY updated_at DESC`,
                 [info.userName],
                 (err3, prev) => {
                   const portrait = prev ? prev.portrait_url : null;
                   db.run(
-                    `INSERT INTO character_sheets (username, system, data, portrait_url) VALUES (?, ?, '{}', ?)`,
-                    [info.userName, system, portrait],
+                    `INSERT INTO character_sheets (username, system, data, portrait_url, portrait_crop, token_ring) VALUES (?, ?, '{}', ?, ?, ?)`,
+                    [info.userName, system, portrait, prev ? prev.portrait_crop : null, prev ? prev.token_ring : null],
                     function (err4) {
                       if (err4) return;
                       const newId = this.lastID;
                       overlayLinkedData(info.userName, system, {}, (data) => {
                         sendSheet({
                           id: newId, username: info.userName, system,
-                          data, portrait_url: portrait, is_npc: 0,
+                          data, portrait_url: portrait, portrait_crop: prev ? prev.portrait_crop : null, is_npc: 0,
                         });
                       });
                     }
@@ -2440,6 +2445,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 [location_id, sheetId],
                 (err4) => {
                   if (err4) return;
+                  // Its token has a face now, on everyone's map.
+                  emitUpdate({ isRhombusOnly: true });
                   socket.emit('npcSheetGenerated', { location_id, sheet_id: sheetId, system, npc_label: label, tier: tier ? tier.tierId : null, portrait_url: randomHeadshot, sheet_name: sheetData.name || null, sheet_description: sheetData.description || null });
                 }
               );

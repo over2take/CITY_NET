@@ -34,7 +34,8 @@ test('TEXT SIZE 150%: SHEET.EXE grown and kept on the screen, its tabs reached, 
   await sheetTab(page, 'NOTES');
   await expect(page.getByRole('button', { name: 'NOTES', exact: true })).toBeInViewport();
 
-  // Dragged by its title bar: it goes where the mouse goes.
+  // Dragged by its title bar: it goes where the mouse goes. The sidebar's panel shut first, or it stops there.
+  await page.getByRole('button', { name: 'SYSTEM_INFO' }).click();
   const bar = (await sheet.locator('.win95-title-bar').boundingBox())!;
   const from = (await sheet.boundingBox())!;
   await page.mouse.move(bar.x + 30, bar.y + 8);

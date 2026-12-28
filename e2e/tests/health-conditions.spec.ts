@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer } from './helpers';
+import { signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, openHealth } from './helpers';
 
 // The conditions in ID.EXE's HEALTH folder, folded away (8a6d; the pattern of docs/mockups/sheet-condition-row.html; the
 // user, 2026-11-19: "A: click a chip"): the chips only, each clicked open with what it is and what it does, one at a time,
@@ -17,7 +17,7 @@ test('ID.EXE\'s conditions: chips, one clicked open with what it does, taken off
   await approvedPlayer(request, gm, player);
   const made = await asGm(request, gm, 'post', '/api/locations', {
     name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: 10, hp_max: 10, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: 10, hp_max: 10, hp_temp: 0,
   });
   const id = made.data[0].id;
   await asGm(request, gm, 'put', `/api/locations/${id}/conditions`, { conditions: [{ id: 'blinded' }, { id: 'unconscious' }, { id: 'exhausted' }] });
@@ -26,7 +26,7 @@ test('ID.EXE\'s conditions: chips, one clicked open with what it does, taken off
   const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 800 } });
   const mine = await context.newPage();
   await signInAsPlayer(mine, player);
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   const conditions = mine.getByRole('tabpanel').getByRole('region', { name: 'Conditions' });
   const chips = conditions.getByRole('group', { name: 'On this token' }).getByRole('button');
   await expect(chips).toHaveText(['BLIND', 'OUT', 'TIRED'], { timeout: 15_000 });

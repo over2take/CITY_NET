@@ -91,10 +91,10 @@ describe('the list', () => {
     await token('Sam', { hp_current: 0, dying: '{"state":"dying"}' });
     await token('Sam', { hp_current: 3, battle_map_id: 9 });
     await run(db, "UPDATE locations SET hp_current = 11, hp_max = 11 WHERE owner = 'kes'");
-    const row = { portrait_url: null, state: null };
+    const row = { portrait_url: null, portrait_crop: null, state: null };
     expect(await list()).toEqual([
       { ...row, id: moss, username: 'kes', name: 'Moss', playing: true, hp_current: 11, hp_max: 11 },
-      { id: wren, username: 'kes', name: 'Wren', portrait_url: '/uploads/wren.png', playing: false, hp_current: 0, hp_max: 20, state: 'dead' },
+      { id: wren, username: 'kes', name: 'Wren', portrait_url: '/uploads/wren.png', portrait_crop: null, playing: false, hp_current: 0, hp_max: 20, state: 'dead' },
       { ...row, id: sam, username: 'Sam', name: 'Dash', playing: true, hp_current: 0, hp_max: 20, state: 'dying' },
     ]);
   });

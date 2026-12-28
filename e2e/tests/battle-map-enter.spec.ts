@@ -79,3 +79,95 @@ test('a player enters a battle map from the building\'s window and leaves it, th
   expect(errors).toEqual([]);
   await context.close();
 });
+
+// The GM puts another city in place meanwhile (2026-12-27): the building the battle map belongs to is gone.
+test('a player on a battle map comes back to the city when the GM changes the map', async ({ browser, request }, info) => {
+  test.setTimeout(120_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  const name = await buildingWithMap(request, gm, `Leveled Arena${again}`);
+  const player = { username: `e2e_leveled${again}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL });
+  const mine = await context.newPage();
+  const errors = errorsOf(mine);
+  await signInAsPlayer(mine, player);
+  await pick(mine, name);
+  await mine.getByRole('button', { name: 'ENTER BATTLE MAP', exact: true }).click();
+  await expect(mine.getByRole('button', { name: 'EXIT', exact: true })).toBeVisible({ timeout: 15_000 });
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  await expect(mine.getByRole('button', { name: 'EXIT', exact: true })).toHaveCount(0);
+  await expect(mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true })).toBeVisible();
+  await expect(mine.locator('.quick-access-panel').getByText(name, { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+// Battle maps go with the city they were made in (2026-12-27). Before, they stayed on the server for whichever building had the same number.
+test('a saved city brings its battle maps back, and the city between them has none of its own', async ({ page, request }, info) => {
+  test.setTimeout(120_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request), city = `Kept City${again}`;
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  const kept = await buildingWithMap(request, gm, `Kept Arena${again}`);
+  await asGm(request, gm, 'post', '/api/maps/save', { name: city });
+  await asGm(request, gm, 'post', '/api/maps/clear');
+  const bare = `Bare Arena${again}`;
+  await asGm(request, gm, 'post', '/api/locations', { name: bare, description: 'The next city.', shape: 'box', x: 4, y: 0, z: 4, width: 2, height: 2, depth: 2 });
+  const errors = errorsOf(page);
+
+  await signInAsGm(page);
+  await pick(page, bare);
+  await expect(page.getByText(bare, { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'HIDE_STRUCTURE', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^ENTER_BATTLE_MAP/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'CITY_DATA_BASE', exact: true }).click();
+  await page.getByTitle('Populate Map Designation').filter({ hasText: city }).locator('..').getByRole('button', { name: 'LOAD', exact: true }).click();
+  await expect.poll(async () => ((await asGm(request, gm, 'get', '/api/locations')) as { name: string }[]).map((l) => l.name)).toContain(kept);
+  await pick(page, kept);
+  await page.getByRole('button', { name: 'ENTER_BATTLE_MAP (1)' }).click();
+  await expect(page.getByText('BATTLE ADMIN', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'EXIT', exact: true }).click();
+  expect(errors).toEqual([]);
+});
+
+// Until 2026-12-27 the page went blank without the picture, and while it was on its way no click on anything was answered.
+test('a battle map whose picture can not be had says so and asks for it again, and while it is on its way everything answers', async ({ page, request }, info) => {
+  test.setTimeout(120_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  const name = await buildingWithMap(request, gm, `Slow Arena${again}`);
+  const errors = errorsOf(page);
+  let gone = true, arrive = () => {};
+  const arrived = new Promise<void>((ok) => { arrive = ok; });
+  await page.route('**/uploads/battle_maps/**', async (route) => {
+    if (gone) return route.fulfill({ status: 404, body: '' });
+    await arrived;
+    return route.fulfill({ contentType: 'image/png', body: PNG });
+  });
+
+  await signInAsGm(page);
+  await pick(page, name);
+  await page.getByRole('button', { name: 'ENTER_BATTLE_MAP (1)' }).click();
+  const trouble = page.getByRole('alert').filter({ hasText: "THE MAP'S PICTURE DID NOT LOAD." });
+  await expect(trouble).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('BATTLE ADMIN', { exact: true })).toBeVisible();
+  gone = false;
+  await trouble.getByRole('button', { name: 'TRY AGAIN' }).click();
+
+  const loading = page.getByText('LOADING THE MAP…', { exact: true });
+  await expect(loading).toBeVisible();
+  await expect(trouble).toHaveCount(0);
+  await page.getByRole('button', { name: 'ADD_ENEMY', exact: true }).click();
+  await page.getByRole('button', { name: 'STOP_PLACING', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'ADD_ENEMY', exact: true })).toBeVisible();
+  await expect(loading).toBeVisible();
+  arrive();
+  await expect(loading).toHaveCount(0);
+  await page.getByRole('button', { name: 'EXIT', exact: true }).click();
+  await expect(page.getByText('BATTLE ADMIN', { exact: true })).toHaveCount(0);
+  // The missing picture itself is told to the console, and nothing else is.
+  expect(errors.filter((e) => !e.startsWith('Could not load '))).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, openHealth } from './helpers';
 
 // MAX HEALTH: PER LEVEL (7d5a; approved mockup docs/mockups/level-up.html, 2026-11-07): a Fighter with a d10 HIT DIE
 // and +2 for each level from Constitution has 12 at level 1. Going up, LEVEL_UP.EXE's HEALTH says the level adds 7,
@@ -21,13 +21,13 @@ test('a level up adds its average and what each level adds to the token; a stat 
   await approvedPlayer(request, gm, player);
   await asGm(request, gm, 'post', '/api/locations', {
     name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: 1, hp_max: 1, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: 1, hp_max: 1, hp_temp: 0,
   });
 
   const context = await browser.newContext({ baseURL: info.project.use.baseURL });
   const mine = await context.newPage();
   await signInAsPlayer(mine, player);
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   await mine.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
   await mine.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
   await sheetTab(mine, 'STATS');
@@ -68,7 +68,7 @@ test('ROLL: health rolled in the window and kept; the GM clears it, the player r
   await approvedPlayer(request, gm, player);
   await asGm(request, gm, 'post', '/api/locations', {
     name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: 1, hp_max: 1, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: 1, hp_max: 1, hp_temp: 0,
   });
   const sheetOf = async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data;
 
@@ -113,7 +113,7 @@ test('ROLL: health rolled in the window and kept; the GM clears it, the player r
   await mine.getByRole('button', { name: 'NEXT', exact: true }).click();
   await mine.getByRole('button', { name: 'FINISH', exact: true }).click();
   await expect.poll(async () => (await sheetOf())._health_levels, { timeout: 15_000 }).toEqual({ 2: { die: 10, took: second, rolled: true } });
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   await expect(mine.getByText(`${10 + second} / ${10 + second}`)).toBeVisible({ timeout: 15_000 });
   await context.close();
 });
@@ -131,7 +131,7 @@ test('REROLL ALL, KEEP HIGHER: every level rolled again, the token taking the ne
   await approvedPlayer(request, gm, player);
   await asGm(request, gm, 'post', '/api/locations', {
     name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-    hp_current: 1, hp_max: 1, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+    hp_current: 1, hp_max: 1, hp_temp: 0,
   });
   const sheetOf = async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data;
 
@@ -157,7 +157,7 @@ test('REROLL ALL, KEEP HIGHER: every level rolled again, the token taking the ne
   await mine.getByRole('button', { name: 'NEXT', exact: true }).click();
   await mine.getByRole('button', { name: 'FINISH', exact: true }).click();
   await expect.poll(async () => (await sheetOf())._health?.max, { timeout: 15_000 }).toBe(7 + gained);
-  await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+  await openHealth(mine, player.username);
   await expect(mine.getByText(`${7 + gained} / ${7 + gained}`)).toBeVisible({ timeout: 15_000 });
   await context.close();
 });
@@ -176,7 +176,7 @@ for (const way of ['pool', 'level'] as const) {
     await approvedPlayer(request, gm, player);
     await asGm(request, gm, 'post', '/api/locations', {
       name: player.username, description: '', shape: 'rhombus', owner: player.username, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1,
-      hp_current: 1, hp_max: 1, hp_temp: 0, battle_map_id: -1, floor_index: -1,
+      hp_current: 1, hp_max: 1, hp_temp: 0,
     });
     const sheetOf = async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data;
 
@@ -201,7 +201,7 @@ for (const way of ['pool', 'level'] as const) {
     await mine.getByRole('button', { name: 'NEXT', exact: true }).click();
     await mine.getByRole('button', { name: 'FINISH', exact: true }).click();
     await expect.poll(async () => (await sheetOf())._health?.max, { timeout: 15_000 }).toBe(6 + gained);
-    await mine.getByRole('button', { name: 'HIT_POINTS', exact: true }).click();
+    await openHealth(mine, player.username);
     await expect(mine.getByText(`${6 + gained} / ${6 + gained}`)).toBeVisible({ timeout: 15_000 });
     await context.close();
   });

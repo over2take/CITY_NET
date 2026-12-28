@@ -6,6 +6,8 @@ export interface MyCharacter {
   /** '' till they have one. */
   name: string;
   portrait: string | null;
+  /** Where CROP.EXE has the face (utils/portraitCrop.ts). */
+  crop?: string | null;
   backdrop: string | null;
   playing: boolean;
   /** "LEVEL 4", "DWARF", "SOLDIER". */
