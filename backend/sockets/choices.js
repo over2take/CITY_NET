@@ -63,6 +63,7 @@ const { spendAction } = require('../systemBuilder/spendXp');
 const { improveAction } = require('../systemBuilder/improveByUse');
 const { valueOn, poolsOf } = require('../systemBuilder/choices');
 const { healLine } = require('../systemBuilder/featureHealing');
+const { useLine } = require('../systemBuilder/featureCost');
 const { gearHeard } = require('../systemBuilder/sheetRoll');
 const { healableGear, keepHealing, healingShown } = require('../tokens/healing');
 const { spendCount, reloadCount } = require('../systemBuilder/gearCounts');
@@ -79,13 +80,13 @@ const { settleChange } = require('../sheets/gaugePoints');
 const { sayPrivately } = require('../utils/privateLines');
 const tokenAccess = require('../tokens/tokenAccess');
 
-const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'heal', 'pool', 'recovery', 'roll', 'learn', 'unlearn', 'turn', 'turnUse', 'gauge']);
+const KINDS = new Set(['pick', 'drop', 'clear', 'level', 'use', 'useFeature', 'heal', 'pool', 'recovery', 'roll', 'learn', 'unlearn', 'turn', 'turnUse', 'gauge']);
 const COUNT_KINDS = new Set(['spend', 'reload']);
 /**
  * What a player may do on an NPC the GM gave them (the user, 2026-12-15): use it, as their own and by a player's rules, never change
  * it. Its features' uses and its casting pools ticked; its gear worn, attuned and prepared. FIRE, RELOAD and CAST are all use.
  */
-const USED_CHOICES = new Set(['use', 'heal', 'pool', 'turn', 'turnUse', 'gauge']);
+const USED_CHOICES = new Set(['use', 'useFeature', 'heal', 'pool', 'turn', 'turnUse', 'gauge']);
 const USED_ITEMS = new Set(['wear', 'takeOff', 'attune', 'end', 'useMaterials']);
 const LOG_COLOR = '#00ff00';
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
@@ -200,17 +201,19 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       });
     });
   };
-  /** A thing used while its kind is stopped, in the log (2026-12-17): "WREN used CUTLASS · while STUNNED", nothing rolled. */
-  const sayStopped = (who, stored, held) => {
+  /** A line in the log with nothing rolled, `lineOf` given the character's name. */
+  const sayLine = (who, stored, lineOf) => {
     const name = (stored && typeof stored.name === 'string' && stored.name.trim()) || (who.npc ? who.npc.label : identity.displayName(who.username));
-    const line = `${name} used ${held.thing} · while ${held.stoppedBy}`;
+    const line = lineOf(name);
     tokenColor(who, (color) => {
       db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [who.username, 0, '{}', color, line], (err) => {
-        if (err) console.error('[choices] stopped use not logged:', err.message);
+        if (err) console.error('[choices] use not logged:', err.message);
         emitRoll(io, connections, isGmSocket, withThrow({ userName: name, account: who.username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true }));
       });
     });
   };
+  /** A thing used while its kind is stopped (2026-12-17): "WREN used CUTLASS · while STUNNED". */
+  const sayStopped = (who, stored, held) => sayLine(who, stored, (name) => `${name} used ${held.thing} · while ${held.stoppedBy}`);
   /** − or + on stress, sanity and the like (2026-12-23): said to the character's player and the GM, dice and all, then what it does at once. */
   const sayGauged = (who, before, stored, gauged) => {
     const name = (typeof stored.name === 'string' && stored.name.trim()) || (who.npc ? who.npc.label : identity.displayName(who.username));
@@ -235,6 +238,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         let error = null;
         let rolled = null;
         let healed = null;
+        let used = null;
         let held = null;
         let gauged = null;
         let before = null;
@@ -245,6 +249,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           if (!done.ok) { error = done.error; return undefined; }
           rolled = done.rolled || null;
           healed = done.healed || null;
+          used = done.used || null;
           gauged = done.gauged || null;
           sheetTemplates.applyDerived(system, done.data);
           return done.data;
@@ -254,6 +259,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           if (!stored) return undefined;
           if (rolled) announceRoll(username, stored, rolled, rollLine, String(rolled.list.one || rolled.list.id).toUpperCase(), npc);
           if (healed) announceHealing(who, stored, healed);
+          if (used) sayLine(who, stored, (name) => useLine(name, used));
           if (gauged) sayGauged(who, before, stored, gauged);
           // Used while stopped (2026-12-17; approved mockup actions-tab, Q14 A): said, once a thing, for the GM to rule on.
           if (held) sayStopped(who, stored, held);

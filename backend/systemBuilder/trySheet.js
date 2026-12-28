@@ -22,6 +22,7 @@ const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('./sh
 const { rollGear, lineCritical } = require('./gearRolls');
 const { criticalFor, judgeHit } = require('./criticals');
 const { healLine, healableGear } = require('./featureHealing');
+const { useLine } = require('./featureCost');
 const { castAction, castLine, castLineGm } = require('./casting');
 const { POOLS_KEY } = require('./castingPools');
 const { markedByRoll } = require('./improveByUse');
@@ -168,6 +169,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     done = pickAction(definition, data, action, { gm, rng });
     // HEAL on a feature (2026-12-15): its roll to the tray, given to someone from there.
     if (done.ok && done.healed) rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard({ ...done.healed, history: healLine(who, done.healed) }), ...(done.healed.points ? { quiet: true } : {}), ...healing(definition, done.healed) }));
+    if (done.ok && done.used) rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, results: {}, modifiers: [], color: TRY_COLOR, total: 0, historyString: useLine(who, done.used), quiet: true }));
     // − or + on stress, sanity and the like (2026-12-23): its line to the tray, thrown where it was dice.
     if (done.ok && done.gauged) {
       const results = {};

@@ -131,6 +131,7 @@ const { checkItems, itemsOf, hasItems, itemsHeld, slotsOf, installsOf, workingIt
 const { stepFieldsOf, stepFieldOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
 const { canHeal, healsOf, howOf, checkFeatureHealing } = require('./healing');
+const { SLOT, checkSpends, slotOf, spendsOf, spendsShown } = require('./featureCost');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns } = require('./learns');
 const { damageTypesOf } = require('./damageTypes');
@@ -195,7 +196,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'spell_lists', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns', 'healing', 'takes']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns', 'healing', 'takes', 'spends']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -317,6 +318,7 @@ const checkChoices = (definition, problems) => {
   const statGroups = new Set(list(definition.stats).filter((g) => isPlainObject(g) && typeof g.id === 'string' && list(g.stats).some((s) => isPlainObject(s) && typeof s.id === 'string')).map((g) => g.id));
   const listSeen = new Set();
   const named = new Set();
+  const withUses = usesByIdOf(definition);
 
   const text = (value, where, max, { required = false } = {}) => {
     if (value === undefined) { if (required) problems.push({ where, message: 'Required' }); return; }
@@ -417,11 +419,13 @@ const checkChoices = (definition, problems) => {
         }
       }
     }
+    // What using it SPENDS, where that isn't its own uses (featureCost.js).
+    if (f.spends !== undefined) checkSpends(f, `${where}, spends`, problems, { keys, withUses });
     // What doing it TAKES of a turn (actionKinds.js).
     const taking = takesProblem(definition, f.takes);
     if (taking) problems.push({ where: `${where}, takes`, message: taking });
     // HEALING (2026-12-15, featureHealing.js): its dice, or its uses as points, and who it heals.
-    if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
+    if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), names: { known: (n) => namesOf(definition).has(n) || (n === SLOT && slotOf(f) !== null), refused: (n) => `@${n}: no stat or formula is called that` } });
     // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
     if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems, names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
     // LEARNS SPELLS (9d4a, learns.js): how many, from whose lists, between which levels.
@@ -1133,9 +1137,15 @@ const usesOf = (definition, data) => {
   });
 };
 
-/** Each unlocked feature, and each working item's, that heals (2026-12-15; featureHealing.js). */
-const healingFeaturesOf = (definition, data) => [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)].map(({ feature }) => feature)
-  .filter((f) => isPlainObject(f.healing));
+/** Each unlocked feature, and each working item's. */
+const featuresHad = (definition, data) => [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)].map(({ feature }) => feature);
+
+/** Those that heal (2026-12-15; featureHealing.js). */
+const healingFeaturesOf = (definition, data) => featuresHad(definition, data).filter((f) => isPlainObject(f.healing));
+
+/** Every feature with uses, of the lists' options and the items, by id. */
+const usesByIdOf = (definition) => new Map([...choicesOf(definition).flatMap((c) => optionsOf(c)), ...itemsOf(definition)]
+  .flatMap((o) => list(o.features)).filter((f) => isPlainObject(f) && typeof f.id === 'string' && isPlainObject(f.uses)).map((f) => [f.id, f]));
 
 /**
  * Each unlocked feature's, and each working item's, casting pool (9d1a, castingPools.js): its slots or points worked out on
@@ -1213,8 +1223,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     ...(() => { const turn = require('./thisTurn').turnMaxes(definition, data); return Object.keys(turn).length ? { turn } : {}; })(),
     // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
     ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
-    // Each feature they have that TAKES a kind of action, with uses or not, for the ACTIONS tab.
-    ...(() => { const acts = [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature).filter((f) => takesShown(definition, f.takes).takes); return acts.length ? { acts: acts.map((f) => f.id) } : {}; })(),
+    // Each feature they have that TAKES a kind of action, with uses or not, or spends another's, for the ACTIONS tab.
+    ...(() => { const acts = [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature).filter((f) => spendsOf(f) || takesShown(definition, f.takes).takes); return acts.length ? { acts: acts.map((f) => f.id) } : {}; })(),
     // 9d1a: the casting pools the character has, only when they have any.
     // Each with its SPELL HIT worked out for the CASTING band (9d6e3b; loaded here, as it loads this).
     ...(pools.length ? { pools: require('./gearRolls').poolsShown(definition, data, pools) } : {}),
@@ -1289,6 +1299,8 @@ const featuresShownBy = (definition) => {
   const restName = new Map(list(Object.entries(isPlainObject(definition.rests) ? definition.rests : {}).map(([id, r]) => ({ id, ...r }))).map((r) => [r.id, r.name]));
   const STANDARD_REST = { short_rest: 'Short rest', long_rest: 'Long rest', end_of_scene: 'End of scene', end_of_session: 'End of session' };
   const lists = choicesOf(definition);
+  const withUses = usesByIdOf(definition);
+  const useName = (id) => { const f = withUses.get(id); return f ? f.label || f.id : null; };
   return (features, { levelled = false } = {}) => list(features).filter((f) => isPlainObject(f) && typeof f.id === 'string').map((f) => ({
     id: f.id, label: f.label || f.id,
     ...(typeof f.text === 'string' && f.text.trim() ? { text: f.text } : {}),
@@ -1297,6 +1309,7 @@ const featuresShownBy = (definition) => {
     ...(typeof f.improvement === 'string' ? { improvement: f.improvement } : {}),
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
+    ...spendsShown(f, useName),
     ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing) } } : {}),
     // A casting pool (2026-12-17): CASTING is on ACTIONS, so a game with one has the tab.
     ...(isPlainObject(f.pool) ? { pool: true } : {}),
@@ -1390,6 +1403,6 @@ const itemsRenderedOf = (definition) => {
 module.exports = {
   LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, lastingData, roomOf, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
-  capOf, valueOn, readerOn, meets, namesOf, needsText, usesOf, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
+  capOf, valueOn, readerOn, meets, namesOf, needsText, usesOf, featuresHad, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
   MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,
 };

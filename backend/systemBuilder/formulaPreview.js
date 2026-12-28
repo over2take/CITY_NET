@@ -35,6 +35,7 @@ const { effectiveSheet, fieldsOf } = require('./sheet');
 const { improvingStats } = require('./improveByUse');
 const { derivedOf } = require('./encumbrance');
 const { rankedOf, sampleSheetOf } = require('./ranks');
+const { SLOT, LIMITS: COST_LIMITS } = require('./featureCost');
 
 /** What every level name reads for the sample character. */
 const SAMPLE_LEVEL = 3;
@@ -163,8 +164,10 @@ const previewDamage = (definition, text, sample) => {
  * A roll's box (`kind` add or against) names its roll in `roll`; it says the stat it samples in
  * `rolling`.
  */
-const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false) => {
+const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false, slot = null) => {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, problem: 'Empty' };
+  // A feature that spends a slot (featureCost.js): @slot its level, the sample's the least it takes.
+  if (kind === 'refill' && slot !== null) return previewRefill(definition, text, { ...sample, [SLOT]: slot }, { names: new Set([...namesOf(definition).keys(), SLOT]) }, new Map([[SLOT, 'the slot\'s level']]));
   if (kind === 'refill') return previewRefill(definition, text, sample);
   if (kind === 'damage') return previewDamage(definition, text, sample);
   // IMPROVE BY USE's boxes (7f3a2): the sheet's names and @this, the first stat that improves, as the sample has it.
@@ -217,12 +220,13 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   };
 };
 
-/** Up to MOST formulas, `{ text, kind, roll?, number? }` each, read against one sample: the box's request. */
+/** Up to MOST formulas, `{ text, kind, roll?, number?, slot? }` each, read against one sample: the box's request. */
 const previewFormulas = (definition, formulas) => {
   const sample = sampleOf(definition);
   return (Array.isArray(formulas) ? formulas : []).slice(0, MOST).map((f) => previewFormula(
     definition, isPlainObject(f) ? f.text : undefined, isPlainObject(f) && KINDS.has(f.kind) ? f.kind : 'requires', sample,
     isPlainObject(f) && typeof f.roll === 'string' ? f.roll : null, isPlainObject(f) && f.number === true,
+    isPlainObject(f) && Number.isInteger(f.slot) && f.slot >= 1 && f.slot <= COST_LIMITS.slot ? f.slot : null,
   ));
 };
 

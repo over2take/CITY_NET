@@ -58,6 +58,8 @@ export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | '
 export interface Modifier { target: string; amount: string; how?: 'least'; cap?: number }
 export interface Uses { count: string; refill?: string }
 export interface RollChange { roll: string; change: string }
+/** What using a feature spends where that isn't its own uses: another feature's, so many (1 when it doesn't say), or a slot of this level or higher. */
+export type Spends = { feature: string; count?: number } | { slot: number };
 /** What a feature heals with (2026-12-15; backend featureHealing.js): dice, or its uses one for one; and who. */
 export interface Healing { dice?: string; points?: true; how?: 'each' | 'split' }
 /**
@@ -69,9 +71,10 @@ export interface Feature { id: string; label: string; text?: string; at?: number
   /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool;
   /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells;
   /** HEALS (2026-12-15). */ healing?: Healing;
+  /** SPENDS another's uses, or a slot (2026-12-28; backend featureCost.js), in place of uses of its own. */ spends?: Spends;
   /** What doing it TAKES of a turn (sheets/actionKinds.ts). */ takes?: Takes }
 /** A change to a feature: `uses: null`, `choice: null`, `increase: null`, `pool: null` and `learns: null` take them away. */
-export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing'>> & { healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
+export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing' | 'spends'>> & { spends?: Spends | null; healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -308,14 +311,24 @@ export const featureList = (o: ChoiceOption): Feature[] => (Array.isArray(o.feat
 /** The level a feature unlocks at: 1 when it says none, as the server reads it. */
 export const levelOf = (f: Feature): number => (Number.isInteger(f.at) && (f.at as number) >= 1 ? f.at as number : 1);
 
+/** Every feature with uses, by whose it is, for SPENDS: a list's options' and the items', never `but`. */
+export const featuresWithUses = (def: Definition, but: string): { id: string; label: string; of: string }[] => [
+  ...choiceLists(def).flatMap((c) => c.options.map((o) => ({ of: o.label, features: featureList(o) }))),
+  ...(isObject(def.items) && Array.isArray(def.items.list) ? def.items.list as unknown[] : []).filter(isObject).map((i) => ({ of: text(i.label), features: featureList(i as unknown as ChoiceOption) })),
+].flatMap(({ of, features }) => features.filter((f) => f.uses && f.id !== but).map((f) => ({ id: f.id, label: f.label.trim() || f.id, of })));
+/** Whether any class or item gives slots to spend: a casting pool BY SPELL LEVEL or of ONE LEVEL. */
+export const givesSlots = (def: Definition): boolean => [...choiceLists(def).flatMap((c) => c.options), ...(isObject(def.items) && Array.isArray(def.items.list) ? def.items.list as unknown[] : []).filter(isObject) as unknown as ChoiceOption[]]
+  .some((o) => featureList(o).some((f) => f.pool && f.pool.shape !== 'points'));
+
 /** What a feature does, in the order the page lists them; none is words only. */
-export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'healing' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
+export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'spends' | 'healing' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
 export const kindsOf = (f: Feature): FeatureKind[] => {
   const kinds: FeatureKind[] = [];
   if (f.modifiers?.length) kinds.push('modifier');
   if (f.resistances?.length) kinds.push('resistance');
   if (f.increase) kinds.push('increase');
   if (f.uses) kinds.push('uses');
+  if (f.spends) kinds.push('spends');
   if (f.healing) kinds.push('healing');
   if (f.pool) kinds.push('pool');
   if (f.learns) kinds.push('learns');
@@ -361,6 +374,9 @@ export const withFeature = (def: Definition, listId: string, optionId: string, f
 /** A feature with a change, kept as withFeature says; `levelled` where it unlocks by level. An item's (7e2b) never does. */
 export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean): Feature => {
     const next = { ...f, ...patch } as Feature & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null; healing?: Healing | null };
+    // Uses of its own, or another's: the one just asked for.
+    if (next.spends && next.uses) { if (patch.uses) delete next.spends; else delete next.uses; }
+    if (!next.spends) delete next.spends;
     if (typeof next.text === 'string' && !next.text.trim()) delete next.text;
     if (!levelled || !(Number.isInteger(next.at) && (next.at as number) > 1)) delete next.at;
     else next.at = Math.min(next.at as number, LIMITS.level);

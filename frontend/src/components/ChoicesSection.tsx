@@ -10,6 +10,8 @@ import { RecoveryDice } from './RecoveryDice';
 import { spreadWords } from '../sheets/levelRecord';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
 import { FeatureHeal } from './FeatureHeal';
+import { FeatureUse } from './FeatureUse';
+import { poolsWorkedOn, type PoolWorked } from '../sheets/casting';
 import { UseBoxes } from './UseBoxes';
 import { ReadWords } from './ReadWords';
 
@@ -86,6 +88,8 @@ const MAX_LEVEL = 30;
 interface Ctx {
   lists: ChoiceListShown[];
   worked: Worked;
+  /** Their casting pools, whose slots a feature may spend. */
+  pools: PoolWorked[];
   can: boolean;
   /** Uses may be ticked: as `can`, or on an NPC a player was given (2026-12-15). */
   canUse: boolean;
@@ -116,7 +120,8 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         {f.uses && use && (
           <UseBoxes label={f.label} use={use} refill={f.uses.refill} can={ctx.canUse} onSpent={(spent) => ctx.ask({ kind: 'use', feature: f.id, spent })} />
         )}
-        <FeatureHeal f={f} worked={ctx.worked} can={ctx.canUse} ask={ctx.ask} />
+        <FeatureHeal f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} ask={ctx.ask} />
+        <FeatureUse f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} ask={ctx.ask} />
       </div>
       {f.text && <span style={{ ...small, opacity: 0.65 }}><ReadWords text={f.text} /></span>}
       {/* LEARNS SPELLS (9d4b1): its picker under it; taken back by the GM, or a player making their character. */}
@@ -289,7 +294,7 @@ export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoic
   const canUse = can || (useOnly && !!onChoices);
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;
-  const ctx: Ctx = { lists, worked, can, canUse, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
+  const ctx: Ctx = { lists, worked, pools: poolsWorkedOn(data), can, canUse, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
   const aside = keptAside(lists, worked).filter((a) => !only || a.list.id === only);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

@@ -164,6 +164,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | A bonus named on the field it changes | a stat as typed and with it; a formula with it | `choices_numbers` | `sheet-choices` (10 → 11, Guard Stance +1) | **AT THE TABLE** |
 | A rest refilling a feature's uses | the rest itself; one it counts as | `picking` | `sheet-choices` (a short rest) | **AT THE TABLE** (the rest itself) |
 | Healing (2026-12-15) | a HEALING column's dice; HEALS: ONE, EACH IN FULL, SPLIT BETWEEN THEM | `healing` | `sheet-healing` (SPLIT, ONE) | **AT THE TABLE** (EACH in `healing.test.js`) |
+| What a feature SPENDS (2026-12-28) | another's uses, how many; a slot of a level or higher | `feature_cost`, `FeatureUse` | `sheet-feature-cost` | **AT THE TABLE** (HEAL paying in `feature_cost.test.js`) |
 | A feature that HEALS (2026-12-15) | its dice, spending a use; ITS USES ARE THE HEALING; who it heals | `healing` | `sheet-healing` (its uses) | **AT THE TABLE** (its dice in `healing.test.js`) |
 | BUY BACK (9d3e) | on a type: SHOPS BUY THESE BACK; on an item: AS ITS TYPE, YES, NO | `spell_trade` | `shop-spells` (a type's start, an item's YES) | **AT THE TABLE** |
 | REFILL POOLS (9d3e) | the GAME tab's button, in a game with casting pools | `pool_spending` | `shop-spells` | **AT THE TABLE** |

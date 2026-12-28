@@ -30,6 +30,8 @@ import { useConditionList } from '../hooks/useConditionList';
 import { WhatItDoes } from './WhatItDoes';
 import { ReadWords } from './ReadWords';
 import { FeatureHeal } from './FeatureHeal';
+import { FeatureUse } from './FeatureUse';
+import { spendsWords } from '../sheets/featureCost';
 
 // The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, SPELLS, ITEMS, USES, MOVES and CHECKS, bands
 // that close and stay closed, each left out while it has nothing. Its buttons are GEAR's and CHOICES' own (GearCell, CastControls, UseBoxes, FeatureHeal),
@@ -322,10 +324,12 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
             <span>{name.toUpperCase()}</span>
             <Takes kinds={kinds} takes={f.takes} of={f.label} stopped={isStopped(f.takes)} />
+            {f.spends && <span style={{ ...small, color: 'var(--cyan)' }}>SPENDS {spendsWords(f.spends)}</span>}
             {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '6px' }}>
-              {/* HEAL spends its own; anything else with uses has USE. */}
-              {worked.heals[f.id] ? <FeatureHeal f={f} worked={worked} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />
+              {/* HEAL spends its own; anything else with uses, or that spends another's, has USE. */}
+              <FeatureUse f={f} worked={worked} pools={pools} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />
+              {worked.heals[f.id] ? <FeatureHeal f={f} worked={worked} pools={pools} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />
                 : use && use.max > 0 && (
                   <button type="button" className="utility-btn" aria-label={`Use ${f.label}`} disabled={!canUse || use.spent >= use.max} title={use.spent >= use.max ? 'None left' : 'Spend one use'}
                     onClick={() => { tick(`feature:${f.id}`, f.takes); onChoices!({ kind: 'use', feature: f.id, spent: use.spent + 1 }); }} style={{ fontSize: '0.6rem', padding: '1px 8px' }}>USE</button>

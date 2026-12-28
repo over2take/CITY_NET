@@ -31,7 +31,7 @@ export const ACTIONS_TAB = 'ACTIONS';
 
 /** The kinds of column with something to press. */
 const PRESSED = ['damage', 'heal', 'dice', 'count'];
-const acts = (f: FeatureShown) => !!(f.uses || f.healing || f.takes || f.pool);
+const acts = (f: FeatureShown) => !!(f.uses || f.spends || f.healing || f.takes || f.pool);
 
 /** Whether a game has anything that could ever be on the tab: one with only numbers and notes isn't given it. */
 export const hasActions = (template: SheetTemplate): boolean => !!template.actions && (

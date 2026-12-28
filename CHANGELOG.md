@@ -317,6 +317,11 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **A feature can spend another's uses, or a spell slot.** Under a feature's USES, SPENDS says what using it takes: ITS OWN USES, as
+  before, ANOTHER'S USES (whose, and how many), or A SPELL SLOT of a level or higher. Several features can share one count, back on one rest.
+  - On the sheet it says SPENDS 2 FOCUS and has USE, on ACTIONS and on its card, grayed out with why when too few are left. For a slot, the
+    player picks which one pays, as CAST asks. A feature that HEALS pays the same way, and its dice may read `@slot`, the slot's level.
+  - The log says it for everyone: "Wren used STAGGERING BLOW · 1 FOCUS · 4 LEFT".
 - **NPCs that arrive ready to fight.** A tier on the NPCS page has BRINGS and RESISTANCES. + FROM ITEMS finds one of the game's items by name, and + WRITE ONE makes a thing only that tier has, like a bite, with the columns of any of your item types. An NPC made with GENERATE_SHEET has them at once: weapons in hand with their HIT and DAMAGE on ACTIONS, armor worn, implants installed and spells prepared, and its defense counts what it wears. What it resists starts on its sheet, where the GM can change it. A tier with neither works as before.
 - **A token's defense can come from the sheet.** In the System Builder, DAMAGE TYPES has WHAT AN ATTACK MUST BEAT: DEFENSE is TYPED ON THE TOKEN, as it has been, or FROM THE SHEET, where IT IS one of your game's formulas or stats, and
   another AGAINST RANGED attacks if you like. The token of every character, and of every NPC with a sheet, then has that number and follows it: armor put on, a condition, a level. A token with no sheet keeps the number typed on it. The GM

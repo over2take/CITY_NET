@@ -16,6 +16,7 @@
 //   use    how many of a feature's uses are spent, from none to all of them: the player or the GM
 //   heal   HEAL on a feature that heals (2026-12-15, featureHealing.js): its dice rolled, one of its uses spent, or so many of its uses
 //          given as healing; the player or the GM. Who it goes to is the table's
+//   useFeature  USE on a feature that spends another's uses, or a slot (2026-12-28, featureCost.js): paid, and said in the log
 //   pool   how many of a casting pool are spent (9d1b), at a spell level for one BY SPELL LEVEL: a slot spent, or put back by
 //          hand (Arcane Recovery); the player or the GM, from none to all of them (castingPools.js spentWith)
 //   recovery  how many of a pool of recovery dice are spent, from none to all (R2a): ticked off for
@@ -36,6 +37,7 @@
 
 const { turnSet, turnUse } = require('./thisTurn');
 const { featureHeal } = require('./featureHealing');
+const { featureUse } = require('./featureCost');
 const { changeGauge } = require('./gauges');
 const {
   choicesOf, heldOf, pickedOf, openingsOf, capOf, meets, needsText, usesOf, tableOf, playersOf, rolledOn, rolledKey, rolledOf,
@@ -136,6 +138,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     if (!Number.isInteger(spent) || spent < 0 || spent > u.max) return fail(`Between none and all ${u.max} of its uses`);
     return { ok: true, data: { ...sheet, [USES_KEY]: { ...(isPlainObject(sheet[USES_KEY]) ? sheet[USES_KEY] : {}), [u.feature.id]: spent } } };
   }
+
+  if (action.kind === 'useFeature') return featureUse(definition, sheet, action);
 
   if (action.kind === 'heal') return featureHeal(definition, sheet, action, rng);
 

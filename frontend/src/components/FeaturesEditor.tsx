@@ -19,6 +19,7 @@ import { hasSpells, newLearns } from '../sheets/learnsSpells';
 import { newPool } from '../sheets/castingPools';
 import { kindsOffered } from '../sheets/actionKinds';
 import { TakesPicker } from './TakesPicker';
+import { SpendsPicker } from './SpendsPicker';
 import { WordsBox } from './WordsBox';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
@@ -57,7 +58,7 @@ const choice = (on: boolean): React.CSSProperties => ({
 
 /** Each kind as a tag: its word and its color, as the mockup has them. */
 const TAGS: Record<FeatureKind, [string, string]> = {
-  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], healing: ['HEALS', 'var(--cyan)'], pool: ['CASTING POOL', 'var(--cyan)'], learns: ['LEARNS SPELLS', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
+  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], spends: ['SPENDS', 'var(--cyan)'], healing: ['HEALS', 'var(--cyan)'], pool: ['CASTING POOL', 'var(--cyan)'], learns: ['LEARNS SPELLS', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
   change: ['CHANGE', 'var(--warning)'], choice: ['CHOICE', 'var(--warning)'], text: ['TEXT', 'color-mix(in srgb, var(--green) 60%, transparent)'],
 };
 const Tag = ({ kind }: { kind: FeatureKind }) => (
@@ -168,7 +169,7 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
   const healing = feature.healing;
   const healBox = useFormulaBox({
     definition, api, kind: 'refill', value: healing?.dice ?? '', onChange: (text) => { if (healing && !healing.points) set({ healing: { ...healing, dice: text } }); },
-    label: 'What it heals', placeholder: '1d10 + @level', inputStyle: input,
+    label: 'What it heals', placeholder: '1d10 + @level', inputStyle: input, ...(feature.spends && 'slot' in feature.spends ? { slot: feature.spends.slot } : {}),
   });
   return (
     <div role="group" aria-label={`Feature ${feature.label || feature.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', border: '1px solid var(--green)', background: 'color-mix(in srgb, var(--green) 4%, transparent)' }}>
@@ -243,6 +244,7 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
             </span>
           )}
           {feature.uses && usesBox.help}
+          <SpendsPicker definition={definition} feature={feature} input={input} onChange={(spends) => set({ spends })} />
         </div>
 
         {/* TAKES (approved mockup actions-tab, section 2), where the game has KINDS OF ACTION on. */}
@@ -260,7 +262,7 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
             <ToggleSwitch label="ITS USES ARE THE HEALING" on={!!healing.points} disabled={!healing.points && !feature.uses} style={{ alignSelf: 'start' }}
               onChange={(on) => set({ healing: { ...(on ? { points: true as const } : { dice: '1d8' }), ...(healing.how ? { how: healing.how } : {}) } })} />
             <span style={{ ...why, fontSize: 11 }}>{healing.points ? 'HEAL asks how many of its uses to give, one for one: a pool of healing, shared as they like.'
-              : feature.uses ? 'HEAL rolls this and spends one use.' : 'HEAL rolls this, as often as they like: give it USES to limit it.'}</span>
+              : feature.uses ? 'HEAL rolls this and spends one use.' : feature.spends ? `HEAL rolls this and spends what it says above.${'slot' in feature.spends ? ' @slot reads as the level of the slot spent: 1d8 + @slot d8.' : ''}` : 'HEAL rolls this, as often as they like: give it USES to limit it.'}</span>
             <span role="group" aria-label="Who it heals" style={row}>
               <span style={small}>HEALS</span>
               {HEALS.map((h) => (

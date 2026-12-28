@@ -5,18 +5,22 @@
 //   healing: { dice: '1d10 + @fighter_level' }      // one use spent, the dice rolled
 //   healing: { points: true, how: 'split' }         // any number of its uses, that much healing
 //
+// One that SPENDS another's uses, or a slot, pays that instead (featureCost.js), and its dice may read @slot.
+//
 // Pure: the sheet and the dice are handed in.
 
 const { usesOf, healingFeaturesOf, effectiveData, namesOf, USES_KEY } = require('./choices');
+const { SLOT, payFor, spendsOf } = require('./featureCost');
 const { rollAmount } = require('./tierRolls');
 const { howOf } = require('./healing');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const namesFor = (definition) => ({ known: (n) => namesOf(definition).has(n), refused: (n) => `@${n} isn't one of this system's names` });
+/** The names its dice may read: the sheet's, and @slot where it spends one. */
+const namesFor = (definition, slot = false) => ({ known: (n) => namesOf(definition).has(n) || (slot && n === SLOT), refused: (n) => `@${n} isn't one of this system's names` });
 const nameOf = (f) => (typeof f.label === 'string' && f.label.trim() ? f.label.trim() : f.id);
 
 /**
- * HEAL pressed on a feature: { feature, points? }. Gives { ok: true, data, healed } with its uses spent, `healed` as a gear roll is made
+ * HEAL pressed on a feature: { feature, points?, pool?, level? }. Gives { ok: true, data, healed } with its uses spent, `healed` as a gear roll is made
  * (gearRolls.js rollGear: kind 'heal', line, value, dice, add, heals), or { ok: false, error } in words.
  */
 const featureHeal = (definition, data, action, rng) => {
@@ -30,15 +34,17 @@ const featureHeal = (definition, data, action, rng) => {
   if (left === 0) return fail(`No ${name} left: rest, or ask your GM`);
   const points = feature.healing.points === true;
   if (points && (!uses || !Number.isInteger(action.points) || action.points < 1 || action.points > left)) return fail(`From 1 to ${left ?? 0} of ${name}`);
+  const paid = points ? null : payFor(definition, sheet, feature, action);
+  if (paid && !paid.ok) return paid;
   let made;
   if (points) made = { value: action.points, dice: [], add: action.points, text: String(action.points) };
   else {
-    const rolled = rollAmount(feature.healing.dice, effectiveData(definition, sheet), namesFor(definition), rng);
+    const rolled = rollAmount(feature.healing.dice, { ...effectiveData(definition, sheet), ...(paid.slot ? { [SLOT]: paid.slot } : {}) }, namesFor(definition, !!paid.slot), rng);
     if ('error' in rolled || 'blank' in rolled) return fail(rolled.error || 'Nothing to roll');
     made = { value: rolled.value, dice: rolled.dice, add: rolled.value - rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0), text: feature.healing.dice.trim() };
   }
-  const spent = uses ? { [USES_KEY]: { ...(isPlainObject(sheet[USES_KEY]) ? sheet[USES_KEY] : {}), [feature.id]: uses.spent + (points ? action.points : 1) } } : {};
-  return { ok: true, data: { ...sheet, ...spent }, healed: { ok: true, kind: 'heal', line: name, heals: howOf(feature.healing), points, ...made } };
+  const spent = points ? { ...sheet, [USES_KEY]: { ...(isPlainObject(sheet[USES_KEY]) ? sheet[USES_KEY] : {}), [feature.id]: uses.spent + action.points } } : paid.data;
+  return { ok: true, data: spent, healed: { ok: true, kind: 'heal', line: name, heals: howOf(feature.healing), points, ...(spendsOf(feature) ? { paid: paid.paid } : {}), ...made } };
 };
 
 /** The health models an amount heals; under harm levels one harm is healed at a time, by hand. */
@@ -53,7 +59,7 @@ const healableGear = (made, health) => (made && made.ok && made.kind === 'heal' 
 const healLine = (who, made) => {
   if (made.points) return `${who} used ${made.value} of ${made.line}: ${made.value} HEALING`;
   const shown = made.dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ') || '0';
-  return `${who} rolled ${made.line} HEALING ${made.text} [${shown}${made.add ? ` ${made.add > 0 ? '+' : '-'} ${Math.abs(made.add)}` : ''} = ${made.value}]`;
+  return `${who} rolled ${made.line} HEALING ${made.text} [${shown}${made.add ? ` ${made.add > 0 ? '+' : '-'} ${Math.abs(made.add)}` : ''} = ${made.value}]${made.paid ? ` · ${made.paid}` : ''}`;
 };
 
 /** What each healing feature's button says on this character: { points: true }, or its dice worked out, "1d10 + 5" (null where it has no plain sum). */
@@ -65,6 +71,7 @@ const healsWorked = (definition, data) => {
   return Object.fromEntries(features.map((f) => {
     if (f.healing.points === true) return [f.id, { points: true }];
     // Loaded here, as it loads choices.js.
+    // One reading @slot isn't worked out here: it waits on which slot is spent.
     const worked = typeof f.healing.dice === 'string' ? require('./gearRolls').workedOf(f.healing.dice, values, names) : null;
     const dice = worked ? worked.dice.map((d) => `${d.count}d${d.sides}`).join(' + ') : '';
     return [f.id, { text: !worked ? null : !dice ? String(worked.add) : worked.add ? `${dice} ${worked.add > 0 ? '+' : '−'} ${Math.abs(worked.add)}` : dice }];
