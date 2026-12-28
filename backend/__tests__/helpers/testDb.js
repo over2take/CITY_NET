@@ -81,7 +81,7 @@ function makeTestDb() {
 
       db.run(`CREATE TABLE roads (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        x1 REAL, z1 REAL, x2 REAL, z2 REAL, width REAL,
+        x1 REAL NOT NULL, z1 REAL NOT NULL, x2 REAL NOT NULL, z2 REAL NOT NULL, width REAL DEFAULT 4,
         joined INTEGER DEFAULT 0
       )`);
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -105,6 +105,50 @@ describe('POST /api/roads', () => {
 
     const res = await request(app).get('/api/roads');
     expect(res.body.map(r => [r.x1, r.joined])).toEqual([[0, 1], [10, 0], [20, 0], [30, 1]]);
+  });
+
+  it('puts a whole city\'s in with one write, each kept, and one UNDO entry naming them all', async () => {
+    const recorded = [];
+    const own = express();
+    own.use(express.json({ limit: '10mb' }));
+    own.use('/api/roads', roadsRouteFactory(db, { emit: () => {} }, { emitUpdate: () => {}, recordAction: (...a) => recorded.push(a) }));
+    const writes = [];
+    const [realAll, realRun, realPrepare] = [db.all, db.run, db.prepare];
+    db.all = function (sql, ...rest) { if (/^INSERT/.test(sql)) writes.push(sql.length); return realAll.call(this, sql, ...rest); };
+    db.run = function (sql, ...rest) { if (/^INSERT/.test(sql)) writes.push(sql.length); return realRun.call(this, sql, ...rest); };
+    db.prepare = () => { throw new Error('one at a time'); };
+    const send = (n) => request(own).post('/api/roads').set('Authorization', `Bearer ${ADMIN_TOKEN}`)
+      .send(Array.from({ length: n }, (_, i) => ({ x1: i + 0.1, z1: -i / 3, x2: i + 1, z2: 7.7, width: 6, joined: i % 2 })));
+    try {
+      expect((await send(900)).body.message).toBe('Stored 900 road segments');
+      expect(writes).toHaveLength(1);
+      // More than one statement holds.
+      writes.length = 0;
+      expect((await send(5001)).status).toBe(200);
+      expect(writes).toHaveLength(2);
+    } finally { Object.assign(db, { all: realAll, run: realRun, prepare: realPrepare }); }
+    const rows = await all(db, 'SELECT * FROM roads ORDER BY id');
+    expect(rows).toHaveLength(5901);
+    // To the last digit: streets meet where their ends are the same.
+    expect(rows[7]).toMatchObject({ x1: 7.1, z1: -7 / 3, x2: 8, z2: 7.7, width: 6, joined: 1 });
+    expect(recorded.map(([type, what]) => [type, what.ids.length])).toEqual([['road_create', 900], ['road_create', 5001]]);
+    expect([...recorded[0][1].ids, ...recorded[1][1].ids].sort((a, b) => a - b)).toEqual(rows.map((r) => r.id));
+  });
+
+  it('one that can\'t be stored refuses them all, none kept and nothing to undo', async () => {
+    const recorded = vi.fn();
+    const own = express();
+    own.use(express.json({ limit: '10mb' }));
+    own.use('/api/roads', roadsRouteFactory(db, { emit: () => {} }, { emitUpdate: () => {}, recordAction: recorded }));
+    const good = (i) => ({ x1: i, z1: 0, x2: i + 1, z2: 0 });
+    for (const list of [[good(0), { x1: 1 }], [good(0), null], [...Array.from({ length: 5000 }, (_, i) => good(i)), { x1: 1 }]]) {
+      const res = await request(own).post('/api/roads').set('Authorization', `Bearer ${ADMIN_TOKEN}`).send(list);
+      expect(res.status).toBe(500);
+    }
+    expect(await all(db, 'SELECT id FROM roads')).toEqual([]);
+    expect(recorded).not.toHaveBeenCalled();
+    expect((await request(own).post('/api/roads').set('Authorization', `Bearer ${ADMIN_TOKEN}`).send([])).body.message).toBe('Stored 0 road segments');
+    expect(recorded).not.toHaveBeenCalled();
   });
 
   it('returns 401 without a token', async () => {
