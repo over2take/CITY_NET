@@ -9,6 +9,7 @@ import { NameBox, blankProblem, SheetPage } from './SheetPage';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { defenseRule } from '../sheets/sheetDefense';
+import { TierBrings } from './TierBrings';
 
 // The builder's NPCS page (4b4c): how a system's NPCs are written down (STAT BLOCK, 4b4d) and the
 // ready-made ones GENERATE_SHEET offers (TIERS). Approved mockup docs/mockups/builder-npcs.html
@@ -175,6 +176,8 @@ function TiersTab({ definition, edit, api, characterSheet }: Props & { character
                 ))}
               </div>
             ) : <p style={{ ...why, margin: 0 }}>{characterSheet ? 'The stat block has no fields a tier can fill in.' : 'LOADING…'}</p>}
+
+            <TierBrings key={open.id} definition={definition} edit={edit} api={api} tier={open} />
 
             <div role="group" aria-label="Try it" style={{ borderTop: '1px solid var(--dark-green)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>

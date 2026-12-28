@@ -4,7 +4,7 @@ import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
   withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, withItemAttacks, withItemAnimation, withItemCritical, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
-  needsOf, needChoices, needsWords, type Need,
+  needsOf, needChoices, needsWords, type Need, nameOf, columnName,
 } from '../sheets/itemTypes';
 import { itemSlots } from '../sheets/items';
 import { shopChoices, soldAtOf, withSoldAtToggled, withNewShop, soldAtWords, ownShopsOf, SHOPS_MOST } from '../sheets/gameShops';
@@ -51,9 +51,6 @@ const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: '170px
 const th: React.CSSProperties = { textAlign: 'left', fontSize: 10, letterSpacing: 2, opacity: 0.75, fontWeight: 'normal', padding: '4px 6px' };
 const td: React.CSSProperties = { padding: '3px 6px', verticalAlign: 'top' };
 const tag: React.CSSProperties = { fontSize: 9, letterSpacing: 1, border: '1px solid currentColor', padding: '0 4px', color: 'var(--cyan)', whiteSpace: 'nowrap' };
-
-const nameOf = (t: ItemType) => t.label.trim() || t.id;
-const columnName = (c: ItemColumn) => c.label.trim() || c.id;
 
 /** PICK ONE's words as one box, commas between: what is typed is kept while it is being typed, the words written each time. */
 function WordsBox({ words, label, onWords }: { words: string[]; label: string; onWords: (words: string[]) => void }) {
@@ -704,6 +701,23 @@ export function ItemValues({ definition, edit, api, item, inline }: Props & { ap
           {spellPart(c) === 'hit' ? <SpellHitValue key={item.id} definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} />
             : spellPart(c) === 'save' ? <SpellSaveValue key={item.id} definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} />
             : <ValueField definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} inline={inline} />}
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
+/**
+ * The columns of a thing of an NPC tier's own (sheets/tierThings.ts), as names beside fields: `definition` is the draft with the
+ * thing among its items, as `item`.
+ */
+export function ThingValues({ definition, edit, api, item, columns }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; columns: ItemColumn[] }) {
+  return (
+    <>
+      {columns.map((c) => (
+        <React.Fragment key={c.id}>
+          <FieldName beside htmlFor={`thing-${c.id}`} style={small}>{columnName(c).toUpperCase()}</FieldName>
+          <ValueField definition={definition} edit={edit} api={api} item={item} c={c} id={`thing-${c.id}`} />
         </React.Fragment>
       ))}
     </>

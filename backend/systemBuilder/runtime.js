@@ -16,7 +16,7 @@
 const { compileSystem } = require('./derived');
 const { derivedOf, carryingOf, encumbranceOf, namesCondition, BAND_KEY } = require('./encumbrance');
 const { parse: parseFormula } = require('./expression');
-const { rankedOf, tierSheetOf, withRankFields } = require('./ranks');
+const { rankedOf, withRankFields } = require('./ranks');
 const { wordsWorked } = require('./wordFormulas');
 const { overlayOf, choicesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, WORKED_KEY, CONDITIONS_KEY } = require('./choices');
 const { withWholeLists, oneOfEachSpell } = require('./learning');
@@ -31,6 +31,7 @@ const { fieldsRolledBy } = require('./tableRolls');
 const { effectiveSheet, fieldsOf } = require('./sheet');
 const { npcSheetOf, tiersOf, LIMITS: NPC_LIMITS } = require('./npc');
 const { rollTier } = require('./tierRolls');
+const { tierDataOf } = require('./tierBrings');
 const { ownWords } = require('./definition');
 const { partOn, PARTS } = require('./parts');
 const { buildingOn, buildingName, catalogueCurrency, ownBuildings } = require('./buildings');
@@ -180,8 +181,7 @@ const tiersFor = (definition, recompute) => {
     build: (tierId, level, rng) => {
       const tier = tiers.find((t) => t.id === tierId) || tiers[0];
       const rolled = rollTier(tier, level, fields, NPC_LIMITS, rng);
-      const data = tierSheetOf(definition, Object.fromEntries(Object.entries(rolled.values).filter(([, box]) => 'value' in box).map(([id, box]) => [id, box.value])));
-      recompute(data);
+      const data = tierDataOf(definition, tier, rolled, recompute);
       const number = (box) => ('value' in box ? box.value : null);
       const defense = number(rolled.defense);
       // Its token has what its sheet comes to, where the game says so, whatever the tier's own box has.

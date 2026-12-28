@@ -208,6 +208,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | A section under a house rule | | `house_rules` | | **GAP** |
 | NPC stat block | | `npc_sheets`, `npc_privacy` | | **GAP** |
 | NPC tiers | GENERATE_SHEET at a level: numbers, formulas, dice | `tier_rolls`, `parts_tiers`, `npc_tiers` | | **GAP** |
+| NPC tiers | BRINGS and RESISTANCES: an item of the game worn, an attack of its own rolled | `system_builder_tier_brings`, `TierBrings` | `npc-tier-brings` | **AT THE TABLE** |
 | Sheet import (PDF) for a custom system | | `sheet_import`, `sheet_import_routes` | | **GAP** |
 
 ## Conditions, rests and house rules

@@ -478,6 +478,8 @@ export const HINTS = {
   // NPCS
   'npcs.hp': 'The NPC token\'s HP: a number, a formula reading @level, or dice, rolled fresh for each NPC made from the tier. Blank: the token keeps its own.',
   'npcs.defense': 'The NPC token\'s armor, worked out the same way as HP. Blank: the token keeps its own.',
+  'npcs.brings': 'What an NPC made from the tier has at once: items of the game, or things of its own, like a bite, that are on no list. They arrive in hand, and what works worn is put on.',
+  'npcs.resistances': 'What an NPC made from the tier resists, is immune to or is weak to. It starts there, and the GM can change it on its sheet.',
   'npcs.level': 'The level to try the tier at, what @level reads. In play the GM picks the level in ID.EXE, beside GENERATE_SHEET.',
   // CONDITIONS
   'damage.means': 'What the word means in your game, in a line: shown beside a character\'s resistances on the HEALTH page. Left blank, the app\'s words.',
