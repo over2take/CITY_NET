@@ -98,8 +98,9 @@ function ModifierRow({ definition, api, i, m, targets, onChange, onRemove }: {
   });
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) auto minmax(0, 3fr) auto', gap: 6, alignItems: 'center' }}>
-        <select aria-label={`Modifier ${i + 1}: changes`} value={m.target} style={input}
+      {/* Its amount goes under where there isn't room for both: in a window 1280 wide it had 24 pixels (2026-12-28). */}
+      <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+        <select aria-label={`Modifier ${i + 1}: changes`} value={m.target} style={{ ...input, flex: '2 1 120px', minWidth: 0 }}
           onChange={(e) => {
             const next = { ...m, target: e.target.value };
             // The token's maximum takes neither AT LEAST nor STOPS AT.
@@ -113,8 +114,10 @@ function ModifierRow({ definition, api, i, m, targets, onChange, onRemove }: {
           <button type="button" aria-pressed={least} disabled={onToken} title={onToken ? 'The token\'s maximum is only added to' : undefined}
             style={{ ...choice(least), ...(onToken ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }} onClick={() => onChange(withHow(m, true))}>AT LEAST</button>
         </span>
-        {amount.field}
-        <button type="button" className="utility-btn" style={{ ...xBtn, color: 'var(--danger)', borderColor: 'var(--danger)' }} aria-label={`Remove modifier ${i + 1}`} onClick={onRemove}>×</button>
+        <span style={{ flex: '3 1 180px', minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 6, alignItems: 'center' }}>
+          {amount.field}
+          <button type="button" className="utility-btn" style={{ ...xBtn, color: 'var(--danger)', borderColor: 'var(--danger)' }} aria-label={`Remove modifier ${i + 1}`} onClick={onRemove}>×</button>
+        </span>
       </span>
       {!least && !onToken && (
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11 }}>
