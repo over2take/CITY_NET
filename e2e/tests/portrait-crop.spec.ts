@@ -201,6 +201,12 @@ test('the GM crops an NPC\'s portrait, and the NPC library and the tracker show 
   await expect(row.locator('img')).toHaveCSS('object-fit', 'cover');
   await row.dblclick();
   const sheet = page.locator('.win95-window').filter({ hasText: 'NPC_SHEET.EXE' });
+  // UPLOAD, SHADOW and CROP stay under the portrait, on one line, clear of what is beside it.
+  const under = (await sheet.getByText('BEST WITH NO BACKGROUND').boundingBox())!;
+  const [shadow, last] = await Promise.all([/^SHADOW/, /^CROP$/].map(async (b) => (await sheet.getByRole('button', { name: b }).boundingBox())!));
+  expect(last.x + last.width).toBeLessThanOrEqual(under.x + under.width + 0.5);
+  expect(last.y).toBe(shadow.y);
+  if (process.env.CROP_SHOTS) await sheet.screenshot({ path: path.join(process.env.CROP_SHOTS, 'npc-sheet.png') });
   await sheet.getByRole('button', { name: 'CROP', exact: true }).click();
   const zoom = crop(page).getByRole('slider', { name: 'ZOOM' });
   await expect(zoom).toBeEnabled({ timeout: 15_000 });
