@@ -6,6 +6,7 @@
 const runtime = require('../systemBuilder/runtime');
 const { reworkSheets } = require('../sheets/reworkSheets');
 const { syncAllTokenMax } = require('../systemBuilder/tokenMax');
+const { syncAllDefense } = require('../tokens/sheetDefense');
 
 /** Works out every published game's sheets again, one game at a time; the systems are loaded. cb(how many changed). */
 module.exports = (db, io = null, cb = () => {}) => {
@@ -17,7 +18,8 @@ module.exports = (db, io = null, cb = () => {}) => {
       return cb(changed);
     }
     const system = ids[i];
-    return reworkSheets(db, system, ({ players, npcs, away }) => syncAllTokenMax(db, system, (moved) => {
+    return reworkSheets(db, system, ({ players, npcs, away }) => syncAllTokenMax(db, system, async (raised) => {
+      const moved = await syncAllDefense(db, { runtime, system }) || raised;
       changed += players.length + npcs + away;
       if (io) {
         for (const username of players) io.emit('sheetUpdated', { username, system });

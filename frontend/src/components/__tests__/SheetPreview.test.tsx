@@ -43,6 +43,21 @@ describe('the armor class on the preview (2026-12-22)', () => {
     expect(await screen.findByRole('button', { name: 'AC 15, RANGED AC 9' })).toBeTruthy();
   });
 
+  it('its sheet\'s own where the game says so: what is typed over it kept as the difference, and back again', async () => {
+    const definition = { format: 1, name: 'Seen', core: { health: { model: 'pool' } }, stats: [{ id: 'main', label: 'MAIN', stats: [{ id: 'dodge', label: 'Dodge' }] }],
+      samples: { dodge: 13 }, damage: { defense: { is: 'dodge' } } } as unknown as Definition;
+    const drawn = renderOf('sys_0000000000000000', definition);
+    render(<SheetPreview definition={definition} sheet={drawn.sheet as CustomRenderSheet} render={drawn} values={{}} />);
+    // Its owner reads it; the GM types over it.
+    expect(screen.getByRole('note', { name: 'AC 13' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'THE GM' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AC 13' }));
+    type('AC', '15');
+    expect(await screen.findByText('ON THE SHEET 13 · +2 BY THE GM')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'BACK TO THE SHEET\'S' }));
+    expect(await screen.findByRole('button', { name: 'AC 13' })).toBeTruthy();
+  });
+
   it('with a field linked to it, the field follows the box and the box the field, one number again', async () => {
     show([{ id: 'guard', label: 'Guard', type: 'number', source: 'token_ac' }]);
     fireEvent.click(screen.getByRole('button', { name: 'GUARD 10' }));

@@ -54,6 +54,7 @@ const hasPools = (definition) => {
   return some(definition.choices).some((c) => some(c.options).some(given)) || some((definition.items || {}).list).some(given);
 };
 const { damageRulesOf } = require('./damageTypes');
+const { ADJUST_KEY, defenseRuleOf, sheetDefense } = require('./sheetDefense');
 const templates = require('../sheets/templates');
 const npcTiers = require('../sheets/npcTiers');
 
@@ -84,7 +85,8 @@ const metaOf = (definition) => {
     publicFields: fields.filter((f) => f.visibility === 'public' && f.sensitivity !== 'combat').map((f) => f.id),
     combatFields: [...new Set(both.filter((f) => f.sensitivity === 'combat').map((f) => f.id))],
     // Values the owner sees and only the GM changes (sheet.js EDIT).
-    gmFields: fields.filter((f) => f.edit === 'gm').map((f) => f.id),
+    // The token's armor too where it is the sheet's (sheetDefense.js): what is typed over it is the GM's.
+    gmFields: fields.filter((f) => f.edit === 'gm' || (f.source === 'token_ac' && defenseRuleOf(definition))).map((f) => f.id),
     linkedFields,
     maxPairs,
     // Derived values on every save, as the built-in recompute functions do. A published
@@ -135,6 +137,11 @@ const metaOf = (definition) => {
         const luckRule = luckRuleOf(definition);
         if (luckRule) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), luck: luckOf(definition, luckRule, data) };
         if (gauges) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), gauges: gauges.worked };
+        // What an attack must beat, FROM THE SHEET (2026-12-28), for its token, the vitals box and TRY IT; typed on the token, nothing the GM
+        // typed over it is kept, so turning it on again starts from the sheet's.
+        const guard = sheetDefense(definition, data);
+        if (guard) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), defense: guard };
+        else if (!defenseRuleOf(definition)) delete data[ADJUST_KEY];
         // Numbers in words (2026-12-22): what each {formula} in the words they may read comes to on them.
         const words = wordsWorked(definition, data);
         if (words) {
@@ -178,7 +185,8 @@ const tiersFor = (definition, recompute) => {
       recompute(data);
       const number = (box) => ('value' in box ? box.value : null);
       const defense = number(rolled.defense);
-      return { tierId: tier.id, data, hp: number(rolled.hp), dv: { melee: defense, ranged: defense } };
+      // Its token has what its sheet comes to, where the game says so, whatever the tier's own box has.
+      return { tierId: tier.id, data, hp: number(rolled.hp), dv: sheetDefense(definition, data) || { melee: defense, ranged: defense } };
     },
   };
 };

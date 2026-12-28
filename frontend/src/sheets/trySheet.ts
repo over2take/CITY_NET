@@ -14,6 +14,7 @@ import type { CountAnswer, CountKind } from './gearTypes';
 import type { CastAction } from './casting';
 import type { PretendToken } from './tryIt';
 import { defenseOf, type Armor } from './vitals';
+import { onToken, sheetDefenseOf } from './sheetDefense';
 import { switchRules, APPLY_CONDITION_MODIFIERS, CONDITION_TURN_EFFECTS, SHOW_ENCUMBRANCE, PLAYERS_CHANGE_GEAR, type TableSwitches } from './tableSwitches';
 
 /** A stat's ROLL, with the luck set aside and the roll and changes picked, as the socket's requestSheetRoll gets it. */
@@ -179,9 +180,12 @@ export const pretendToken = (token: PretendToken, on: TryCondition[], template: 
     const n = f ? Number(data[f.id]) : NaN;
     return Number.isFinite(n) ? n : null;
   };
+  // Its sheet's own (2026-12-28), with what was typed over it.
+  const own = sheetDefenseOf(data);
+  const guard = own && onToken(own);
   return {
     id: -1, name: String(data.name ?? ''), shape: 'rhombus', owner: '', hp_current: token.current, hp_max: token.max, hp_temp: token.temp,
-    conditions: JSON.stringify(on), injuries: null, melee_ac: numberOf('token_ac') ?? armor?.melee ?? null, ranged_ac: numberOf('token_ac_ranged') ?? armor?.ranged ?? null, dying: down ? JSON.stringify(down) : null,
+    conditions: JSON.stringify(on), injuries: null, melee_ac: guard ? guard.melee : numberOf('token_ac') ?? armor?.melee ?? null, ranged_ac: guard ? guard.ranged : numberOf('token_ac_ranged') ?? armor?.ranged ?? null, dying: down ? JSON.stringify(down) : null,
   };
 };
 
@@ -216,7 +220,8 @@ export const tableSwitchesOf = (has: TableSwitches | null | undefined): { key: T
 export const guardOf = (template: SheetTemplate, data: Record<string, unknown>, armor: Armor | null = null): { guard: number; guardWord: string } => {
   const fields = template.sections.flatMap((s) => s.fields ?? []);
   const linked = fields.find((x) => x.source === 'token_ac');
-  const n = linked ? Number(data[linked.id]) : NaN;
+  const own = sheetDefenseOf(data);
+  const n = own ? onToken(own).melee : linked ? Number(data[linked.id]) : NaN;
   return { guard: Number.isFinite(n) ? n : armor?.melee ?? 10, guardWord: defenseOf(template)?.label ?? 'AC' };
 };
 

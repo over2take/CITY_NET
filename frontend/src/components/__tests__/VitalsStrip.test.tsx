@@ -591,6 +591,42 @@ describe('the box stands in for the HEALTH section, and shows the AC (8s3c, the 
   });
 });
 
+describe('the armor class where it is the sheet\'s (2026-12-28; mockup hits-and-defense, section 2)', () => {
+  const own = (melee: number, ranged: number, by?: object) => ({ _worked: { defense: { melee, ranged } }, ...(by ? { _defense_adjust: { mine: by } } : {}) });
+  const link = { sections: [{ id: 'd', label: 'D', layout: 'list', tab: 'STATS', fields: [{ id: 'guard', label: 'Guard', type: 'number', source: 'token_ac', sourceWritable: true }] }] } as unknown as Partial<SheetTemplate>;
+  const drawOwn = (data: object, token: Partial<SheetToken>, gm: boolean, t: Partial<SheetTemplate> = {}) => {
+    cleanup();
+    render(<SheetRenderer template={{ ...template, ...t } as SheetTemplate} data={{ name: 'Kes', guard: token.melee_ac, ...data } as never} onFieldChange={() => {}} gm={gm}
+      vitals={{ token: { ...TOKEN, ...token }, owner: 'kes', system: 'generic', authToken: 'tok', socket: socketWith(null), reload: vi.fn() }} />);
+  };
+  it('one number while they are the same, a player\'s to read alone', () => {
+    drawOwn(own(14, 14), { melee_ac: 14, ranged_ac: null }, false);
+    expect(screen.getByRole('note', { name: 'AC 14' }).title).toContain('It follows the sheet.');
+    expect(screen.queryByRole('button', { name: 'AC 14' })).toBeNull();
+    expect(screen.queryByText(/ON THE SHEET/)).toBeNull();
+    // Without it, theirs to type as ever.
+    drawOwn({}, { melee_ac: 14, ranged_ac: null }, false);
+    expect(screen.getByRole('button', { name: 'AC 14' }).title).not.toContain('follows');
+  });
+  it('typed over by the GM: what is on the sheet, how far from it, and BACK TO THE SHEET\'S for the GM alone', async () => {
+    drawOwn(own(14, 14, { melee: 2, ranged: 2 }), { melee_ac: 16, ranged_ac: null }, false);
+    expect(screen.getByRole('note', { name: 'AC typed over the sheet\'s' }).textContent).toBe('ON THE SHEET 14 · +2 BY THE GM');
+    drawOwn(own(14, 14, { melee: 2, ranged: 2 }), { melee_ac: 16, ranged_ac: null }, true);
+    expect(screen.getByRole('button', { name: 'AC 16' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'BACK TO THE SHEET\'S' }));
+    await vi.waitFor(() => expect(fetched.filter((f) => f.url === '/api/locations/7/defense').map((f) => JSON.parse(String(f.init.body)))).toEqual([{ sheet: true }]));
+  });
+  it('its box on the sheet is locked for a player and not for the GM', () => {
+    const boxes = () => screen.queryAllByRole('spinbutton', { name: 'Guard' }).length + [...document.querySelectorAll('input')].filter((i) => i.value === '14' && !i.readOnly && !i.disabled).length;
+    drawOwn(own(14, 14), { melee_ac: 14 }, false, link);
+    const locked = boxes();
+    drawOwn(own(14, 14), { melee_ac: 14 }, true, link);
+    expect(boxes()).toBeGreaterThan(locked);
+    drawOwn({}, { melee_ac: 14 }, false, link);
+    expect(boxes()).toBeGreaterThan(locked);
+  });
+});
+
 describe('the armor class typed in the box, as MAX is (2026-12-22)', () => {
   const armorCalls = () => fetched.filter((f) => f.url === '/api/locations/7/defense').map((f) => ({ method: f.init.method, auth: (f.init.headers as Record<string, string>).Authorization, body: JSON.parse(String(f.init.body)) }));
   const open = async (name: string) => { await userEvent.click(screen.getByRole('button', { name })); return within(screen.getByRole('group', { name: /^Set / })); };

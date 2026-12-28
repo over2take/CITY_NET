@@ -15,6 +15,8 @@ const tokenVitals = require('../tokens/vitals');
 const customSystems = require('../systemBuilder/runtime');
 const { HAND_KEY, handProblem, handAfter } = require('../systemBuilder/resistances');
 const { syncTokenMax } = require('../systemBuilder/tokenMax');
+const { defenseRuleOf } = require('../systemBuilder/sheetDefense');
+const { syncAllDefense, syncTokenDefense, typeDefense } = require('../tokens/sheetDefense');
 const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
 const npcFolders = require('../sheets/npcFolders');
 const { listNpcs, copyNpcs } = require('../sheets/npcLibrary');
@@ -136,7 +138,9 @@ module.exports = (db, io) => {
        * moment ago. Left alone they would price the new game's shops from the old
        * game's list, so they are swapped before anybody is told the system changed.
        */
-      catalogueDb.refresh(db, system, () => {
+      catalogueDb.refresh(db, system, async () => {
+        // A defense that is the sheet's, for whatever changed on the sheets while another game was played.
+        await syncAllDefense(db, { runtime: customSystems });
         io.emit('gameSystemChanged', { system });
         // Every token's health may have changed with it: have every screen redraw the map.
         // Rhombus-only, so it does not mark the map as having unsaved changes.
@@ -244,6 +248,11 @@ module.exports = (db, io) => {
           const acCols = acColumns(linked, fields);
           const routeAc = (done) => {
             if (!acCols) return done();
+            // The sheet's own (2026-12-28): the GM's typing kept as a difference, the token following.
+            if (defenseRuleOf(customSystems.definitionOf(system))) {
+              return db.get("SELECT id FROM locations WHERE shape = 'rhombus' AND owner = ? LIMIT 1", [req.params.username], (e2, mine) => (e2 || !mine ? done()
+                : typeDefense(db, { io, runtime: customSystems, tokenId: mine.id, to: { melee: acCols.values[0], ranged: null } }).then(() => done(), () => done())));
+            }
             db.run(
               `UPDATE locations SET ${acCols.sets} WHERE shape = 'rhombus' AND owner = ?`,
               [...acCols.values, req.params.username],
@@ -597,7 +606,12 @@ module.exports = (db, io) => {
         const write = (where, id) => db.run(`UPDATE locations SET ${acCols.sets} WHERE ${where}`, [...acCols.values, id],
           function () { if (this && this.changes > 0) io.emit('dataUpdated', { isRhombusOnly: true }); done(); });
         if (acOfAll) return write('id IN (SELECT location_id FROM npc_sheet_links WHERE sheet_id = ?)', row.id);
-        npcTokenOf(db, row.id, req.query.location_id).then((token) => (token ? write('id = ?', token.id) : done()));
+        npcTokenOf(db, row.id, req.query.location_id).then(async (token) => {
+          if (!token) return done();
+          // Its sheet's own (2026-12-28): the difference kept, where the game's defense is the sheet's.
+          const kept = await typeDefense(db, { io, runtime: customSystems, tokenId: token.id, to: { melee: acCols.values[0], ranged: null } }).catch(() => null);
+          return kept ? done() : write('id = ?', token.id);
+        });
       };
       // Through the sheet's write queue (2026-12-15), as everything done on an NPC's sheet now is: a box typed as the GM casts or
       // wears on it loses neither. What it changes of max health moves its tokens' (sheets/npcHealth.js).
@@ -759,7 +773,8 @@ module.exports = (db, io) => {
             tokensLookOther();
             res.json({ message: 'Linked' });
           };
-          if (row.system !== 'cyberpunk_red') return finish();
+          // Its defense is its sheet's from here, where the game says so.
+          if (row.system !== 'cyberpunk_red') return void syncTokenDefense(db, { io, runtime: customSystems, tokenId: location_id }).then(finish);
           let data;
           try { data = JSON.parse(row.data || '{}'); } catch { return finish(); }
           db.get(`SELECT value FROM global_settings WHERE key = 'melee_dv_take10'`, (sErr, sRow) => {

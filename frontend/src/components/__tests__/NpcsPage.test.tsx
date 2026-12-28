@@ -214,6 +214,12 @@ describe('tiers', () => {
 });
 
 describe('the boxes', () => {
+  it('has no DEFENSE box where a token\'s is its sheet\'s, saying so, what the tier had kept', async () => {
+    open({ ...WITH_TIERS, damage: { defense: { is: 'str' } } } as Definition);
+    await ready();
+    expect(settings().queryByLabelText('Defense')).toBeNull();
+    expect(settings().getByText('What its sheet comes to: DAMAGE TYPES says so.')).toBeTruthy();
+  });
   it('sets HP and defense to a number, formula or dice, blank back to the token\'s own', async () => {
     const { last } = open();
     await ready();

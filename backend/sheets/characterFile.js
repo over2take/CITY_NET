@@ -19,6 +19,7 @@ const { partOn } = require('../systemBuilder/parts');
 const { healthOf } = require('../systemBuilder/levels');
 const { formatAmount } = require('../systemBuilder/currencies');
 const { syncConditionsOnSheet } = require('./conditionsOnSheet');
+const { syncSheetDefense } = require('../tokens/sheetDefense');
 const { parseTokenConditions } = require('../tokens/conditions');
 const { defenseProblem } = require('../tokens/defense');
 const { inFight } = require('../tokens/dyingTable');
@@ -170,6 +171,7 @@ const importCharacter = async (db, io, { system, username, file, gm = false, by 
     await run(db, `UPDATE locations SET hp_current = ?, hp_max = ? WHERE ${mine}`, [full.current, full.max, username]);
   }
   await syncConditionsOnSheet(db, { username, io, runtime });
+  await syncSheetDefense(db, { io, runtime, sheetId: row.id });
   await new Promise((ok) => identity.syncToken(db, system, username, ok));
 
   const line = `${gm && by ? `${by} (GM)` : username} IMPORTED ${read.name.toUpperCase()}${read.is ? `, ${read.is}` : ''}, FROM A FILE${gm && by ? ` FOR ${username}` : ''}`;

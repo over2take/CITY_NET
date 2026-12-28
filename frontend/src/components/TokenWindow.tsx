@@ -8,6 +8,7 @@ import { customTemplate, isCustomSystem, useCustomTemplate } from '../sheets/cus
 import { othersSee } from '../sheets/publicLines';
 import { badgeWords } from '../sheets/waitingHits';
 import { useWaitingHits } from '../hooks/useWaitingHits';
+import { byWords, sheetWords, type SheetDefense } from '../sheets/sheetDefense';
 
 // A token's info window - a player, an enemy or a friendly NPC - drawn as a terminal like
 // the building window: the portrait in the corner, folders down the left, the open folder
@@ -26,6 +27,8 @@ export interface TokenDefense {
   melee: number;
   /** Null means "same as melee", shown as such rather than as a number nobody set. */
   ranged: number | null;
+  /** What it is on its sheet, and what the GM typed over it, where the game's defense is the sheet's (2026-12-28). */
+  own?: SheetDefense | null;
 }
 
 interface Props {
@@ -50,6 +53,8 @@ interface Props {
   gmHealth?: {
     defense: TokenDefense;
     onSaveDefense: (melee: number | null, ranged: number | null) => Promise<void> | void;
+    /** BACK TO THE SHEET'S, where it is its sheet's. */
+    onDefenseBack?: () => Promise<void> | void;
     /** For a sheetless NPC not yet in the initiative order. */
     onAddToInit?: (score: number) => void;
   };
@@ -300,7 +305,7 @@ const divider: React.CSSProperties = { borderTop: '1px solid var(--dark-green)',
  * The GM's part of HEALTH: defense to edit, and a sheetless NPC's initiative by hand. Defense
  * belongs to combat, so it is not shown where the game has combat turned off.
  */
-function GmHealth({ defense, onSaveDefense, onAddToInit, word = todaysWords, showDefense = true }: NonNullable<Props['gmHealth']> & { word?: WordLookup; showDefense?: boolean }) {
+function GmHealth({ defense, onSaveDefense, onDefenseBack, onAddToInit, word = todaysWords, showDefense = true }: NonNullable<Props['gmHealth']> & { word?: WordLookup; showDefense?: boolean }) {
   const [edit, setEdit] = useState<{ melee: string; ranged: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [score, setScore] = useState('');
@@ -345,6 +350,13 @@ function GmHealth({ defense, onSaveDefense, onAddToInit, word = todaysWords, sho
         ) : (
           <>
             <DefenseReadout defense={defense} />
+            {defense.own && <div style={{ ...row, flexWrap: 'wrap' }}>
+              <span style={key}>ON THE SHEET</span>{sheetWords(defense.own)}
+              {byWords(defense.own) && <>
+                <span style={{ color: 'var(--warning)' }}>{byWords(defense.own, word('gm', 'short', 'GM'))}</span>
+                {onDefenseBack && <button type="button" className="utility-btn" style={small} onClick={() => { void onDefenseBack(); }}>BACK TO THE SHEET&apos;S</button>}
+              </>}
+            </div>}
             <button
               type="button"
               className="utility-btn"

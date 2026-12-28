@@ -60,6 +60,8 @@ const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/dama
 const { notTakenTail } = require('../systemBuilder/damageTaken');
 const { healthView } = require('../systemBuilder/healthView');
 const { syncTokenMax } = require('../systemBuilder/tokenMax');
+const { defenseRuleOf } = require('../systemBuilder/sheetDefense');
+const { sheetDefenseHook, syncTokenDefense, typeDefense } = require('../tokens/sheetDefense');
 const headshots = require('../sheets/headshots');
 const identity = require('../sheets/identity');
 const vehicleState = require('../sheets/vehicleState');
@@ -128,8 +130,9 @@ const formatMeasurementPayload = (data, userName, socketId) => ({
 
 module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   registerInitiativeHandlers(io, db, { emitUpdate });
-  // A band's condition follows every write to a sheet (8a5d1), and what stress or sanity does at its points (2026-12-23).
-  setAfterWrite(bandConditionHook({ io, runtime: customSystems }), gaugePointsHook({ io, runtime: customSystems }));
+  // A band's condition follows every write to a sheet (8a5d1), what stress or sanity does at its points (2026-12-23), and a token's defense
+  // where it is the sheet's (2026-12-28).
+  setAfterWrite(bandConditionHook({ io, runtime: customSystems }), gaugePointsHook({ io, runtime: customSystems }), sheetDefenseHook({ io, runtime: customSystems }));
 
   /**
    * Bring the running system's uploaded catalogues into memory.
@@ -1585,6 +1588,13 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         if (linkSource === 'token_ac' || linkSource === 'token_ac_ranged') {
           const cols = sheetTemplates.acColumns(linked, { [payload.fieldId]: payload.value });
           if (!cols) return;
+          // The sheet's own (2026-12-28): the GM's here, a player being refused above; the difference kept.
+          if (defenseRuleOf(customSystems.definitionOf(system))) {
+            db.get("SELECT id FROM locations WHERE shape = 'rhombus' AND owner = ? LIMIT 1", [info.userName], (e2, mine) => {
+              if (!e2 && mine) typeDefense(db, { io, runtime: customSystems, tokenId: mine.id, to: { melee: cols.values[0], ranged: null } }).catch((e) => console.error('[defense]', e.message));
+            });
+            return;
+          }
           db.run(
             `UPDATE locations SET ${cols.sets} WHERE shape = 'rhombus' AND owner = ?`,
             [...cols.values, info.userName],
@@ -2477,6 +2487,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 [location_id, sheetId],
                 (err4) => {
                   if (err4) return;
+                  // Its defense is its sheet's, where the game says so.
+                  syncTokenDefense(db, { io, runtime: customSystems, tokenId: location_id });
                   // Its token has a face now, on everyone's map.
                   emitUpdate({ isRhombusOnly: true });
                   socket.emit('npcSheetGenerated', { location_id, sheet_id: sheetId, system, npc_label: label, tier: tier ? tier.tierId : null, portrait_url: randomHeadshot, sheet_name: sheetData.name || null, sheet_description: sheetData.description || null });
@@ -3188,7 +3200,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         if (sysErr || !customSystems.partIn(system, 'combat')) return;
         // It starts as YOU (8b6a): your own last hit goes; an NPC's when its d20 is rolled, so the others' still wait.
         hitsWaiting.letGo(info.userName, characterKey(null));
-        startAttack(data, system);
+        // A defense that is the sheet's is brought in step first, should anything have changed it unseen.
+        if (!defenseRuleOf(customSystems.definitionOf(system))) return startAttack(data, system);
+        syncTokenDefense(db, { io, runtime: customSystems, tokenId: data.targetId }).then(() => startAttack(data, system));
       });
     });
 

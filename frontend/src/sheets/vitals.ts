@@ -94,8 +94,8 @@ export interface PretendVitals {
   send: (action: VitalsAction, amount: number, track?: string) => Promise<{ error?: string; overflow?: number }>;
   conditions: GameCondition[];
   setConditions: (on: OnToken[]) => void;
-  /** The armor class typed in the box (2026-12-22). */
-  setArmor: (armor: Armor) => void;
+  /** The armor class typed in the box (2026-12-22); null, BACK TO THE SHEET'S. */
+  setArmor: (armor: Armor | null) => void;
   details?: ReactNode;
   dying?: { emit: (event: string, ...args: unknown[]) => unknown };
 }

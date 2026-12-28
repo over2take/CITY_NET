@@ -67,7 +67,7 @@ describe('held to the server', () => {
   });
 
   it('has a group for every kind but the one-line ones', () => {
-    expect(GROUPS.flatMap((g) => g.kinds).sort()).toEqual(['condition', 'currency', 'formula', 'health', 'house_rule', 'item', 'part', 'sheet', 'stat']);
+    expect(GROUPS.flatMap((g) => g.kinds).sort()).toEqual(['condition', 'currency', 'defense', 'formula', 'health', 'house_rule', 'item', 'part', 'sheet', 'stat']);
   });
 });
 
@@ -134,6 +134,19 @@ describe('each change, in words', () => {
     expect(own({ kind: 'condition', change: 'on_token' })).toBe('on their token, kept');
     expect(own({ kind: 'sheet', change: 'renamed' })).toBe('');
     expect([valueText(null), valueText(undefined), valueText(''), valueText(0)]).toEqual(['nothing', 'nothing', 'nothing', '0']);
+  });
+});
+
+describe('WHAT AN ATTACK MUST BEAT (2026-12-28)', () => {
+  it('is said before it is published, in a group of its own: tokens with a sheet take the sheet\'s number', () => {
+    const base = { format: 1, name: 'G', stats: [{ id: 'm', label: 'M', stats: [{ id: 'dodge', label: 'Dodge' }] }], derived: [{ id: 'guard', label: 'Guard', formula: '10 + @dodge' }] };
+    const from = (defense: object) => ({ ...base, damage: { defense } });
+    const said = (a: object, b: object) => versionChanges(a, b).map((c: Change) => changeLine(c)?.how);
+    expect(said(base, from({ is: 'guard' }))).toEqual(['Now from the sheet: a token with a sheet takes GUARD on its sheet, in place of the number typed on it. A token with no sheet keeps its own.']);
+    expect(said(from({ is: 'guard' }), from({ is: 'guard', ranged: 'dodge' }))).toEqual(['Now GUARD on its sheet, DODGE against ranged attacks. Tokens with a sheet take it, with what the GM typed over it.']);
+    expect(said(from({ is: 'guard' }), base)).toEqual(['Typed on the token again. Each keeps the number it has now, and no longer follows its sheet.']);
+    const groups = byChange({ first: false, from: 1, to: 2, changes: versionChanges(base, from({ is: 'guard' })), characters: [], sample: null, problems: 0 });
+    expect(groups.map((g) => [g.label, g.lines.map((l) => l.what)])).toEqual([['DEFENSE', ['WHAT AN ATTACK MUST BEAT']]]);
   });
 });
 

@@ -28,6 +28,7 @@ import { HeartMonitor } from './HitPoints';
 import { ModelHealthEditor, ModelHealthDescription, NoHealthNotice, type SendHealth } from './HealthModelPanels';
 import { monitorBandFor } from './healthBands';
 import { healthBody, type Armor, type SheetVitals } from '../sheets/vitals';
+import { sheetDefenseOf, withArmorTyped } from '../sheets/sheetDefense';
 import { typeChoices, KIND_WORDS, type Resistance } from '../sheets/resistances';
 import type { HealthView } from '../hooks/useHealthView';
 import { HINTS } from '../sheets/builderHelp';
@@ -333,7 +334,15 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     const field = fields.find((f) => f.id === id);
     if (!field) return;
     // Typed on its own field, one armor class again, as at the table.
-    if (id === armorField) setArmor(null);
+    if (id === armorField) {
+      setArmor(null);
+      // The sheet's own (2026-12-28): the difference kept, as the table keeps it.
+      if (sheetDefenseOf(data)) {
+        const melee = Math.min(99, Math.max(0, Math.floor(Number(value))));
+        if (String(value ?? '').trim() && Number.isFinite(melee)) played.type(withArmorTyped(character, { melee, ranged: null }));
+        return;
+      }
+    }
     played.type(withTyped(character, field, value));
   };
   const tableSwitches = tableSwitchesOf(template?.switches);
@@ -370,7 +379,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       },
       conditions: gameConditionsOf(definition),
       setConditions: (list) => changeConditions(fromStrip(definition, conditions, list), 'THE SHEET'),
-      setArmor: (next) => { if (armorField) typeField(armorField, next.melee); setArmor(next); },
+      setArmor: (next) => {
+        if (sheetDefenseOf(data)) { played.type(withArmorTyped(character, next)); return; }
+        if (!next) return;
+        if (armorField) typeField(armorField, next.melee);
+        setArmor(next);
+      },
       // The DYING box (8t4b): asked as the table's socket is, answered by TRY IT.
       dying: { emit: (event: string, ...args: unknown[]) => { void dyingAsked(event, args[1] as (a: { ok: boolean; error?: string }) => void); } },
       // HP DETAILS ▾: what the table's HEALTH panel there holds for this model, and what others see of it.

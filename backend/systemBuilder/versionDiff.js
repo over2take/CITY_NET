@@ -26,6 +26,7 @@
 // Pure: definitions and sheet data in, lists out. The route (4h1b) reads the characters.
 
 const { effectiveSheet, fieldsOf } = require('./sheet');
+const { defenseRuleOf } = require('./sheetDefense');
 const { compileSystem } = require('./derived');
 const { rankedOf, sampleSheetOf } = require('./ranks');
 const { overlayOf } = require('./choices');
@@ -51,11 +52,19 @@ const list = (v) => (Array.isArray(v) ? v : []);
  * walks every section a system may have, so a new one can't be left out.
  */
 const OTHER = ['name', 'description', 'author', 'license', 'words', 'buildings', 'bank', 'lookups', 'npc', 'rests', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'creation', 'levels', 'spend', 'improve', 'damage', 'dying', 'luck', 'gauges', 'shared_slots', 'action_kinds', 'moves', 'ranks', 'resting', 'core', 'items', 'stats', 'sheet'];
-/** A section without what is said on its own: the setup's HEALTH, the items one by one, and CAN CARRY, a formula. */
+/** A section without what is said on its own: the setup's HEALTH, the damage types' defense, the items one by one, and CAN CARRY, a formula. */
 const without = (section, key) => { const { [key]: said, ...rest } = isPlainObject(section) ? section : {}; return rest; };
+/** What a defense from the sheet is, by name: { is, ranged }, ranged null for the same; null where it is typed on the token. */
+const defenseSaid = (definition) => {
+  const rule = defenseRuleOf(definition);
+  if (!rule) return null;
+  const named = (id) => (derivedMap(definition).has(id) ? derivedLabel(derivedMap(definition).get(id)) : statMap(definition).get(id)?.label || id);
+  return { is: named(rule.is), ranged: rule.ranged ? named(rule.ranged) : null };
+};
 const sectionOf = (definition, section) => {
   const s = (definition || {})[section];
   if (section === 'core') return without(s, 'health');
+  if (section === 'damage') { const rest = without(s, 'defense'); return Object.keys(rest).length ? rest : undefined; }
   if (section !== 'items') return s;
   const { encumbrance, ...rest } = without(s, 'list');
   return encumbrance === undefined ? rest : { ...rest, encumbrance: without(encumbrance, 'capacity') };
@@ -148,6 +157,10 @@ const versionChanges = (before, after) => {
 
   const health = [healthOf(before), healthOf(after)];
   if (!same(health[0], health[1])) out.push({ kind: 'health', change: 'changed', id: 'health', from: health[0].model, to: health[1].model });
+
+  // WHAT AN ATTACK MUST BEAT (2026-12-28): the tokens change with it, said before it is published.
+  const defense = [defenseSaid(before), defenseSaid(after)];
+  if (!same(defense[0], defense[1])) out.push({ kind: 'defense', change: defense[1] ? 'sheet' : 'token', id: 'defense', from: defense[0], to: defense[1] });
 
   const oldMoney = byId(currenciesOf(before));
   const newMoney = byId(currenciesOf(after));

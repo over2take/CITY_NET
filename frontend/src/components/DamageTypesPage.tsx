@@ -12,6 +12,7 @@ import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
 import { CriticalHits } from './CriticalHits';
+import { AttackMustBeat } from './AttackMustBeat';
 
 // The builder's DAMAGE TYPES page (8b1b; approved mockup docs/mockups/damage-pipeline.html, section 1, answered 2026-11-23):
 // what kind of hurt a hit is. At the top, what RESIST, IMMUNE and VULNERABLE mean in this game; below, the starter set with a
@@ -90,6 +91,7 @@ function Meanings({ definition, edit, api, published }: Props) {
       </div>
       <p style={{ ...why, fontSize: 11 }}>The words show with a character&apos;s resistances on the HEALTH page. WORK IT OUT and APPLY DAMAGE are where your game starts: a table changes them in the GAME tab&apos;s HOUSE RULES.</p>
       <CriticalHits definition={definition} edit={edit} api={api} />
+      <AttackMustBeat definition={definition} edit={edit} />
     </section>
   );
 }

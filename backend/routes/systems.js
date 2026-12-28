@@ -38,6 +38,8 @@ const { checkTableConditions, saveTableConditions } = require('../systemBuilder/
 const { isBuiltIn } = require('../sheets/templates');
 const { houseRuleKey } = require('../systemBuilder/houseRules');
 const { syncAllTokenMax } = require('../systemBuilder/tokenMax');
+const { sheetDefense } = require('../systemBuilder/sheetDefense');
+const { syncAllDefense } = require('../tokens/sheetDefense');
 const { reworkSheets } = require('../sheets/reworkSheets');
 const locationShops = require('../shops/locationShops');
 const { ownShops } = require('../systemBuilder/buildings');
@@ -62,10 +64,11 @@ module.exports = (db, io = null) => {
 
   /**
    * The rules of a system changed under the sheets saved in it: a version published, a file installed, a house rule switched. Each
-   * sheet is worked out again (sheets/reworkSheets.js), its lines of an item renamed since `from`, the version before, renamed too, then the tokens' maximums brought in step (7a5a3, tokenMax.js), and every
+   * sheet is worked out again (sheets/reworkSheets.js), its lines of an item renamed since `from`, the version before, renamed too, then the tokens' maximums brought in step (7a5a3, tokenMax.js) and their defenses (tokens/sheetDefense.js), and every
    * browser told: the system first, so a sheet coming again is drawn with it.
    */
-  const rulesChanged = (id, then, from = null) => reworkSheets(db, id, ({ players, npcs }) => syncAllTokenMax(db, id, (moved) => {
+  const rulesChanged = (id, then, from = null) => reworkSheets(db, id, ({ players, npcs }) => syncAllTokenMax(db, id, async (raised) => {
+    const moved = await syncAllDefense(db, { runtime, system: id }) || raised;
     if (io) {
       io.emit('customSystemChanged', { id });
       for (const username of players) io.emit('sheetUpdated', { username, system: id });
@@ -463,7 +466,13 @@ module.exports = (db, io = null) => {
       .find((t) => t && typeof t === 'object' && t.id === tierId);
     if (!tier) return res.status(404).json({ error: 'No such tier' });
     const fields = new Map(fieldsOf(npcSheetOf(definition)).filter((f) => f && typeof f.id === 'string').map((f) => [f.id, f]));
-    res.json(rollTier(tier, level, fields, NPC_LIMITS));
+    const rolled = rollTier(tier, level, fields, NPC_LIMITS);
+    // Its defense its sheet's, where the draft says so, as one generated gets it (runtime.js tiersFor).
+    const data = Object.fromEntries(Object.entries(rolled.values).filter(([, box]) => 'value' in box).map(([id, box]) => [id, box.value]));
+    const game = withImprovements(definition);
+    runtime.metaOf(game).recompute(data);
+    const guard = sheetDefense(game, data);
+    res.json(guard ? { ...rolled, defense: { value: guard.melee, dice: [] } } : rolled);
   });
 
   /**

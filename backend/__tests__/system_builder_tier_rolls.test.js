@@ -190,6 +190,14 @@ describe('TRY IT (4b4a2)', () => {
     expect(await post({ definition: 'nope', tier: 'boss' })).toMatchObject({ status: 400, body: { error: 'A system definition must be an object' } });
   });
 
+  it('has the defense its sheet comes to, where the draft\'s is the sheet\'s (2026-12-28)', async () => {
+    const game = { ...HEARTH, derived: [...(HEARTH.derived || []), { id: 'warded', label: 'Warded', formula: '100 + @str' }], damage: { defense: { is: 'warded' } } };
+    const res = await post({ definition: game, tier: 'boss', level: 6 });
+    expect(res.body.values.str.value).toBeGreaterThan(0);
+    // Held to 99, as a token's is: the tier's own box, 17, left out.
+    expect(res.body.defense).toEqual({ value: 99, dice: [] });
+  });
+
   it('is the main admin\'s alone', async () => {
     expect((await post({ definition: HEARTH, tier: 'boss' }, EDITOR)).status).toBe(403);
     expect((await post({ definition: HEARTH, tier: 'boss' }, PLAYER)).status).toBe(403);

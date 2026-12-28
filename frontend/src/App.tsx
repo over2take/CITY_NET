@@ -84,6 +84,7 @@ import { archetypeLook } from './sheets/vehicleArchetypes';
 import { VehicleBadgeButton } from './components/VehicleBadgeButton';
 import { useVehicleRoster } from './hooks/useVehicleRoster';
 import { useEnemyVehicles } from './hooks/useEnemyVehicles';
+import { useTokenDefense } from './hooks/useTokenDefense';
 import { hasVehicles } from './sheets/vehicleSystems';
 import { viewCenterOf } from './utils/viewCenter';
 import { areaPoints } from './utils/cityArea';
@@ -1228,6 +1229,10 @@ function App() {
   const newCharacter = useNewCharacter(socketRef, isLoggedIn && !IS_SPECTATOR ? userName : null, gameSystem);
   // The tokens a hit waits on that this person may apply: the map's blinking ! (8w2).
   const waitingTokens = useWaitingTokens(socket, isCustomSystem(gameSystem) && !IS_SPECTATOR);
+  // A token's defense where it is its sheet's (2026-12-28), for the GM's DEFENSE in ID.EXE; null where it is typed on the token.
+  const guardedNow = locations.find((l) => l.id === selectedLocation?.id);
+  const tokenDefense = useTokenDefense(socket, isAdmin && isCustomSystem(gameSystem) ? selectedLocation?.id : null, token, `${gameSystem}|${guardedNow?.melee_ac}|${guardedNow?.ranged_ac}`);
+  const setDefense = (id: number, body: object) => fetch(`/api/locations/${id}/defense`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
   const levelReady = useLevelReady(socketRef, isLoggedIn && !IS_SPECTATOR ? userName : null, gameSystem);
   const openNewCharacter = () => {
     socketRef.current?.emit('creationAction', { kind: 'open' });
@@ -3072,7 +3077,9 @@ function App() {
                 });
 
                 const defLabel = template.tokenDefense?.label ?? 'AC';
-                const defense = { label: defLabel, melee: selectedLocation.melee_ac ?? 10, ranged: selectedLocation.ranged_ac ?? null };
+                // The live row, as its sheet can move it while this is open.
+                const guarded = locations.find((l) => l.id === selectedLocation.id) ?? selectedLocation;
+                const defense = { label: defLabel, melee: guarded.melee_ac ?? 10, ranged: guarded.ranged_ac ?? null, own: tokenDefense };
                 // Health reads the live row, not the snapshot taken on click. A player who has
                 // never placed a token is shown one with id -1; theirs is found by owner.
                 const liveToken = selectedLocation.id !== -1
@@ -3143,11 +3150,14 @@ function App() {
                         defense,
                         onSaveDefense: async (meleeVal, rangedVal) => {
                           const loc = selectedLocation;
-                          await fetch(`/api/locations/${loc.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ ...loc, melee_ac: meleeVal, ranged_ac: rangedVal }) });
+                          // Its sheet's (2026-12-28): typed over, the difference kept; left blank, the sheet's.
+                          if (tokenDefense) await setDefense(loc.id, meleeVal === null ? { sheet: true } : { melee: meleeVal, ranged: rangedVal });
+                          else await fetch(`/api/locations/${loc.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ ...loc, melee_ac: meleeVal, ranged_ac: rangedVal }) });
                           fetchLocations();
                           // selectedLocation is a snapshot - refresh it so the new values show immediately
                           setSelectedLocation((prev: any) => prev && prev.id === loc.id ? { ...prev, melee_ac: meleeVal, ranged_ac: rangedVal } : prev);
                         },
+                        onDefenseBack: async () => { await setDefense(selectedLocation.id, { sheet: true }); fetchLocations(); },
                         onAddToInit: canAddToInit
                           ? (score: number) => {
                             const npcName = selectedLocation.name || (selectedLocation.shape === 'enemy_rhombus' ? `ENEMY_${selectedLocation.id}` : `FRIENDLY_${selectedLocation.id}`);
