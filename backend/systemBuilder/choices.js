@@ -134,6 +134,7 @@ const { canHeal, healsOf, howOf, checkFeatureHealing } = require('./healing');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns } = require('./learns');
 const { damageTypesOf } = require('./damageTypes');
+const { checkCritical, checkNumber } = require('./criticals');
 const { checkEncumbrance, encumbranceOf, carriedOf, capacityText, CARRIED, CAPACITY } = require('./encumbrance');
 const { conditionsOf } = require('./conditions');
 const { checkResistances, resistancesIn, resistancesWorked, HAND_KEY, handIn } = require('./resistances');
@@ -600,7 +601,13 @@ const checkChoices = (definition, problems) => {
       }
     }
   });
+  // Critical hits, the game's and an item's own.
+  const known = namesOf(definition);
+  const ownable = ownableOf(definition);
+  const critical = { formula, known: (n) => known.has(n), owned: (n) => ownable.has(n) };
+  checkCritical(definition, problems, critical);
   checkItems(definition, problems, {
+    checkAt: (value, where) => checkNumber(value, where, problems, critical),
     id, text, keys, named, labelMost: LIMITS.label, descriptionMost: LIMITS.description,
     checkFeature: (f, where) => checkFeature(f, where, false, null, true),
     // An install's limit, and what it costs against (7e4).

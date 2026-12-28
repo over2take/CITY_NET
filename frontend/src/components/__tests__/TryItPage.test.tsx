@@ -506,6 +506,32 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(screen.getByTestId('try-log').textContent).toContain('SAMPLE CHARACTER · BACK UP');
   });
 
+  it('ATTACK IT with the game\'s criticals: CRITICAL said, and its DAMAGE rolled as one', async () => {
+    open({
+      ...PLAYED,
+      damage: { apply: 'auto', critical: { is: 'face', highest: 'hits', does: 'twice' } }, npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 40, defense: 90 }] },
+      items: { types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] }], list: [{ id: 'sword', label: 'Sword', type: 'weapons', values: { damage: '1d8+2' } }] },
+    } as unknown as Definition);
+    const npc = within(screen.getByRole('region', { name: 'An NPC to fight' }));
+    fireEvent.click(npc.getByRole('button', { name: 'MAKE AN NPC' }));
+    const target = within(await npc.findByRole('group', { name: 'As a target' }));
+    fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
+    // Every die its highest, a 20.
+    fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
+    const log = () => screen.getByTestId('try-log').textContent;
+    await waitFor(() => expect(log()).toContain('SAMPLE CHARACTER → BRUTE · 22 VS DEFENSE 90 · CRITICAL · HIGHEST FACE'));
+    expect(target.getByTestId('try-attack-at').textContent).toBe('CRITICAL: ROLL ITS DAMAGE FROM ACTIONS');
+    fireEvent.click(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByRole('button', { name: 'ADD EVERY ITEM' }));
+    fireEvent.click(character().getByRole('button', { name: 'ACTIONS', exact: true } as never));
+    fireEvent.click(await character().findByRole('button', { name: /^Roll .*DAMAGE/ }));
+    // 8 and 8, and 2 once.
+    await waitFor(() => expect(target.getByTestId('try-target-hp').textContent).toBe('22/40'));
+    expect(target.queryByTestId('try-attack-at')).toBeNull();
+    // The next is a plain one again.
+    fireEvent.click(character().getByRole('button', { name: /^Roll .*DAMAGE/ }));
+    await waitFor(() => expect(screen.getAllByText(/rolled Sword DAMAGE 1d8\+2/).length).toBeGreaterThan(0));
+  });
+
   it('ATTACK IT (8t5a): the sheet\'s next roll against its DEFENSE, a HIT\'s DAMAGE through what it RESISTS and off its HP, all in the log', async () => {
     const FIGHT = {
       ...PLAYED,

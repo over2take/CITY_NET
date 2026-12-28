@@ -65,6 +65,22 @@ describe('the made-up character', () => {
     expect(calls.at(-1)!.action).toEqual({ act: 'gear', line: 1, column: 'damage' });
   });
 
+  it('a ROLL and a gear roll sent with what ATTACK IT aims at, as it stands when asked; nothing else is', async () => {
+    vi.useFakeTimers();
+    let aim: Record<string, unknown> = { against: 11 };
+    const { api, calls } = fakeApi(worked);
+    const { result } = renderHook(() => useTrySheet(api, DEF, { rolledWith: () => aim }));
+    await settle();
+    expect(calls[0].action).toEqual({ act: 'typed' });
+    await act(async () => { result.current.actions.onRoll('str'); await vi.advanceTimersByTimeAsync(1); });
+    expect(calls.at(-1)!.action).toEqual({ act: 'roll', fieldId: 'str', against: 11 });
+    aim = { critical: true };
+    await act(async () => { result.current.actions.onGearRoll!(1, 'damage'); await vi.advanceTimersByTimeAsync(1); });
+    expect(calls.at(-1)!.action).toEqual({ act: 'gear', line: 1, column: 'damage', critical: true });
+    await act(async () => { result.current.actions.onLevel!({ kind: 'x' } as never); await vi.advanceTimersByTimeAsync(1); });
+    expect(calls.at(-1)!.action).toEqual({ act: 'level', kind: 'x' });
+  });
+
   it('a refusal said in the table\'s words, and gone with the next that works', async () => {
     vi.useFakeTimers();
     let refuse = true;

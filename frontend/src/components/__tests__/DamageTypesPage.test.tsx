@@ -193,6 +193,39 @@ describe('in this game', () => {
     expect(last().damage).toBeUndefined();
   });
 
+  it('CRITICAL HITS: NONE to start; each way with its own box, given back when picked again; kept as the server reads it', async () => {
+    const { last } = open();
+    const panel = within(screen.getByRole('region', { name: 'Critical hits' }));
+    const is = within(panel.getByRole('group', { name: 'A critical is' }));
+    const words = () => panel.getByRole('status', { name: 'Critical hits in words' }).textContent;
+    expect(is.getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['NONE', 'true'], ['A FACE', 'false'], ['BEATEN BY', 'false']]);
+    expect(words()).toBe('No criticals.');
+    expect(panel.queryByRole('combobox', { name: 'IT DOES' })).toBeNull();
+    await userEvent.click(is.getByRole('button', { name: 'A FACE' }));
+    expect(last().damage).toEqual({ critical: { is: 'face' } });
+    const face = () => panel.getByRole('textbox', { name: 'Critical on this face or higher' }) as HTMLInputElement;
+    expect(face().placeholder).toBe('20');
+    await userEvent.type(face(), '19');
+    await userEvent.selectOptions(panel.getByRole('combobox', { name: 'IT DOES' }), 'DOUBLE THE TOTAL');
+    expect(last().damage).toEqual({ critical: { is: 'face', at: '19', does: 'total' } });
+    expect(words()).toBe('A hit whose die shows 19 or higher is critical: its damage is doubled, the dice and what is added.');
+    await userEvent.click(is.getByRole('button', { name: 'BEATEN BY' }));
+    const by = panel.getByRole('textbox', { name: 'Critical when beaten by at least' }) as HTMLInputElement;
+    expect([by.value, by.placeholder]).toEqual(['', '10']);
+    await userEvent.type(by, '5');
+    expect(last().damage).toEqual({ critical: { is: 'beaten', by: '5', does: 'total' } });
+    await userEvent.click(is.getByRole('button', { name: 'NONE' }));
+    expect(last().damage).toBeUndefined();
+    await userEvent.click(is.getByRole('button', { name: 'A FACE' }));
+    expect([face().value, last().damage]).toEqual(['19', { critical: { is: 'face', at: '19', does: 'total' } }]);
+    await userEvent.click(panel.getByRole('button', { name: 'ALWAYS HITS' }));
+    await userEvent.click(panel.getByRole('button', { name: 'ALWAYS MISSES' }));
+    expect(last().damage).toEqual({ critical: { is: 'face', at: '19', does: 'total', highest: 'hits', lowest: 'misses' } });
+    expect(problems(last())).toEqual([]);
+    await userEvent.click(within(panel.getByRole('group', { name: 'Lowest face' })).getByRole('button', { name: 'COUNTS AS ROLLED' }));
+    expect(last().damage).toEqual({ critical: { is: 'face', at: '19', does: 'total', highest: 'hits' } });
+  });
+
   it('APPLY DAMAGE: CONFIRM to start, one of three pressed, each said', async () => {
     const { last } = open();
     const group = within(screen.getByRole('group', { name: 'Apply damage' }));
@@ -225,12 +258,16 @@ describe('in this game', () => {
   });
 
   it('every setting has its words beside it, each of the page\'s hints shown', () => {
-    open();
+    open({ ...H, damage: { critical: { is: 'face' } } });
     const keys = Object.keys(HINTS).filter((k) => k.startsWith('damage.')) as (keyof typeof HINTS)[];
-    expect(keys).toHaveLength(8);
-    for (const k of keys) expect(screen.getAllByRole('note', { name: HINTS[k] }).length, k).toBeGreaterThan(0);
+    expect(keys).toHaveLength(14);
+    // BY AT LEAST is there instead of THIS OR HIGHER.
+    for (const k of keys.filter((x) => x !== 'damage.criticalBy')) expect(screen.getAllByRole('note', { name: HINTS[k] }).length, k).toBeGreaterThan(0);
     // One for each of the three words.
     expect(screen.getAllByRole('note', { name: HINTS['damage.means'] })).toHaveLength(3);
     expect(screen.getAllByRole('note', { name: HINTS['damage.worksOut'] })).toHaveLength(3);
+    cleanup();
+    open({ ...H, damage: { critical: { is: 'beaten' } } });
+    expect(screen.getAllByRole('note', { name: HINTS['damage.criticalBy'] })).toHaveLength(1);
   });
 });

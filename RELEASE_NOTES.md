@@ -13,7 +13,7 @@ CHANGELOG.md has the full list.
 - **Make any game.** The System Builder lets a GM build their own rules: stats, formulas, rolls, classes, items, magic, conditions and rests. Try a character in it before your table sees it.
 - **More than one character.** MY_CHARACTERS keeps up to 20 per game, and you swap when you're not in a fight. In games made in the builder you can save one to a file.
 - **One tab for your turn.** In games made in the builder, ACTIONS holds every attack, spell and item you can use, with your bonuses already worked out. Spells too: learn, prepare and cast them from slots or points.
-- **Hits do their damage.** APPLY DAMAGE can take a hit off its target's health by itself. In games made in the builder it counts resistances too.
+- **Hits do their damage.** APPLY DAMAGE can take a hit off its target's health by itself. In games made in the builder it counts resistances, and critical hits if your game has them.
 - **A better NPC library.** Folders, copies and right-click menus, and you can drag NPCs straight onto the map.
 - **Attacks play on the map.** In games made in the builder, pick slashes, arrows, beams, fire and more for each weapon or spell.
 - **Your own look.** Pick your font and text size. Both follow you to another computer, and so does your theme.

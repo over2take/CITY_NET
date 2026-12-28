@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
-  withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, withItemAttacks, withItemAnimation, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
+  withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, withItemAttacks, withItemAnimation, withItemCritical, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
   needsOf, needChoices, needsWords, type Need,
 } from '../sheets/itemTypes';
@@ -22,6 +22,7 @@ import { DamageRows } from './DamageRows';
 import { kindsOffered } from '../sheets/actionKinds';
 import { TakesPicker } from './TakesPicker';
 import { canAttack } from '../sheets/attackWays';
+import { criticalOf, itemsSay, MOST_TEXT as CRITICAL_TEXT, START as CRITICAL_START } from '../sheets/criticals';
 import { AnimationPicker, ItemAttacks, TypeAttacks } from './AttacksPicker';
 import { HealsPicker } from './HealsPicker';
 import { NeedsPicker } from './NeedsPicker';
@@ -657,6 +658,15 @@ function SpellSaveValue({ definition, edit, api, item, c, id }: SpellField) {
   );
 }
 
+/** An item's own THIS OR HIGHER for a critical, a number or a formula; blank, the game's. */
+function ItemCritical({ definition, edit, api, item, id }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; id: string }) {
+  const box = useFormulaBox({
+    definition, api, kind: 'formula', value: item.critical ?? '', id, onChange: (text) => edit(withItemCritical(definition, item.id, text)),
+    label: `${item.label || item.id} critical on`, placeholder: `the game's: ${criticalOf(definition).at.trim() || CRITICAL_START.at}`, maxLength: CRITICAL_TEXT, inputStyle: { ...input, width: '100%' },
+  });
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, maxWidth: 420 }}>{box.field}{box.help}</div>;
+}
+
 /** An item's TYPE and a field for each of its type's columns, as rows of the item's grid of names beside fields. */
 export function ItemValues({ definition, edit, api, item, inline }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; inline?: InlineItem }) {
   const types = itemTypes(definition);
@@ -681,6 +691,11 @@ export function ItemValues({ definition, edit, api, item, inline }: Props & { ap
         <ItemAttacks type={type} attacks={item.attacks} id={id('attacks')} style={input} onChange={(attacks) => edit(withItemAttacks(definition, item.id, attacks))} />
         <FieldName beside htmlFor={id('animation')} hint={HINTS['items.animation']} style={small}>ANIMATION</FieldName>
         <AnimationPicker definition={definition} type={type} item={item} name={item.label.trim() || item.id} id={id('animation')} style={input} onChange={(animation) => edit(withItemAnimation(definition, item.id, animation))} />
+        {/* Read only where the game's critical is a face; shown too where one was left, to be cleared. */}
+        {(itemsSay(definition) || item.critical !== undefined) && <>
+          <FieldName beside htmlFor={id('critical')} hint={HINTS['items.critical']} style={small}>CRITICAL ON</FieldName>
+          <ItemCritical key={item.id} definition={definition} edit={edit} api={api} item={item} id={id('critical')} />
+        </>}
       </>}
       {/* Its type's PRICE column is the PRICE above (8a7a3b1), so it isn't listed again. */}
       {type.columns.filter((c) => !ownTypes(definition) || c.id !== priceColumnOf(definition, item)?.id).map((c) => (

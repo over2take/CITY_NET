@@ -14,6 +14,7 @@ vi.mock('../../HealthBar', () => ({ HealthBar: () => <div data-testid="health-ba
 
 import { EnemyRhombus, FriendlyRhombus, PlayerRhombus } from '../Rhombuses';
 import { forgetConditionLists, CONDITIONS_CHANGED_EVENT } from '../../hooks/useConditionList';
+import { sayOver, SAID_MS } from '../../utils/tokenSays';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
 
 /**
@@ -116,6 +117,29 @@ describe('a token\'s condition icons', () => {
     </>);
     await waitFor(() => expect(screen.getAllByTestId('map-conditions')).toHaveLength(3));
     expect(screen.queryAllByTestId('health-bar')).toHaveLength(0);
+  });
+
+  it('CRITICAL in a box like a condition\'s, over all else said of that token alone, gone a moment later', async () => {
+    render(<>
+      <EnemyRhombus location={loc(1, 'enemy_rhombus', [{ id: 'prone' }])} token="" {...common()} isSelected />
+      <FriendlyRhombus location={loc(2, 'friendly_rhombus', [])} token="" userName="vex" {...common()} />
+    </>);
+    await screen.findByTestId('map-conditions');
+    vi.useFakeTimers();
+    try {
+      act(() => sayOver(1, 'CRITICAL'));
+      const word = screen.getByTestId('token-says');
+      expect(word.textContent).toBe('CRITICAL');
+      expect(word.parentElement!.firstElementChild).toBe(word);
+      expect(word.parentElement!.lastElementChild).toBe(screen.getByTestId('map-conditions'));
+      expect(word.style).toMatchObject({ height: '24px', border: '1px solid var(--warning)', background: 'var(--black)' });
+      act(() => { vi.advanceTimersByTime(SAID_MS); });
+      expect(screen.queryByTestId('token-says')).toBeNull();
+      // A token with nothing else said of it says it too.
+      act(() => sayOver(2, 'CRITICAL'));
+      expect(screen.getByTestId('token-says').parentElement!.children).toHaveLength(1);
+      act(() => { vi.advanceTimersByTime(SAID_MS); });
+    } finally { vi.useRealTimers(); }
   });
 
   it('nearest the token its conditions, then its vehicle, its name over both while it is selected; nothing said, nothing drawn', async () => {

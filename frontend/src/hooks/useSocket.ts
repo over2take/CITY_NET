@@ -68,7 +68,7 @@ interface UseSocketOptions {
   onDiceRollBroadcast?: (data: { userName: string; account?: string; quiet?: boolean }) => void;
   /** The attack picked in this window is over: answered, from here or from the sheet's own tab, or lost with the connection. */
   onAttackOver?: () => void;
-  onAttackResult?: (data: { hit: boolean; attackerId: string; attackerName: string; targetId: number; targetName: string; attackType: 'melee' | 'ranged'; animation?: string | null; damageType?: string | null; roll: number; ac: number; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number } }) => void;
+  onAttackResult?: (data: { hit: boolean; critical?: boolean; attackerId: string; attackerName: string; targetId: number; targetName: string; attackType: 'melee' | 'ranged'; animation?: string | null; damageType?: string | null; roll: number; ac: number; attackerPos: { x: number; z: number } | null; attackerToken?: number | null; targetPos: { x: number; z: number } }) => void;
   onMusicState?: (state: any) => void;
   onMusicLoad?: (data: { trackId: number; src: string; name: string }) => void;
   onMusicPlay?: (data: { position: number; timestamp: number }) => void;

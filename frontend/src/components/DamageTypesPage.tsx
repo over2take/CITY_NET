@@ -11,6 +11,7 @@ import { IconLook } from './IconLook';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
+import { CriticalHits } from './CriticalHits';
 
 // The builder's DAMAGE TYPES page (8b1b; approved mockup docs/mockups/damage-pipeline.html, section 1, answered 2026-11-23):
 // what kind of hurt a hit is. At the top, what RESIST, IMMUNE and VULNERABLE mean in this game; below, the starter set with a
@@ -18,7 +19,7 @@ import { ToggleSwitch } from './ToggleSwitch';
 // (what a hit says: "2d6 FIRE DMG"), its picture (a drawn icon, an upload, or a drawing on the 16 x 16 pad), and what it is.
 // What a hit does (8b5b; the mockup's answers 3 and 5): beside each word, what it WORKS OUT AS (HALF, NONE, DOUBLE, WORDS
 // ONLY); under them WORK IT OUT, and APPLY DAMAGE (AUTO, CONFIRM, OFF), each the system's start, a table's to overrule.
-// What it reads and writes is sheets/damageTypes.ts; every change goes through the builder's `edit`.
+// Under them CRITICAL HITS (CriticalHits.tsx). What it reads and writes is sheets/damageTypes.ts; every change goes through the builder's `edit`.
 
 interface Props {
   definition: Definition;
@@ -44,7 +45,7 @@ const APPLY_WORDS = {
 } as const;
 
 /** What RESIST, IMMUNE and VULNERABLE mean in this game, in words, and what each does to a hit; how a hit is taken (8b5b). */
-function Meanings({ definition, edit, published }: Props) {
+function Meanings({ definition, edit, api, published }: Props) {
   const workOut = workOutOf(definition);
   const apply = applyOf(definition);
   const unpublished = unpublishedOf(definition, published);
@@ -88,6 +89,7 @@ function Meanings({ definition, edit, published }: Props) {
         </span>
       </div>
       <p style={{ ...why, fontSize: 11 }}>The words show with a character&apos;s resistances on the HEALTH page. WORK IT OUT and APPLY DAMAGE are where your game starts: a table changes them in the GAME tab&apos;s HOUSE RULES.</p>
+      <CriticalHits definition={definition} edit={edit} api={api} />
     </section>
   );
 }
@@ -151,7 +153,7 @@ export function DamageTypesPage({ definition, edit, api, published }: Props) {
 
   return (
     <div data-testid="damage-page" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Meanings definition={definition} edit={edit} published={published} />
+      <Meanings definition={definition} edit={edit} api={api} published={published} />
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) minmax(0, 1fr)', gap: 16, alignItems: 'start', maxWidth: 1100 }}>
         <div style={{ border: '1px solid var(--dark-green)', display: 'flex', flexDirection: 'column' }}>
           <div style={{ ...row, justifyContent: 'space-between', padding: '6px 10px', borderBottom: '1px solid var(--dark-green)' }}>

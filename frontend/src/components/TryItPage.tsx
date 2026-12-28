@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApplyDamage, Definition, DownKept, systemsApi, TriedHealth, TriedMade, TriedTier } from '../sheets/systemsApi';
-import { targetOf, attackAfter, afterStrike, applyWaiting, dismissWaiting, attackBonusOf, withWaitingBack, settleBack, ATTACK_WORDS, type TryTarget, type AttackStage, type WaitingHit } from '../sheets/tryTarget';
+import { targetOf, aimedWith, attackAfter, afterStrike, applyWaiting, dismissWaiting, attackBonusOf, withWaitingBack, settleBack, ATTACK_WORDS, type TryTarget, type AttackStage, type WaitingHit } from '../sheets/tryTarget';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
 import { fieldsOn } from '../sheets/sheetDesigner';
 import { tierList, settableFields, triedText } from '../sheets/npcs';
@@ -188,6 +188,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     conditions,
     conditionModifiers: table.modifiers,
     onMade: (made) => attackTook(made),
+    rolledWith: () => aimedWith(attackNow.current, targetNow.current),
     // Stress, sanity and the like (2026-12-23): what a point did said in the log, its condition on or off the character.
     onPoints: (points) => { for (const line of points.lines) logged('SHEET', line); if (points.conditions) setConditions(tryConditionsOf(points.conditions)); },
     // Heard by the tray and thrown, in the words the one trying it would be sent.
@@ -437,7 +438,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     const out = attackAfter(attackNow.current, made, aimed, String(played.sheet.name ?? '').trim() || 'SAMPLE');
     setAttack(out.stage);
     if (out.line) logged('ATTACK', out.line);
-    if (!out.strike) return aiming ? { hit: out.stage === 'hit' } : undefined;
+    if (!out.strike) return aiming ? { hit: out.stage !== null } : undefined;
     const { struck, error } = await played.strike({ name: aimed.name, hand: aimed.hand }, out.strike, applyDamage ?? undefined);
     if (!struck) { logged('ATTACK', `NOT TAKEN: ${error}`); return undefined; }
     logged('ATTACK', struck.words);

@@ -306,6 +306,9 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Critical hits, by your game's own rule.** In the System Builder, DAMAGE TYPES has CRITICAL HITS under IN THIS GAME: a critical is A FACE of the die (that or higher) or BEATEN BY how much, either one a number or a formula read on the
+  attacker's sheet, so a feature can change it. It then rolls the damage dice twice, doubles the total, adds the dice's highest, or is only said, by itself, on the next DAMAGE. The die's highest face can always hit and its lowest always
+  miss. A weapon can have its own number (CRITICAL ON, on the ITEMS page and in the ITEMS file). The log and the map say CRITICAL, and TRY IT plays it both ways. It starts at NONE, so games already made play as they did.
 - **THE AVERAGE IS, on the LEVELS page.** Where a level can take the average of its die for health, pick HALF THE DIE (5 on a D10, as it has been) or ROUNDED UP (6 on a D10). Every game stays on HALF THE DIE until its GM changes it. Changing it also
   changes the levels characters took the average for. Rolled levels, and ones the GM set, stay as they are.
 - **The GM picks how each NPC looks on the map.** TOKEN on an NPC's sheet has a color for its token, on the spinning shapes and on photos, and its ring where TOKEN_STYLE is PHOTO. Red and blue are only what enemies and friendlies start with, and RESET puts them back. All the tokens of that sheet have it, and so does a copy of the NPC.

@@ -25,6 +25,7 @@ import { useFrame } from '@react-three/fiber';
 import { drawAttack } from '../../utils/attackDraw';
 import { AttackAnimations, AttackAnimationEntry } from '../AttackAnimations';
 import { DASH, dashOffset } from '../../utils/tokenDash';
+import { saidOver } from '../../utils/tokenSays';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -150,6 +151,16 @@ describe('a hit, drawn over the map (2026-12-22)', () => {
     s.frame(210);
     expect(s.done).toHaveBeenCalledTimes(1);
     expect((window as unknown as { rhombusWiggles: Record<number, number> }).rhombusWiggles[42]).toBe(1420);
+  });
+
+  it('a critical one: the same animation, and CRITICAL said over its target once it lands; a plain one says nothing', () => {
+    const s = stage();
+    s.play({ attackType: 'ranged', critical: true, targetId: 91 }, { attackType: 'ranged', targetId: 92 });
+    s.frame();
+    expect(saidOver(91)).toBeNull();
+    s.frame(10_000);
+    expect([saidOver(91), saidOver(92)]).toEqual(['CRITICAL', null]);
+    expect(s.done).toHaveBeenCalledTimes(2);
   });
 
   it('a built-in game\'s, which says no animation: SLASH in red, SHOT in amber', () => {

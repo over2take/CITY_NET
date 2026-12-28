@@ -1,0 +1,115 @@
+// Critical hits (approved mockup docs/mockups/hits-and-defense.html, section 1, all A, 2026-12-28): what makes an attack's to-hit
+// critical, and what its damage then does. Kept with the damage types, and off until a GM says otherwise:
+//
+//   damage: {
+//     critical: {
+//       is: 'face',            // the die shows AT or higher; or 'beaten': the total beats the defense BY at least; unsaid, no criticals
+//       at: '20 - @keen',      // a number or a formula, read on the attacker's sheet, so a feature can lower it
+//       by: '10',
+//       does: 'twice',         // the damage's dice rolled twice; 'total' doubled; 'highest' added on top; 'say', only said
+//       highest: 'hits',       // the die's highest face always hits; unsaid, it counts as rolled
+//       lowest: 'misses',      // its lowest always misses
+//     },
+//   }
+//
+// One item may say its own AT over the game's (`critical: '19'`, answer 2). The face is the first die's (answer 3). A critical is always a hit.
+// Pure: the socket, TRY IT and the gear's rolls read it.
+
+const { references, parse } = require('./expression');
+const { canAttack } = require('./attackWays');
+
+const IS = ['face', 'beaten'];
+const DOES = ['twice', 'total', 'highest', 'say'];
+/** What each does, as the log says it after CRITICAL DAMAGE. */
+const DOES_WORDS = { twice: ' (DICE TWICE)', total: ' (DOUBLED)', highest: ' (HIGHEST ADDED)', say: '' };
+/** What AT and BY are where a game turns criticals on and leaves them blank. */
+const START = { at: '20', by: '10', does: 'twice' };
+const LOWEST = 'LOWEST FACE';
+const KEYS = new Set(['is', 'at', 'by', 'does', 'highest', 'lowest']);
+const MOST_TEXT = 200;
+
+const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const typed = (v) => typeof v === 'string' && v.trim() !== '';
+
+/** A number or a formula written as text, reading only names the system has. */
+const checkNumber = (value, where, problems, { formula, known, owned }) => {
+  if (typeof value === 'string' && value.length > MOST_TEXT) { problems.push({ where, message: `At most ${MOST_TEXT} characters` }); return; }
+  const before = problems.length;
+  formula(value, where);
+  if (problems.length > before) return;
+  const reads = references(parse(value, () => true));
+  for (const name of reads.fields) if (!known(name)) problems.push({ where, message: `@${name}: no stat or formula is called that` });
+  for (const name of reads.has) if (!owned(name)) problems.push({ where, message: `has(${name}): no option, feature or item is called that` });
+};
+
+/** Problems with a definition's criticals, pushed onto `problems`. */
+const checkCritical = (definition, problems, rules) => {
+  const c = isPlainObject(definition.damage) ? definition.damage.critical : undefined;
+  if (c === undefined) return;
+  const where = 'damage, critical';
+  if (!isPlainObject(c)) { problems.push({ where, message: 'Must say what a critical is' }); return; }
+  for (const key of Object.keys(c)) if (!KEYS.has(key)) problems.push({ where: `${where}, ${key}`, message: 'Not part of a critical' });
+  if (c.is !== undefined && !IS.includes(c.is)) problems.push({ where: `${where}, is`, message: 'face, beaten, or nothing for no criticals' });
+  if (c.does !== undefined && !DOES.includes(c.does)) problems.push({ where: `${where}, does`, message: 'twice, total, highest or say' });
+  if (c.highest !== undefined && c.highest !== 'hits') problems.push({ where: `${where}, highest`, message: 'hits, or nothing' });
+  if (c.lowest !== undefined && c.lowest !== 'misses') problems.push({ where: `${where}, lowest`, message: 'misses, or nothing' });
+  for (const key of ['at', 'by']) if (c[key] !== undefined) checkNumber(c[key], `${where}, ${key}`, problems, rules);
+};
+
+/** What the system says of criticals, whole; null where it says nothing, so an attack counts its total alone. */
+const criticalOf = (definition) => {
+  const c = definition && isPlainObject(definition.damage) ? definition.damage.critical : undefined;
+  if (!isPlainObject(c)) return null;
+  const is = IS.includes(c.is) ? c.is : null;
+  const highest = c.highest === 'hits';
+  const lowest = c.lowest === 'misses';
+  if (!is && !highest && !lowest) return null;
+  return { is, at: typed(c.at) ? c.at : START.at, by: typed(c.by) ? c.by : START.by, does: DOES.includes(c.does) ? c.does : START.does, highest, lowest };
+};
+
+/** Whether an item's own THIS OR HIGHER is read: only where the game's critical is a face. */
+const itemsSay = (definition) => { const rule = criticalOf(definition); return !!rule && rule.is === 'face'; };
+
+/** The ITEMS file's column for an item's own: in a game whose critical is a face, for a type that attacks with no column of the name. */
+const CRITICAL = 'critical';
+const criticalHeads = (definition, type) => (itemsSay(definition) && canAttack(type)
+  && !type.columns.some((c) => String(c.label || c.id).trim().toLowerCase() === CRITICAL) ? [CRITICAL] : []);
+/** An item with a CRITICAL cell written on it: a blank leaves it, - clears it. Gives the change, as the importer says it, or null. */
+const writeCritical = (item, text) => {
+  const to = String(text ?? '').trim();
+  const from = item.critical ?? '';
+  if (!to || (to === '-' ? '' : to) === from) return null;
+  if (to === '-') delete item.critical; else item.critical = to;
+  return { part: CRITICAL, from, to: item.critical ?? '' };
+};
+
+/** The system's criticals as an attacker with `data` makes them, `item` over the game's AT: AT and BY worked out; null with none. */
+const criticalFor = (definition, data, item = null) => {
+  const rule = criticalOf(definition);
+  if (!rule) return null;
+  // Asked for here: choices.js checks a definition with this file.
+  const { valueOn } = require('./choices');
+  const at = item && typed(item.critical) ? item.critical : rule.at;
+  return { ...rule, at: valueOn(definition, data, at), by: valueOn(definition, data, rule.by) };
+};
+
+/**
+ * A to-hit's `total` against a defense, its first die showing `face` of `sides`: { hit, critical, because }. `because` is LOWEST FACE
+ * whenever that is why it missed, whatever the total, so it gives nothing away; and HIGHEST FACE where only that made it hit, which
+ * says the total fell short, so is the GM's to read. With no `rule` (criticalFor), the total alone, as ever.
+ */
+const judgeHit = (rule, { total, against, face, sides }) => {
+  const beats = total >= against;
+  if (!rule) return { hit: beats, critical: false, because: null };
+  const top = rule.highest && Number.isInteger(face) && face === sides;
+  const bottom = rule.lowest && face === 1;
+  const hit = top || (beats && !bottom);
+  const critical = hit && ((rule.is === 'face' && rule.at !== null && Number.isInteger(face) && face >= rule.at)
+    || (rule.is === 'beaten' && rule.by !== null && total - against >= rule.by));
+  return { hit, critical, because: bottom ? LOWEST : top && !beats ? 'HIGHEST FACE' : null };
+};
+
+/** HIT, MISS or CRITICAL, as everyone is told. */
+const verdictOf = (judged) => (judged.critical ? 'CRITICAL' : judged.hit ? 'HIT' : 'MISS');
+
+module.exports = { CRITICAL, criticalHeads, writeCritical, LOWEST, IS, DOES, DOES_WORDS, START, checkCritical, checkNumber, criticalOf, itemsSay, criticalFor, judgeHit, verdictOf };
