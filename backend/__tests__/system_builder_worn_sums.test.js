@@ -11,7 +11,7 @@ const require_ = createRequire(import.meta.url);
 const { wornNamesOf, wornSumsOf } = require_('../systemBuilder/wornSums');
 const { checkDefinition } = require_('../systemBuilder/definition');
 const { metaOf } = require_('../systemBuilder/runtime');
-const { namesOf, valueOn } = require_('../systemBuilder/choices');
+const { namesOf, valueOn, overlayOf } = require_('../systemBuilder/choices');
 const { WORN_KEY } = require_('../systemBuilder/items');
 
 const ARMORED = {
@@ -57,6 +57,29 @@ describe('the names', () => {
     const levelled = { ...ARMORED, choices: [{ id: 'paths', one: 'Path', many: 'Paths', levelled: true, options: [{ id: 'armor', label: 'Armor path', features: [] }] }],
       items: { ...ARMORED.items, types: [...ARMORED.items.types.slice(0, 1).map((t) => ({ ...t, columns: [...t.columns, { id: 'level', label: 'LEVEL', kind: 'number' }] })), ARMORED.items.types[1]] } };
     expect(checkDefinition(levelled).problems).toContainEqual({ where: 'type armor, column level', message: '@armor_level is what the worn ARMOR\'s LEVEL add up to: a stat, formula or level has this name' });
+  });
+});
+
+describe('a bonus that reads it', () => {
+  const paths = (modifiers) => [{ id: 'paths', one: 'Path', many: 'Paths', levelled: true, options: [{ id: 'runner', label: 'Runner', features: [{ id: 'light_feet', label: 'Light Feet', modifiers }] }] }];
+  const held = { _choices: { paths: [{ option: 'runner', level: 3 }] }, agi: 2 };
+  const agiOf = (definition, data) => overlayOf(definition, { ...held, ...data }).sheet.agi;
+
+  it('a feature\'s counts what is worn, on a stat and on a formula', () => {
+    const bare = { ...ARMORED, choices: paths([{ target: 'agi', amount: 'if(@armor_defense > 0, 0, 10)' }, { target: 'ac', amount: '@armor_weight + @runner_level' }]) };
+    expect(checkDefinition(bare).problems).toEqual([]);
+    expect(agiOf(bare, sheet([line('Plate')]))).toBe(12);
+    expect(agiOf(bare, sheet([line('Plate')], 'plate'))).toBe(2);
+    expect(overlayOf(bare, { ...held, ...sheet([line('Plate')], 'plate') }).add.ac).toBe(43);
+  });
+
+  it('what is carried too, and a condition\'s as well', () => {
+    const laden = { ...ARMORED, items: { ...ARMORED.items, encumbrance: { column: 'weight', unit: 'LB', capacity: '100' } }, choices: paths([{ target: 'agi', amount: 'if(@carried > 30, 0, 5)' }]),
+      conditions: { exposed: { name: 'Exposed', applied: true, modifiers: [{ target: 'ac', amount: '0 - @armor_defense' }] } } };
+    expect(checkDefinition(laden).problems).toEqual([]);
+    expect(agiOf(laden, sheet([line('Leather Jacket')]))).toBe(7);
+    expect(agiOf(laden, sheet([line('Plate')]))).toBe(2);
+    expect(overlayOf(laden, { ...held, ...sheet([line('Plate')], 'plate'), _conditions_applied: ['exposed'] }).add.ac).toBe(-5);
   });
 });
 

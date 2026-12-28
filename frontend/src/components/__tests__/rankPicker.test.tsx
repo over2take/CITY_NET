@@ -46,4 +46,13 @@ describe('the rank picker', () => {
     // Only the ranked stat has a worth beside it.
     expect(screen.getAllByTestId(/^worth-/).map((w) => w.getAttribute('data-testid'))).toEqual(['worth-athletics']);
   });
+
+  it('raised by a feature, the rank it is at by name, not its step\'s number; a plain number still by its number', () => {
+    const plain = { id: 'might', label: 'Might', type: 'number' };
+    const game = { ...RENDER, choices: [{ id: 'classes', one: 'Class', many: 'Classes', options: [] }], sheet: { sections: [{ ...RENDER.sheet.sections[0], layout: 'grid', fields: [...RENDER.sheet.sections[0].fields, plain] }] } };
+    render(<SheetRenderer template={templateFromRender(game as never)} readOnly={false} onFieldChange={() => {}}
+      data={{ athletics_rank: '0', athletics: 3, might: 2, _worked: { from: { athletics_rank: [{ feature: 'Guard Training', amount: 1 }], might: [{ feature: 'Strong', amount: 1 }] } } } as never} />);
+    expect(screen.getByTitle('UNTRAINED → TRAINED (Guard Training +1)').textContent).toBe('TRAINED');
+    expect(screen.getByTitle('2 → 3 (Strong +1)').textContent).toBe('3');
+  });
 });

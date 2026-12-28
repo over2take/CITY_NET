@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Boxes on the STATS tab with long names or ranks can be read.** A bonus no longer lies over a long name such as Constitution, a rank to pick is shown in full, and a rank a feature raised says its name (PROFICIENT) rather than a number. On the
+  CHARACTER tab, a feature that raises many stats keeps its line inside its card.
+- **A bonus can read what a character is wearing or carrying.** In the System Builder, a feature or condition whose amount named a worn item's column or what is carried, such as "+10 speed with no armor on", always read 0 there and nothing said so. It now
+  follows what is worn, as formulas already did.
 - **A stat's modifier is found however its formula is written.** A roll adding @this_mod or @tie_mod only found one that goes through a table, such as `mod(@str)`, and quietly added 0 for one worked out, such as `floor((@str - 10) / 2)`. With no
   table one, it now takes the formula named after the stat, `str_mod` for `str`, as long as it reads that stat alone.
 - **An NPC's picture reaches everyone's map at once.** Putting a sheet on a token, taking it off, and turning SHADOW on or off waited for something else on the map to change, so players could go on being sent a face the GM had just hidden.

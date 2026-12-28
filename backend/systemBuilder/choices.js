@@ -902,8 +902,10 @@ const overlayOf = (definition, data, { lasting = false } = {}) => {
   const own = (o, name) => Object.prototype.hasOwnProperty.call(o, name);
   const tables = tablesOf(isPlainObject(definition.lookups) ? definition.lookups : undefined);
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  // What is worn, summed by column (8a5b), @armor_defense; and what is carried (8a5a), @carried: CAN CARRY (@capacity) is a formula among the others.
+  const onThem = { ...wornSumsOf(definition, sheet), ...(encumbranceOf(definition) ? { [CARRIED]: carriedOf(definition, sheet) } : {}) };
   const env = {
-    field: (name) => (own(levels, name) ? levels[name] : own(owned, name) ? owned[name] : num(sheet[name])),
+    field: (name) => (own(levels, name) ? levels[name] : own(owned, name) ? owned[name] : own(onThem, name) ? onThem[name] : num(sheet[name])),
     rule: (name) => ruleValue(name, sheet),
     table: (name, x) => lookupIn(own(tables, name) ? tables[name] : [], x),
   };
@@ -965,11 +967,7 @@ const overlayOf = (definition, data, { lasting = false } = {}) => {
       if (s.way === 'add') b.adds.push(line); else (b[s.way] || (b[s.way] = [])).push(line);
     }
   }
-  const over = { ...levels, ...owned };
-  // What is carried (8a5a), read as @carried: CAN CARRY (@capacity) is a formula among the others.
-  if (encumbranceOf(definition)) over[CARRIED] = carriedOf(definition, sheet);
-  // What is worn, summed by column (8a5b): @armor_defense.
-  for (const [name, sum] of Object.entries(wornSumsOf(definition, sheet))) if (!own(over, name)) over[name] = sum;
+  const over = { ...onThem, ...levels, ...owned };
   const add = {};
   const bonus = {};
   const from = {};
