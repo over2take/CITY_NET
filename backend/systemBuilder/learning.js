@@ -14,7 +14,7 @@
 // Pure: the sheet as stored the only thing trusted. pickAction (picking.js) hands these on; the sheet is told each feature's
 // learning by workedOf (choices.js), for the picker at creation and LEVEL UP (9d4b).
 
-const { unlockedOf, picksOf, valueOn, PICKS_KEY } = require('./choices');
+const { unlockedOf, picksOf, readerOn, PICKS_KEY } = require('./choices');
 const { itemsOf, spellOf, carriedNames, carriedIn, gearNames, WORN_KEY } = require('./items');
 const { lineIsItem } = require('./itemTypes');
 const { creatingNow } = require('./creation');
@@ -45,6 +45,7 @@ const withLines = (data, rows) => ({ ...data, inventory: Array.isArray(data.inve
  */
 const learningsOf = (definition, data) => {
   const kept = learnedOf(data);
+  const read = readerOn(definition, data);
   return unlockedOf(picksOf(definition, data)).flatMap(({ feature, option, list: from }) => {
     const learns = learnsOf(feature);
     if (!learns) return [];
@@ -53,8 +54,8 @@ const learningsOf = (definition, data) => {
     let most = null;
     if (Number.isInteger(learns.most)) most = learns.most;
     else if (typeof learns.most === 'string') {
-      const v = valueOn(definition, data, learns.most);
-      // valueOn gives a finite number or null. Never below its lowest level: that much it always teaches.
+      const v = read(learns.most);
+      // It gives a finite number or null. Never below its lowest level: that much it always teaches.
       most = typeof v === 'number' ? Math.max(learns.least, Math.floor(v)) : learns.least;
     }
     if (learns.all) {

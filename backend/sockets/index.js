@@ -1764,7 +1764,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // The GM's batch, as their typing above (9d2a fix): a stat changed on a new character's step is theirs.
             if (gm && !payload.replace) Object.assign(data, withGmSet(customSystems.definitionOf(system), data, allowed.filter(([k, v]) => existing[k] !== v).map(([k]) => k)));
             allowed.forEach(([k, v]) => { data[k] = v; });
-            allowed.forEach(([k]) => sheetTemplates.applyDerived(system, data, k));
+            sheetTemplates.applyDerivedAll(system, data, allowed.map(([k]) => k));
             if (cyber) data[cyberware.FIELD] = cyber;
             // A custom system's upload is the whole character (7c6), but for the inventory, which it adds to.
             if (definition && payload.replace) {
@@ -2645,7 +2645,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
        */
       const withDerivedPatch = (system, patch) => (current) => {
         const next = { ...current, ...patch };
-        Object.keys(patch).forEach((k) => sheetTemplates.applyDerived(system, next, k));
+        sheetTemplates.applyDerivedAll(system, next, Object.keys(patch));
         return next;
       };
 

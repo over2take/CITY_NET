@@ -127,7 +127,7 @@ const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
 const { partOn } = require('./parts');
 const { currenciesOf } = require('./currencies');
-const { checkItems, itemsOf, hasItems, itemsHeld, slotsOf, installsOf, workingFeatures, itemsOwned, itemsShown } = require('./items');
+const { checkItems, itemsOf, hasItems, itemsHeld, slotsOf, installsOf, workingItems, workingFeatures, itemsOwned, itemsShown } = require('./items');
 const { stepFieldsOf, stepFieldOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
 const { canHeal, healsOf, howOf, checkFeatureHealing } = require('./healing');
@@ -911,7 +911,8 @@ const overlayOf = (definition, data, { lasting = false } = {}) => {
   const picks = picksOf(definition, sheet);
   const levels = levelsOf(definition, picks);
   // What the picks hold, and the items working (7e3).
-  const owned = { ...ownedBy(picks), ...itemsOwned(definition, sheet) };
+  const working = workingItems(definition, sheet);
+  const owned = { ...ownedBy(picks), ...itemsOwned(definition, sheet, working) };
   const own = (o, name) => Object.prototype.hasOwnProperty.call(o, name);
   const tables = tablesOf(isPlainObject(definition.lookups) ? definition.lookups : undefined);
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -935,7 +936,7 @@ const overlayOf = (definition, data, { lasting = false } = {}) => {
     // An item's bonus is named by the item (7e3): Ring of Constitution +2.
     b[least ? 'least' : 'adds'].push({ feature: item ? item.label || item.id : feature.label || feature.id, amount, ...(cap === null ? {} : { cap }) });
   };
-  for (const { feature, item = null } of [...unlockedOf(picks), ...(lasting ? [] : workingFeatures(definition, sheet))]) {
+  for (const { feature, item = null } of [...unlockedOf(picks), ...(lasting ? [] : workingFeatures(definition, sheet, working))]) {
     // An INCREASE as it was spent (7d6b), on the stats it raises.
     const inc = own(increases, feature.id) ? increaseOf(definition, feature) : null;
     // A pick taken instead (7d6c): the points don't count.
@@ -1054,9 +1055,20 @@ const roomOf = (definition, sheet, inc) => {
  * Formula text worked out on the sheet as it reads now: stats with their modifiers, the levels, and
  * formulas as last saved. Null when it can't be (it never happens to a published system's).
  */
-const valueOn = (definition, data, text) => {
-  if (typeof text !== 'string') return null;
-  const sheet = effectiveData(definition, data);
+const valueOn = (definition, data, text) => (typeof text === 'string' ? valueFrom(definition, effectiveData(definition, data), text) : null);
+/**
+ * `valueOn` for many formulas on one sheet: the character is worked out once, at the first. Every option of every list asking anew took
+ * most of a second a save in a large game (2026-12-28). Only while the sheet isn't changed in between.
+ */
+const readerOn = (definition, data) => {
+  let sheet = null;
+  return (text) => {
+    if (typeof text !== 'string') return null;
+    if (sheet === null) sheet = effectiveData(definition, data);
+    return valueFrom(definition, sheet, text);
+  };
+};
+const valueFrom = (definition, sheet, text) => {
   const own = (o, name) => Object.prototype.hasOwnProperty.call(o, name);
   const tables = tablesOf(isPlainObject(definition.lookups) ? definition.lookups : undefined);
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -1070,10 +1082,10 @@ const valueOn = (definition, data, text) => {
   } catch { return null; }
 };
 
-/** Whether a character meets an option's requirement: one with none always does. */
-const meets = (definition, data, option) => {
+/** Whether a character meets an option's requirement: one with none always does. `read` where many are asked (readerOn). */
+const meets = (definition, data, option, read = readerOn(definition, data)) => {
   if (!isPlainObject(option) || typeof option.requires !== 'string' || !option.requires.trim()) return true;
-  const v = valueOn(definition, data, option.requires);
+  const v = read(option.requires);
   return v === null || v !== 0;
 };
 
@@ -1112,8 +1124,9 @@ const needsText = (definition, text) => {
 /** Each unlocked feature, and each working item's (7e3), with uses: how many it has (its count worked out), how many are spent, and its rest. */
 const usesOf = (definition, data) => {
   const stored = isPlainObject(data) && isPlainObject(data[USES_KEY]) ? data[USES_KEY] : {};
+  const read = readerOn(definition, data);
   return [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)].filter(({ feature }) => isPlainObject(feature.uses)).map(({ feature }) => {
-    const max = Math.max(0, Math.floor(valueOn(definition, data, feature.uses.count) ?? 0));
+    const max = Math.max(0, Math.floor(read(feature.uses.count) ?? 0));
     const had = Object.prototype.hasOwnProperty.call(stored, feature.id) ? Number(stored[feature.id]) : 0;
     const spent = Math.max(0, Math.min(max, Number.isInteger(had) ? had : 0));
     return { feature, max, spent, refill: typeof feature.uses.refill === 'string' ? feature.uses.refill : null };
@@ -1135,7 +1148,8 @@ const poolsOf = (definition, data) => {
   const has = ({ feature }) => isPlainObject(feature.pool) && SHAPES.includes(feature.pool.shape) && typeof feature.pool.name === 'string' && feature.pool.name.trim();
   // Whose it is (9d6e1b2): the class (an option of a list) that gave it, so a spell rolls with its own class's SPELL HIT;
   // an item's has none.
-  const worked = ({ feature, option }) => ({ ...poolWorked(feature, stored, (text) => valueOn(definition, data, text)),
+  const read = readerOn(definition, data);
+  const worked = ({ feature, option }) => ({ ...poolWorked(feature, stored, read),
     ...(option ? { class: option.id, class_name: typeof option.label === 'string' && option.label.trim() ? option.label.trim() : option.id } : {}) });
   // A subclass's pool is its class's: the pick whose feature opened it, up to one picked on its own.
   const rootOf = (p) => { let at = p; for (let n = 0; at && at.from && n < LIMITS.lists; n += 1) { const { from } = at; at = picks.find((q) => list(q.option.features).some((f) => f && f.id === from)); } return at; };
@@ -1176,8 +1190,9 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
   const taken = new Set(held.map((p) => p.option.id));
   const kits = kitsNeedingOf(definition);
   const pools = poolsOf(definition, data);
+  const read = readerOn(definition, data);
   return {
-    ...(kits.length ? { kitsUnmet: kits.filter((k) => !meets(definition, data, k)).map((k) => k.id) } : {}),
+    ...(kits.length ? { kitsUnmet: kits.filter((k) => !meets(definition, data, k, read)).map((k) => k.id) } : {}),
     picks: held.map((p) => ({ list: p.list.id, option: p.option.id, ...(p.level === null ? {} : { level: p.level }),
       ...(p.from ? { from: p.from } : {}), ...(p.active ? {} : { waiting: true }), ...(p.locked ? { locked: true } : {}), ...(p.roll === undefined ? {} : { roll: p.roll }),
       ...(p.bought === undefined ? {} : { bought: p.bought }) })),
@@ -1218,9 +1233,9 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
       }).map((f) => f.id);
       return open.length ? { increasesOpen: open } : {};
     })(),
-    unmet: choicesOf(definition).flatMap((c) => optionsOf(c).filter((o) => !taken.has(o.id) && !meets(definition, data, o)).map((o) => o.id)),
+    unmet: choicesOf(definition).flatMap((c) => optionsOf(c).filter((o) => !taken.has(o.id) && !meets(definition, data, o, read)).map((o) => o.id)),
     // 7e3: each carried item's state and each slot's count, for the sheet's gear.
-    ...(hasItems(definition) ? withSpellsSaid(definition, data, pools, itemsShown(definition, data, (text) => valueOn(definition, data, text), pools)) : {}),
+    ...(hasItems(definition) ? withSpellsSaid(definition, data, pools, itemsShown(definition, data, read, pools)) : {}),
   };
 };
 
@@ -1375,6 +1390,6 @@ const itemsRenderedOf = (definition) => {
 module.exports = {
   LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, lastingData, roomOf, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
-  capOf, valueOn, meets, namesOf, needsText, usesOf, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
+  capOf, valueOn, readerOn, meets, namesOf, needsText, usesOf, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
   MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,
 };

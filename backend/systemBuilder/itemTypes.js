@@ -117,8 +117,22 @@ const itemsKnown = (definition) => {
     .map((i) => ({ id: i.id, label: typeof i.label === 'string' && i.label.trim() ? i.label.trim() : i.id }));
 };
 
-/** The system's types, those well formed enough to read, each with its columns; GEAR where it makes none. */
+/**
+ * The types worked out for each definition, kept while its types, items and lists are the ones they were read from. Asked for by
+ * every item of a sheet, and reading every item each time, a game of 450 took seconds to save a sheet (2026-12-28).
+ */
+const typesFor = new WeakMap();
+/** The system's types, those well formed enough to read, each with its columns; GEAR where it makes none. Shared: never changed. */
 const typesOf = (definition) => {
+  if (!isPlainObject(definition)) return [GEAR];
+  const { types, list: items } = isPlainObject(definition.items) ? definition.items : {};
+  const kept = typesFor.get(definition);
+  if (kept && kept.types === types && kept.items === items && kept.choices === definition.choices) return kept.made;
+  const made = typesMade(definition);
+  typesFor.set(definition, { types, items, choices: definition.choices, made });
+  return made;
+};
+const typesMade = (definition) => {
   // A CLASSES column read with the game's classes (9d3a), and ITEMS NEEDED with its items (9d6d), to be checked and named.
   const classes = classesOf(definition);
   const items = itemsKnown(definition);

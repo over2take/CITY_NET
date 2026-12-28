@@ -248,9 +248,9 @@ const spellOf = (definition, item) => {
   return { id: item.id, type, level, classes, slot: level > 0 && typeof type.prepared === 'string' ? type.prepared : null };
 };
 
-/** The line of a sheet's gear an item is (itemTypes.js lineIsItem: renamed, or by its name): the first carried, else the first. */
-const heldLine = (data, item) => {
-  const named = linesOf(data).filter((l) => lineIsItem(l, item));
+/** The line of a sheet's gear an item is (itemTypes.js lineIsItem: renamed, or by its name): the first carried, else the first. `lines` read once where many items are asked of. */
+const heldLine = (data, item, lines = linesOf(data)) => {
+  const named = lines.filter((l) => lineIsItem(l, item));
   return named.find((l) => l.carry === 'readied' || l.carry === 'stowed') || named[0];
 };
 /**
@@ -258,8 +258,8 @@ const heldLine = (data, item) => {
  * values with those their line made its own, where the line is of its type and a value fits. What a cast, PREPARE and the pools read, so
  * a spell made 2nd level is cast, and paid for, as one.
  */
-const heldItem = (definition, data, item) => {
-  const line = heldLine(data, item);
+const heldItem = (definition, data, item, lines = undefined) => {
+  const line = heldLine(data, item, lines);
   if (!line || !isPlainObject(line.values)) return item;
   const type = typeNamed(definition, item.type);
   if ((typesOf(definition).find((t) => t.id === line.type) || type).id !== type.id) return item;
@@ -332,13 +332,14 @@ const itemsHeld = (definition, data) => [...itemsOf(definition), ...ownSpells(de
 /** How many of a slot are used: each carried item attuned to it, and (9d3a2) each spell prepared in it, not one ALWAYS PREPARED (9d4b3). */
 const slotUsed = (definition, data, slotId, names = carriedNames(data)) => {
   const granted = grantedOf(definition, data);
-  return itemsHeld(definition, data).filter((i) => (i.needs === slotId || (spellOf(definition, heldItem(definition, data, i)) || {}).slot === slotId) && carriedIn(names, i) && stateOf(data, i.id).attuned && !granted.has(i.id)).length;
+  const lines = linesOf(data);
+  return itemsHeld(definition, data).filter((i) => carriedIn(names, i) && (i.needs === slotId || (spellOf(definition, heldItem(definition, data, i, lines)) || {}).slot === slotId) && stateOf(data, i.id).attuned && !granted.has(i.id)).length;
 };
 
 /** Whether an item works: carried, and as it needs, worn or worn and attuned; a spell (9d3a2), ready or prepared. */
-const works = (item, names, data, gear = null, installed = false, definition = null) => {
-  const spell = definition ? spellOf(definition, heldItem(definition, data, item)) : null;
-  if (spell) return carriedIn(names, item) && (alwaysReady(definition, data, spell) || stateOf(data, item.id).attuned);
+const works = (item, names, data, gear = null, installed = false, definition = null, lines = undefined) => {
+  // Whether it is carried first: as this character has it is read off their gear, and a game has hundreds of spells they don't.
+  if (definition && CASTS.includes(typeNamed(definition, item.type).cast)) return carriedIn(names, item) && (alwaysReady(definition, data, spellOf(definition, heldItem(definition, data, item, lines))) || stateOf(data, item.id).attuned);
   // Installed (7e4): while it is, and a line of its name is in the gear, wherever.
   if (installed) return stateOf(data, item.id).installed && carriedIn(gear || gearNames(data), item);
   if (!carriedIn(names, item)) return false;
@@ -351,7 +352,8 @@ const works = (item, names, data, gear = null, installed = false, definition = n
 const workingItems = (definition, data) => {
   const names = carriedNames(data);
   const gear = gearNames(data);
-  return itemsOf(definition).filter((i) => works(i, names, data, gear, !!installOf(definition, i), definition));
+  const lines = linesOf(data);
+  return itemsOf(definition).filter((i) => works(i, names, data, gear, !!installOf(definition, i), definition, lines));
 };
 
 /** An installed item's cost as one of its features' modifiers (7e4): on what it costs against, named by the item. */
@@ -362,14 +364,14 @@ const costFeature = (definition, item) => {
 };
 
 /** The features of the items working: [{ feature, item }], counted as unlocked features are (choices.js). */
-const workingFeatures = (definition, data) => workingItems(definition, data)
+const workingFeatures = (definition, data, working = workingItems(definition, data)) => working
   .flatMap((item) => [...list(item.features).filter((f) => isPlainObject(f) && typeof f.id === 'string'), ...(costFeature(definition, item) ? [costFeature(definition, item)] : [])]
     .map((feature) => ({ feature, item })));
 
 /** What has() reads of the items: has:<id> for each item working and each of its features. */
-const itemsOwned = (definition, data) => {
+const itemsOwned = (definition, data, working = workingItems(definition, data)) => {
   const owned = {};
-  for (const item of workingItems(definition, data)) {
+  for (const item of working) {
     owned[`has:${item.id}`] = 1;
     for (const f of list(item.features)) if (isPlainObject(f) && typeof f.id === 'string') owned[`has:${f.id}`] = 1;
   }
@@ -381,13 +383,14 @@ const itemsShown = (definition, data, readValue = () => null, pools = null) => {
   const names = carriedNames(data);
   const gear = gearNames(data);
   const installs = installsOf(definition);
+  const lines = linesOf(data);
   return {
     // A carried item, or one installed with its line anywhere in the gear.
     items: itemsHeld(definition, data).filter((i) => carriedIn(names, i) || (installOf(definition, i) && carriedIn(gear, i))).map((i) => {
       const s = stateOf(data, i.id);
       const installed = !!installOf(definition, i);
       // A spell (9d3a2): needs the slot it is prepared in, or nothing (carried), and says so where it is always ready.
-      const held = heldItem(definition, data, i);
+      const held = heldItem(definition, data, i, lines);
       const spell = spellOf(definition, held);
       if (spell) {
         const ready = alwaysReady(definition, data, spell);
@@ -395,7 +398,7 @@ const itemsShown = (definition, data, readValue = () => null, pools = null) => {
         // Too high for any pool the character has (9d3d): shown, marked, only the GM prepares it.
         const high = !!pools && !inReach(pools, spell.level, costOf(held));
         return { id: i.id, needs: ready ? 'carried' : spell.slot, spell: true, ...(ready ? { ready: true } : {}), ...(granted ? { granted } : {}), ...(s.attuned && !ready ? { attuned: true } : {}), ...(high ? { high: true } : {}),
-          ...(works(i, names, data, gear, false, definition) ? { working: true } : {}) };
+          ...(works(i, names, data, gear, false, definition, lines) ? { working: true } : {}) };
       }
       return { id: i.id, needs: i.needs || 'worn', ...(s.worn && !installed ? { worn: true } : {}), ...(s.attuned && !installed ? { attuned: true } : {}),
         ...(s.installed && installed ? { installed: true } : {}), ...(works(i, names, data, gear, installed) ? { working: true } : {}) };
