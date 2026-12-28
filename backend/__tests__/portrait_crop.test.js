@@ -55,7 +55,7 @@ describe('a crop', () => {
   });
   it('names its cut-out file, and the ring its color', () => {
     expect([cutOf(null), cutOf('{'), cutOf('{}'), cutOf('{"cut":"/a.png"}')]).toEqual([null, null, null, '/a.png']);
-    expect([null, { shape: 'rhombus', color: '#ff4fd8' }, { shape: 'rhombus' }, { shape: 'enemy_rhombus', color: '#fff' }, { shape: 'friendly_rhombus', color: '#fff' }].map(ringColor))
+    expect([null, { shape: 'rhombus', color: '#ff4fd8' }, { shape: 'rhombus' }, { shape: 'enemy_rhombus', color: '#fff' }, { shape: 'friendly_rhombus', color: '#fff' }].map((t) => ringColor(t)))
       .toEqual([null, '#ff4fd8', null, '#ff0000', '#00ccff']);
   });
 });

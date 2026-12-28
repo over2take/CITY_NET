@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct } from './helpers';
+import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, equipAndAct, clearMap, openNpc } from './helpers';
 
 // The to-hit from the sheet (the user, 2026-12-01: "I attack as me and roll the HIT option on the sheet but it remains"). A player
 // picks ATTACK on an NPC (AC 0), then rolls their Cleaver's HIT from ACTIONS (1d20 + 30) instead of DICE_ROLLER's d20: the attack is
@@ -7,20 +7,12 @@ import { signInAsPlayer, gmToken, runningSystem, approvedPlayer, asGm, sheetTab,
 
 const SETTINGS = ['apply_damage', 'work_out_resistances', 'hit_totals_gm_only'];
 
-const openToken = async (page: Page, name: string) => {
-  const list = page.locator('.quick-access-panel');
-  await expect(async () => {
-    if (!(await list.isVisible())) await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-    await expect(list).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
-  if (!(await list.getByText(name, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(name, { exact: true }).click();
-};
 
 test("a player answers their ATTACK with their weapon's HIT from ACTIONS: the attack resolves, HIT said, the DAMAGE reaches the NPC", async ({ page, request }, info) => {
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Cleavefall${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
@@ -34,7 +26,7 @@ test("a player answers their ATTACK with their weapon's HIT from ACTIONS: the at
   const player = { username: `e2e_cleaver${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
   const rat = `Bilge Rat${again}`;
-  const token = { name: rat, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 };
+  const token = { name: rat, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 125, width: 1, height: 1, depth: 1 };
   const id = (await asGm(request, gm, 'post', '/api/locations', { ...token, hp_current: 20, hp_max: 20, hp_temp: 0 })).data[0].id as number;
   await asGm(request, gm, 'put', `/api/locations/${id}`, { ...token, melee_ac: 0, ranged_ac: 0 });
   const hp = async () => (await asGm(request, gm, 'get', '/api/locations') as { id: number; hp_current: number }[]).find((l) => l.id === id)?.hp_current;
@@ -57,7 +49,7 @@ test("a player answers their ATTACK with their weapon's HIT from ACTIONS: the at
   await expect(sheetWindow).toHaveCount(0);
 
   // ATTACK on the NPC, one button in a game made in the builder: the attack waits for its roll.
-  await openToken(page, rat);
+  await openNpc(page, rat);
   await expect(page.getByRole('button', { name: /MELEE|RANGED/ })).toHaveCount(0);
   await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
@@ -83,6 +75,7 @@ test("the sheet in its own tab: its HIT answers the ATTACK picked on the map, it
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Tabcleave${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
@@ -96,7 +89,7 @@ test("the sheet in its own tab: its HIT answers the ATTACK picked on the map, it
   const player = { username: `e2e_gaffer${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
   const eel = `Lock Eel${again}`;
-  const token = { name: eel, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 };
+  const token = { name: eel, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 125, width: 1, height: 1, depth: 1 };
   const id = (await asGm(request, gm, 'post', '/api/locations', { ...token, hp_current: 20, hp_max: 20, hp_temp: 0 })).data[0].id as number;
   await asGm(request, gm, 'put', `/api/locations/${id}`, { ...token, melee_ac: 0, ranged_ac: 0 });
   const hp = async () => (await asGm(request, gm, 'get', '/api/locations') as { id: number; hp_current: number }[]).find((l) => l.id === id)?.hp_current;
@@ -116,7 +109,7 @@ test("the sheet in its own tab: its HIT answers the ATTACK picked on the map, it
   await weapons.getByRole('button', { name: 'DONE', exact: true }).click();
   await equipAndAct(tab, 'Gaff');
 
-  await openToken(map, eel);
+  await openNpc(map, eel);
   await map.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(map.getByText(`ATTACK ROLL — vs ${eel}`)).toBeVisible({ timeout: 15_000 });
   await tab.getByRole('button', { name: 'Roll Gaff HIT' }).click();

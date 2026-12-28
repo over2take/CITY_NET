@@ -51,6 +51,26 @@ export const drawLetter = (g: G, name: string, color: string, R: number) => {
   g.restore();
 };
 
+/** Someone whose face is hidden from whoever looks: a head and shoulders in the dark, edged in their color. */
+export const drawNobody = (g: G, color: string, R: number) => {
+  const r = R * (1 - BAND);
+  g.save(); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip();
+  g.beginPath(); g.ellipse(0, r * 1.05, r * 0.82, r * 0.72, 0, 0, TAU); g.moveTo(r * 0.4, -r * 0.18); g.ellipse(0, -r * 0.18, r * 0.4, r * 0.5, 0, 0, TAU);
+  g.lineWidth = R * 0.09; g.strokeStyle = mix(color, '#ffffff', 0.25); g.stroke();
+  g.fillStyle = '#050505'; g.fill(); g.restore();
+};
+
+/** On the GM's map, on a token whose face the players don't see: a crossed-out eye on its ring, at its lower right. */
+export const drawHidden = (g: G, color: string, R: number) => {
+  const r = R * 0.3;
+  g.save(); g.translate(R * 0.72, R * 0.72);
+  g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = '#000'; g.fill();
+  g.strokeStyle = mix(color, '#ffffff', 0.62); g.lineWidth = R * 0.045; g.stroke();
+  g.lineCap = 'round'; g.beginPath(); g.moveTo(-r * 0.62, 0); g.quadraticCurveTo(0, -r * 0.72, r * 0.62, 0); g.quadraticCurveTo(0, r * 0.72, -r * 0.62, 0); g.stroke();
+  g.beginPath(); g.arc(0, 0, r * 0.17, 0, TAU); g.fillStyle = g.strokeStyle; g.fill();
+  g.beginPath(); g.moveTo(-r * 0.5, r * 0.5); g.lineTo(r * 0.5, -r * 0.5); g.stroke(); g.restore();
+};
+
 /** The person over the ring, with a shadow on what they cover and one inside the ring. `layer` is a canvas to work on. */
 export const drawPerson = (g: G, layer: HTMLCanvasElement, picture: Picture, crop: PortraitCrop, R: number) => {
   const q = layer.getContext('2d');

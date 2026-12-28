@@ -7,6 +7,10 @@ import * as THREE from 'three';
 export type Side = 'player' | 'enemy' | 'friendly';
 
 export const SIDE_COLOR = { enemy: '#ff0000', friendly: '#00ccff' } as const;
+/** An NPC's color: the one the GM gave it, else its side's. */
+export const sideColor = (side: 'enemy' | 'friendly', own?: string | null): string => own || SIDE_COLOR[side];
+/** How much of an enemy's color its dark core has. */
+const DARK = 0.0103;
 
 /** How solid each part is once the token is all there. */
 export const SOLID = { halo: 0.18, body: 0.8, core: 0.95, darkCore: 0.92, edge: 1 } as const;
@@ -46,7 +50,7 @@ export const gemColors = (side: Side, color: string, selected: boolean) => {
   const dark = side === 'enemy';
   return {
     body: new THREE.Color(color), edge,
-    core: dark ? new THREE.Color('#1a0000') : tint(color, side === 'player' ? 0.34 : 0.5),
+    core: dark ? new THREE.Color(color).multiplyScalar(DARK) : tint(color, side === 'player' ? 0.34 : 0.5),
     coreEdge: dark ? edge : tint(color, 0.8),
   };
 };

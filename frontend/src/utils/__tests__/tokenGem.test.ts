@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { edgesFrom, fadeGem, gemColors, gemShapes, liftOff, SOLID, turnGem, type Side } from '../tokenGem';
+import { edgesFrom, fadeGem, gemColors, gemShapes, liftOff, sideColor, SOLID, turnGem, type Side } from '../tokenGem';
 
 const SIDES: Side[] = ['player', 'enemy', 'friendly'];
 const spun = (side: Side, frames: number, seconds: number, speed = 1) => {
@@ -128,8 +128,15 @@ describe('what they are painted', () => {
 
   it('an enemy has a dark core, its edges as clear as its outside', () => {
     const c = gemColors('enemy', '#ff0000', false);
-    expect(light(c.core)).toBeLessThan(0.05);
+    expect(c.core.getHexString()).toBe('1a0000');
     expect(c.coreEdge.equals(c.edge)).toBe(true);
+    // In a color of its own, as dark, of that.
+    const { r, g, b } = gemColors('enemy', '#0000ff', false).core;
+    expect([r, g, b]).toEqual([0, 0, expect.closeTo(0.0103, 4)]);
+  });
+
+  it('an NPC is its side\'s color till the GM gives it one', () => {
+    expect([sideColor('enemy'), sideColor('friendly', null), sideColor('enemy', ''), sideColor('enemy', '#8800ff')]).toEqual(['#ff0000', '#00ccff', '#ff0000', '#8800ff']);
   });
 
   it('white edges when selected, on the core only of an enemy', () => {

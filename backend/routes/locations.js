@@ -123,7 +123,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
     db.all(
       `SELECT l.*, COALESCE(npc_cs.portrait_url, CASE WHEN l.shape = 'rhombus' THEN player_cs.portrait_url END) AS portrait_url,
               CASE WHEN npc_cs.portrait_url IS NOT NULL THEN npc_cs.portrait_crop WHEN l.shape = 'rhombus' THEN player_cs.portrait_crop END AS portrait_crop,
-              CASE WHEN l.shape = 'rhombus' THEN player_cs.token_ring END AS token_ring,
+              CASE WHEN l.shape = 'rhombus' THEN player_cs.token_ring ELSE npc_cs.token_ring END AS token_ring, npc_cs.token_color,
               npc_cs.data AS sheet_data,
               json_extract(npc_cs.data, '$.portrait_shadow_filter') AS portrait_shadow_filter
        FROM locations l

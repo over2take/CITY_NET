@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, approvedPlayer, asGm, openGameSystem } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, approvedPlayer, asGm, openGameSystem, clearMap, openNpc } from './helpers';
 
 // APPLY DAMAGE on a built-in game's GAME tab (8b5d; the mockup's answer 8, and the user's 2026-11-25: OFF leaves everything
 // on the target, its line ending as a custom system's). Under Cyberpunk RED the GM finds it on HOUSE RULES as AUTO (SYSTEM'S)
@@ -12,6 +12,7 @@ test('a built-in game\'s APPLY DAMAGE: OFF picked on the GAME tab, a sheet attac
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await asGm(request, gm, 'put', '/api/sheets/system', { system: 'cyberpunk_red' });
   await asGm(request, gm, 'post', '/api/settings', { key: KEY, value: '' });
   const player = { username: `e2e_applyoff${again}`, password: 'e2e-player-password' };
@@ -49,10 +50,7 @@ test('a built-in game\'s APPLY DAMAGE: OFF picked on the GAME tab, a sheet attac
   await mine.keyboard.press('Escape');
 
   // ATTACK on the Ganger's window (a sheet-combat game's one button), then FIRE from the attack panel.
-  await mine.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-  const list = mine.locator('.quick-access-panel');
-  if (!(await list.getByText(ganger, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(ganger, { exact: true }).click();
+  await openNpc(mine, ganger);
   await mine.getByRole('button', { name: /ATTACK/ }).first().click();
   // ATTACK opens the DICE_ROLLER itself, its weapon picked from the sheet.
   await expect(mine.getByRole('combobox', { name: 'Weapon' })).toContainText('UNITY · 2d6', { timeout: 15_000 });

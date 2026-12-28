@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, spellLine } from './helpers';
+import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asGm, sheetTab, spellLine, clearMap, openNpc } from './helpers';
 
 // A save spell at a target (9d6c3b; approved mockup docs/mockups/save-spell-target.html, 2026-12-12, all A). A player picks ATTACK on
 // an NPC that resists fire, then CASTs Ember Fan, a cantrip with a SAVE and no HIT: the attack is answered by the cast, and its
@@ -8,20 +8,12 @@ import { signInAsPlayer, signInAsGm, gmToken, runningSystem, approvedPlayer, asG
 
 const SETTINGS = ['apply_damage', 'work_out_resistances', 'hit_totals_gm_only'];
 
-const openToken = async (page: Page, name: string) => {
-  const list = page.locator('.quick-access-panel');
-  await expect(async () => {
-    if (!(await list.isVisible())) await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-    await expect(list).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
-  if (!(await list.getByText(name, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(name, { exact: true }).click();
-};
 
 test('a save spell cast at an NPC being attacked: the cast answers the attack, the GM picks HALF in the tray (9d6c3b)', async ({ page, browser, request }, info) => {
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, {
     format: 1, name: `Savefall${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'wits', label: 'Wits' }] }],
@@ -37,7 +29,7 @@ test('a save spell cast at an NPC being attacked: the cast answers the attack, t
   await approvedPlayer(request, gm, player);
   const jack = `Ember Jack${again}`;
   const sheet = await asGm(request, gm, 'post', '/api/sheets/npcs', { npc_label: jack, data: { name: jack, _resistances: [{ kind: 'resist', type: 'fire' }] } });
-  const token = { name: jack, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 };
+  const token = { name: jack, description: 'An NPC', shape: 'friendly_rhombus', x: 0, y: 0, z: 125, width: 1, height: 1, depth: 1 };
   const id = (await asGm(request, gm, 'post', '/api/locations', { ...token, hp_current: 20, hp_max: 20, hp_temp: 0 })).data[0].id as number;
   await asGm(request, gm, 'put', `/api/locations/${id}`, { ...token, melee_ac: 30, ranged_ac: 30 });
   await asGm(request, gm, 'post', `/api/sheets/npcs/${sheet.id}/link`, { location_id: id });
@@ -53,7 +45,7 @@ test('a save spell cast at an NPC being attacked: the cast answers the attack, t
   await sheetTab(page, 'ACTIONS');
   const fan = spellLine(page, 'Ember Fan');
   await expect(fan.getByRole('button', { name: 'CAST Ember Fan' })).toBeVisible({ timeout: 15_000 });
-  await openToken(page, jack);
+  await openNpc(page, jack);
   await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
   await expect(page.getByText(/AWAITING_ROLL/).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('attack-hit-hint')).toHaveText("ROLL A d20 BELOW, A WEAPON'S HIT ON YOUR SHEET'S ACTIONS, OR CAST A SPELL");

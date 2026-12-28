@@ -26,7 +26,7 @@ export function TokenSwitches({ token, globalSettings, fetchGlobalSettings }: {
   );
   return (
     <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--green)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label title="How the whole table's tokens look, on the city map and battle maps. RHOMBUS: the spinning shapes. PHOTO: each player's portrait on a ring in their token's color; they crop it with CROP on their sheet and pick the ring under CHARACTER_CONTROLS."
+      <label title="How the whole table's tokens look, on the city map and battle maps. RHOMBUS: the spinning shapes. PHOTO: everyone's portrait on a ring in their token's color. Players crop theirs with CROP on their sheet and pick the ring under CHARACTER_CONTROLS; an NPC's are yours, under TOKEN on its sheet."
         style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.7rem' }}>
         TOKEN_STYLE
         <select aria-label="TOKEN_STYLE" value={photoTokens(globalSettings) ? 'photo' : 'rhombus'} onChange={(e) => set(TOKEN_STYLE, e.target.value)}

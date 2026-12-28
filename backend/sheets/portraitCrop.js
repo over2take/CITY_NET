@@ -28,7 +28,7 @@ const cutOf = (kept) => { try { return JSON.parse(kept || '{}').cut || null; } c
 
 /** What a side's ring is drawn in, where the token doesn't say (frontend/src/utils/tokenGem.ts SIDE_COLOR). */
 const RING = { enemy_rhombus: '#ff0000', friendly_rhombus: '#00ccff' };
-/** The color of whoever's ring: a player's own token's, an NPC's side's, or null for one with no token. */
-const ringColor = (token) => (token ? RING[token.shape] || token.color || null : null);
+/** The color of whoever's ring: the one the GM gave an NPC (`own`), else its side's; a player's own token's; or null for one with no token. */
+const ringColor = (token, own = null) => own || (token ? RING[token.shape] || token.color || null : null);
 
 module.exports = { cleanCrop, cutOf, ringColor };

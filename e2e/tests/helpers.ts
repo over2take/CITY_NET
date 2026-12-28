@@ -86,7 +86,51 @@ export const closeTray = async (page: Page) => {
 export const sheetTab = (page: Page, tab: 'STATS' | 'CHARACTER' | 'ACTIONS' | 'GEAR' | 'NOTES') =>
   page.getByRole('button', { name: tab, exact: true }).click();
 
-/** HEALTH of a token on the city map, theirs or anyone's: picked in QUICK_ACCESS, as the 3D map needs no clicking then. Leaves its panel shut. */
+/** Everything off the city map: what an earlier test left there could be over the token this one clicks. */
+export const clearMap = async (request: APIRequestContext, token: string) => {
+  for (const l of await asGm(request, token, 'get', '/api/locations') as { id: number }[]) await request.delete(`/api/locations/${l.id}`, { headers: { Authorization: `Bearer ${token}` } });
+};
+
+/**
+ * An NPC's ID.EXE, by a click on its token on the map as at the table: QUICK_ACCESS lists none (2026-12-27). The token has to be the only one on its
+ * spot (`clearMap`), and to be in sight: at z 125 it is
+ * under an open sheet, as a screen 900 high shows it. Clicked until it answers: a slow machine can still be putting the map up.
+ * `called`: its sheet's name, which its window has, where that is another.
+ */
+export const openNpc = async (page: Page, name: string, called = name) => {
+  const its = page.locator('.win95-window').filter({ hasText: `ID.EXE · ${called}` });
+  let clicked = false;
+  await expect(async () => {
+    // Open since the last click, and maybe over the token.
+    if (clicked && await its.count()) return;
+    const at = await page.evaluate(async (npc) => {
+      type Place = { x: number; y: number; z: number };
+      type M = { elements: number[] };
+      const { activeRhombuses, globalCamera: c } = window as unknown as { activeRhombuses?: Record<number, Place>; globalCamera: { position: Place; matrixWorldInverse: M; projectionMatrix: M } };
+      const rows = await (await fetch('/api/locations')).json() as { id: number; name: string; height: number; shape: string }[];
+      const row = rows.find((l) => l.name === npc && l.shape !== 'rhombus'), p = row && activeRhombuses?.[row.id];
+      if (!row || !p) return 'NOT ON THE MAP YET';
+      // Its middle as it is drawn, larger and lifted the further out the camera is (Rhombuses.tsx; utils/tokenGem.ts, liftOff).
+      const across = 1.875 * Math.max(1, Math.hypot(c.position.x - p.x, c.position.y - p.y, c.position.z - p.z) / 120);
+      const lift = Math.max(0, (row.shape === 'friendly_rhombus' ? 0.8 * across + 0.2 : 0.625 * across) + 0.05 - row.height / 4);
+      const by = ({ elements: e }: M, v: number[]) => [0, 1, 2, 3].map((r) => v.reduce((sum, n, i) => sum + n * e[i * 4 + r], 0));
+      const box = document.querySelector('canvas')!.getBoundingClientRect();
+      const on = (up: number) => {
+        const [a, b, , w] = by(c.projectionMatrix, by(c.matrixWorldInverse, [p.x, p.y + lift + up, p.z, 1]));
+        return { x: box.left + ((a / w + 1) / 2) * box.width, y: box.top + ((1 - b / w) / 2) * box.height };
+      };
+      const spot = [0, 0.15, -0.15].map((up) => on(up * across)).find(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS');
+      return spot ?? 'UNDER A WINDOW';
+    }, name);
+    expect(typeof at, String(at)).toBe('object');
+    const { x, y } = at as { x: number; y: number };
+    await page.mouse.click(x, y);
+    clicked = true;
+    await expect(its.first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 40_000 });
+};
+
+/** HEALTH of a player's token on the city map, theirs or another's: picked in QUICK_ACCESS, as the 3D map needs no clicking then. Leaves its panel shut. */
 export const openHealth = async (page: Page, name: string) => {
   const rail = page.getByRole('button', { name: 'QUICK_ACCESS', exact: true });
   await rail.click();

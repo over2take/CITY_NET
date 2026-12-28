@@ -2445,6 +2445,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 [location_id, sheetId],
                 (err4) => {
                   if (err4) return;
+                  // Its token has a face now, on everyone's map.
+                  emitUpdate({ isRhombusOnly: true });
                   socket.emit('npcSheetGenerated', { location_id, sheet_id: sheetId, system, npc_label: label, tier: tier ? tier.tierId : null, portrait_url: randomHeadshot, sheet_name: sheetData.name || null, sheet_description: sheetData.description || null });
                 }
               );

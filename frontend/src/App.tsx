@@ -2864,6 +2864,8 @@ function App() {
                 pos={npcSheetPos}
                 setPos={setNpcSheetPos}
                 onClose={() => setOpenNpcSheet(null)}
+                look={tokenLook}
+                side={openNpcSheet.token_shape === 'enemy_rhombus' ? 'enemy' : openNpcSheet.token_shape === 'friendly_rhombus' ? 'friendly' : undefined}
                 onRollInitiative={(() => {
                   if (!initiative.state || !initiativeOn) return undefined;
                   const id = openNpcSheet.locationId ? `npc:${openNpcSheet.locationId}` : `npc:sheet:${openNpcSheet.id}`;

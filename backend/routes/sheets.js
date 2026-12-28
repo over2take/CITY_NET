@@ -32,7 +32,7 @@ const { mutateSheet, patchSheet } = require('../sheets/mutate');
 const sheetAttack = require('../sheets/attack');
 const headshots = require('../sheets/headshots');
 const { cleanCrop, cutOf, ringColor } = require('../sheets/portraitCrop');
-const { cleanRing } = require('../sheets/tokenRing');
+const { cleanRing, cleanColor } = require('../sheets/tokenRing');
 const identity = require('../sheets/identity');
 const tokenAccess = require('../tokens/tokenAccess');
 const rests = require('../sheets/rests');
@@ -495,6 +495,8 @@ module.exports = (db, io) => {
   const tellItsTokens = (npcId) => db.all('SELECT location_id FROM npc_sheet_links WHERE sheet_id = ?', [npcId], (e, links) => {
     for (const link of e ? [] : links) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npcId) });
   });
+  /** How a token looks is on its sheet (its face, SHADOW, ring and color): everyone's tokens read again. */
+  const tokensLookOther = () => io.emit('dataUpdated', { isRhombusOnly: true });
   /**
    * An NPC sheet row as sent: its data, with the values that live on the token it was opened from (`locationId`) filled in, and that
    * token's conditions, which ACTIONS says the stops of (2026-12-22), as everyone sees them on the map.
@@ -631,6 +633,7 @@ module.exports = (db, io) => {
           // Open token info windows refetch link data (name, description,
           // portrait shadow) when the sheet behind a linked token changes
           tellItsTokens(row.id);
+          if (cleanFields && 'portrait_shadow_filter' in cleanFields) tokensLookOther();
           npcTokenOf(db, row.id, req.query.location_id).then((token) => {
             if (token) {
               // Mirror name/description back to the linked token so the map
@@ -662,6 +665,7 @@ module.exports = (db, io) => {
       if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
       db.run('DELETE FROM npc_sheet_links WHERE sheet_id = ?', [req.params.id], (linkErr) => {
         if (linkErr) return res.status(500).json({ error: linkErr.message });
+        tokensLookOther();
         res.json({ message: 'NPC deleted' });
       });
     });
@@ -752,6 +756,7 @@ module.exports = (db, io) => {
           if (err2) return res.status(500).json({ error: err2.message });
           const finish = () => {
             io.emit('npcLinkChanged', { location_id, sheet_id: Number(req.params.id) });
+            tokensLookOther();
             res.json({ message: 'Linked' });
           };
           if (row.system !== 'cyberpunk_red') return finish();
@@ -761,7 +766,7 @@ module.exports = (db, io) => {
             db.run(
               `UPDATE locations SET melee_ac = ? WHERE id = ?`,
               [sheetAttack.staticMeleeDv(data, !sErr && sRow?.value === '1'), location_id],
-              () => { io.emit('dataUpdated', { isRhombusOnly: true }); finish(); }
+              finish
             );
           });
         }
@@ -777,6 +782,7 @@ module.exports = (db, io) => {
       (err) => {
         if (err) return res.status(500).json({ error: err.message });
         io.emit('npcLinkChanged', { location_id: Number(req.params.location_id), sheet_id: null });
+        tokensLookOther();
         res.json({ message: 'Unlinked' });
       }
     );
@@ -860,7 +866,7 @@ module.exports = (db, io) => {
   const theirs = (req, res, then) => {
     const isAdmin = req.user.role === 'admin' || req.user.isTemporary;
     const found = (err, row) => (err ? res.status(500).json({ error: err.message }) : then(row));
-    const columns = 'id, username, is_npc, portrait_url, portrait_crop, token_ring';
+    const columns = 'id, username, is_npc, portrait_url, portrait_crop, token_ring, token_color';
     if (isAdmin && req.query.npc_id) return db.get(`SELECT ${columns} FROM character_sheets WHERE id = ? AND is_npc = 1`, [req.query.npc_id], found);
     return getGameSystem((err, system) => (err ? found(err) : db.get(`SELECT ${columns} FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0`,
       [isAdmin && req.query.username ? req.query.username : req.user.username, system], found)));
@@ -870,7 +876,7 @@ module.exports = (db, io) => {
       ? ['SELECT l.shape, l.color FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id WHERE k.sheet_id = ? ORDER BY l.id LIMIT 1', row.id]
       : ["SELECT shape, color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY (battle_map_id IS NULL) DESC, id LIMIT 1", row.username];
     db.get(token[0], [token[1]], (err, on) => (err ? res.status(500).json({ error: err.message })
-      : res.json({ portrait_url: row.portrait_url, portrait_crop: row.portrait_crop || null, ring: row.token_ring || null, color: ringColor(on) })));
+      : res.json({ portrait_url: row.portrait_url, portrait_crop: row.portrait_crop || null, ring: row.token_ring || null, color: ringColor(on, row.token_color) })));
   }));
   // The crop, `of` the picture it was made on, and either a new `cut`-out file or `keep_cut` for the one it had.
   router.put('/portrait-crop', authenticatePlayer, upload.single('cut'), (req, res) => {
@@ -890,17 +896,29 @@ module.exports = (db, io) => {
     });
   });
 
-  // The ring of their photo token (sheets/tokenRing.js): each player's own character's, and for the GM any player's, ?username=.
+  // The ring of their photo token (sheets/tokenRing.js): each player's own character's, and for the GM anyone's, ?username= or ?npc_id=.
   router.get('/token-ring', authenticatePlayer, (req, res) => theirs(req, res, (row) => res.json({ ring: (row && row.token_ring) || null })));
   router.put('/token-ring', authenticatePlayer, (req, res) => {
     const ring = cleanRing(req.body && req.body.ring);
     if (!ring) return res.status(400).json({ error: 'ring is needed' });
-    return theirs(req, res, (row) => (!row || row.is_npc ? res.status(404).json({ error: 'OPEN YOUR CHARACTER SHEET ONCE FIRST' })
+    return theirs(req, res, (row) => (!row ? res.status(404).json({ error: req.query.npc_id ? 'NPC not found' : 'OPEN YOUR CHARACTER SHEET ONCE FIRST' })
       : db.run('UPDATE character_sheets SET token_ring = ? WHERE id = ?', [ring, row.id], (err) => {
         if (err) return res.status(500).json({ error: err.message });
-        io.emit('dataUpdated', {});
+        tokensLookOther();
         return res.json({ ring });
       })));
+  });
+  // An NPC's token's color, for the GM: null, its side's again.
+  router.put('/npcs/:id/token-color', authenticate, requireAdmin, (req, res) => {
+    const sent = req.body && req.body.color;
+    const color = cleanColor(sent);
+    if (!color && sent !== null) return res.status(400).json({ error: 'color is a color like #ff8800, or null' });
+    return db.run('UPDATE character_sheets SET token_color = ? WHERE id = ? AND is_npc = 1', [color, req.params.id], function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
+      tokensLookOther();
+      return res.json({ color });
+    });
   });
 
   // Set portrait to a bundled stock headshot URL (admin-only).

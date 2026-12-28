@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, equipAndAct } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, equipAndAct, clearMap, openNpc } from './helpers';
 
 // The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): a player's carried weapons and potion, SECOND WIND,
 // the game's MOVES and CHECKS in one place, each with the kind of action it TAKES; FIRE, RELOAD, HIT, USE and a check from there, landing on
@@ -33,6 +33,7 @@ test('a player acts from ACTIONS: weapons, a potion, uses, moves and checks, on 
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, SYSTEM(`Actswell${again}`));
   const player = { username: `e2e_actor${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
@@ -139,6 +140,7 @@ test('an NPC the GM gave a player is played from its own ACTIONS (2026-12-16)', 
   test.setTimeout(150_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   await runningSystem(request, gm, SYSTEM(`Actsother${again}`));
   const player = { username: `e2e_actnpc${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
@@ -151,10 +153,7 @@ test('an NPC the GM gave a player is played from its own ACTIONS (2026-12-16)', 
     const context = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1280, height: 900 } });
     const p = await context.newPage();
     if (who === 'gm') await signInAsGm(p); else await signInAsPlayer(p, player);
-    await p.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-    const list = p.locator('.quick-access-panel');
-    if (!(await list.getByText(guard, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-    await list.getByText(guard, { exact: true }).click();
+    await openNpc(p, guard);
     return { context, p };
   };
   const { context: gms, p: page } = await open('gm');

@@ -19,7 +19,7 @@ vi.mock('@react-three/drei', () => ({
 // Rhombuses.tsx imports src/HealthBar.tsx, which from here is ../../HealthBar. ('../HealthBar'
 // named a file that does not exist, so this stand-in was never used; fixed in 3b7.)
 vi.mock('../../HealthBar', () => ({
-  HealthBar: () => <div data-testid="health-bar" />,
+  HealthBar: ({ edge, reach }: any) => <div data-testid="health-bar" data-edge={edge} data-reach={reach} />,
 }));
 
 // Stub Three.js
@@ -302,9 +302,12 @@ describe('TOKEN_STYLE and TOKEN ANIMATION (2026-12-27)', () => {
   /** One frame of everything on the map since it was last cleared: a photo token has its own beside the token's. */
   const frame = (camera: THREE.Object3D) => vi.mocked(useFrame).mock.calls.forEach(([each]) => (each as any)({ camera, clock: { elapsedTime: 3 } }, 1));
 
-  it.each([[false, 2.4], [true, 7.6]])('a player as a photo, battle map %s: a disc facing the camera, the same size for all, grown with the distance, its name above it', (isBattleMap, r) => {
+  it.each([PlayerRhombus, EnemyRhombus, FriendlyRhombus].flatMap((Kind) => [[Kind, false, 2.4], [Kind, true, 7.6]]) as [any, boolean, number][])('%o as a photo, battle map %s: a disc facing the camera, the same size for all, grown with the distance, its name above it', (Kind, isBattleMap, r) => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
-    const { container } = render(<PlayerRhombus {...props({ isBattleMap, look: PHOTO })} />);
+    const { container } = render(<Kind {...props({ isBattleMap, look: PHOTO })} />);
+    // A player's middle is half its height over the street, an NPC's a quarter.
+    const middle = Kind === PlayerRhombus ? 1.875 : 3.75 / 4;
+    expect(container.querySelector('[data-testid="health-bar"]')).toHaveAttribute('data-edge', String(r));
     alive(container);
     const body = container.querySelector('mesh[name="token-body"]')!;
     const disc = body.parentElement!.parentElement as any;
@@ -317,21 +320,26 @@ describe('TOKEN_STYLE and TOKEN ANIMATION (2026-12-27)', () => {
     frame(camera);
     expect(disc.quaternion.equals(camera.quaternion)).toBe(true);
     const grown = disc.scale.x;
-    if (isBattleMap) expect(grown).toBeCloseTo(1, 5); else expect(grown).toBeGreaterThan(3.9);
+    if (isBattleMap) expect(grown).toBeCloseTo(1, 5); else expect(grown).toBeCloseTo((400 - middle) / 100, 3);
     // Its foot on the street, its place on the map as it was.
     const y = (container.querySelector('group') as any).position.y;
-    expect(y).toBeCloseTo(isBattleMap ? 1.875 : 3.4 * grown, 4);
-    expect((window as any).activeRhombuses[1].y).toBeCloseTo(1.875, 5);
+    expect(y).toBeCloseTo(isBattleMap ? middle : 3.4 * grown, 4);
+    expect((window as any).activeRhombuses[1].y).toBeCloseTo(middle, 5);
     now.mockRestore();
   });
 
-  it('enemies and friendlies stay as they are for now', () => {
-    for (const Kind of [EnemyRhombus, FriendlyRhombus] as any[]) {
-      const { container, unmount } = render(<Kind {...props({ look: PHOTO })} />);
-      expect(container.querySelectorAll('linesegments').length).toBeGreaterThan(0);
-      expect(container.querySelector('ringgeometry')).toBeNull();
+  it.each([['an enemy', EnemyRhombus, '#ff0000'], ['a friendly', FriendlyRhombus, '#00ccff']] as [string, any, string][])('%s in its side\'s color, whatever its row says, or in the one the GM gave it, light and all', (_, Kind, side) => {
+    const painted = (photo: boolean, token_color: string | null) => {
+      const location = makeLoc({ color: 'var(--danger)', token_color, name: 'Rex' });
+      const { container, unmount } = render(<Kind {...props({ look: { ...PHOTO, photo }, location, isSelected: true })} />);
+      const of = (tag: string) => [...container.querySelectorAll<any>(tag)].map((el) => el.getAttribute('color'));
+      const all = { light: of('pointlight')[0], stem: of('meshbasicmaterial').at(-1), tag: container.querySelector<HTMLElement>('[data-testid="token-tags"] div')!.style.border };
       unmount();
-    }
+      return all;
+    };
+    expect(painted(true, null)).toMatchObject({ light: side, stem: side });
+    for (const photo of [true, false]) expect(painted(photo, '#8800ff')).toMatchObject({ light: '#8800ff', tag: expect.stringMatching(/#8800ff|136, 0, 255/) });
+    expect(painted(true, '#8800ff').stem).toBe('#8800ff');
   });
 
   it.each([['an enemy', EnemyRhombus], ['a friendly', FriendlyRhombus], ['a player', PlayerRhombus]] as [string, any][])('%s with TOKEN ANIMATION off: there, and holding still', (_, Kind) => {

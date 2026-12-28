@@ -101,10 +101,10 @@ const spendingOpen = (db, cb) => db.get('SELECT value FROM global_settings WHERE
 
 /** Registered once per connection by sockets/index.js, with what it already knows of the caller. */
 const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections = new Map(), isGmSocket = () => false, rng = cryptoRng }) => {
-  /** The color a character's lines in the log have: their token's, an NPC's the first it is linked to. */
+  /** The color a character's lines in the log have: their token's, an NPC's its own or that of the first it is linked to. */
   const tokenColor = ({ username, npc }, cb) => {
     const [sql, args] = npc
-      ? ['SELECT loc.color FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id WHERE l.sheet_id = ? ORDER BY loc.id LIMIT 1', [npc.id]]
+      ? ['SELECT COALESCE(cs.token_color, loc.color) AS color FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id JOIN character_sheets cs ON cs.id = l.sheet_id WHERE l.sheet_id = ? ORDER BY loc.id LIMIT 1', [npc.id]]
       : ["SELECT color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY id LIMIT 1", [username]];
     db.get(sql, args, (e, token) => cb((token && typeof token.color === 'string' && token.color) || LOG_COLOR));
   };

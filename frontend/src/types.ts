@@ -45,8 +45,10 @@ export interface Location {
   portrait_url?: string | null;
   /** Where CROP.EXE has the face (utils/portraitCrop.ts), silhouetted or not as the picture is. */
   portrait_crop?: string | null;
-  /** The pattern of a player's photo token's ring (utils/ringPatterns.ts), PLAIN for none. */
+  /** The pattern of a photo token's ring (utils/ringPatterns.ts), a player's own or the GM's for an NPC, PLAIN for none. */
   token_ring?: string | null;
+  /** The color the GM gave an NPC's token, none for its side's. A player's is `color`. */
+  token_color?: string | null;
   /** The linked NPC sheet's silhouette setting: nonzero hides the face. */
   portrait_shadow_filter?: number | null;
   /** The linked NPC sheet, for the GM's initiative rolls. Only sent to the GM. */

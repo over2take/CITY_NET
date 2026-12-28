@@ -1,22 +1,17 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsGm, gmToken, runningSystem, asGm, sheetTab, openBuilder, builderPage } from './helpers';
+import { signInAsGm, gmToken, runningSystem, asGm, sheetTab, openBuilder, builderPage, clearMap, openNpc } from './helpers';
 
 // MELEE or RANGED at the table (approved mockup docs/mockups/weapon-animations.html, 2026-12-22). In the builder a knife is set RANGED
 // among melee BLADES, and saved. On the map the GM's Raider, whose lines on ACTIONS say MELEE and RANGED, attacks the Post with each:
 // everyone's map is told melee for the Saber and ranged for the Knife, with the Raider's token to dash or shoot from, though the
 // one ⚔ ATTACK button starts both. The Knife's ANIMATION too: picked in the builder with its preview beside it, and what the map plays.
-const openToken = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: 'QUICK_ACCESS', exact: true }).click();
-  const list = page.locator('.quick-access-panel');
-  if (!(await list.getByText(name, { exact: true }).isVisible())) await list.getByText(/DEFINED_STRUCTURES/).click();
-  await list.getByText(name, { exact: true }).click();
-};
 const closeToken = (page: Page, name: string) => page.locator('.win95-window').filter({ hasText: `ID.EXE · ${name}` }).locator('.win95-close-btn', { hasText: '×' }).first().click();
 
 test('a weapon says MELEE or RANGED: set in the builder, on its line, and in what the map plays', async ({ page, request }, info) => {
   test.setTimeout(180_000);
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
+  await clearMap(request, gm);
   const game = (name: string, knife: object = {}) => ({
     format: 1, name, core: { health: { model: 'pool' } }, stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'might', label: 'Might' }] }],
     items: { types: [{ id: 'blades', label: 'BLADES', one: 'Blade', on_sheet: 'equipped', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }] }],
@@ -80,14 +75,14 @@ test('a weapon says MELEE or RANGED: set in the builder, on its line, and in wha
   await signInAsGm(page);
 
   for (const [weapon, way, animation] of [['Saber', 'melee', 'slash'], ['Flung Knife', 'ranged', 'arrow']] as const) {
-    await openToken(page, post);
+    await openNpc(page, post);
     await page.getByRole('button', { name: '⚔ ATTACK', exact: true }).click();
     await expect(page.getByText(/AWAITING_ROLL — ATTACK/).first()).toBeVisible({ timeout: 15_000 });
     const picker = page.getByLabel('Attack as', { exact: true });
     if (!(await picker.isVisible())) await page.getByRole('button', { name: 'DICE_ROLLER', exact: true }).click();
     await picker.selectOption({ label: raider.toUpperCase() });
     await closeToken(page, post);
-    await openToken(page, raider);
+    await openNpc(page, raider);
     await page.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
     await sheetTab(page, 'ACTIONS');
     const tab = page.getByTestId('actions-tab');
