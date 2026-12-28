@@ -353,6 +353,9 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // CRITICAL HITS on A FACE, so its box and IT DOES are there (2026-12-28).
       await page.getByRole('region', { name: 'Critical hits' }).getByRole('button', { name: 'A FACE' }).click();
       await expect(page.getByRole('combobox', { name: 'IT DOES' })).toBeVisible();
+      // WHAT AN ATTACK MUST BEAT, FROM THE SHEET, so IT IS and AGAINST RANGED are there too.
+      await page.getByRole('region', { name: 'What an attack must beat' }).getByRole('button', { name: 'FROM THE SHEET' }).click();
+      await expect(page.getByRole('combobox', { name: 'AGAINST RANGED' })).toBeVisible();
       // One of the system's own, open with the pad drawn on, so DELETE, DRAW · EDIT and the pad with its preview are there (8b1b).
       await page.getByRole('button', { name: '+ TYPE' }).click();
       const own = page.getByRole('region', { name: 'New type damage type' });

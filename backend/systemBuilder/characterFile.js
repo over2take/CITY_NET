@@ -38,7 +38,7 @@ const NAME_MOST = 80;
  * What the sheet keeps for the table, or works out again on every save: never in a file, nor taken from one, as only OWN_KEYS
  * are. A key new to the sheet goes in one or the other (a test looks for any in neither, which a file would quietly lose).
  */
-const TABLE_KEYS = ['_token_max', '_band_condition', '_conditions_applied', '_condition_values', '_rest_call', '_turn', '_hp_temp', '_health', '_worked', '_revealed'];
+const TABLE_KEYS = ['_token_max', '_band_condition', '_conditions_applied', '_condition_values', '_rest_call', '_turn', '_hp_temp', '_health', '_worked', '_revealed', '_defense_adjust'];
 /** Which vehicle they sit in (sheets/vehicleState.js OCCUPANCY_FIELDS, held equal by a test). */
 const SEAT_KEYS = ['in_vehicle', 'ride_owner', 'ride_vehicle', 'vehicle_seat'];
 /** What stays with the player as they are brought a character: their seat, and how their portrait is drawn, as it stays too. */

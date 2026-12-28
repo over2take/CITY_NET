@@ -19,6 +19,7 @@ const { heldUp } = require('./characterFile');
 const { OCCUPANCY_FIELDS } = require('./vehicleState');
 const { hasVehicles } = require('./vehicleSystems');
 const { syncConditionsOnSheet } = require('./conditionsOnSheet');
+const { syncSheetDefense } = require('../tokens/sheetDefense');
 const { cardWords, beingMade } = require('./characterCard');
 const { fillTokenFields, getLinkedFields } = require('./templates');
 const { stateOf } = require('../systemBuilder/dying');
@@ -164,6 +165,7 @@ const settle = async (db, io, { system, username }) => {
   await new Promise((ok) => syncTokenMax(db, system, username, ok));
   await syncConditionsOnSheet(db, { username, io, runtime });
   const row = await playedBy(db, username, system);
+  if (row) await syncSheetDefense(db, { io, runtime, sheetId: row.id });
   // A token always has a name: the player's, till the character has one.
   if (row && !nameOf(system, parse(row.data))) await run(db, `UPDATE locations SET name = ?, description = NULL WHERE ${MINE}`, [username, username]);
   await new Promise((ok) => identity.syncToken(db, system, username, ok));

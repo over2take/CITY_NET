@@ -8,7 +8,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TokenWindow } from '../TokenWindow';
 import { registerCustomTemplate } from '../../sheets/customTemplates';
@@ -206,6 +206,22 @@ describe("the GM's part of HEALTH", () => {
     await userEvent.type(melee, '16');
     await userEvent.click(screen.getByRole('button', { name: 'SAVE' }));
     expect(onSaveDefense).toHaveBeenCalledWith(16, null);
+  });
+
+  it('says what is on the sheet where it is the sheet\'s, how far the GM\'s is from it, and BACK TO THE SHEET\'S', async () => {
+    const onDefenseBack = vi.fn();
+    const own = (by: number) => ({ ...defense, melee: 14 + by, own: { sheet: { melee: 14, ranged: 14 }, by: { melee: by, ranged: by } } });
+    show({ gmHealth: { defense: own(0), onSaveDefense: vi.fn(), onDefenseBack } });
+    openTab('HEALTH');
+    expect(panel()).toHaveTextContent('ON THE SHEET14');
+    expect(screen.queryByRole('button', { name: 'BACK TO THE SHEET\'S' })).toBeNull();
+    cleanup();
+    show({ gmHealth: { defense: own(2), onSaveDefense: vi.fn(), onDefenseBack } });
+    openTab('HEALTH');
+    expect(panel()).toHaveTextContent('MELEE_AC16');
+    expect(panel()).toHaveTextContent('+2 BY THE GM');
+    await userEvent.click(screen.getByRole('button', { name: 'BACK TO THE SHEET\'S' }));
+    expect(onDefenseBack).toHaveBeenCalledTimes(1);
   });
 
   it('CANCEL leaves defense as it was', async () => {

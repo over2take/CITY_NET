@@ -659,6 +659,34 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(screen.queryByRole('group', { name: 'Apply damage' })).toBeNull();
   });
 
+  it('a defense FROM THE SHEET (2026-12-28): the box has the sheet\'s, typed over as a difference, IT HITS BACK aims at it, and the NPC\'s is its sheet\'s', async () => {
+    const OWN = {
+      ...PLAYED, stats: [{ id: 'abilities', label: 'ABILITIES', stats: [{ id: 'level', label: 'Level' }, { id: 'str', label: 'Strength' }, { id: 'attack', label: 'Attack' }] }],
+      derived: [{ id: 'guard', label: 'Guard', formula: '12 + @attack' }], damage: { defense: { is: 'guard' } },
+      npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 18, defense: 11, values: { attack: 5 } }] },
+    } as unknown as Definition;
+    const { api } = open(OWN);
+    await character().findByRole('group', { name: 'Vitals' });
+    // The player reads it; the GM types over it.
+    expect(await character().findByRole('note', { name: /^AC \d+$/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'AS THE GM' }));
+    const box = await character().findByRole('button', { name: /^AC \d+$/ });
+    const n = Number(box.getAttribute('aria-label')!.slice(3));
+    expect(n).toBeGreaterThanOrEqual(12);
+    fireEvent.click(box);
+    fireEvent.change(character().getByRole('spinbutton', { name: 'AC' }), { target: { value: String(n + 3) } });
+    fireEvent.keyDown(character().getByRole('spinbutton', { name: 'AC' }), { key: 'Enter' });
+    expect(await character().findByText(`ON THE SHEET ${n} · +3 BY THE GM`)).toBeTruthy();
+    const npc = within(screen.getByRole('region', { name: 'An NPC to fight' }));
+    fireEvent.click(npc.getByRole('button', { name: 'MAKE AN NPC' }));
+    const back = within(await npc.findByRole('group', { name: 'It hits back' }));
+    await waitFor(() => expect((back.getByLabelText('Its to hit') as HTMLInputElement).value).toBe('5'));
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'hitBack', attack: { guard: n + 3 } } }));
+    fireEvent.click(character().getByRole('button', { name: 'BACK TO THE SHEET\'S' }));
+    expect(await character().findByRole('button', { name: `AC ${n}` })).toBeTruthy();
+  });
+
   it('IT HITS BACK (8t5c): its TO HIT from its Attack against the character\'s AC, a HIT under APPLY DAMAGE into HEALTH, down at 0', async () => {
     const BACK = {
       ...PLAYED,

@@ -44,6 +44,7 @@ import { luckNowOf, spendsOn } from '../sheets/luckPoints';
 import { GaugeBox } from './GaugeBox';
 import { gaugesNowOf, type GaugeNow } from '../sheets/gaugeBox';
 import { defenseOf, marksFor, MOST_BAR_SEGMENTS, type SheetVitals } from '../sheets/vitals';
+import { sheetDefenseOf } from '../sheets/sheetDefense';
 import { choiceEffects, effectsWorked, restSection, workedOn, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
 
 function DiceIcon({ size = 14 }: { size?: number }) {
@@ -295,7 +296,8 @@ function FieldInput({ field, data, readOnly: sheetReadOnly, onFieldChange, onFie
 }) {
   // A value the system keeps for the GM (XP, awarded items) shows, but only the GM edits it.
   const gm = React.useContext(GmContext);
-  const readOnly = sheetReadOnly || (!!field.gmOnly && !gm);
+  // The token's armor too where it is the sheet's (2026-12-28): typed over by the GM alone.
+  const readOnly = sheetReadOnly || (!gm && (!!field.gmOnly || (field.source === 'token_ac' && !!sheetDefenseOf(data))));
   const value = data[field.id] ?? '';
   if (field.source && field.sourceWritable && !readOnly) {
     // Writable linked field (token AC): edits go through the normal save
@@ -617,7 +619,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, portraitCrop
         })()}
         {vitals && <VitalsStrip vitals={vitals} open={healthOpen} onToggle={() => setHealthOpen((o) => !o)} rests={rests} restCalled={restCalled} maxNote={maxNote}
           // The token's armor class as this game has it: one, two or none (sheets/vitals.ts defenseOf).
-          defense={defenseOf(template) ?? undefined}
+          defense={defenseOf(template) ?? undefined} own={sheetDefenseOf(data)}
           // Down under the game's dying rule (8c3): the DYING box; the GM's A TURN GOES BY.
           dying={template.dying} gm={!!gm} />}
         {template.deathSave && h.hpField && (hpMax ?? 0) > 0 && (hp ?? 1) <= 0 && (() => {

@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Critical hits are checked in every game.** The builder didn't point out a mistake in CRITICAL HITS where the game had no CHOICES lists and no items. It does now.
 - **Boxes on the STATS tab with long names or ranks can be read.** A bonus no longer lies over a long name such as Constitution, a rank to pick is shown in full, and a rank a feature raised says its name (PROFICIENT) rather than a number. On the
   CHARACTER tab, a feature that raises many stats keeps its line inside its card.
 - **A bonus can read what a character is wearing or carrying.** In the System Builder, a feature or condition whose amount named a worn item's column or what is carried, such as "+10 speed with no armor on", always read 0 there and nothing said so. It now
@@ -306,6 +307,10 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **A token's defense can come from the sheet.** In the System Builder, DAMAGE TYPES has WHAT AN ATTACK MUST BEAT: DEFENSE is TYPED ON THE TOKEN, as it has been, or FROM THE SHEET, where IT IS one of your game's formulas or stats, and
+  another AGAINST RANGED attacks if you like. The token of every character, and of every NPC with a sheet, then has that number and follows it: armor put on, a condition, a level. A token with no sheet keeps the number typed on it. The GM
+  can still type one, on the sheet's box or in ID.EXE: the difference is kept (+2 BY THE GM) and moves with the sheet, until BACK TO THE SHEET'S. Before you publish, the builder says that tokens with a sheet will take the sheet's number. Every game stays as it is until
+  its GM changes it.
 - **Critical hits, by your game's own rule.** In the System Builder, DAMAGE TYPES has CRITICAL HITS under IN THIS GAME: a critical is A FACE of the die (that or higher) or BEATEN BY how much, either one a number or a formula read on the
   attacker's sheet, so a feature can change it. It then rolls the damage dice twice, doubles the total, adds the dice's highest, or is only said, by itself, on the next DAMAGE. The die's highest face can always hit and its lowest always
   miss. A weapon can have its own number (CRITICAL ON, on the ITEMS page and in the ITEMS file). The log and the map say CRITICAL, and TRY IT plays it both ways. It starts at NONE, so games already made play as they did.

@@ -9,7 +9,7 @@ import { PART_ROWS } from './wordsFeatures';
 
 /** One change, as the server lists it (versionDiff.js). */
 export interface Change {
-  kind: 'sheet' | 'formula' | 'stat' | 'health' | 'currency' | 'part' | 'condition' | 'item' | 'house_rule' | 'other';
+  kind: 'sheet' | 'formula' | 'stat' | 'health' | 'defense' | 'currency' | 'part' | 'condition' | 'item' | 'house_rule' | 'other';
   change: string;
   id: string;
   label?: string;
@@ -35,6 +35,7 @@ export const GROUPS: { id: string; label: string; kinds: Change['kind'][] }[] = 
   { id: 'numbers', label: 'NUMBERS THAT WILL WORK OUT DIFFERENTLY', kinds: ['formula'] },
   { id: 'stats', label: 'STATS', kinds: ['stat'] },
   { id: 'health', label: 'HEALTH', kinds: ['health'] },
+  { id: 'defense', label: 'DEFENSE', kinds: ['defense'] },
   { id: 'money', label: 'MONEY', kinds: ['currency'] },
   { id: 'features', label: 'PARTS', kinds: ['part'] },
   { id: 'conditions', label: 'CONDITIONS', kinds: ['condition'] },
@@ -93,6 +94,14 @@ export const changeLine = (c: Change): Line | null => {
     case 'formula:removed': return { key, what: upper(c.label), how: 'No longer worked out. The last value stays on each sheet, hidden.', kept: true };
     case 'stat:range': return { key, what: upper(c.label), how: `Now ${range(c.to)} (was ${range(c.from)}). A value outside it is kept as it is.` };
     case 'health:changed': return { key, what: `${upper(modelLabel(c.from))} → ${upper(modelLabel(c.to))}`, how: 'How characters get hurt changes. The numbers on their tokens are kept.' };
+    case 'defense:sheet': {
+      const { is, ranged } = c.to as { is: string; ranged: string | null };
+      const what = `${upper(is)} on its sheet${ranged ? `, ${upper(ranged)} against ranged attacks` : ''}`;
+      return { key, what: 'WHAT AN ATTACK MUST BEAT', how: c.from
+        ? `Now ${what}. Tokens with a sheet take it, with what the GM typed over it.`
+        : `Now from the sheet: a token with a sheet takes ${what}, in place of the number typed on it. A token with no sheet keeps its own.` };
+    }
+    case 'defense:token': return { key, what: 'WHAT AN ATTACK MUST BEAT', how: 'Typed on the token again. Each keeps the number it has now, and no longer follows its sheet.' };
     case 'currency:removed': return { key, what: upper(c.label), how: 'No longer one of the system\'s currencies. Balances are kept, hidden, and come back if it does.', kept: true };
     case 'currency:added': return { key, what: upper(c.label), how: 'A new currency: everyone starts with none.' };
     case 'part:off': return { key, what: `${partLabel(c.id)} OFF`, how: 'It stops showing. Everything it holds is kept, and comes back when it is turned on.', kept: true };

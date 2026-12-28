@@ -7,6 +7,7 @@ import { othersSee } from '../sheets/publicLines';
 import { asLocation, sampleCharacter } from '../sheets/tryIt';
 import { armorFieldOf, gameConditionsOf, pretendToken, shownData } from '../sheets/trySheet';
 import type { Armor, SheetVitals } from '../sheets/vitals';
+import { ADJUST_KEY, sheetDefenseOf, withArmorTyped, withDefenseShown } from '../sheets/sheetDefense';
 import type { HealthView } from '../hooks/useHealthView';
 import { WORKED_KEY } from '../sheets/choicesShown';
 import { usePreviewVitals } from '../hooks/usePreviewVitals';
@@ -66,7 +67,7 @@ export function SheetPreview({ definition, sheet, render = null, api, values, ga
     sheet,
   } as unknown as CustomRender), [definition, sheet, render]);
 
-  const typed: Record<string, unknown> = { ...sampleCharacter(definition), ...values, ...tried, ...(gauges ? { [WORKED_KEY]: { gauges } } : {}) };
+  const typed: Record<string, unknown> = withDefenseShown(definition, { ...sampleCharacter(definition), ...values, ...tried, ...(gauges ? { [WORKED_KEY]: { gauges } } : {}) });
   // An NPC's window has no health box, and its HP stays as it was here.
   const data = gmOnly ? typed : shownData(typed, health.token, health.sheet);
   const armorField = armorFieldOf(template);
@@ -75,7 +76,13 @@ export function SheetPreview({ definition, sheet, render = null, api, values, ga
     token: pretendToken(health.token, health.conditions, template, data, null, armor), owner: '', system: template.id, authToken: '', socket: null, reload: () => {},
     pretend: {
       view: healthView, send: health.send, conditions: gameConditionsOf(definition), setConditions: health.putOn,
-      setArmor: (next) => { setArmor(next); if (armorField) setTried((t) => ({ ...t, [armorField]: next.melee })); },
+      setArmor: (next) => {
+        // The sheet's own (2026-12-28): the difference kept.
+        if (sheetDefenseOf(typed)) { setTried((t) => ({ ...t, [ADJUST_KEY]: withArmorTyped(typed, next)[ADJUST_KEY] })); return; }
+        if (!next) return;
+        setArmor(next);
+        if (armorField) setTried((t) => ({ ...t, [armorField]: next.melee }));
+      },
       details: healthView && healthView.model !== 'pool' && healthView.model !== 'none'
         ? <ModelHealthEditor view={healthView} target={asLocation(health.token) as never} send={health.change as SendHealth} gm />
         : <span style={{ ...why, fontSize: 11 }}>At the table, the HEALTH window&apos;s details open here.</span>,

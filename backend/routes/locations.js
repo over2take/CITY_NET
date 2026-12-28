@@ -17,6 +17,7 @@ const { selectByIds, deleteByIds } = require('../bulk');
 const { canReadNpcSheets, redactLocation } = require('../sheets/npcPrivacy');
 const tokenAccess = require('../tokens/tokenAccess');
 const { readDefense, defenseProblem } = require('../tokens/defense');
+const { followed, typeDefense, defenseShown, syncTokenDefense } = require('../tokens/sheetDefense');
 const { checkTokenConditions, publicTokenConditions, parseTokenConditions, atMost, numberWords } = require('../tokens/conditions');
 const { withThrow } = require('../utils/diceThrow');
 /** A number's change in the log (8d3b), green as the game's other quiet lines (bandConditions.js, rests.js). */
@@ -479,7 +480,11 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       if (!theirs.length) return placed();
       db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, async (eGs, row) => {
         const system = row ? row.value : DEFAULT_SYSTEM;
-        for (const r of theirs) await claimHealth(db, io, { system, username: r.owner, tokenId: r.id });
+        for (const r of theirs) {
+          await claimHealth(db, io, { system, username: r.owner, tokenId: r.id });
+          // Its defense its sheet's, where the game says so.
+          await syncTokenDefense(db, { io, runtime: customSystems, tokenId: r.id });
+        }
         placed();
       });
     });
@@ -616,7 +621,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       return res.status(400).json({ error: 'Missing required fields (name, x, y, z)' });
     }
 
-    db.get('SELECT * FROM locations WHERE id = ?', [req.params.id], (err, oldRow) => {
+    db.get('SELECT * FROM locations WHERE id = ?', [req.params.id], async (err, oldRow) => {
       if (err) return res.status(500).json({ error: err.message });
       if (!oldRow) return res.status(404).json({ error: 'Location not found' });
 
@@ -625,8 +630,11 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       if (problem) return refuse(res, caller, problem);
 
       const sql = `UPDATE locations SET name=?, description=?, npcs=?, x=?, y=?, z=?, width=?, height=?, depth=?, shape=?, color=?, district_name=?, district_color=?, parent_id=?, isFavorite=?, isDanger=?, owner=?, rotation=?, rotation_x=?, rotation_z=?, classification=?, polyCount=?, battle_map_id=?, floor_index=?, map_scale_multiplier=?, melee_ac=?, ranged_ac=?, has_sidewalk=?, has_signage=?, structure_type=? WHERE id=?`;
-      const meleAcVal = melee_ac !== undefined ? (melee_ac === '' || melee_ac === null ? null : parseInt(melee_ac, 10)) : oldRow.melee_ac;
-      const rangedAcVal = ranged_ac !== undefined ? (ranged_ac === '' || ranged_ac === null ? null : parseInt(ranged_ac, 10)) : oldRow.ranged_ac;
+      // A whole token sent (moved, renamed) never sets a defense that is its sheet's: what it had when it was read may be old. Typing one is
+      // PUT /:id/defense.
+      const kept = TOKEN_SHAPES.has(oldRow.shape) && !!await followed(db, customSystems, oldRow.id).catch(() => null);
+      const meleAcVal = kept ? oldRow.melee_ac : melee_ac !== undefined ? (melee_ac === '' || melee_ac === null ? null : parseInt(melee_ac, 10)) : oldRow.melee_ac;
+      const rangedAcVal = kept ? oldRow.ranged_ac : ranged_ac !== undefined ? (ranged_ac === '' || ranged_ac === null ? null : parseInt(ranged_ac, 10)) : oldRow.ranged_ac;
       const hasSidewalkVal = has_sidewalk !== undefined ? (has_sidewalk ? 1 : 0) : (oldRow.has_sidewalk ?? 1);
       const hasSignageVal = has_signage !== undefined ? (has_signage ? 1 : 0) : (oldRow.has_signage ?? 1);
       const params = [name, description, npcs, x, y, z, width, height, depth, shape || 'box', color, district_name || null, district_color || null, parent_id || null, isFavorite ? 1 : 0, isDanger ? 1 : 0, owner || null, rotation || 0, rotation_x || 0, rotation_z || 0, classification || null, polyCount || 5, battle_map_id || null, floor_index !== undefined ? floor_index : null, map_scale_multiplier !== undefined ? map_scale_multiplier : oldRow.map_scale_multiplier, meleAcVal, rangedAcVal, hasSidewalkVal, hasSignageVal,
@@ -662,7 +670,13 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
     });
   });
 
+  // What a token's defense is on its sheet, and what the GM typed over it (tokens/sheetDefense.js); {} where it is typed on the token.
+  router.get('/:id/defense', authenticate, (req, res) => {
+    defenseShown(db, customSystems, req.params.id).then((shown) => res.json(shown || {}), (e) => res.status(500).json({ error: e.message }));
+  });
+
   // A token's armor class, typed on its sheet's vitals box (tokens/defense.js); a player's on every map they have a token on, as their health is.
+  // Where it is its sheet's (2026-12-28), only the GM types over it: the difference is kept, and { sheet: true } is BACK TO THE SHEET'S.
   router.put('/:id/defense', optionalAuthenticate, (req, res) => {
     db.get('SELECT id, shape, owner FROM locations WHERE id = ?', [req.params.id], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -670,12 +684,20 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       const caller = tokenAccess.callerOf(req);
       if (!tokenAccess.mayChangeToken(row, caller)) return refuse(res, caller);
       if (!TOKEN_SHAPES.has(row.shape)) return res.status(400).json({ error: 'Only a token has an armor class' });
-      const typed = readDefense(req.body);
+      const back = req.body?.sheet === true;
+      const typed = back ? {} : readDefense(req.body);
       if (typed.error) return res.status(400).json({ error: typed.error });
-      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (gErr, gRow) => {
+      db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, async (gErr, gRow) => {
         if (gErr) return res.status(500).json({ error: gErr.message });
         const problem = defenseProblem(gRow ? gRow.value : DEFAULT_SYSTEM, caller.editor);
         if (problem) return res.status(problem.status).json({ error: problem.error });
+        try {
+          if (await followed(db, customSystems, row.id)) {
+            if (!caller.editor) return res.status(403).json({ error: 'Only the GM sets this' });
+            return res.json(await typeDefense(db, { io, runtime: customSystems, tokenId: row.id, to: back ? null : typed }) || {});
+          }
+        } catch (e) { return res.status(500).json({ error: e.message }); }
+        if (back) return res.status(409).json({ error: 'Typed on the token: no sheet to go back to' });
         const mine = row.shape === 'rhombus' && row.owner;
         db.run(`UPDATE locations SET melee_ac = ?, ranged_ac = ? WHERE ${mine ? `shape = 'rhombus' AND owner = ?` : 'id = ?'}`, [typed.melee, typed.ranged, mine ? row.owner : row.id], (uErr) => {
           if (uErr) return res.status(500).json({ error: uErr.message });

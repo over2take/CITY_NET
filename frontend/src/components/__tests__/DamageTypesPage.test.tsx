@@ -226,6 +226,38 @@ describe('in this game', () => {
     expect(last().damage).toEqual({ critical: { is: 'face', at: '19', does: 'total', highest: 'hits' } });
   });
 
+  it('WHAT AN ATTACK MUST BEAT: typed on the token to start; from the sheet a formula or stat, another against ranged; given back when picked again', async () => {
+    const GAME = { ...H, stats: [{ id: 'main', label: 'MAIN', stats: [{ id: 'dodge', label: 'Dodge' }] }], derived: [{ id: 'guard', label: 'Guard', formula: '10 + @dodge' }] };
+    const { last } = open(GAME);
+    const panel = within(screen.getByRole('region', { name: 'What an attack must beat' }));
+    const words = () => panel.getByRole('status', { name: 'What an attack must beat in words' }).textContent;
+    const pressed = () => within(panel.getByRole('group', { name: 'Defense' })).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]);
+    expect(pressed()).toEqual([['TYPED ON THE TOKEN', 'true'], ['FROM THE SHEET', 'false']]);
+    expect(words()).toBe('As today: typed on each token, or in the box on its sheet.');
+    expect(panel.queryByRole('combobox')).toBeNull();
+    await userEvent.click(panel.getByRole('button', { name: 'FROM THE SHEET' }));
+    expect(pressed()).toEqual([['TYPED ON THE TOKEN', 'false'], ['FROM THE SHEET', 'true']]);
+    expect(words()).toBe('Pick the stat or formula it is.');
+    expect(problems(last())).not.toEqual([]);
+    const is = () => panel.getByRole('combobox', { name: 'IT IS' }) as HTMLSelectElement;
+    expect([...is().options].map((o) => o.textContent)).toEqual(['PICK ONE', 'GUARD', 'DODGE']);
+    await userEvent.selectOptions(is(), 'GUARD');
+    const ranged = panel.getByRole('combobox', { name: 'AGAINST RANGED' }) as HTMLSelectElement;
+    expect(ranged.selectedOptions[0].textContent).toBe('THE SAME');
+    await userEvent.selectOptions(ranged, 'DODGE');
+    expect(last().damage).toEqual({ defense: { is: 'guard', ranged: 'dodge' } });
+    expect(problems(last())).toEqual([]);
+    expect([...is().options].map((o) => o.textContent)).toEqual(['GUARD', 'DODGE']);
+    await userEvent.click(panel.getByRole('button', { name: 'TYPED ON THE TOKEN' }));
+    expect(last().damage).toBeUndefined();
+    await userEvent.click(panel.getByRole('button', { name: 'FROM THE SHEET' }));
+    expect(last().damage).toEqual({ defense: { is: 'guard', ranged: 'dodge' } });
+    // A formula since removed still shows, by its id.
+    cleanup();
+    open({ ...H, damage: { defense: { is: 'guard' } } });
+    expect((screen.getByRole('combobox', { name: 'IT IS' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('guard');
+  });
+
   it('APPLY DAMAGE: CONFIRM to start, one of three pressed, each said', async () => {
     const { last } = open();
     const group = within(screen.getByRole('group', { name: 'Apply damage' }));
@@ -258,9 +290,9 @@ describe('in this game', () => {
   });
 
   it('every setting has its words beside it, each of the page\'s hints shown', () => {
-    open({ ...H, damage: { critical: { is: 'face' } } });
+    open({ ...H, damage: { critical: { is: 'face' }, defense: { is: 'guard' } } });
     const keys = Object.keys(HINTS).filter((k) => k.startsWith('damage.')) as (keyof typeof HINTS)[];
-    expect(keys).toHaveLength(14);
+    expect(keys).toHaveLength(17);
     // BY AT LEAST is there instead of THIS OR HIGHER.
     for (const k of keys.filter((x) => x !== 'damage.criticalBy')) expect(screen.getAllByRole('note', { name: HINTS[k] }).length, k).toBeGreaterThan(0);
     // One for each of the three words.

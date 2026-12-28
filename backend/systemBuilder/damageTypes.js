@@ -90,7 +90,7 @@ const BUILT_IN_APPLY_SETTING = 'apply_damage_built_in';
 const HIT_TOTALS_SETTING = 'hit_totals_gm_only';
 const KIND_KEYS = new Set(['means', 'works_out']);
 
-const DAMAGE_KEYS = new Set(['types', ...KINDS, 'work_out', 'apply', 'critical']);
+const DAMAGE_KEYS = new Set(['types', ...KINDS, 'work_out', 'apply', 'critical', 'defense']);
 const STANDARD_KEYS = new Set(['on', 'name', 'icon', 'drawn', 'description']);
 const OWN_KEYS = new Set(['name', 'icon', 'drawn', 'description']);
 

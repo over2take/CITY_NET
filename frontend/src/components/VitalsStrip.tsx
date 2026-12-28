@@ -9,6 +9,7 @@ import { amountOf, healthBody, takesAnAmount, hasHealth, hasStim, type Armor, ty
 import { createPlayerTokenRow } from './tokenActions';
 import { TokenConditions } from './TokenConditions';
 import { ArmorClassBox } from './ArmorClassBox';
+import type { SheetDefense } from '../sheets/sheetDefense';
 import { TurnAskRolls } from './TurnAskRolls';
 import { WaitingHits } from './WaitingHits';
 import { DyingBox } from './DyingBox';
@@ -40,7 +41,7 @@ const button = (color: string): React.CSSProperties => ({ ...small, color, borde
 const label: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '2px', opacity: 0.7 };
 const big: React.CSSProperties = { fontSize: '1.6rem', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' };
 
-export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false, maxNote, defense, dying, gm = false }: {
+export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false, maxNote, defense, own = null, dying, gm = false }: {
   vitals: SheetVitals; open: boolean; onToggle: () => void;
   /** The sheet's RESTS section, where there is a rest to take from here (8s3c); none otherwise. */
   rests?: React.ReactNode;
@@ -50,6 +51,8 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
   maxNote?: string;
   /** The token's armor class as the game has it (sheets/vitals.ts defenseOf): its name, and a ranged one's; none without. */
   defense?: Defense;
+  /** Its armor class on the sheet, and what the GM typed over it, where the game's is the sheet's (sheets/sheetDefense.ts). */
+  own?: SheetDefense | null;
   /** The game's rule for when health runs out (8c3), for the DYING box; none without. */
   dying?: DyingShown;
   /** The GM looking: A TURN GOES BY in the DYING box. */
@@ -118,13 +121,13 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
     );
   }
   // The token's armor class (the user, 2026-11-17), as the game has it: one, two (CWN's melee and ranged) or none; typed in place, as MAX
-  // is (2026-12-22), by the GM alone where its field is the GM's.
-  const setArmor = async (armor: Armor): Promise<boolean> => {
+  // is (2026-12-22), by the GM alone where its field is the GM's, or it is the sheet's; null is BACK TO THE SHEET'S.
+  const setArmor = async (armor: Armor | null): Promise<boolean> => {
     setRefused(null);
     setSaid(null);
     if (pretend) { pretend.setArmor(armor); return true; }
     try {
-      const res = await fetch(`/api/locations/${token.id}/defense`, { method: 'PUT', headers, body: JSON.stringify(armor) });
+      const res = await fetch(`/api/locations/${token.id}/defense`, { method: 'PUT', headers, body: JSON.stringify(armor ?? { sheet: true }) });
       if (res.ok) { reload(); return true; }
       setRefused((await res.json().catch(() => null))?.error ?? 'NOT CHANGED');
     } catch {
@@ -132,7 +135,9 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
     }
     return false;
   };
-  const ac = defense && <ArmorClassBox defense={defense} token={token} onSet={defense.gmOnly && !gm ? undefined : setArmor} />;
+  const mayType = gm || (!defense?.gmOnly && !own);
+  const ac = defense && <ArmorClassBox defense={defense} token={token} onSet={mayType ? setArmor : undefined} own={own} onBack={mayType ? () => { void setArmor(null); } : undefined}
+    gm={word('gm', 'short', 'GM')} />;
   const alert = refused
     ? <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.6rem', letterSpacing: '1px' }}>{refused}</span>
     : said && <span role="status" aria-label="What happened" style={{ color: 'var(--cyan)', fontSize: '0.6rem', letterSpacing: '1px' }}>{said}</span>;

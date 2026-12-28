@@ -8,6 +8,7 @@ import {
 import { NameBox, blankProblem, SheetPage } from './SheetPage';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
+import { defenseRule } from '../sheets/sheetDefense';
 
 // The builder's NPCS page (4b4c): how a system's NPCs are written down (STAT BLOCK, 4b4d) and the
 // ready-made ones GENERATE_SHEET offers (TIERS). Approved mockup docs/mockups/builder-npcs.html
@@ -151,7 +152,7 @@ function TiersTab({ definition, edit, api, characterSheet }: Props & { character
                 <Box key={`${open.id}-hp`} aria="HP" value={boxText(open.hp)} error={errors.hp} placeholder="the token's own" onChange={(text) => edit(withTierBox(definition, open.id, 'hp', text))} />
               </div>
               <div style={{ ...label, width: 190 }}><FieldName hint={HINTS['npcs.defense']} style={small}>DEFENSE</FieldName>
-                <Box key={`${open.id}-defense`} aria="Defense" value={boxText(open.defense)} error={errors.defense} placeholder="the token's own" onChange={(text) => edit(withTierBox(definition, open.id, 'defense', text))} />
+                {defenseRule(definition) ? <span style={why}>What its sheet comes to: DAMAGE TYPES says so.</span> : <Box key={`${open.id}-defense`} aria="Defense" value={boxText(open.defense)} error={errors.defense} placeholder="the token's own" onChange={(text) => edit(withTierBox(definition, open.id, 'defense', text))} />}
               </div>
               <span style={{ flex: 1 }} />
               {confirm === open.id ? (

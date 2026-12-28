@@ -135,6 +135,8 @@ const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns } = require('./learns');
 const { damageTypesOf } = require('./damageTypes');
 const { checkCritical, checkNumber } = require('./criticals');
+const { checkSheetDefense } = require('./sheetDefense');
+const { fieldsOf } = require('./sheet');
 const { checkEncumbrance, encumbranceOf, carriedOf, capacityText, CARRIED, CAPACITY } = require('./encumbrance');
 const { conditionsOf } = require('./conditions');
 const { checkResistances, resistancesIn, resistancesWorked, HAND_KEY, handIn } = require('./resistances');
@@ -291,7 +293,8 @@ const unlocksByLevelOf = (definition) => {
 /** A definition's `choices` checked, its problems added to `problems`. */
 const checkChoices = (definition, problems) => {
   // Items (7e2) are checked here too, their features as a pick's, so they are checked with no lists at all.
-  if (definition.choices === undefined && definition.items === undefined) return;
+  // Critical hits and a defense from the sheet are checked here too, with the names a formula may read.
+  if (definition.choices === undefined && definition.items === undefined && definition.damage === undefined) return;
   if (definition.choices !== undefined && !Array.isArray(definition.choices)) { problems.push({ where: 'choices', message: 'Must be a list of choices' }); return; }
   const lists = list(definition.choices);
   if (lists.length > LIMITS.lists) problems.push({ where: 'choices', message: `At most ${LIMITS.lists} lists` });
@@ -606,6 +609,9 @@ const checkChoices = (definition, problems) => {
   const ownable = ownableOf(definition);
   const critical = { formula, known: (n) => known.has(n), owned: (n) => ownable.has(n) };
   checkCritical(definition, problems, critical);
+  // A defense worked out on the sheet: never a box that only shows the token's, on either sheet.
+  const shown = new Set([...fieldsOf(definition.sheet), ...fieldsOf(isPlainObject(definition.npc) ? definition.npc.sheet : null)].filter((f) => isPlainObject(f) && f.source).map((f) => f.id));
+  checkSheetDefense(definition, problems, { known: critical.known, linked: (n) => shown.has(n) });
   checkItems(definition, problems, {
     checkAt: (value, where) => checkNumber(value, where, problems, critical),
     id, text, keys, named, labelMost: LIMITS.label, descriptionMost: LIMITS.description,
