@@ -16,7 +16,7 @@
 const { compileSystem } = require('./derived');
 const { derivedOf, carryingOf, encumbranceOf, namesCondition, BAND_KEY } = require('./encumbrance');
 const { parse: parseFormula } = require('./expression');
-const { rankedOf, withRankFields } = require('./ranks');
+const { rankedOf, tierSheetOf, withRankFields } = require('./ranks');
 const { wordsWorked } = require('./wordFormulas');
 const { overlayOf, choicesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, WORKED_KEY, CONDITIONS_KEY } = require('./choices');
 const { withWholeLists, oneOfEachSpell } = require('./learning');
@@ -180,8 +180,7 @@ const tiersFor = (definition, recompute) => {
     build: (tierId, level, rng) => {
       const tier = tiers.find((t) => t.id === tierId) || tiers[0];
       const rolled = rollTier(tier, level, fields, NPC_LIMITS, rng);
-      const data = {};
-      for (const [id, box] of Object.entries(rolled.values)) if ('value' in box) data[id] = box.value;
+      const data = tierSheetOf(definition, Object.fromEntries(Object.entries(rolled.values).filter(([, box]) => 'value' in box).map(([id, box]) => [id, box.value])));
       recompute(data);
       const number = (box) => ('value' in box ? box.value : null);
       const defense = number(rolled.defense);
@@ -436,4 +435,4 @@ const hiddenConditionsIn = (system) => {
 /** A published system's house rules, each with whether the table has it on; empty for any other. */
 const houseRulesIn = (system) => (loaded.has(system) ? loaded.get(system).render.house_rules : []);
 
-module.exports = { load, refresh, meta, render, list, tiers, health, wordIn, partIn, buildingIn, buildingNameIn, currenciesIn, catalogueCurrencyIn, conditionsIn, hiddenConditionsIn, definitionOf, houseRulesIn, metaOf, renderOf, HEALTH_SHOWN_KEY };
+module.exports = { load, refresh, meta, render, list, tiers, tiersFor, health, wordIn, partIn, buildingIn, buildingNameIn, currenciesIn, catalogueCurrencyIn, conditionsIn, hiddenConditionsIn, definitionOf, houseRulesIn, metaOf, renderOf, HEALTH_SHOWN_KEY };

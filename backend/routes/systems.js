@@ -16,7 +16,7 @@ const runtime = require('../systemBuilder/runtime');
 const catalogueDb = require('../shops/catalogueDb');
 const shopPrices = require('../shops/catalogueStore');
 const { checkDefinition, NEW_SYSTEM_SEEN } = require('../systemBuilder/definition');
-const { rankedOf, sampleSheetOf } = require('../systemBuilder/ranks');
+const { rankedOf, sampleSheetOf, tierSheetOf } = require('../systemBuilder/ranks');
 const { previewFormulas, valuesWith, SAMPLE_LEVEL } = require('../systemBuilder/formulaPreview');
 const tableRolls = require('../systemBuilder/tableRolls');
 const { conditionsOf } = require('../systemBuilder/conditions');
@@ -468,7 +468,7 @@ module.exports = (db, io = null) => {
     const fields = new Map(fieldsOf(npcSheetOf(definition)).filter((f) => f && typeof f.id === 'string').map((f) => [f.id, f]));
     const rolled = rollTier(tier, level, fields, NPC_LIMITS);
     // Its defense its sheet's, where the draft says so, as one generated gets it (runtime.js tiersFor).
-    const data = Object.fromEntries(Object.entries(rolled.values).filter(([, box]) => 'value' in box).map(([id, box]) => [id, box.value]));
+    const data = tierSheetOf(definition, Object.fromEntries(Object.entries(rolled.values).filter(([, box]) => 'value' in box).map(([id, box]) => [id, box.value])));
     const game = withImprovements(definition);
     runtime.metaOf(game).recompute(data);
     const guard = sheetDefense(game, data);

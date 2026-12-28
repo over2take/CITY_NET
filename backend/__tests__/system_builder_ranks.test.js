@@ -11,7 +11,7 @@ import { makeTestDb, run } from './helpers/testDb.js';
 const require_ = createRequire(import.meta.url);
 const { checkDefinition } = require_('../systemBuilder/definition');
 const { compileSystem } = require_('../systemBuilder/derived');
-const { rankedOf, rankedStatsOf, stepFieldsOf, rankNameAt, rankListsOf, sampleSheetOf } = require_('../systemBuilder/ranks');
+const { rankedOf, rankedStatsOf, stepFieldsOf, rankNameAt, rankListsOf, sampleSheetOf, tierSheetOf } = require_('../systemBuilder/ranks');
 const { previewFormulas } = require_('../systemBuilder/formulaPreview');
 const { sampleChanges } = require_('../systemBuilder/versionDiff');
 const { overlayOf, valueOn } = require_('../systemBuilder/choices');
@@ -35,6 +35,22 @@ const RANKED = {
   ] }],
 };
 const problemsOf = (over) => checkDefinition({ ...RANKED, ...over }).problems.map((p) => `${p.where}: ${p.message}`);
+
+describe('an NPC tier\'s ranks', () => {
+  const tier = (values) => ({ ...RANKED, npc: { tiers: [{ id: 'guard', label: 'GUARD', values: { level: 3, ...values } }] } });
+  const made = (values) => { const d = tier(values); return runtime.tiersFor(d, runtime.metaOf(d).recompute).build('guard', 1, () => 0.5).data; };
+
+  it('sets the step, the stat being what it is worth', () => {
+    expect(problemsOf({ npc: tier({ stealth: 2 }).npc })).toEqual([]);
+    expect(made({ stealth: 2 })).toMatchObject({ stealth_rank: 2, stealth: 7, athletics: 0, level: 3 });
+  });
+
+  it('is held to its list, whole, a number of the others left as it is', () => {
+    expect(tierSheetOf(RANKED, { stealth: 9, athletics: -2, level: 40 })).toEqual({ stealth_rank: 3, athletics_rank: 0, level: 40 });
+    expect(tierSheetOf(RANKED, { stealth: 1.6 })).toEqual({ stealth_rank: 2 });
+    expect(tierSheetOf(RANKED, { stealth: 'x' })).toEqual({ stealth_rank: 0 });
+  });
+});
 
 describe('the checks', () => {
   it('a system with ranks is sound', () => {
