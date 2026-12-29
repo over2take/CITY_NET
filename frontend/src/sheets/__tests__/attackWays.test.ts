@@ -4,7 +4,9 @@ import { canAttack, typeAttacks, typeAnimation, startAnimation, attacksHeads, wa
 import { ANIMATIONS, STARTS } from '../attackPlays';
 import { exampleItemsFile, itemsListFile } from '../itemsImport';
 import { withItemAnimation, withItemAttacks, withType } from '../itemTypes';
-import type { LineColumns } from '../gearTypes';
+import { lineColumns, type LineColumns } from '../gearTypes';
+import type { ItemsShown } from '../items';
+import { readInventory, writeInventory } from '../inventory';
 import type { Definition } from '../systemsApi';
 
 /** MELEE or RANGED as the browser reads it (approved mockup weapon-animations, 2026-12-22), held to the server's own code. */
@@ -77,6 +79,16 @@ describe('a line\'s tag', () => {
     expect(way([cell('damage', 'damage', '1d6')], { type: 'blades', attacks: 'ranged' })).toBe('ranged');
     expect(way([cell('damage', 'damage', '1d6')], { attacks: 'ranged' })).toBe('ranged');
     expect(way([cell('damage', 'damage', '1d6')], { type: 'guns', attacks: 'ranged' })).toBe('melee');
+  });
+
+  it('its own over both, kept by a sheet read and written again (2026-12-29)', () => {
+    const shown = { types: [{ ...type, label: 'BLADES', columns: [col('hit', 'dice')] }], list: [{ id: 'bow', label: 'Bow', type: 'blades', attacks: 'ranged', features: [] }], slots: [], installs: [] } as unknown as ItemsShown;
+    const of = (line: object) => { const [l] = readInventory({ inventory: writeInventory(readInventory({ inventory: JSON.stringify([{ name: 'Rock', type: 'blades', values: { hit: '1d20' }, ...line }]) })) }); return [wayOfLine(lineColumns(shown, l)!), l.attacks, l.animation]; };
+    expect(of({})).toEqual(['melee', undefined, undefined]);
+    expect(of({ attacks: 'ranged', animation: 'blast' })).toEqual(['ranged', 'ranged', 'blast']);
+    expect(of({ name: 'Bow' })).toEqual(['ranged', undefined, undefined]);
+    expect(of({ name: 'Bow', attacks: 'melee' })[0]).toBe('melee');
+    expect(of({ attacks: 'thrown', animation: 3 })).toEqual(['melee', undefined, undefined]);
   });
 
   it('none where there is nothing to hit with', () => {

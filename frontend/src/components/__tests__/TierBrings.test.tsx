@@ -97,6 +97,28 @@ describe('BRINGS', () => {
     expect(tier()).not.toHaveProperty('brings');
   });
 
+  it('how its own attack attacks and what it plays, as an item says them; gone where it can\'t attack (2026-12-29)', async () => {
+    const { tier, def } = open(game({ brings: [BITE] }));
+    await click('Edit Bite');
+    const pick = (name: string, value: string) => fireEvent.change(screen.getByRole('combobox', { name }), { target: { value } });
+    expect(within(screen.getByRole('combobox', { name: 'ATTACKS' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['AS ITS TYPE: MELEE', 'MELEE', 'RANGED']);
+    pick('ATTACKS', 'ranged');
+    expect(tier().brings).toEqual([{ ...BITE, attacks: 'ranged' }]);
+    expect(screen.getByRole('option', { name: 'AS RANGED STARTS: SHOT' })).toBeTruthy();
+    pick('ANIMATION', 'blast');
+    expect(tier().brings).toEqual([{ ...BITE, attacks: 'ranged', animation: 'blast' }]);
+    expect((screen.getByRole('combobox', { name: 'ANIMATION' }) as HTMLSelectElement).value).toBe('blast');
+    // Its other fields leave both.
+    fireEvent.change(screen.getByLabelText('HIT'), { target: { value: '1d20 + 8' } });
+    expect(tier().brings![0]).toMatchObject({ attacks: 'ranged', animation: 'blast' });
+    expect(problems(def())).toEqual([]);
+    pick('ATTACKS', ''); pick('ANIMATION', '');
+    expect(Object.keys(tier().brings![0])).toEqual(['name', 'type', 'values']);
+    pick('ATTACKS', 'ranged'); pick('ANIMATION', 'blast'); pick('TYPE', 'things');
+    expect(Object.keys(tier().brings![0]).sort()).toEqual(['name', 'type', 'values'].filter((k) => k in tier().brings![0]).sort());
+    expect(screen.queryByRole('combobox', { name: 'ATTACKS' })).toBeNull();
+  });
+
   it('stops at the most, the server\'s own', () => {
     expect([LIMITS.brings, LIMITS.thing, LIMITS.qty]).toEqual([SERVER.brings, SERVER.name, SERVER.qty]);
     open(game({ brings: Array.from({ length: LIMITS.brings }, (_, i) => ({ name: `T${i}` })) }));
@@ -131,6 +153,8 @@ describe('what is taken off the ITEMS page', () => {
   it('a column takes its value, a type all of them', () => {
     expect(brings(withoutColumn(start, 'weapons', 'heavy'))![1]).toEqual({ ...BITE, values: { hit: '1d20 + 7', damage: '1d6 PIERCING' } });
     expect(brings(withoutType(start, 'weapons'))![1]).toEqual({ name: 'Bite', type: 'things' });
+    expect(brings(withoutType(game({ brings: [{ ...BITE, attacks: 'ranged', animation: 'blast' }] }), 'weapons'))).toEqual([{ name: 'Bite', type: 'things' }]);
+    expect(brings(withoutColumn(game({ brings: [{ ...BITE, attacks: 'ranged' }] }), 'weapons', 'heavy'))![0].attacks).toBe('ranged');
     expect(problems(withoutType(start, 'weapons'))).toEqual([]);
   });
 

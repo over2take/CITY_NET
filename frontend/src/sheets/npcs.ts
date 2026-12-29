@@ -13,6 +13,8 @@ import type { Definition, TriedTier } from './systemsApi';
 import type { CustomRenderField, CustomRenderSheet } from './customTemplates';
 import { idFor } from './setup';
 import type { Resistance } from './resistances';
+import type { Way } from './attackWays';
+import type { AnimationId } from './attackPlays';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -30,7 +32,7 @@ export const LIMITS = { tiers: 60, label: 30, text: 300, brings: 20, thing: 80, 
 
 export type Box = number | string;
 /** What a tier brings (backend/systemBuilder/tierBrings.js): one of ITEMS by its id, or a thing of its own, a line of a type. */
-export interface Brought { item?: string; name?: string; type?: string; qty?: number; values?: Record<string, unknown> }
+export interface Brought { item?: string; name?: string; type?: string; qty?: number; values?: Record<string, unknown>; attacks?: Way; animation?: AnimationId }
 export interface Tier { id: string; label: string; hp?: Box; defense?: Box; values?: Record<string, Box>; brings?: Brought[]; resistances?: Resistance[] }
 
 const npcOf = (def: Definition): Obj => (isObject(def.npc) ? def.npc : {});
@@ -176,6 +178,8 @@ export const tidyBrings = (def: Definition, items: string[], types: { id: string
       const next: Brought = { ...b, type: type?.id ?? types[0]?.id, values };
       if (!next.type) delete next.type;
       if (!Object.keys(values).length) delete next.values;
+      // How it attacked went with its type.
+      if (!type) { delete next.attacks; delete next.animation; }
       return next;
     });
     if (kept.length === bringsOf(t).length && !changed) return t;

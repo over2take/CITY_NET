@@ -17,6 +17,8 @@ const runtime = require_('../systemBuilder/runtime');
 const { tierDataOf, LIMITS } = require_('../systemBuilder/tierBrings');
 const { linesOf, lineColumns } = require_('../systemBuilder/itemTypes');
 const { itemsOf } = require_('../systemBuilder/items');
+const { linePlays } = require_('../systemBuilder/gearRolls');
+const { trySheet } = require_('../systemBuilder/trySheet');
 const citysys = require_('../systemBuilder/citysys');
 const systemsRoute = require_('../routes/systems.js');
 const socketsFactory = (await import('../sockets/index.js')).default;
@@ -65,6 +67,8 @@ describe('checking it', () => {
     expect(said({ brings: [{ name: ' ' }] })).toEqual(['npc tier troll, brings 1, name: Required']);
     expect(said({ brings: [{ name: 'x'.repeat(LIMITS.name + 1) }] })).toEqual([`npc tier troll, brings 1, name: Longer than ${LIMITS.name} characters`]);
     expect(said({ brings: [{ name: 'A', wild: 1 }] })).toEqual(['npc tier troll, brings 1, wild: Not part of what a tier brings']);
+    expect(said({ brings: [{ name: 'A', attacks: 'thrown', animation: 'sparkle' }] })).toEqual(['npc tier troll, brings 1, attacks: melee or ranged, or nothing', expect.stringMatching(/^npc tier troll, brings 1, animation: One of slash, /)]);
+    expect(said({ brings: [{ item: 'mail', attacks: 'ranged' }] })).toEqual(['npc tier troll, brings 1: An item is as it is in ITEMS: only how many']);
     for (const qty of [0, 1.5, LIMITS.qty + 1]) expect(said({ brings: [{ name: 'A', qty }] })).toEqual([`npc tier troll, brings 1, qty: How many: 1 to ${LIMITS.qty}`]);
     expect(said({ brings: [{ name: 'A', type: 'spells' }] })).toEqual(['npc tier troll, brings 1, type: No item type is called spells']);
     expect(said({ brings: [{ name: 'A', type: 'weapons', values: { reach: '5' } }] })).toEqual(['npc tier troll, brings 1, values, reach: WEAPON has no column called reach']);
@@ -83,6 +87,27 @@ describe('an NPC made from it', () => {
     expect(club).toMatchObject({ name: 'Club', qty: 1, carry: 'readied', type: 'weapons' });
     expect(club.values).toBeUndefined();
     expect(lineColumns(def, bite, itemsOf(def), { known: () => true, refused: (n) => n }).values).toEqual(BITE.values);
+  });
+
+  it('attacks as it says itself, over an item of its name and its type (2026-12-29)', () => {
+    const held = { damage: { critical: { is: 'face', at: '20', does: 'twice' } }, conditions: { held: { name: 'Held', ends: 'removed', critical: 'melee' } } };
+    const def = game({ brings: [BITE, { ...BITE, name: 'Rock', attacks: 'ranged' }, { ...BITE, name: 'Spit', attacks: 'ranged', animation: 'water' }, { ...BITE, name: 'Lash', animation: 'fire' }, { ...BITE, name: 'Bow' }, { ...BITE, name: 'Bow', attacks: 'melee' }, { ...BITE, name: 'Bow', animation: 'beam' }] }, held);
+    def.items.list.push({ id: 'bow', label: 'Bow', type: 'weapons', attacks: 'ranged', animation: 'arrow' });
+    expect(checkDefinition(def).problems).toEqual([]);
+    const sheet = madeOf(def).data;
+    const plays = linesOf(sheet).map((l, i) => { const p = linePlays(def, sheet, i); return [l.name, p.attackType, p.animation]; });
+    expect(plays).toEqual([['Bite', 'melee', 'slash'], ['Rock', 'ranged', 'shot'], ['Spit', 'ranged', 'water'], ['Lash', 'melee', 'fire'], ['Bow', 'ranged', 'arrow'], ['Bow', 'melee', 'slash'], ['Bow', 'ranged', 'beam']]);
+    // Its bite is critical on someone HELD, for a MELEE hit; its rock isn't.
+    const critical = (line) => trySheet(def, { sheet, action: { act: 'gear', line, column: 'hit', against: 5, against_on: ['held'] } }, { rng: () => 0.5 }).made.verdict.critical;
+    expect([critical(0), critical(1)]).toEqual([true, false]);
+    // One a sheet holds wrong is as its item, or its type.
+    const odd = { ...sheet, inventory: JSON.stringify([0, 4].map((i) => ({ ...linesOf(sheet)[i], attacks: 'thrown', animation: 'sparkle' }))) };
+    expect(linePlays(def, odd, 0)).toMatchObject({ attackType: 'melee', animation: 'slash' });
+    expect(linePlays(def, odd, 1)).toMatchObject({ attackType: 'ranged', animation: 'arrow' });
+    // One that says nothing makes a line as it was, and the file carries what is said.
+    expect(Object.keys(linesOf(sheet)[0])).not.toEqual(expect.arrayContaining(['attacks']));
+    const back = citysys.readFile(citysys.fileText(citysys.buildFile({ definition: def, version: 1, origin: 'sys_abcdefabcdefabcd' }))).file.definition;
+    expect(back.npc).toEqual(def.npc);
   });
 
   it('wears what works worn, and its defense counts it', () => {

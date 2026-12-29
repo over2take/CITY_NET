@@ -3,7 +3,8 @@
 //
 //   brings: [
 //     { item: 'healing_draught', qty: 2 },                                        // one of ITEMS, as it is there
-//     { name: 'Bite', type: 'weapons', qty: 1, values: { damage: '1d6 + 4' } },   // its own: a line of a type, on no list
+//     { name: 'Bite', type: 'weapons', qty: 1, values: { damage: '1d6 + 4' } },   // its own: a line of a type, on no list; with
+//                                                 // `attacks` and `animation` of its own where it says them, as an item's (attackWays.js)
 //   ],
 //   resistances: [{ kind: 'vulnerable', type: 'fire' }]                           // as a feature's (resistances.js)
 //
@@ -14,11 +15,12 @@
 
 const { ownTypes, typeNamed, checkItemType, linesOf } = require('./itemTypes');
 const { itemsOf, itemAction } = require('./items');
+const { attacksProblem, animationProblem } = require('./attackWays');
 const { checkResistances, handIn, HAND_KEY } = require('./resistances');
 const { tierSheetOf } = require('./ranks');
 
 const LIMITS = { brings: 20, name: 80, qty: 999 };
-const KEYS = new Set(['item', 'name', 'type', 'qty', 'values']);
+const KEYS = new Set(['item', 'name', 'type', 'qty', 'values', 'attacks', 'animation']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -39,11 +41,12 @@ const checkBrings = (definition, tier, where, problems, known) => {
     if (b.qty !== undefined && (!Number.isInteger(b.qty) || b.qty < 1 || b.qty > LIMITS.qty)) problems.push({ where: `${at}, qty`, message: `How many: 1 to ${LIMITS.qty}` });
     if (b.item !== undefined) {
       if (!items.has(b.item)) problems.push({ where: at, message: 'Not one of this system\'s items' });
-      if (['name', 'type', 'values'].some((k) => b[k] !== undefined)) problems.push({ where: at, message: 'An item is as it is in ITEMS: only how many' });
+      if (['name', 'type', 'values', 'attacks', 'animation'].some((k) => b[k] !== undefined)) problems.push({ where: at, message: 'An item is as it is in ITEMS: only how many' });
       return;
     }
     if (!named(b.name)) problems.push({ where: `${at}, name`, message: 'Required' });
     else if (b.name.length > LIMITS.name) problems.push({ where: `${at}, name`, message: `Longer than ${LIMITS.name} characters` });
+    for (const [key, message] of [['attacks', attacksProblem(b.attacks)], ['animation', animationProblem(b.animation)]]) if (message) problems.push({ where: `${at}, ${key}`, message });
     checkItemType(definition, { id: '', type: b.type, values: b.values }, at, problems, names);
   });
 };
@@ -57,6 +60,7 @@ const lineOf = (definition, b) => {
     name: name.trim(), qty: Number.isInteger(b.qty) ? b.qty : 1, enc: '', bundled: false, carry: 'readied', location: '',
     ...(ownTypes(definition) ? { type: typeNamed(definition, item ? item.type : b.type).id } : {}),
     ...(!item && isPlainObject(b.values) && Object.keys(b.values).length ? { values: b.values } : {}),
+    ...(!item && b.attacks ? { attacks: b.attacks } : {}), ...(!item && b.animation ? { animation: b.animation } : {}),
   };
 };
 

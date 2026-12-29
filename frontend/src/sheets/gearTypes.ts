@@ -105,6 +105,8 @@ export interface LineColumns {
   type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[]; takes?: LineTakes;
   /** Its WORDS, MARKs, ITEMS NEEDED and HEALS (2026-12-17), and those it made its own, away from its item's. */
   more?: LineMore; said?: OwnSaid[];
+  /** How it attacks, where the line itself says (an NPC tier's own attack, 2026-12-29). */
+  attacks?: import('./attackWays').Way;
 }
 /** A line's own TAKES among who changed what, as the server keeps it (uniqueLines.js TAKES): no column's id starts with _. */
 const TAKES = '_takes';
@@ -147,7 +149,7 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   // Renamed, its NAME is its own too.
   const said = ofItem ? [...(line.item && key(line.name) !== key(item.label) ? [{ id: '_name', label: 'NAME', words: line.name.trim() || 'none', was: item.label }] : []), ...ownSaid(shown, more)] : [];
   return {
-    type, ...(item ? { item } : {}), more, ...(said.length ? { said } : {}),
+    type, ...(item ? { item } : {}), ...(line.attacks ? { attacks: line.attacks } : {}), more, ...(said.length ? { said } : {}),
     ...(shown?.kinds?.length ? { takes: lineTakes(shown.kinds, line, ofItem ? item.takes : type.takes, ofItem) } : {}),
     // A MARK is on where the line or its item says so (9d6c1).
     marks: more.marks.filter((m) => m.value).map(({ column: m }) => (m.label || m.id).toUpperCase()),

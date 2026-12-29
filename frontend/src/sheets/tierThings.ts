@@ -12,7 +12,16 @@ import type { Item } from './items';
 export const THING_ID = '0-tier-thing';
 
 /** The thing as an item is. */
-export const asItem = (thing: Brought): Item => ({ id: THING_ID, label: thing.name ?? '', ...(thing.type ? { type: thing.type } : {}), ...(thing.values ? { values: thing.values } : {}) });
+export const asItem = (thing: Brought): Item => ({ id: THING_ID, label: thing.name ?? '', ...(thing.type ? { type: thing.type } : {}), ...(thing.values ? { values: thing.values } : {}),
+  ...(thing.attacks ? { attacks: thing.attacks } : {}), ...(thing.animation ? { animation: thing.animation } : {}) });
+
+/** With its ATTACKS or ANIMATION; undefined, and it is as its type again. */
+export const thingPlays = (thing: Brought, change: Pick<Brought, 'attacks' | 'animation'>): Brought => {
+  const next: Brought = { ...thing, ...change };
+  if (!next.attacks) delete next.attacks;
+  if (!next.animation) delete next.animation;
+  return next;
+};
 
 /** The draft with the thing among its items, for its form. */
 export const withThing = (def: Definition, thing: Brought): Definition => {
@@ -40,11 +49,12 @@ export const newThing = (def: Definition): Brought => {
   return { name: type && canAttack(type) ? 'Attack' : 'Thing', ...(type ? { type: type.id } : {}) };
 };
 
-/** Made another type: the values of columns both have, of the same kind, kept. */
+/** Made another type: the values of columns both have, of the same kind, kept, and how it attacks where it still does. */
 export const thingAs = (def: Definition, thing: Brought, typeId: string): Brought => {
   const [from, to] = [typeOf(def, thing.type), typeOf(def, typeId)];
   const values = Object.fromEntries(Object.entries(thing.values ?? {}).filter(([id]) => { const c = to.columns.find((x) => x.id === id); return !!c && from.columns.find((x) => x.id === id)?.kind === c.kind; }));
-  return withValues({ ...thing, type: to.id }, values);
+  const next = withValues({ ...thing, type: to.id }, values);
+  return canAttack(to) ? next : thingPlays(next, { attacks: undefined, animation: undefined });
 };
 
 /** The columns it fills in: its type's, but for a price, as it is in no shop. */

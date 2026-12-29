@@ -25,7 +25,7 @@ const { damageParts, rollDamage, typed } = require('./damageText');
 const { healsOfLine } = require('./healing');
 const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
-const { itemAttacks, itemAnimation } = require('./attackWays');
+const { itemAttacks, itemAnimation, playsOfLine } = require('./attackWays');
 const { criticalFor, doesSaid } = require('./criticals');
 const { CAST_MOD, CAST_MOD_LABEL, castModsIn, diceKnown } = require('./castMod');
 const { castAsOf } = require('./learning');
@@ -376,7 +376,7 @@ const readGearLines = (definition, data, texts) => {
 };
 
 /**
- * What a hit with a line of a sheet's gear plays on the map (2026-12-22): MELEE or RANGED and its animation, its item's own while it is of
+ * What a hit with a line of a sheet's gear plays on the map (2026-12-22): MELEE or RANGED and its animation, its own, else its item's while it is of
  * that item's type, else its type's; and the first damage type its DAMAGE says, by id, for the color. Nothing for a line of no type.
  */
 const linePlays = (definition, data, index) => {
@@ -386,7 +386,7 @@ const linePlays = (definition, data, index) => {
   const type = typesOf(definition).find((t) => t.id === cols.type);
   if (!type) return {};
   const item = items.find((i) => i.id === cols.item);
-  const own = item && typeNamed(definition, item.type).id === type.id ? item : null;
+  const own = playsOfLine(line, item && typeNamed(definition, item.type).id === type.id ? item : null);
   const types = damageTypesOf(definition);
   const said = (label) => String(label).trim().toUpperCase().replace(/\s+/g, ' ');
   const words = type.columns.filter((c) => c.kind === 'damage' && typeof cols.values[c.id] === 'string').flatMap((c) => damageParts(cols.values[c.id])).find((p) => p.label);

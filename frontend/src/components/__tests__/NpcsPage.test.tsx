@@ -438,7 +438,7 @@ describe('STAT BLOCK (4b4d)', () => {
 });
 
 describe('the "?"', () => {
-  it('sits beside a tier\'s HP, defense, what it brings and resists, and the level to try it at', async () => {
+  it('sits beside a tier\'s HP, defense, what it brings, how that attacks and resists, and the level to try it at', async () => {
   const seen = new Set<string | null>();
   const look = () => screen.queryAllByRole('note').forEach((n) => seen.add(n.getAttribute('aria-label')));
   const allSeen = (page: string, count: number) => {
@@ -446,11 +446,13 @@ describe('the "?"', () => {
     expect(keys).toHaveLength(count);
     for (const k of keys) expect(seen.has(HINTS[k]), k).toBe(true);
   };
-    open();
+    open({ ...WITH_TIERS, items: { types: [{ id: 'weapons', label: 'WEAPONS', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }] }], list: [] } } as Definition);
     await ready();
     for (const name of ['HP', 'Defense']) expect(settings().getByRole('textbox', { name }), name).toBeTruthy();
     expect(settings().getByRole('spinbutton', { name: 'Level' })).toBeTruthy();
+    // How a thing of its own attacks, once one is opened (2026-12-29).
+    await userEvent.click(screen.getByRole('button', { name: '+ WRITE ONE' }));
     look();
-    allSeen('npcs', 5);
+    allSeen('npcs', 6);
   });
 });

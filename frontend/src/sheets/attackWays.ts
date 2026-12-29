@@ -27,8 +27,8 @@ export const startAnimation = (type: Attacking, attacks?: Way): AnimationId => (
 /** The columns an ITEMS file says them in: only for a type that can attack, and where no column of its own has the name. */
 export const attacksHeads = (type: Attacking): string[] => (canAttack(type) ? ['attacks', 'animation'].filter((h) => !type.columns.some((c) => word(c.label?.trim() || c.id) === word(h))) : []);
 
-/** How a line of gear attacks, for its tag: only one with a HIT or a DAMAGE to roll. Its item's own, while it is of that item's type; else the type's. */
-export const wayOfLine = ({ type, item, cells }: LineColumns): Way | undefined => {
+/** How a line of gear attacks, for its tag: only one with a HIT or a DAMAGE to roll. Its own, as an NPC's may have; its item's own, while it is of that item's type; else the type's. */
+export const wayOfLine = ({ type, item, cells, attacks }: LineColumns): Way | undefined => {
   if (!cells.some((c) => (isHit(c.column) || c.column.kind === 'damage') && c.value !== undefined && String(c.value).trim() !== '')) return undefined;
-  return (item && (item.type ?? type.id) === type.id ? item.attacks : undefined) ?? type.attacks;
+  return attacks ?? (item && (item.type ?? type.id) === type.id ? item.attacks : undefined) ?? type.attacks;
 };
