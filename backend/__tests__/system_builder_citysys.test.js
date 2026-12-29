@@ -100,7 +100,7 @@ describe('exporting', () => {
 describe('a large system\'s file', () => {
   // Many short lines: spaced out it is over the cap, without the spacing well under.
   const wide = { format: 1, name: 'Broadacre', stats: [{ id: 'core', label: 'CORE', stats: [{ id: 'might', label: 'Might' }] }],
-    items: { list: Array.from({ length: 590 }, (_, i) => ({ id: `thing_${i}`, label: `Thing ${i}`, adds: Array.from({ length: 12 }, () => ({ stat: 'might', formula: '1' })) })) } };
+    items: { list: Array.from({ length: 1000 }, (_, i) => ({ id: `thing_${i}`, label: `Thing ${i}`, adds: Array.from({ length: 12 }, () => ({ stat: 'might', formula: '1' })) })) } };
 
   it('is written so it can be read back, spaced out only where that fits', async () => {
     const file = citysys.buildFile({ definition: wide, version: 1, origin: 'sys_broadacre' });
@@ -117,7 +117,7 @@ describe('a large system\'s file', () => {
     await run(db, 'INSERT INTO custom_systems (id, name, draft, published, version) VALUES (?, ?, ?, ?, 1)', ['sys_b0adac4eb0adac4e', 'Broadacre', JSON.stringify(wide), JSON.stringify(wide)]);
     const { text } = await new Promise((ok, no) => { require_('../systemBuilder/store').exportSystem(db, 'sys_b0adac4eb0adac4e', (e, r) => (e ? no(e) : ok(r))); });
     expect(citysys.readFile(text).fatal).toBe(undefined);
-    expect(citysys.readFile(text).file.definition.items.list).toHaveLength(590);
+    expect(citysys.readFile(text).file.definition.items.list).toHaveLength(1000);
   });
 });
 

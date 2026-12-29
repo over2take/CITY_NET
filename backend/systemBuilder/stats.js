@@ -21,7 +21,7 @@
 
 const NAME = /^[a-z][a-z0-9_]{0,63}$/;
 const LIMITS = { groups: 20, stats: 100, label: 40 };
-const GROUP_KEYS = new Set(['id', 'label', 'stats']);
+const GROUP_KEYS = new Set(['id', 'label', 'stats', 'rolls']);
 // A stat may be held as a rank (7f1a, ranks.js): `rank`, its list, and `atStart`, the highest step at the start.
 const STAT_KEYS = new Set(['id', 'label', 'min', 'max', 'tie', 'rank', 'atStart']);
 
@@ -60,6 +60,8 @@ const checkStats = (stats, taken, problems) => {
     else if (groupIds.has(g.id)) problems.push({ where: gw, message: 'Defined twice' });
     else groupIds.add(g.id);
     text(g.label, `${gw}, label`, problems, { required: true });
+    // SHOW WHAT EACH ROLLS (2026-12-29, rollTotals.js).
+    if (g.rolls !== undefined && g.rolls !== true) problems.push({ where: `${gw}, show what each rolls`, message: 'true, or left out' });
     if (!Array.isArray(g.stats)) { problems.push({ where: `${gw}, stats`, message: 'Must be a list of stats' }); return; }
     if (g.stats.length > LIMITS.stats) problems.push({ where: `${gw}, stats`, message: `At most ${LIMITS.stats} stats` });
     g.stats.slice(0, LIMITS.stats).forEach((s, si) => {

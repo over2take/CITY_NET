@@ -520,6 +520,32 @@ describe('a critical hit', () => {
     expect(result().critical).toBe(true);
   });
 
+  it('for what its target has on, by how the weapon attacks, everyone told which; its dice and the ones more', async () => {
+    const def = { ...GAME, damage: { apply: 'auto', critical: { is: 'face', more: '1', more_for: 'melee' } }, conditions: { held: { name: 'Held', ends: 'removed', critical: 'melee' } },
+      items: { ...GAME.items, list: [GAME.items.list[0], { ...GAME.items.list[1], critical: undefined, attacks: 'ranged' }] } };
+    const { t, gm, swing, result } = await start(def);
+    const kes = await t.join('kes', 'kes');
+    const told = () => kes.heard.filter((e) => e.event === 'diceRollBroadcast' && / HIT /.test(e.data.historyString)).at(-1)?.data.historyString;
+    await run(db, 'UPDATE locations SET conditions = ? WHERE id = ?', [JSON.stringify([{ id: 'held' }]), t.kes]);
+    dice([15, 20], [1, 4], [2, 4], [3, 4]);
+    expect(await swing(t.ogre)).toMatch(/→ KES · VS AC 15 · CRITICAL · HELD$/);
+    expect(result()).toMatchObject({ hit: true, critical: true });
+    await until(() => /CRITICAL/.test(told() ?? ''), { label: 'Kes told of it' });
+    expect(told()).toMatch(/→ KES · CRITICAL · HELD$/);
+    expect(await t.damage(gm, t.ogre)).toMatch(/Greataxe CRITICAL DAMAGE \(DICE TWICE, 1 MORE\) for Ogre 1d4 \+ 1 \[\(1, 2\) \+ 3 \+ 1 = 7\] → KES · TAKES 7$/);
+    dice([16, 20]);
+    expect(await swing(t.goblin)).toMatch(/Shortbow HIT .* · HIT$/);
+    dice([3, 20]);
+    expect(await swing(t.ogre)).toMatch(/ · MISS$/);
+    // DICE_ROLLER's d20, sent as a melee attack; and one it no longer has.
+    dice([15, 20]);
+    await t.attack(gm, t.kes, t.ogre);
+    expect(result().critical).toBe(true);
+    await run(db, "UPDATE locations SET conditions = '[]'");
+    await t.attack(gm, t.kes, t.ogre);
+    expect(result()).toMatchObject({ hit: true, critical: false });
+  });
+
   it('in a game that says nothing of them, the total alone, as ever', async () => {
     const { t, gm, swing, result } = await start({ ...GAME, damage: { apply: 'auto' } });
     dice([20, 20], [3, 4]);

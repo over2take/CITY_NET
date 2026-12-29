@@ -21,7 +21,7 @@ const { setPrivateSayer, sayPrivately } = require('../utils/privateLines');
 const cyberware = require('../sheets/cyberware');
 const { ownToken } = require('../sheets/ownToken');
 const sheetRolls = require('../sheets/rolls');
-const { criticalFor, criticalOf, judgeHit, verdictOf, LOWEST } = require('../systemBuilder/criticals');
+const { becauseOf, conditionsSay, criticalFor, criticalOf, criticalOn, judgeHit, struckBy, verdictOf, LOWEST } = require('../systemBuilder/criticals');
 const { lineCritical, linePlays, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
 const { withChanges, keepColumns, PLAYERS_GEAR_SETTING } = require('../systemBuilder/uniqueLines');
 const rollEngine = require('../sheets/rollEngine');
@@ -902,22 +902,30 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     // sheet (the user, 2026-12-01). HIT or MISS against what it was aimed at; a HIT waits for its character's damage (8b5c,
     // 8b6a), from now, in place of that character's last; a MISS lets it go. Said in the log (the user, 2026-11-25): the target
     // and HIT or MISS, what it was against the GM's alone. Gives what each line adds. Its first die (`die`: { face, sides }) under the
-    // game's criticals (`rule`, criticals.js criticalFor; none, its total alone) may make it CRITICAL, kept with the hit for its damage.
-    const settleAttack = (attack, total, rule = null, die = {}) => {
-      const judged = judgeHit(rule, { total, against: attack.ac, ...die });
+    // game's criticals (`rule`, criticals.js criticalFor; none, its total alone) may make it CRITICAL, kept with the hit for its damage, as may
+    // the target's condition (`on`, criticals.js criticalOn), said to everyone: they see it on the token.
+    const settleAttack = (attack, total, rule = null, die = {}, on = null) => {
+      const judged = judgeHit(rule, { total, against: attack.ac, ...die, on });
       const { hit, critical } = judged;
       if (hit) hitsWaiting.set(attack.userName, characterKey(attack.as), { targetId: attack.targetId, critical, until: Date.now() + HIT_WAITS_MS });
       else hitsWaiting.letGo(attack.userName, characterKey(attack.as));
       const verdict = verdictOf(judged);
       // The lowest face missing is everyone's to read; the highest hitting a defense it fell short of, the GM's (criticals.js judgeHit).
-      const because = judged.because ? ` · ${judged.because}` : '';
-      const heard = judged.because === LOWEST ? because : '';
+      const because = becauseOf(judged);
+      const heard = becauseOf({ because: judged.because === LOWEST ? LOWEST : null, by: judged.by });
       const aimedAt = ` → ${String(attack.targetName || 'THE TARGET').toUpperCase()}`;
       return { hit, critical, gmTail: `${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}${because}`, playersTail: `${aimedAt} · ${verdict}${heard}`, board: boardOf('TO HIT', verdict) };
     };
+    /** The condition on an attack's target that makes a hit made `way` critical, or null; asked only in a game with one that does. */
+    const criticalOnTarget = (definition, attack, way, cb) => {
+      if (!conditionsSay(definition)) return cb(null);
+      return db.get('SELECT conditions FROM locations WHERE id = ?', [attack.targetId], (err, row) => {
+        cb(err || !row ? null : criticalOn(definition, parseTokenConditions(row.conditions).map((c) => c.id), way));
+      });
+    };
     /**
      * The game's criticals for an attack answered by a plain d20, read on its attacker's sheet (their own, or the NPC's they attack AS), or
-     * on none where they have no sheet; null in a game that says nothing of them, a built-in one always.
+     * on none where they have no sheet, and its target's condition that makes a hit critical; null in a game that says nothing of them, a built-in one always.
      */
     const criticalsFor = (attack, cb) => getGameSystem((err, system) => {
       const definition = err ? null : customSystems.definitionOf(system);
@@ -928,7 +936,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       return db.get(sql, params, (e, row) => {
         let data = {};
         try { data = JSON.parse((!e && row && row.data) || '{}'); } catch { /* read on none */ }
-        cb(criticalFor(definition, data));
+        criticalOnTarget(definition, attack, attack.attackType, (on) => cb(criticalFor(definition, data), on));
       });
     });
     /** The attack's animation for everyone: from the attacker's token on the target's map to the target, HIT (CRITICAL) or MISS. */
@@ -1006,8 +1014,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (modTotal !== 0) finalString += ` ${modTotal > 0 ? '+' : '-'} ${Math.abs(modTotal)}`;
       finalString += ` = ${grandTotal}]`;
 
-      const say = (rule) => {
-        const settled = attack ? settleAttack(attack, grandTotal, rule, firstDie) : null;
+      const say = (rule, on = null) => {
+        const settled = attack ? settleAttack(attack, grandTotal, rule, firstDie, on) : null;
         const hit = !!settled && settled.hit;
         const history = settled ? `${finalString}${settled.gmTail}` : finalString;
         const players = settled ? { historyText: `${finalString}${settled.playersTail}`, board: settled.board } : null;
@@ -1973,11 +1981,11 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const waitingAttack = pendingAttacks.answeredBy(socket.id, roller, characterKey(tokenId));
             // The DAMAGE of a critical hit still waiting rolls as one, once (criticals.js); never one aimed by itself, with no hit rolled.
             const rule = lineCritical(custom0, data, gear.line);
-            const critical = rule && !(gear.aim === true && waitingAttack) && hitsWaiting.isCritical(roller, characterKey(tokenId)) ? rule.does : null;
-            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above, critical });
-            if (!made.ok) return answer({ ok: false, error: made.error });
             // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
             const plays = linePlays(custom0, data, gear.line);
+            const struck = rule && !(gear.aim === true && waitingAttack) && hitsWaiting.isCritical(roller, characterKey(tokenId)) ? struckBy(rule, plays.attackType) : {};
+            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above, ...struck });
+            if (!made.ok) return answer({ ok: false, error: made.error });
             // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
             // would, with nothing rolled to hit, so it reaches the target; the attack ends there, the animation drawn.
             const castAt = gear.aim === true && made.kind === 'damage' ? waitingAttack : null;
@@ -1988,7 +1996,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             }
             const aimed = isToHit(made) ? waitingAttack : null;
             if (aimed) pendingAttacks.delete(aimed.window);
-            const settled = aimed ? settleAttack(aimed, made.value, rule, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }) : null;
+            let settled = null;
             const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
             const heard = gearHeard(made);
             const { results } = heard;
@@ -2038,6 +2046,12 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             };
             // Only the hit of the character this sheet is (8b6a): one's own, or the NPC's it is rolled for.
             const waiting = made.kind === 'damage' ? hitsWaiting.take(roller, characterKey(tokenId)) : null;
+            if (aimed) {
+              return criticalOnTarget(custom0, aimed, plays.attackType, (on) => {
+                settled = settleAttack(aimed, made.value, rule, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }, on);
+                send(null);
+              });
+            }
             if (!waiting) return send(null);
             hitOnTarget(db, { system, definition: custom0, health: customSystems.health(system), targetId: waiting.targetId, made, from, save: made.save || null }, (hit) => {
               // Kept under CONFIRM (8b6b1): whoever shows the target's HEALTH reads it again.

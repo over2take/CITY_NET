@@ -37,6 +37,8 @@ import { LevelUpReady } from './LevelUpReady';
 import { RestSection } from './RestSection';
 import { SpendSection } from './SpendSection';
 import { ImproveMark } from './ImproveMark';
+import { rollTotal } from '../sheets/rollTotals';
+import { rolledStat } from '../sheets/quickRolls';
 import { markStates } from '../sheets/improveShown';
 import { withTempHp } from '../sheets/tempHp';
 import { VitalsStrip } from './VitalsStrip';
@@ -210,7 +212,8 @@ const num = (v: unknown): number => {
  * and below it then looked crooked against it.
  *
  * The value is left-aligned so it sits against the bar it belongs to, rather than drifting
- * out to the far edge of its box.
+ * out to the far edge of its box. One too long for the gutter (162/162) takes the room it needs from its
+ * bar: the window's edge cut it off.
  */
 const BAR_GUTTER = '32px';
 
@@ -221,6 +224,8 @@ const barLabel: React.CSSProperties = {
 const barValue: React.CSSProperties = {
   fontSize: '0.65rem', width: BAR_GUTTER, flexShrink: 0, textAlign: 'left', whiteSpace: 'nowrap',
 };
+/** The value's style by what it says: "35/35" is all the gutter holds. */
+const barValueOf = (said: string): React.CSSProperties => (said.length > 5 ? { ...barValue, width: 'auto' } : barValue);
 
 const inputStyle: React.CSSProperties = {
   background: 'color-mix(in srgb, var(--black) 50%, transparent)',
@@ -614,7 +619,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, portraitCrop
                   <div data-testid="hp-bar-fill" style={{ width: `${hpPct}%`, height: '100%', background: max > 0 ? hpColor : 'var(--green)', transition: 'width 0.2s, background 0.2s' }} />
                 )}
               </div>
-              <span style={{ ...barValue, color: hpColor, transition: 'color 0.3s', flexShrink: 0 }}>{hp ?? 0}/{hpMax ?? 0}</span>
+              <span style={{ ...barValueOf(`${hp ?? 0}/${hpMax ?? 0}`), color: hpColor, transition: 'color 0.3s', flexShrink: 0 }}>{hp ?? 0}/{hpMax ?? 0}</span>
             </div>
           );
         })()}
@@ -759,7 +764,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, portraitCrop
                     background: barColor, transition: 'width 0.2s',
                   }} />
                 </div>
-                <span style={{ ...barValue, color: barColor }}>
+                <span style={{ ...barValueOf(p.nextAt === null ? `${p.xp}` : `${p.xp}/${p.nextAt}`), color: barColor }}>
                   {p.nextAt === null ? p.xp : `${p.xp}/${p.nextAt}`}
                 </span>
               </div>
@@ -1241,6 +1246,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${visible.some((f) => f.worthField) ? 112 : 82}px, 1fr))`, gap: '6px' }}>
       {visible.map((field) => {
         const maxField = field.maxField ? allFields.find(f => f.id === field.maxField) : undefined;
+        const adds = rollTotal(data, rolledStat(field));
         // A list of chips is a row of prose, not a stat box. Rendered by the shared
         // full-width field so it matches the same list in the weapons table rather than
         // being boxed and centred like the numbers around it.
@@ -1287,7 +1293,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
                 onClick={onRoll ? () => onRoll(field.id) : undefined}
                 disabled={!onRoll}
                 aria-label={`Roll ${field.roll.label}`}
-                title={onRoll ? `Roll ${field.roll.label}` : 'Roll'}
+                title={onRoll ? `Roll ${field.roll.label}${adds ? `, ${adds}` : ''}` : 'Roll'}
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px',
                   width: '100%', marginTop: 'auto',
@@ -1296,7 +1302,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
                   opacity: onRoll ? 0.9 : 0.5, cursor: onRoll ? 'pointer' : 'default', fontFamily: 'inherit',
                 }}
               >
-                <DiceIcon size={12} /> ROLL
+                <DiceIcon size={12} /> ROLL{adds && <span style={{ color: 'var(--cyan)' }}>{adds}</span>}
               </button>
             )}
             {field.refillFrom && (
@@ -1446,6 +1452,7 @@ function SkillsSection({ section, data, readOnly, onFieldChange, onRoll, effects
         const lvl = plugged === null ? chromed : Math.max(chromed, plugged);
         const base = lvl + (field.stat ? effectiveValue(effects, field.stat, data[field.stat]) : 0);
         const boost = effects.fields[field.id];
+        const adds = rollTotal(data, field.id);
         return (
           <div key={field.id} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '1px 4px', background: lvl > 0 ? 'color-mix(in srgb, var(--black) 45%, transparent)' : 'transparent' }}>
             <span style={{ flex: 1, fontSize: '0.68rem', opacity: lvl > 0 ? 1 : 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -1478,7 +1485,7 @@ function SkillsSection({ section, data, readOnly, onFieldChange, onRoll, effects
                 display: 'flex', alignItems: 'center', gap: '2px',
               }}
             >
-              {base >= 0 ? `+${base}` : base} <DiceIcon size={13} />
+              {adds ?? (base >= 0 ? `+${base}` : base)} <DiceIcon size={13} />
             </button>
           </div>
         );
@@ -2004,11 +2011,12 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
   // A custom system's field with more than one roll, or a roll with changes, asks first (6b2b).
   // `given`: a roll a feature gives (2026-12-28), what it may be rolled `of`, and what is done once it is.
   const [choosing, setChoosing] = useState<{ field: SheetField; given?: GivenAsk; of?: { id: string; label: string }[]; then?: () => void } | null>(null);
-  const rollNow = (fieldId: string, pick?: RollPick) => {
+  const rollNow = (asked: string, pick?: RollPick) => {
     if (!onRoll) return;
+    const field = template.sections.flatMap((s) => s.fields).find((f) => f.id === asked);
+    const fieldId = field ? rolledStat(field) : asked;
     // A pick only when the chooser made one, so every other roll calls onRoll as it always has.
     // A game made in the builder's luck (8c6) is spent only on a roll it is on; any other roll keeps it set aside.
-    const field = template.luck ? template.sections.flatMap((s) => s.fields).find((f) => f.id === fieldId) : undefined;
     const spends = !template.luck || spendsOn(template.luck, pick?.rollId ?? field?.customRolls?.[0]?.id);
     const luck = armedLuck > 0 && spends ? armedLuck : undefined;
     if (pick) onRoll(fieldId, luck, armedNegate || undefined, pick);
@@ -2029,7 +2037,7 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
     const roll = template.rolls?.find((r) => r.id === rollId);
     if (!roll) return;
     const given = { feature: f.id, ...paid };
-    const labels = new Map(template.sections.flatMap((s) => s.fields).map((x) => [x.id, x.label]));
+    const labels = new Map(template.sections.flatMap((s) => s.fields).map((x) => [rolledStat(x), x.label]));
     const of = rolledFor(roll, (id) => labels.get(id));
     if (of.length || roll.changes.length) return setChoosing({ field: { id: roll.fields[0] ?? '', label: roll.label, type: 'number', customRolls: [roll] }, given, of, then });
     rollNow(roll.fields[0] ?? '', { rollId, changes: [], given });

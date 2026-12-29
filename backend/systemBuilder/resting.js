@@ -14,6 +14,7 @@
 
 const { restsOf, reachOf, amountNames, SECTION } = require('./rests');
 const { usesOf, USES_KEY, effectiveData, poolsOf: castingPoolsOf } = require('./choices');
+const { leftAfter } = require('./usesBack');
 const { POOLS_KEY, storedOf, refilledAt: poolsRefilledAt } = require('./castingPools');
 const { conditionsOf } = require('./conditions');
 const { lowerNumbers } = require('../tokens/conditions');
@@ -204,13 +205,16 @@ const restOn = ({ definition, restId, sheet = {}, token = null, conditions = [],
 
   const ends = new Set(order);
   const ups = new Set(givenAt(definition, ends).filter(({ gauge }) => gauge.up).map(({ gauge }) => `${CHANGE}${gauge.id}`));
-  // A feature's uses refilled by this rest, or one it counts as (7a3a): none spent again.
+  // A feature's uses refilled by this rest, or one it counts as (7a3a): none spent again, or only as many back as it GIVES BACK.
   const refilled = usesOf(definition, data).filter((u) => u.refill && ends.has(u.refill) && u.spent > 0);
   if (refilled.length) {
     const spent = { ...(isPlainObject(data[USES_KEY]) ? data[USES_KEY] : {}) };
     for (const u of refilled) {
-      spent[u.feature.id] = 0;
-      note(`uses:${u.feature.id}`, `${u.feature.label || u.feature.id} uses`, u.max - u.spent, u.max);
+      const what = `uses:${u.feature.id}`;
+      const left = leftAfter(u, amountOf);
+      if (left === null) pending.set(what, [u.back]);
+      else spent[u.feature.id] = u.max - left;
+      note(what, `${u.feature.label || u.feature.id} uses`, u.max - u.spent, left);
     }
     setField(USES_KEY, spent);
   }

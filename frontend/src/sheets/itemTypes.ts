@@ -86,7 +86,7 @@ export const classesOf = (def: Definition): { id: string; label: string }[] => {
 };
 const KIND_IDS = KINDS.map((k) => k.id) as string[];
 
-export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, unit: 12, label: 40, needs: 10, needed: 99 };
+export const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, /** DAMAGE, DICE and the like. */ dice: 400, count: 1000, reload: 10, unit: 12, label: 40, needs: 10, needed: 99 };
 
 const weight: ItemColumn = { id: 'weight', label: 'WEIGHT', kind: 'number', unit: 'LB' };
 const price: ItemColumn = { id: 'price', label: 'PRICE', kind: 'number' };

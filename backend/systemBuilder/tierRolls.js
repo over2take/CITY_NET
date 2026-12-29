@@ -88,9 +88,9 @@ const rollBox = (text, level, rng = cryptoRng) => rollAmount(text, { level: leve
  * LIMITS.dice. Only the dice that counted are told (2026-12-15): `if(@level >= 5, 2d10, 1d10)` rolls one way or the other, and the
  * log showed both with the one not taken added and taken away.
  * `critical` (criticals.js), a critical's damage: 'twice', every die rolled twice; 'highest', the most the dice could show added, each
- * said with its `top`; 'total', what it comes to doubled.
+ * said with its `top`; 'total', what it comes to doubled. `more`, so many more of its first die, rolled once after that, `extra`.
  */
-const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng, critical = null) => {
+const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng, critical = null, more = 0) => {
   const times = critical === 'total' ? 2 : 1;
   if (text === undefined || text === null || (typeof text === 'string' && !text.trim())) return { blank: true };
   if (typeof text === 'number') return Number.isFinite(text) ? { value: Math.round(text) * times, dice: [] } : { error: 'Not a number' };
@@ -108,7 +108,10 @@ const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng, critical 
     field: (name) => (/^tier_die_\d+$/.test(name) ? dieRolled(Number(name.slice('tier_die_'.length))) : valueOf(name)),
     rule: () => 0,
   });
-  return { value: Math.round(value) * times, dice: rolled.filter((_, i) => counted.has(i)) };
+  const dice = rolled.filter((_, i) => counted.has(i));
+  const first = more > 0 ? dice.find((d) => d.count > 0) : null;
+  if (first) dice.push({ count: more, sides: first.sides, rolls: Array.from({ length: more }, () => Math.floor(rng() * first.sides) + 1), extra: true });
+  return { value: Math.round(value) * times + dice.filter((d) => d.extra).reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0), dice };
 };
 
 /**

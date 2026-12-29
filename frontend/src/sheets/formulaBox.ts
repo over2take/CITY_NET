@@ -32,12 +32,14 @@ export type FormulaKind = 'amount' | 'least' | 'requires' | 'uses' | 'add' | 'ag
   // A formula that is added to something (9d6e2a): a condition's ADD, what each level adds. Its sample keeps its sign.
   | 'plus'
   // A class's SAVE DC (9d6e2a): a formula, said as written with its names, its sample a DC.
-  | 'dc';
+  | 'dc'
+  // A roll's COUNTS AT LEAST and its ONLY IF (2026-12-28): read as the roll's ADD is, @this and all.
+  | 'floor' | 'only_if';
 /** The ways a condition's modifier counts, each a kind of box (8a5e2): ADD is `plus` (9d6e2a). */
 const WAY_KINDS = new Set<FormulaKind>(['times', 'set', 'most', 'plus']);
 
 /** The kind the server reads a box as: an AT LEAST is an amount, and an option's price (7f2b) or a SAVE DC (9d6e2a) a formula. */
-export const serverKind = (kind: FormulaKind): FormulaKind => (kind === 'least' ? 'amount' : kind === 'price' || kind === 'dc' || WAY_KINDS.has(kind) ? 'formula' : kind);
+export const serverKind = (kind: FormulaKind): FormulaKind => (kind === 'least' ? 'amount' : kind === 'floor' || kind === 'only_if' ? 'add' : kind === 'price' || kind === 'dc' || WAY_KINDS.has(kind) ? 'formula' : kind);
 
 /** One name a formula reads, as the server worked it out for the sample. */
 export interface FormulaReads { id: string; label: string; value: number }
@@ -60,6 +62,8 @@ export const isMistake = (read: FormulaRead | null | undefined): read is Formula
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 /** The boxes that read dice and the sheet's own numbers, said as written: a rest's amount, IMPROVE BY USE's, an item's DAMAGE. */
 const DICE_KINDS = new Set<FormulaKind>(['refill', 'improve', 'damage']);
+/** The boxes that read the stat being rolled. */
+const ROLL_KINDS = new Set<FormulaKind>(['add', 'against', 'floor', 'only_if']);
 const word = (id: string, reads: FormulaReads[]) => reads.find((r) => r.id === id)?.label ?? id;
 
 /**
@@ -78,7 +82,7 @@ export const wordsOf = (kind: FormulaKind, text: string, reads: FormulaReads[] =
     return names.length ? `worked out from ${names.join(', ')}` : 'a fixed number';
   };
   // AT LEAST (7e1b): as a value is said, unsigned: at least 19, at least your Con.
-  if (kind === 'least') return /^-?\d+$/.test(t) ? `at least ${t}` : `at least ${wordsOf('formula', t, reads)}`;
+  if (kind === 'least' || kind === 'floor') return /^-?\d+$/.test(t) ? `at least ${t}` : `at least ${wordsOf('formula', t, reads)}`;
   // A rest's amount, dice and all, said with names in place of the @ids: 1d8 + CON modifier. A SAVE DC so too: 8 + Wits + 2.
   if (DICE_KINDS.has(kind) || kind === 'dc') return t.replace(/@([a-z][a-z0-9_]*)/g, (_, id: string) => word(id, reads)).replace(/\s+/g, ' ');
   if (kind === 'against') {
@@ -86,6 +90,7 @@ export const wordsOf = (kind: FormulaKind, text: string, reads: FormulaReads[] =
     if ((m = t.match(/^@([a-z][a-z0-9_]*)$/))) return `against your ${word(m[1], reads)}`;
     return `against a target ${named()}`;
   }
+  if (kind === 'only_if') return wordsOf('requires', t, reads).replace(/^needs/, 'only with');
   if (kind === 'requires') {
     if ((m = t.match(/^@([a-z][a-z0-9_]*)\s*>=\s*(-?\d+)$/))) return `needs ${word(m[1], reads)} ${m[2]} or more`;
     if ((m = t.match(/^@([a-z][a-z0-9_]*)\s*>\s*(-?\d+)$/))) return `needs ${word(m[1], reads)} over ${m[2]}`;
@@ -115,6 +120,7 @@ export const wordsOf = (kind: FormulaKind, text: string, reads: FormulaReads[] =
 export const sampleLine = (kind: FormulaKind, read: FormulaRead & { ok: true }): string => {
   const names = [...new Map(read.reads.map((r) => [r.id, `${r.label} ${r.value}`])).values()].join(', ');
   if (kind === 'requires') return `the sample${names ? ` (${names})` : ''} ${read.value !== 0 ? 'meets it' : 'doesn\'t meet it'}`;
+  if (kind === 'only_if') return `${read.rolling ? `sample, rolling ${read.rolling}${names ? ',' : ''}` : 'sample'}${names ? ` ${names}` : ''}: ${read.value !== 0 ? 'counts' : 'doesn\'t count'}`;
   const round = (n: number) => Math.round(n * 100) / 100;
   const v = round(read.value);
   const said = kind === 'uses' ? `${v} use${v === 1 ? '' : 's'}`
@@ -122,7 +128,7 @@ export const sampleLine = (kind: FormulaKind, read: FormulaRead & { ok: true }):
     : DICE_KINDS.has(kind) ? (read.most !== undefined ? `${v} to ${round(read.most)}` : String(v))
       // Each part of a DAMAGE that names its types (8b2a): 1 to 8 SLASHING + 2 to 12 FIRE.
       + (read.parts ? ` · ${read.parts.map((p) => `${p.most !== p.value ? `${round(p.value)} to ${round(p.most)}` : round(p.value)}${p.label ? ` ${p.label}` : ''}`).join(' + ')}` : '')
-    : kind === 'least' ? `at least ${v}`
+    : kind === 'least' || kind === 'floor' ? `at least ${v}`
     : kind === 'cost' || kind === 'price' ? `costs ${v}`
     : kind === 'times' ? `×${v}` : kind === 'set' ? `to ${v}` : kind === 'most' ? `at most ${v}`
     : kind === 'dc' ? `DC ${v}`
@@ -190,7 +196,7 @@ export const insertGroups = (def: Definition, kind: FormulaKind, number = false,
   { title: 'THE SLOT SPENT', items: slot ? [{ token: '@slot', label: 'ITS LEVEL' }] : [] },
   // A condition with a number's modifier (8d2a): its number, as @value.
   { title: 'ITS NUMBER', items: number ? [{ token: '@value', label: 'ITS NUMBER' }] : [] },
-  { title: 'THIS ROLL', items: kind === 'add' || kind === 'against' ? ROLL_TOKENS : [] },
+  { title: 'THIS ROLL', items: ROLL_KINDS.has(kind) ? ROLL_TOKENS : [] },
   { title: 'THE STAT RAISED', items: kind === 'cost' ? COST_TOKENS : kind === 'improve' ? [{ token: '@this', label: 'THE STAT IMPROVED' }] : [] },
   { title: 'LEVELS', items: levelTokens(def) },
   { title: 'STATS', items: allStats(def).map((s) => ({ token: `@${s.id}`, label: (s.label || s.id).toUpperCase() })) },
@@ -225,7 +231,9 @@ export interface Shape {
 export const shapesOf = (def: Definition, kind: FormulaKind): Shape[] => {
   const levels = levelTokens(def).length ? undefined : 'No levels yet: make a list levelled on CHOICES';
   const stats = allStats(def).length ? undefined : 'No stats yet: make them on STATS & RULES';
-  if (kind === 'add' || kind === 'against') {
+  // When a lowest number counts: only where the stat rolled has something in it, as a skill trained in.
+  if (kind === 'only_if') return [{ id: 'rolled_any', label: 'THE STAT ROLLED OVER 0', asks: 'none' }];
+  if (kind === 'add' || kind === 'against' || kind === 'floor') {
     return [
       { id: 'number', label: 'A NUMBER', asks: 'number' },
       { id: 'rolled', label: 'THE STAT ROLLED', asks: 'none' },
@@ -272,6 +280,7 @@ export const writeShape = (shape: string, n: number, name = '@level', sides = 8)
   const k = Number.isFinite(n) ? Math.trunc(n) : 0;
   switch (shape) {
     case 'rolled': return '@this';
+    case 'rolled_any': return '@this > 0';
     case 'rolled_mod': return '@this_mod';
     case 'dice': return `${Math.max(1, k)}d${sides}`;
     case 'dice_and_stat': return `${Math.max(1, k)}d${sides} + ${name}`;

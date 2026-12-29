@@ -58,6 +58,9 @@ export interface InventoryItem {
   /** Its WORDS and who its HEALING heals (2026-12-17), over its item's. */
   description?: string;
   heals?: 'one' | 'each' | 'split';
+  /** How it attacks and what its hit plays, over its item's or its type's: an NPC tier's own attack (2026-12-29). */
+  attacks?: 'melee' | 'ranged';
+  animation?: string;
   /** How many each COUNT column has left (8a1): { ammo: 4 }. Full where it says nothing. */
   counts?: Record<string, number>;
   /**
@@ -113,6 +116,9 @@ export const normaliseItem = (raw: unknown): InventoryItem => {
     ...(typeof r.item === 'string' && r.item ? { item: r.item } : {}),
     ...(typeof r.description === 'string' ? { description: r.description } : {}),
     ...(r.heals === 'one' || r.heals === 'each' || r.heals === 'split' ? { heals: r.heals } : {}),
+    // How an NPC's own attack attacks and what it plays (2026-12-29); one that is neither is left out.
+    ...(r.attacks === 'melee' || r.attacks === 'ranged' ? { attacks: r.attacks } : {}),
+    ...(typeof r.animation === 'string' && r.animation ? { animation: r.animation } : {}),
     ...changedOf(r.changed),
   };
 };

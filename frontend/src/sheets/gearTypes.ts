@@ -43,7 +43,7 @@ type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const KINDS = ['number', 'text', 'damage', 'heal', 'dice', 'count', 'pick', 'per_level'];
 /** The most a COUNT holds, and the longest words, as the server's limits. */
-export const LIMITS = { count: 1000, text: 200 };
+export const LIMITS = { count: 1000, text: 200, /** DAMAGE, DICE and the like. */ dice: 400 };
 
 /** The system's types, those well formed enough to draw; none where the render copy has none. */
 export const typesOf = (shown: ItemsShown | null | undefined): TypeShown[] =>
@@ -58,7 +58,7 @@ export const fits = (column: ColumnShown, v: unknown): v is Value => {
   switch (column.kind) {
     case 'number': return typeof v === 'number' && Number.isFinite(v);
     case 'text': return typeof v === 'string' && v.length <= LIMITS.text;
-    case 'damage': case 'heal': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.text;
+    case 'damage': case 'heal': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.dice;
     case 'count': return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= LIMITS.count;
     case 'pick': return typeof v === 'string' && (column.options ?? []).includes(v);
     default: return false;
@@ -105,6 +105,8 @@ export interface LineColumns {
   type: TypeShown; item?: ItemShown; cells: Cell[]; marks: string[]; takes?: LineTakes;
   /** Its WORDS, MARKs, ITEMS NEEDED and HEALS (2026-12-17), and those it made its own, away from its item's. */
   more?: LineMore; said?: OwnSaid[];
+  /** How it attacks, where the line itself says (an NPC tier's own attack, 2026-12-29). */
+  attacks?: import('./attackWays').Way;
 }
 /** A line's own TAKES among who changed what, as the server keeps it (uniqueLines.js TAKES): no column's id starts with _. */
 const TAKES = '_takes';
@@ -147,7 +149,7 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   // Renamed, its NAME is its own too.
   const said = ofItem ? [...(line.item && key(line.name) !== key(item.label) ? [{ id: '_name', label: 'NAME', words: line.name.trim() || 'none', was: item.label }] : []), ...ownSaid(shown, more)] : [];
   return {
-    type, ...(item ? { item } : {}), more, ...(said.length ? { said } : {}),
+    type, ...(item ? { item } : {}), ...(line.attacks ? { attacks: line.attacks } : {}), more, ...(said.length ? { said } : {}),
     ...(shown?.kinds?.length ? { takes: lineTakes(shown.kinds, line, ofItem ? item.takes : type.takes, ofItem) } : {}),
     // A MARK is on where the line or its item says so (9d6c1).
     marks: more.marks.filter((m) => m.value).map(({ column: m }) => (m.label || m.id).toUpperCase()),
@@ -342,7 +344,7 @@ export const withLineValue = (line: InventoryItem, column: ColumnShown, typed: s
     const n = Number(typed);
     if (!Number.isFinite(n)) return line;
     values[column.id] = column.kind === 'count' ? Math.min(LIMITS.count, Math.max(0, Math.trunc(n))) : n;
-  } else values[column.id] = typed.slice(0, LIMITS.text);
+  } else values[column.id] = typed.slice(0, column.kind === 'text' ? LIMITS.text : LIMITS.dice);
   const next: InventoryItem = { ...line, values };
   if (!Object.keys(values).length) delete next.values;
   return next;

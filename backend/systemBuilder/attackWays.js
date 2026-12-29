@@ -42,6 +42,15 @@ const itemAnimation = (type, item) => {
   return way === typeAttacks(type) ? typeAnimation(type) : STARTS[way];
 };
 
+/**
+ * What a line of a sheet plays by: its own ATTACKS and ANIMATION, as an NPC tier's own attack has them (tierBrings.js, 2026-12-29), over
+ * its item's. Its own ATTACKS leaves its item's animation, which went with the item's way.
+ */
+const playsOfLine = (line, item) => {
+  const way = line && WAYS.includes(line.attacks) ? line.attacks : undefined;
+  return { attacks: way ?? (item || {}).attacks, animation: line && isAnimation(line.animation) ? line.animation : way ? undefined : (item || {}).animation };
+};
+
 /** Why an ANIMATION doesn't fit, or null. */
 const animationProblem = (id) => (id === undefined || isAnimation(id) ? null : `One of ${Object.keys(ANIMATIONS).join(', ')}, or nothing`);
 /** Why an ATTACKS doesn't fit, or null. */
@@ -80,4 +89,4 @@ const writePlays = (item, said) => [ATTACKS, ANIMATION].filter((key) => item[key
   return part;
 });
 
-module.exports = { WAYS, ATTACKS, isHit, canAttack, typeAttacks, itemAttacks, attacksProblem, attacksHeads, attacksFrom, ANIMATIONS, STARTS, typeAnimation, itemAnimation, animationProblem, animationFrom, playsFrom, writePlays };
+module.exports = { playsOfLine, WAYS, ATTACKS, isHit, canAttack, typeAttacks, itemAttacks, attacksProblem, attacksHeads, attacksFrom, ANIMATIONS, STARTS, typeAnimation, itemAnimation, animationProblem, animationFrom, playsFrom, writePlays };

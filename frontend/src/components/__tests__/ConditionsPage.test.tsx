@@ -218,6 +218,27 @@ describe('a system\'s own condition', () => {
 });
 
 describe('the limit', () => {
+  it('A HIT ON THEM, where the game has criticals: AS ROLLED to start, a melee one or any critical', async () => {
+    const { last } = open({ ...H, damage: { critical: { is: 'face' } } } as Definition);
+    const hit = within(detail('Blinded condition').getByRole('group', { name: 'A hit on somebody Blinded' }));
+    const pressed = () => hit.getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]);
+    expect(pressed()).toEqual([['AS ROLLED', 'true'], ['MELEE IS CRITICAL', 'false'], ['ANY IS CRITICAL', 'false']]);
+    await userEvent.click(hit.getByRole('button', { name: 'MELEE IS CRITICAL' }));
+    expect(stored(last())).toEqual({ blinded: { critical: 'melee' } });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    await userEvent.click(hit.getByRole('button', { name: 'ANY IS CRITICAL' }));
+    expect(pressed()[2]).toEqual(['ANY IS CRITICAL', 'true']);
+    await userEvent.click(hit.getByRole('button', { name: 'AS ROLLED' }));
+    expect(stored(last())).toBeUndefined();
+    // No criticals, nothing to ask; one said before they were turned off still shows.
+    cleanup();
+    open();
+    expect(screen.queryByRole('group', { name: /^A hit on somebody/ })).toBeNull();
+    cleanup();
+    open({ ...H, conditions: { blinded: { critical: 'any' } } });
+    expect(screen.getByRole('group', { name: 'A hit on somebody Blinded' })).toBeTruthy();
+  });
+
   it('stops + CONDITION at sixty in all', () => {
     const own = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`c${i}`, { name: `C${i}` }]));
     open({ ...H, conditions: own });
@@ -271,10 +292,11 @@ describe('the "?"', () => {
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   };
     // The first one with A NUMBER on, so its own two show too.
-    open({ ...H, conditions: { blinded: { ends: 'number', number: { most: 6 } } }, action_kinds: { list: [{ id: 'action', label: 'ACTION' }] } } as Definition);
+    open({ ...H, conditions: { blinded: { ends: 'number', number: { most: 6 } } }, action_kinds: { list: [{ id: 'action', label: 'ACTION' }] }, damage: { critical: { is: 'face' } } } as Definition);
     // ITS MODIFIERS and MODIFIERS joined them in 8a5e2, EACH TURN in 8a9b, RESISTANCES in 8b3b, A NUMBER and AT EACH NUMBER in 8d2a,
-    // PRESETS in 8d2b, STOPS on 2026-12-17 (where the game has kinds of action).
-    allShown('conditions', 12);
+    // PRESETS in 8d2b, STOPS on 2026-12-17 (where the game has kinds of action), A HIT ON THEM on
+    // 2026-12-29 (where it has criticals).
+    allShown('conditions', 13);
     for (const name of ['ON THE CHIP', 'DESCRIPTION']) expect(screen.getByRole('textbox', { name }), name).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'ENDS' })).toBeTruthy();
   });

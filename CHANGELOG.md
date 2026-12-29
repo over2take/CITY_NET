@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **High health is no longer cut off on the sheet.** Three digits a side, like 162/162, ran past the edge of the window beside the health bar.
+- **A stat with a rank had no ROLL.** In a game made in the System Builder, a skill or save whose rank is picked by name (NOT TRAINED, PROFICIENT) had no ROLL on the sheet, on STATS or ACTIONS, nor from its token, and wasn't among the stats a feature's roll could be for. It has all four now, with its rank counted. A token's quick rolls in such a game are called by their stat too, not all by the roll they share, and a group of more than six is a list to pick from.
 - **An NPC tier's ranks count.** In a game with ranks, a skill or save set on a tier (NPCS page) did nothing on the NPC made from it. Now the number is its rank, 0 for the first in the list, as it is on the test character.
 - **Large games are quick again.** In a game with hundreds of items or options, each change on a character's sheet could take the server several seconds, and nobody else's worked meanwhile. One with 440 items took 7 seconds, and now takes a few hundredths of one. An uploaded sheet is worked out once, where it was once for every box on it. A large game's exported file installs again: over about 290 KB it was refused as too large. Nothing on any sheet comes out different.
 - **Private messages are private on the server too.** It never checked who was asking, so a player who knew how could have read other people's messages, or sent one as somebody else. Now only the two people a conversation is between and the GM can read it, and a message is sent as whoever sent it.
@@ -317,6 +319,18 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **SHOW and HIDE on a password.** Every password box when signing in, making an account or setting a new password has a SHOW button. Each box starts hidden and shows on its own.
+- **A tier's own attack says MELEE or RANGED.** An attack you write on an NPC tier has ATTACKS and ANIMATION, as an item has, so a rock a troll throws can be RANGED in a game whose weapons are MELEE. Its line on ACTIONS says which, its hit plays that way on the map, and a condition that makes MELEE hits critical leaves it alone. Both start as its type, so tiers you already have are as they were.
+- **Room for bigger games.** A game made in the System Builder can hold 1,000 items (it was 600), 60 lists (40), 60 NPC tiers (20), 30 resistances on a condition, a feature or a tier (10), dice of 400 characters (200) and 1 MB in all (512 KB), after a game of that size was
+  measured and still opened, saved and typed quickly. Past ten NPC tiers, GENERATE_SHEET and TRY IT have a FIND box over the list, and on NPCS the list scrolls by itself, so the settings stay beside it.
+- **What each skill rolls, on the sheet.** On STATS & RULES a group of stats can SHOW WHAT EACH ROLLS: all that a stat adds to its roll, worked out, is said by its ROLL, `+7`, and follows what is worn, picked and leveled. Only where a stat has one roll, and one
+  that adds a number to its dice. Off to start, in every game.
+- **Uses that come back a few at a time.** A feature's uses, or an item's charges, can come back only in part at the rest that refills them: GIVES BACK SOME, a number, a formula or a roll like `1d6 + 1`. The sheet says so beside the boxes, the rest's line in the
+  log says what was rolled and what came back, and the files a list and ITEMS download have a `back` column for it. ALL of them is still how it starts.
+- **More for critical hits.** In the System Builder, a critical can add more of its damage's first die past what it does, by a number or a formula on the attacker's sheet, for melee attacks or any: `(DICE TWICE, 2 MORE)`. A condition can make a hit on
+  whoever has it critical, a melee one or any, and the log names it. Criticals, the extra dice and that can each wait on a house rule, so a table that doesn't like them switches them off on the GAME tab. TRY IT tries all of it.
+- **A lowest number on a roll.** In the System Builder, a feature's CHANGES A ROLL has COUNTS AT LEAST: EACH DIE counts as at least 10, or THE TOTAL never comes to less than 15, by a number or a formula. ONLY IF says when, such as only on a skill the
+  character has something in. It is always on, never asked, and the log says both numbers: `[4 → 10 + 7 = 17]`.
 - **Rolls a feature gives have a button.** In the System Builder a feature could be given a roll, and the sheet only said so in words. Now each has a button, on ACTIONS and beside the feature, on players' sheets and NPCs': ROLL TRICK DIE rolls in the dice tray like any other roll, with its changes, luck and conditions. It takes a use as USE does, and is grayed out with none left; set ROLLING IT to SPENDS NOTHING for dice rolled after USE. Where the feature spends a slot, the roll can read `@slot`, the level of the one spent.
 - **Only for a first class, and only some of a list.** A class's feature can be ONLY FOR THEIR FIRST CLASS: armor, saves and starting skills a
   second class doesn't give. A feature that opens a list can offer ONLY some of it, like a class's eight skills of all eighteen; you can still give a
@@ -1530,6 +1544,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- **The browser journeys wait for their GM.** The test server answers before a new database is ready, so the first sign-in of a run could come back "Invalid credentials". The run now starts once the GM can sign in.
 - **A building remembers which kind it is.** CORPO, MARKETS and the other PREMADE STRUCTURES are now saved with a building when it is placed or generated, and stay when it is renamed. Nothing shows it yet: it is for the traffic, which will be busier near some kinds than others.
 - **Bridges can hold what buildings hold (server half).** A bridge now has room for a name, a description,
   who's there, a photo, the ★ and ! marks, a chosen style, tower height and sidewalk, and the GM's private notes. The GM and players with

@@ -13,7 +13,8 @@ export interface WaitingHit { taken: number; rolled: number; from: string; what:
  * The NPC to fight as a target: its name, HP left of its most, DEFENSE, the resistances given it by hand, and the hits waiting on it
  * (8t5b).
  */
-export interface TryTarget { name: string; current: number; max: number; defense: number; hand: Resistance[]; waiting: WaitingHit[] }
+export interface TryTarget { name: string; current: number; max: number; defense: number; hand: Resistance[]; waiting: WaitingHit[];
+  /** The conditions given it that make a hit on it critical (2026-12-29), by id. */ on?: string[] }
 /** Where a kept hit waits, as the try route says it (backend trySheet.js TRY_WAITING). */
 export const TRY_WAITING = 'WAITING: APPLY OR DISMISS';
 /** The most hits kept waiting on it, the oldest let go past it. */
@@ -41,7 +42,7 @@ export const targetOf = (name: string, npc: TriedTier): TryTarget => {
 
 /** What a roll is sent with while ATTACK IT waits: the DEFENSE its to-hit is against, or that its DAMAGE follows a critical. */
 export const aimedWith = (stage: AttackStage | null, target: TryTarget | null): Record<string, unknown> =>
-  (!target ? {} : stage === 'aim' ? { against: target.defense } : stage === 'critical' ? { critical: true } : {});
+  (!target ? {} : stage === 'aim' ? { against: target.defense, ...(target.on?.length ? { against_on: target.on } : {}) } : stage === 'critical' ? { critical: true } : {});
 
 /**
  * A roll made on the sheet, taken by ATTACK IT where it waits for one: the to-hit (a ROLL or a gear line's HIT) against the
@@ -50,8 +51,8 @@ export const aimedWith = (stage: AttackStage | null, target: TryTarget | null): 
  */
 export const attackAfter = (stage: AttackStage | null, made: TriedMade, target: TryTarget, who: string): { stage: AttackStage | null; line?: string; strike?: { value: number; type?: string }[]; what?: string } => {
   if (stage === 'aim' && (made.kind === 'roll' || made.kind === 'hit')) {
-    const { hit, critical, because } = made.verdict ?? { hit: made.total >= target.defense, critical: false, because: null };
-    const verdict = `${critical ? 'CRITICAL' : hit ? 'HIT' : 'MISS'}${because ? ` · ${because}` : ''}`;
+    const { hit, critical, because, by }: NonNullable<TriedMade['verdict']> = made.verdict ?? { hit: made.total >= target.defense, critical: false, because: null };
+    const verdict = `${critical ? 'CRITICAL' : hit ? 'HIT' : 'MISS'}${because ? ` · ${because}` : ''}${by ? ` · ${by}` : ''}`;
     return { stage: critical ? 'critical' : hit ? 'hit' : null, line: `${who.toUpperCase()} → ${target.name.toUpperCase()} · ${made.total} VS DEFENSE ${target.defense} · ${verdict}` };
   }
   // A spell with no HIT (2026-12-16): its DAMAGE goes to who was aimed at, as at the table.

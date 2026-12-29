@@ -50,7 +50,7 @@ describe('the types, from the render copy', () => {
     const cases: [ColumnShown, unknown, boolean][] = [
       [col('number'), 2.5, true], [col('number'), '2', false], [col('number'), Infinity, false],
       [col('text'), 'melee', true], [col('text'), 'x'.repeat(LIMITS.text + 1), false], [col('text'), 3, false],
-      [col('damage'), '1d8', true], [col('damage'), ' ', false], [col('dice'), 'x'.repeat(LIMITS.text + 1), false],
+      [col('damage'), '1d8', true], [col('damage'), ' ', false], [col('dice'), 'x'.repeat(LIMITS.dice), true], [col('dice'), 'x'.repeat(LIMITS.dice + 1), false],
       [col('count'), 0, true], [col('count'), LIMITS.count, true], [col('count'), LIMITS.count + 1, false], [col('count'), -1, false], [col('count'), 1.5, false],
       [col('pick', { options: ['LIGHT'] }), 'LIGHT', true], [col('pick', { options: ['LIGHT'] }), 'HEAVY', false], [col('pick'), 'LIGHT', false],
     ];
@@ -135,6 +135,9 @@ describe('a line\'s values typed', () => {
     expect(withLineValue(l, by('ammo'), '-3').values!.ammo).toBe(0);
     // What doesn't read as a number leaves the line as it was.
     expect(withLineValue(l, by('weight'), 'heavy')).toBe(l);
+    // Words are cut at theirs, dice at their own, longer one.
+    const dice = { id: 'dmg', label: 'DAMAGE', kind: 'damage' } as ColumnShown;
+    expect([l.values!.range, withLineValue(l, dice, 'x'.repeat(500)).values!.dmg].map((v) => String(v).length)).toEqual([LIMITS.text, LIMITS.dice]);
     let gone = l;
     for (const c of ['weight', 'ammo', 'range', 'grade']) gone = withLineValue(gone, by(c), ' ');
     expect(gone).not.toHaveProperty('values');

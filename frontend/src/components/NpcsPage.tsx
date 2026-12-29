@@ -109,6 +109,8 @@ function TiersTab({ definition, edit, api, characterSheet }: Props & { character
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 380px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
         <div style={{ border: '1px solid var(--dark-green)' }}>
+          {/* A long list scrolls by itself, so the open tier's settings stay beside it (2026-12-29: sixty tiers). */}
+          <div className="crt-scroll" style={{ maxHeight: 640, overflowY: 'auto' }}>
           <table aria-label="Tiers" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead><tr><th scope="col" style={th}>TIER</th><th scope="col" style={th}>HP</th><th scope="col" style={th}>DEFENSE</th><th scope="col" style={th} /></tr></thead>
             <tbody>
@@ -130,6 +132,7 @@ function TiersTab({ definition, edit, api, characterSheet }: Props & { character
               ))}
             </tbody>
           </table>
+          </div>
           <div style={{ padding: '6px 8px', display: 'flex', gap: 8, alignItems: 'center' }}>
             <button type="button" className="utility-btn" style={btn} disabled={tiers.length >= LIMITS.tiers}
               onClick={() => {

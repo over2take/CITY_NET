@@ -8,6 +8,7 @@ import { customTemplate, isCustomSystem, useCustomTemplate } from '../sheets/cus
 import { othersSee } from '../sheets/publicLines';
 import { badgeWords } from '../sheets/waitingHits';
 import { useWaitingHits } from '../hooks/useWaitingHits';
+import { TierSelect } from './TierSelect';
 import { byWords, sheetWords, type SheetDefense } from '../sheets/sheetDefense';
 
 // A token's info window - a player, an enemy or a friendly NPC - drawn as a terminal like
@@ -211,17 +212,10 @@ function TierPicker({ tiers, value, onChange, level, onLevelChange }: {
 }) {
   return (
     <div style={{ whiteSpace: 'normal', marginTop: 12, borderTop: '1px solid var(--dark-green)', paddingTop: 10 }}>
-      <label style={{ ...row, marginBottom: 0 }}>
+      <div style={{ ...row, marginBottom: 0 }}>
         <span style={key}>SHEET TIER</span>
-        <select
-          aria-label="NPC tier"
-          value={value || tiers[0]?.id}
-          onChange={(e) => onChange(e.target.value)}
-          style={{ ...field, width: 'auto' }}
-        >
-          {tiers.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-        </select>
-      </label>
+        <TierSelect label="NPC tier" tiers={tiers} value={value} onChange={onChange} style={{ ...field, width: 'auto', maxWidth: '100%' }} />
+      </div>
       {level !== undefined && onLevelChange && (
         <label style={{ ...row, marginBottom: 0, marginTop: 6 }}>
           <span style={key}>LEVEL</span>

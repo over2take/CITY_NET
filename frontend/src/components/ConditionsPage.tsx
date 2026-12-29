@@ -9,6 +9,7 @@ import { restList } from '../sheets/rests';
 import { ConditionIcon } from './ConditionIcon';
 import { PicturePicker, OnAChip } from './PicturePicker';
 import { OnlyWith } from './OnlyWith';
+import { criticalOf } from '../sheets/criticals';
 import { ResistanceRows } from './ResistanceRows';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
@@ -248,6 +249,15 @@ function Detail({ c, definition, edit, api }: Props & { c: Listed }) {
         {/* RESISTANCES (8b3b): while it is on the token, APPLIED or not. */}
         <FieldName beside hint={HINTS['conditions.resistances']} style={small}>RESISTANCES</FieldName>
         <ResistanceRows definition={definition} rows={c.resistances ?? []} inputStyle={input} when="while it is on" onChange={(rows) => set({ resistances: rows })} />
+        {/* A HIT ON THEM (2026-12-29), where the game has criticals. */}
+        {(criticalOf(definition).is || c.critical) && <>
+          <FieldName beside hint={HINTS['conditions.critical']} style={small}>A HIT ON THEM</FieldName>
+          <span role="group" aria-label={`A hit on somebody ${c.name || c.id}`} style={{ display: 'inline-flex', flexWrap: 'wrap', justifySelf: 'start' }}>
+            {([[null, 'AS ROLLED'], ['melee', 'MELEE IS CRITICAL'], ['any', 'ANY IS CRITICAL']] as const).map(([v, label]) => (
+              <button key={label} type="button" aria-pressed={(c.critical ?? null) === v} style={choice((c.critical ?? null) === v)} onClick={() => set({ critical: v })}>{label}</button>
+            ))}
+          </span>
+        </>}
         {/* STOPS (2026-12-17; approved mockup actions-tab, section 6), where the game has kinds of action. */}
         {A.kindsOn(definition) && A.kindList(definition).length > 0 && <>
           <FieldName beside hint={HINTS['conditions.stops']} style={small}>STOPS</FieldName>

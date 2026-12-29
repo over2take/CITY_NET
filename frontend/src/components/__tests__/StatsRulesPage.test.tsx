@@ -57,6 +57,20 @@ describe('STATS', () => {
     expect(last().stats).toEqual([{ id: 'new_group', label: 'ABILITIES', stats: [{ id: 'new_stat', label: 'Grit', min: 0, max: 10 }] }]);
   });
 
+  it('SHOW WHAT EACH ROLLS (2026-12-29): the switch of a group, off to start and off again storing nothing; kept through a rename', async () => {
+    const { last } = open({ format: 1, name: 'Tally', stats: [{ id: 'skills', label: 'SKILLS', stats: [] }, { id: 'abilities', label: 'ABILITIES', stats: [] }] } as Definition);
+    const shown = () => screen.getByRole('switch', { name: 'Show what each of SKILLS rolls' });
+    expect(shown().getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(shown());
+    expect(last().stats).toEqual([{ id: 'skills', label: 'SKILLS', stats: [], rolls: true }, { id: 'abilities', label: 'ABILITIES', stats: [] }]);
+    fireEvent.change(screen.getAllByLabelText('Group name')[0], { target: { value: 'TALENTS' } });
+    expect((last().stats as object[])[0]).toEqual({ id: 'skills', label: 'TALENTS', stats: [], rolls: true });
+    const now = screen.getByRole('switch', { name: 'Show what each of TALENTS rolls' });
+    expect(now.getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(now);
+    expect((last().stats as object[])[0]).toEqual({ id: 'skills', label: 'TALENTS', stats: [] });
+  });
+
   it('sets and clears a range, a tie and a sample', async () => {
     const { last } = open(HEARTH);
     fireEvent.change(within(stat('str')).getByLabelText('Strength highest'), { target: { value: '' } });
@@ -364,7 +378,7 @@ describe('the "?"', () => {
     fireEvent.change(within(stat('shoot')).getByLabelText('Shoot holds'), { target: { value: 'proficiency' } });
     expect(screen.getAllByRole('columnheader', { name: 'HOLDS' })).toHaveLength(2);
     look();
-    allSeen('rules', 15);
+    allSeen('rules', 16);
   });
 });
 

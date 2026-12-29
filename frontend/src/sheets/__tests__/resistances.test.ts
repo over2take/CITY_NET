@@ -52,8 +52,11 @@ describe('the rows', () => {
     expect(withNewRow(two, both)).toBe(both);
     // ALL named first: the type still offered.
     expect(withNewRow(two, [{ kind: 'immune', type: ALL }])).toEqual([{ kind: 'immune', type: ALL }, { kind: 'resist', type: 'fire' }]);
-    const ten = Array.from({ length: LIMIT }, (_, i) => ({ kind: 'resist' as const, type: typeChoices(DEF)[i + 1].id }));
-    expect(withNewRow(DEF, ten)).toBe(ten);
+    // As many as there may be, in a game with a type to spare.
+    const roomy = { damage: { types: Object.fromEntries(Array.from({ length: LIMIT + 2 }, (_, i) => [`kind_${i}`, { name: `Kind ${i}` }])) } } as unknown as Definition;
+    const full = typeChoices(roomy).filter((t) => t.id.startsWith('kind_')).slice(0, LIMIT).map((t) => ({ kind: 'resist' as const, type: t.id }));
+    expect(withNewRow(roomy, full.slice(1))).toHaveLength(LIMIT);
+    expect(withNewRow(roomy, full)).toBe(full);
   });
 
   it('× takes one away', () => {

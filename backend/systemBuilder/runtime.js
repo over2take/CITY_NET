@@ -138,6 +138,9 @@ const metaOf = (definition) => {
         const luckRule = luckRuleOf(definition);
         if (luckRule) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), luck: luckOf(definition, luckRule, data) };
         if (gauges) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), gauges: gauges.worked };
+        // What each stat adds to its roll (2026-12-29), where its group shows it.
+        const totals = require('./rollTotals').rollTotals(definition, data);
+        if (totals) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), rolls: totals };
         // What an attack must beat, FROM THE SHEET (2026-12-28), for its token, the vitals box and TRY IT; typed on the token, nothing the GM
         // typed over it is kept, so turning it on again starts from the sheet's.
         const guard = sheetDefense(definition, data);

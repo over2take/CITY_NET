@@ -84,8 +84,8 @@ const { checkResting } = require('./recovery');
 const FORMAT = 1;
 
 const LIMITS = {
-  /** A whole definition, as JSON. Generous: a large system is a few hundred KB. */
-  bytes: 512 * 1024,
+  /** A whole definition, as JSON. Generous: a large system is a few hundred KB. (512 KB until 2026-12-29, measured first.) */
+  bytes: 1024 * 1024,
   name: 80,
   description: 2000,
   /** Free text: there are no accounts across servers, so an author is whatever they type. */
@@ -104,7 +104,7 @@ const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const parseDefinition = (text) => {
   if (typeof text !== 'string') return { ok: false, fatal: 'Not text' };
   if (Buffer.byteLength(text, 'utf8') > LIMITS.bytes) {
-    return { ok: false, fatal: `Larger than ${Math.round(LIMITS.bytes / 1024)} KB` };
+    return { ok: false, fatal: `Larger than ${LIMITS.bytes / 1024 / 1024} MB` };
   }
   try {
     return { ok: true, definition: JSON.parse(text) };
@@ -162,7 +162,7 @@ const checkDefinition = (definition) => {
   if (!isPlainObject(definition)) return { fatal: 'A system definition must be an object' };
   let size;
   try { size = Buffer.byteLength(JSON.stringify(definition), 'utf8'); } catch { return { fatal: 'Cannot be stored as JSON' }; }
-  if (size > LIMITS.bytes) return { fatal: `Larger than ${Math.round(LIMITS.bytes / 1024)} KB` };
+  if (size > LIMITS.bytes) return { fatal: `Larger than ${LIMITS.bytes / 1024 / 1024} MB` };
 
   const problems = [];
   for (const key of Object.keys(definition)) {

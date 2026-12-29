@@ -26,7 +26,7 @@ const { KINDS, damageTypesOf, damageTypeIdsOf } = require('./damageTypes');
 /** A row's type for every type the game has on. */
 const ALL = 'all';
 /** The most rows one feature or condition has. */
-const LIMIT = 10;
+const LIMIT = 30;
 const KEYS = new Set(['kind', 'type']);
 /** Where a sheet keeps the resistances added by hand. */
 const HAND_KEY = '_resistances';

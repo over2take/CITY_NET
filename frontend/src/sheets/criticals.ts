@@ -5,6 +5,7 @@
 import type { Definition } from './systemsApi';
 import { withDamage } from './damageTypes';
 import { attacksHeads, canAttack } from './attackWays';
+import { conditionList } from './conditions';
 
 export type CriticalIs = 'face' | 'beaten';
 export type CriticalDoes = 'twice' | 'total' | 'highest' | 'say';
@@ -16,7 +17,15 @@ export const DOES_WORDS: Record<CriticalDoes, string> = {
 export const START = { at: '20', by: '10', does: 'twice' } as const;
 export const MOST_TEXT = 200;
 
-export interface Critical { is: CriticalIs | null; at: string; by: string; does: CriticalDoes; highest: boolean; lowest: boolean }
+/** Whose critical a condition makes a hit on whoever has it: a melee attack's, or any's. */
+export type ByCondition = 'melee' | 'any';
+export interface Critical {
+  is: CriticalIs | null; at: string; by: string; does: CriticalDoes; highest: boolean; lowest: boolean;
+  /** So many more of its first die (2026-12-28), a number or a formula, blank none; for a melee attack only. */
+  more: string; moreMelee: boolean;
+  /** The house rules it waits on (2026-12-29): criticals at all, the dice more, and by a condition; blank, always. */
+  with: string; moreWith: string; conditionsWith: string;
+}
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -29,17 +38,21 @@ export const criticalOf = (def: Definition): Critical => {
   return {
     is: c.is === 'face' || c.is === 'beaten' ? c.is : null, at: text(c.at), by: text(c.by),
     does: Object.keys(DOES_WORDS).includes(text(c.does)) ? c.does as CriticalDoes : START.does, highest: c.highest === 'hits', lowest: c.lowest === 'misses',
+    more: text(c.more), moreMelee: c.more_for === 'melee', with: text(c.only_with), moreWith: text(c.more_with), conditionsWith: text(c.conditions_with),
   };
 };
 
 /** The definition with part of its criticals changed: only what is said stored, a way's own box gone with it, none at all with nothing. */
 export const withCritical = (def: Definition, patch: Partial<Critical>): Definition => {
   const c = { ...criticalOf(def), ...patch };
+  const more = !!c.is && !!c.more.trim();
   const critical: Obj = {
     ...(c.is ? { is: c.is } : {}),
     ...(c.is === 'face' && c.at.trim() ? { at: c.at } : {}),
     ...(c.is === 'beaten' && c.by.trim() ? { by: c.by } : {}),
     ...(c.is && c.does !== START.does ? { does: c.does } : {}),
+    ...(more ? { more: c.more } : {}), ...(more && c.moreMelee ? { more_for: 'melee' } : {}),
+    ...(c.is && c.with ? { only_with: c.with } : {}), ...(more && c.moreWith ? { more_with: c.moreWith } : {}), ...(c.is && c.conditionsWith ? { conditions_with: c.conditionsWith } : {}),
     ...(c.highest ? { highest: 'hits' } : {}), ...(c.lowest ? { lowest: 'misses' } : {}),
   };
   const damage: Obj = { ...(isObject(def.damage) ? def.damage : {}) };
@@ -53,13 +66,22 @@ const DOES_SAID: Record<CriticalDoes, string> = {
   highest: 'its dice are rolled, and the most they could show is added on top',
   say: 'the log says CRITICAL, and the damage is as rolled',
 };
+/** The conditions that make a hit on whoever has one critical, by name, and by which attacks. */
+export const criticalConditions = (def: Definition): { id: string; name: string; critical: ByCondition }[] => conditionList(def)
+  .flatMap((c) => (c.on && c.critical ? [{ id: c.id, name: c.name || c.id, critical: c.critical }] : []));
+
 /** What the panel says it all comes to. */
 export const criticalWords = (def: Definition): string => {
   const c = criticalOf(def);
   const typed = (c.is === 'beaten' ? c.by.trim() || START.by : c.at.trim() || START.at);
   const n = /^\d+$/.test(typed) ? typed : 'what the formula comes to on the attacker\'s sheet';
   const said = !c.is ? 'No criticals.' : `${c.is === 'face' ? `A hit whose die shows ${n} or higher` : `A hit that beats the defense by ${n} or more`} is critical: ${DOES_SAID[c.does]}.`;
-  return [said, ...(c.highest ? ['The die\'s highest face always hits.'] : []), ...(c.lowest ? ['Its lowest always misses.'] : [])].join(' ');
+  const by = c.is ? criticalConditions(def) : [];
+  const on = (way: ByCondition) => by.filter((x) => x.critical === way).map((x) => x.name.toUpperCase()).join(' or ');
+  return [said,
+    ...(c.is && c.more.trim() ? [`${c.moreMelee ? 'A melee one' : 'It'} adds ${/^\d+$/.test(c.more.trim()) ? c.more.trim() : 'as many as the formula comes to'} more of its first die.`] : []),
+    ...(on('melee') ? [`A melee hit on somebody ${on('melee')} is critical too.`] : []), ...(on('any') ? [`Any hit on somebody ${on('any')} is critical too.`] : []),
+    ...(c.highest ? ['The die\'s highest face always hits.'] : []), ...(c.lowest ? ['Its lowest always misses.'] : [])].join(' ');
 };
 
 /** Whether an item's own THIS OR HIGHER is read: only where the game's critical is a face. */

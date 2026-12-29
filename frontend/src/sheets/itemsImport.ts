@@ -21,6 +21,7 @@ import { allStats, formulaList } from './statsRules';
 import { restList } from './rests';
 import { kindsOf } from './choices';
 import { firstKind, takesHeads, takesNote, takesWords, type Takes } from './actionKinds';
+import { backHeads, backNote } from './usesBack';
 import { attacksHeads } from './attackWays';
 import { criticalHeads } from './criticals';
 import { ANIMATIONS, animationName } from './attackPlays';
@@ -147,7 +148,7 @@ const usualName = (def: Definition, c: ItemColumn): string | null => {
 const firstType = (def: Definition): string | null => damageList(def).find((d) => d.on)?.name.trim().toUpperCase() ?? null;
 
 /** The columns of [features]. */
-const featureHeads = (def: Definition) => ['item, feature, words, uses, refill', ...takesHeads(def)].join(', ');
+const featureHeads = (def: Definition) => ['item, feature, words, uses, refill', ...backHeads(itemList(def).flatMap(itemFeatures)), ...takesHeads(def)].join(', ');
 
 /** A made-up value that fits a column: the first row's, then the second's. */
 const sampleOf = (def: Definition, c: ItemColumn, second: boolean): string | number => {
@@ -219,6 +220,7 @@ const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(de
       `# animation is what it plays: ${ANIMATIONS.map((a) => a.name.toLowerCase()).join(', ')}. Empty leaves it as it is; - clears it.`] : []),
     ...(types.some((t) => criticalHeads(def, t).length) ? ['# critical is the face a hit with it is critical on, that or higher: a number or a formula. Empty leaves it as it is, the game\'s to start; - clears it.'] : []),
     `# [features]: refill is one of this system's rests, by name: ${rests.length ? rests.join(', ') : 'none (it has none on)'}. It needs uses.`,
+    ...backNote(itemList(def).flatMap(itemFeatures)),
     '# Modifiers, rolls and roll changes are set in the builder; an import never changes them.',
   ];
 };
@@ -261,7 +263,7 @@ export const exampleItemsFile = (def: Definition, typeId?: string): string => {
   });
   const first = types[0];
   lines.push('', '[features]', featureHeads(def),
-    row(`Sample ${first.one?.trim() || first.label.trim() || first.id}`, 'A feature', 'What it does, in words.', rest ? 1 : '', rest, ...takesHeads(def).map(() => firstKind(def))), '');
+    row(`Sample ${first.one?.trim() || first.label.trim() || first.id}`, 'A feature', 'What it does, in words.', rest ? 1 : '', rest, ...backHeads(itemList(def).flatMap(itemFeatures)).map(() => ''), ...takesHeads(def).map(() => firstKind(def))), '');
   return lines.join('\n');
 };
 
@@ -303,7 +305,7 @@ export const itemsListFile = (def: Definition, typeId?: string): string => {
       if (also.length) lines.push(`# ${i.label} · ${f.label} also has ${also.join(', ')}, set in the builder`);
       const uses = isObject(f.uses) && f.uses.count !== undefined ? String(f.uses.count) : '';
       const refill = uses && typeof f.uses?.refill === 'string' ? rests.of(f.uses.refill) : '';
-      lines.push(row(i.label, f.label, f.text ?? '', uses, refill, ...takesHeads(def).map(() => takesWords(def, f.takes))));
+      lines.push(row(i.label, f.label, f.text ?? '', uses, refill, ...backHeads(items.flatMap(itemFeatures)).map(() => f.uses?.back ?? ''), ...takesHeads(def).map(() => takesWords(def, f.takes))));
     }
   }
   return [...lines, ''].join('\n');

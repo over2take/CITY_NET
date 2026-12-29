@@ -153,9 +153,9 @@ describe('autosave', () => {
     autosave.edit({ n: 1 });
     const first = autosave.flush();
     await tick();
-    s.calls[0].answer({ ok: false, error: 'Larger than 512 KB' });
+    s.calls[0].answer({ ok: false, error: 'Larger than 1 MB' });
     expect(await first).toBe(false);
-    expect(autosave.state).toEqual({ kind: 'failed', error: 'Larger than 512 KB' });
+    expect(autosave.state).toEqual({ kind: 'failed', error: 'Larger than 1 MB' });
     expect(autosave.problems).toEqual([PROBLEM]);
     const second = autosave.flush();
     await tick();

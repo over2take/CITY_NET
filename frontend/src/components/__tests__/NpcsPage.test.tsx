@@ -85,7 +85,7 @@ describe('the page', () => {
     expect(screen.getByRole('button', { name: 'MOOK tier' }).getAttribute('aria-current')).toBe('true');
     expect((settings().getByLabelText('HP') as HTMLInputElement).value).toBe('@level d6');
     expect((settings().getByLabelText('Defense') as HTMLInputElement).value).toBe('10');
-    expect(screen.getByText('2 of 20')).toBeTruthy();
+    expect(screen.getByText('2 of 60')).toBeTruthy();
   });
 
   it('says what no tiers means', async () => {
@@ -109,11 +109,11 @@ describe('tiers', () => {
     expect(problems(last())).toEqual([]);
   });
 
-  it('stops adding at twenty', () => {
-    const many = { ...H, npc: { tiers: Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, label: `T${i}` })) } };
+  it('stops adding at sixty', () => {
+    const many = { ...H, npc: { tiers: Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, label: `T${i}` })) } };
     open(many);
     expect((screen.getByRole('button', { name: '+ TIER' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('20 of 20')).toBeTruthy();
+    expect(screen.getByText('60 of 60')).toBeTruthy();
   });
 
   it('renames the open tier, refusing a blank name in place', async () => {
@@ -438,7 +438,7 @@ describe('STAT BLOCK (4b4d)', () => {
 });
 
 describe('the "?"', () => {
-  it('sits beside a tier\'s HP, defense, what it brings and resists, and the level to try it at', async () => {
+  it('sits beside a tier\'s HP, defense, what it brings, how that attacks and resists, and the level to try it at', async () => {
   const seen = new Set<string | null>();
   const look = () => screen.queryAllByRole('note').forEach((n) => seen.add(n.getAttribute('aria-label')));
   const allSeen = (page: string, count: number) => {
@@ -446,11 +446,13 @@ describe('the "?"', () => {
     expect(keys).toHaveLength(count);
     for (const k of keys) expect(seen.has(HINTS[k]), k).toBe(true);
   };
-    open();
+    open({ ...WITH_TIERS, items: { types: [{ id: 'weapons', label: 'WEAPONS', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }] }], list: [] } } as Definition);
     await ready();
     for (const name of ['HP', 'Defense']) expect(settings().getByRole('textbox', { name }), name).toBeTruthy();
     expect(settings().getByRole('spinbutton', { name: 'Level' })).toBeTruthy();
+    // How a thing of its own attacks, once one is opened (2026-12-29).
+    await userEvent.click(screen.getByRole('button', { name: '+ WRITE ONE' }));
     look();
-    allSeen('npcs', 5);
+    allSeen('npcs', 6);
   });
 });

@@ -96,3 +96,29 @@ test('ranks and long names in the boxes: a raised rank by its name, each in full
   expect(await wrong()).toEqual([]);
   await context.close();
 });
+
+// Found in a real game's file (2026-12-29): a ranked stat's box had no ROLL, on STATS or ACTIONS.
+test('a ranked stat rolls from its box, with its rank in the total (2026-12-29)', async ({ page, request }, info) => {
+  test.setTimeout(60_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const gm = await gmToken(request);
+  await runningSystem(request, gm, {
+    format: 1, name: `Rankroll${again}`, core: { health: { model: 'pool' }, dice: ['d20'] },
+    stats: [{ id: 'skills', label: 'SKILLS', rolls: true, stats: [{ id: 'sneak', label: 'Sneak', rank: 'training' }] }],
+    ranks: [{ id: 'training', label: 'TRAINING', list: [{ name: 'NOT TRAINED', worth: '0' }, { name: 'TRAINED', worth: '6' }] }],
+    rolls: [{ id: 'check', label: 'Check', dice: [{ count: '1', sides: 20 }], add: '@this + 1', by: ['sneak'] }],
+  });
+  const player = { username: `e2e_rankroll${again}`, password: 'e2e-player-password' };
+  await approvedPlayer(request, gm, player);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInAsPlayer(page, player);
+  await page.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await page.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
+  await sheetTab(page, 'STATS');
+  await page.getByRole('combobox', { name: 'Sneak', exact: true }).selectOption({ label: 'TRAINED' });
+  const roll = page.getByRole('button', { name: 'Roll Check' });
+  await expect(roll).toHaveText(/ROLL\s*\+7/, { timeout: 15_000 });
+  await roll.click();
+  if (!(await page.getByTestId('dice-history').isVisible())) await page.getByTitle('TOGGLE_HISTORY').click();
+  await expect(page.getByTestId('dice-history').locator('> div').filter({ hasText: /rolled Check \(Sneak\) \[\d+ \+ 7 = \d+\]/ })).toHaveCount(1, { timeout: 15_000 });
+});

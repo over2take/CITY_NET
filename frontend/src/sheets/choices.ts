@@ -24,7 +24,7 @@ import { rollList } from './rolls';
 import { findWords, textHasEvery } from './findWords';
 
 /** backend choices.js LIMITS, held equal by a test. */
-export const LIMITS = { lists: 40, options: 100, features: 40, modifiers: 10, rolls: 10, level: 30, picks: 100, label: 40, description: 1000, opens: 10, dieLeast: 2, dieMost: 100, tableDice: 4, increase: 10, cap: 9999 } as const;
+export const LIMITS = { lists: 60, options: 100, features: 40, modifiers: 10, rolls: 10, level: 30, picks: 100, label: 40, description: 1000, opens: 10, dieLeast: 2, dieMost: 100, tableDice: 4, increase: 10, cap: 9999 } as const;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -57,8 +57,14 @@ export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | '
  * that STOPS AT `cap` ("+2 Con, no higher than 20").
  */
 export interface Modifier { target: string; amount: string; how?: 'least'; cap?: number }
-export interface Uses { count: string; refill?: string }
-export interface RollChange { roll: string; change: string }
+export interface Uses { count: string; refill?: string; /** GIVES BACK SOME (backend usesBack.js): how many that rest gives back, dice too; all of them when it doesn't say. */ back?: string }
+/** A lowest number on a roll (2026-12-28; backend rollFloor.js), always on: each die, or the total, counts as at least so much, `if` it says when. */
+export interface RollFloor { roll: string; least: string; of?: 'total'; if?: string }
+/** One of CHANGES A ROLL: a change the roll has, for its player to pick, or a lowest number. */
+export type RollChange = { roll: string; change: string } | RollFloor;
+export const isFloor = (c: RollChange): c is RollFloor => 'least' in c;
+/** The most characters of a lowest number's boxes (backend rollFloor.js MOST_TEXT). */
+export const LEAST_TEXT = 200;
 /** What using a feature spends where that isn't its own uses: another feature's, so many (1 when it doesn't say), or a slot of this level or higher. */
 export type Spends = { feature: string; count?: number } | { slot: number };
 /** What a feature heals with (2026-12-15; backend featureHealing.js): dice, or its uses one for one; and who. */
@@ -411,6 +417,7 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     if (!next.roll_free || !next.rolls?.length || !(next.uses || next.spends)) delete next.roll_free;
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
+    else if (next.uses.back === undefined) { next.uses = { ...next.uses }; delete next.uses.back; }
     // ONLY names options of the list it opens: gone with it, or for another; none named is all of it.
     if (!next.choice || next.choice !== f.choice || !next.only?.length) delete next.only;
     if (!next.first) delete next.first;

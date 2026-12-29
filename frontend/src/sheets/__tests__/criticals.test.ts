@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
-import { criticalOf, withCritical, criticalWords, criticalHeads, itemsSay, DOES_WORDS, IS_WORDS, START, MOST_TEXT, type Critical } from '../criticals';
+import { criticalOf, criticalConditions, withCritical, criticalWords, criticalHeads, itemsSay, DOES_WORDS, IS_WORDS, START, MOST_TEXT, type Critical } from '../criticals';
+import { withCondition } from '../conditions';
+import { withHouseRules, withoutHouseRule, waitingOn } from '../houseRules';
 import { withItemCritical } from '../itemTypes';
 import { exampleItemsFile, itemsHint, itemsListFile } from '../itemsImport';
 import type { Definition } from '../systemsApi';
@@ -12,6 +14,7 @@ import type { Definition } from '../systemsApi';
 
 const req = createRequire(import.meta.url);
 const server = req('../../../../backend/systemBuilder/criticals.js');
+const houseRules = req('../../../../backend/systemBuilder/houseRules.js');
 const { checkDefinition } = req('../../../../backend/systemBuilder/definition.js');
 const { readItemsFile } = req('../../../../backend/systemBuilder/itemsImport.js');
 
@@ -60,6 +63,50 @@ describe('what is kept', () => {
     expect(criticalWords(withCritical(GAME, { is: 'beaten', by: '8', does: 'say', highest: true, lowest: true })))
       .toBe('A hit that beats the defense by 8 or more is critical: the log says CRITICAL, and the damage is as rolled. The die\'s highest face always hits. Its lowest always misses.');
     expect(criticalWords(withCritical(GAME, { is: 'face', at: '20 - @keen', does: 'total' }))).toContain('shows what the formula comes to on the attacker\'s sheet or higher');
+  });
+});
+
+describe('more of it (features-and-dice, part 8; 2026-12-29)', () => {
+  const RULES = [{ id: 'crits', name: 'CRITICALS', starts: true }, { id: 'more', name: 'MORE' }, { id: 'helpless', name: 'HELPLESS' }];
+  const HELD = withCondition(withCondition({ ...GAME, conditions: { held: { name: 'Held' } } } as Definition, 'held', { critical: 'melee' }), 'stunned', { critical: 'any' });
+  const WHOLE = withCritical({ ...HELD, house_rules: RULES } as Definition, { is: 'face', more: '@keen', moreMelee: true, with: 'crits', moreWith: 'more', conditionsWith: 'helpless' });
+
+  it('kept as the server reads it; what goes with the dice more goes with them, and all of it at NONE', () => {
+    expect(checkDefinition(WHOLE).problems).toEqual([]);
+    expect(said(WHOLE)).toEqual({ is: 'face', more: '@keen', more_for: 'melee', only_with: 'crits', more_with: 'more', conditions_with: 'helpless' });
+    expect(criticalOf(WHOLE)).toMatchObject({ more: '@keen', moreMelee: true, with: 'crits', moreWith: 'more', conditionsWith: 'helpless' });
+    expect(server.criticalOf(WHOLE)).toMatchObject({ more: '@keen', moreFor: 'melee' });
+    expect(said(withCritical(WHOLE, { moreMelee: false }))).not.toHaveProperty('more_for');
+    expect(said(withCritical(WHOLE, { more: ' ' }))).toEqual({ is: 'face', only_with: 'crits', conditions_with: 'helpless' });
+    expect(withCritical(WHOLE, { is: null })).not.toHaveProperty('damage');
+  });
+
+  it('a condition\'s A HIT ON THEM: kept, cleared to store nothing, and none while it is off', () => {
+    expect(criticalConditions(HELD)).toEqual([{ id: 'stunned', name: 'Stunned', critical: 'any' }, { id: 'held', name: 'Held', critical: 'melee' }]);
+    const cleared = withCondition(withCondition(HELD, 'held', { critical: null }), 'stunned', { critical: null });
+    expect(cleared.conditions).toEqual({ held: { name: 'Held' } });
+    expect(criticalConditions(withCondition(HELD, 'stunned', { on: false })).map((c) => c.id)).toEqual(['held']);
+    expect(criticalConditions(GAME)).toEqual([]);
+  });
+
+  it('said in words', () => {
+    expect(criticalWords(WHOLE)).toMatch(/ A melee one adds as many as the formula comes to more of its first die\. A melee hit on somebody HELD is critical too\. Any hit on somebody STUNNED is critical too\.$/);
+    expect(criticalWords(withCritical(GAME, { is: 'beaten', more: '2' }))).toMatch(/ It adds 2 more of its first die\.$/);
+    expect(criticalWords(HELD)).toBe('No criticals.');
+  });
+
+  it('its house rules: run as the server runs them, listed by HOUSE RULES, and always there once deleted', () => {
+    const before = JSON.stringify(WHOLE);
+    for (const on of [[], ['crits'], ['crits', 'more'], ['more', 'helpless'], ['crits', 'helpless'], ['crits', 'more', 'helpless']]) {
+      expect(withHouseRules(WHOLE, new Set(on)), on.join()).toEqual(houseRules.withHouseRules(WHOLE, new Set(on)));
+    }
+    expect(JSON.stringify(WHOLE)).toBe(before);
+    expect(['crits', 'more', 'helpless'].flatMap((id) => waitingOn(WHOLE, id))).toEqual([
+      { kind: 'CRITICAL HITS', id: 'is', label: 'Critical hits', page: 'damage' }, { kind: 'CRITICAL HITS', id: 'more', label: 'Its extra dice', page: 'damage' },
+      { kind: 'CRITICAL HITS', id: 'conditions', label: 'Critical by a condition', page: 'damage' }]);
+    const freed = withoutHouseRule(WHOLE, 'more');
+    expect(said(freed)).toEqual({ is: 'face', more: '@keen', more_for: 'melee', only_with: 'crits', conditions_with: 'helpless' });
+    expect(checkDefinition(['crits', 'helpless'].reduce(withoutHouseRule, freed)).problems).toEqual([]);
   });
 });
 

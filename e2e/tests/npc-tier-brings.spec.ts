@@ -40,6 +40,7 @@ test('BRINGS and RESISTANCES on a tier: made by clicks, saved as made', async ({
   await brings.getByRole('button', { name: '+ WRITE ONE' }).click();
   await brings.getByLabel('Thing name').fill('Bite');
   await brings.getByRole('textbox', { name: 'Bite HIT' }).fill('1d20 + @might');
+  await brings.getByRole('combobox', { name: 'ATTACKS' }).selectOption('ranged');
   await brings.getByRole('button', { name: 'DONE' }).click();
   await expect(page.getByTestId('brings-2')).toContainText('HIT 1d20 + @might');
   const resists = page.getByRole('group', { name: 'Resists' });
@@ -49,7 +50,7 @@ test('BRINGS and RESISTANCES on a tier: made by clicks, saved as made', async ({
   await expect(page.getByTestId('save-status')).toHaveText(/· SAVED /, { timeout: 15_000 });
   const saved = await asGm(request, gm, 'get', `/api/systems/${id}`);
   expect(saved.problems).toEqual([]);
-  expect(saved.draft.npc.tiers[0]).toMatchObject({ brings: [{ item: 'hide' }, { name: 'Bite', type: 'weapons', values: { hit: '1d20 + @might' } }], resistances: [{ kind: 'vulnerable', type: 'fire' }] });
+  expect(saved.draft.npc.tiers[0]).toMatchObject({ brings: [{ item: 'hide' }, { name: 'Bite', type: 'weapons', attacks: 'ranged', values: { hit: '1d20 + @might' } }], resistances: [{ kind: 'vulnerable', type: 'fire' }] });
 });
 
 test('GENERATE_SHEET: its bite rolls from ACTIONS, its armor is worn', async ({ page, request }, info) => {
@@ -57,7 +58,7 @@ test('GENERATE_SHEET: its bite rolls from ACTIONS, its armor is worn', async ({ 
   const again = info.retry ? `_${info.retry + 1}` : '';
   const gm = await gmToken(request);
   await clearMap(request, gm);
-  await runningSystem(request, gm, GAME(`Trollgate${again}`, { brings: [{ item: 'hide' }, { name: 'Bite', type: 'weapons', values: { hit: '1d20 + 7', damage: '1d6 + 4 PIERCING' } }] }));
+  await runningSystem(request, gm, GAME(`Trollgate${again}`, { brings: [{ item: 'hide' }, { name: 'Bite', type: 'weapons', values: { hit: '1d20 + 7', damage: '1d6 + 4 PIERCING' } }, { name: 'Rock', type: 'weapons', attacks: 'ranged', values: { hit: '1d20 + 5', damage: '2d6 PIERCING' } }] }));
   const troll = `Bridge Troll${again}`;
   const id = (await asGm(request, gm, 'post', '/api/locations', { name: troll, description: 'An NPC', shape: 'enemy_rhombus', x: 0, y: 0, z: 125, width: 1, height: 1, depth: 1, color: 'var(--danger)', hp_current: 1, hp_max: 1, hp_temp: 0 })).data[0].id as number;
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -73,6 +74,9 @@ test('GENERATE_SHEET: its bite rolls from ACTIONS, its armor is worn', async ({ 
   const sheet = page.locator('.win95-window').filter({ hasText: 'NPC_SHEET.EXE' });
   if (!(await sheet.isVisible())) await page.getByRole('button', { name: 'OPEN_SHEET', exact: true }).click();
   await sheetTab(page, 'ACTIONS');
+  // Its bite is its type's way, its rock its own (2026-12-29).
+  await expect(page.getByTestId('actions-tab').getByRole('note', { name: 'Bite is melee' })).toBeVisible();
+  await expect(page.getByTestId('actions-tab').getByRole('note', { name: 'Rock is ranged' })).toBeVisible();
   await page.getByTestId('actions-tab').getByRole('button', { name: /^Roll Bite HIT/ }).click();
   await expect(page.getByText('DICE_TRAY.EXE', { exact: true })).toBeVisible({ timeout: 15_000 });
   await page.getByTitle('TOGGLE_HISTORY').click();

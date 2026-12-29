@@ -9,6 +9,8 @@
 // (parts.shops.only_with), a sheet section, the character sheet's or the NPC stat block's
 // (sheet.sections[].only_with), a condition (conditions.hexed.only_with), and a formula's one
 // alternative, worked out instead while its rule is on (derived[].alternative: { rule, formula }).
+// CRITICAL HITS waits on three of its own (2026-12-29): criticals at all (damage.critical.only_with), the dice a critical adds
+// (more_with) and a hit critical for its target's condition (conditions_with).
 // Off hides and never deletes. `starts` is how a game begins and how an installed copy arrives; the
 // table's own choice is kept on the server, never in the definition.
 //
@@ -58,9 +60,19 @@ const checkList = (list, problems) => {
 };
 
 /** One `only_with`: absent, or one of the system's house rules. */
-const checkOnlyWith = (value, where, ids, problems) => {
+const checkOnlyWith = (value, where, ids, problems, key = 'only_with') => {
   if (value === undefined) return;
-  if (typeof value !== 'string' || !ids.has(value)) problems.push({ where: `${where}, only_with`, message: 'Not one of this system\'s house rules' });
+  if (typeof value !== 'string' || !ids.has(value)) problems.push({ where: `${where}, ${key}`, message: 'Not one of this system\'s house rules' });
+};
+
+/** What the damage types say of criticals (criticals.js), and what of it waits on a house rule. */
+const criticalIn = (definition) => (isPlainObject(definition.damage) && isPlainObject(definition.damage.critical) ? definition.damage.critical : null);
+const CRITICAL_WITH = ['only_with', 'more_with', 'conditions_with'];
+
+/** Criticals with what waits on a rule that is off left out: no critical at all, or no more dice; the faces that decide a hit stay. */
+const criticalWith = (critical, off) => {
+  const without = [...(off(critical.only_with) ? ['is'] : []), ...(off(critical.more_with) ? ['more'] : [])];
+  return Object.fromEntries(Object.entries(critical).filter(([key]) => !without.includes(key)));
 };
 
 /** The sections of a sheet layout, each with where it is. */
@@ -128,6 +140,8 @@ const checkHouseRules = (definition, problems) => {
   if (isPlainObject(definition.conditions)) {
     for (const [id, c] of Object.entries(definition.conditions)) if (isPlainObject(c)) checkOnlyWith(c.only_with, `condition ${id}`, ids, problems);
   }
+  const critical = criticalIn(definition);
+  if (critical) for (const key of CRITICAL_WITH) checkOnlyWith(critical[key], 'damage, critical', ids, problems, key);
   checkAlternatives(definition, ids, problems);
 };
 
@@ -200,6 +214,11 @@ const withHouseRules = (definition, on) => {
     next.conditions = Object.fromEntries(Object.entries(definition.conditions)
       .filter(([id, c]) => standard.has(id) || !(isPlainObject(c) && off(c.only_with)))
       .map(([id, c]) => [id, standard.has(id) && isPlainObject(c) && off(c.only_with) ? { ...c, on: false } : c]));
+  }
+  const critical = criticalIn(definition);
+  if (critical) next.damage = { ...definition.damage, critical: criticalWith(critical, off) };
+  if (critical && off(critical.conditions_with) && isPlainObject(next.conditions)) {
+    next.conditions = Object.fromEntries(Object.entries(next.conditions).map(([id, c]) => [id, isPlainObject(c) && c.critical !== undefined ? { ...c, critical: undefined } : c]));
   }
   if (Array.isArray(definition.derived)) next.derived = derivedWith(definition.derived, on);
   return next;

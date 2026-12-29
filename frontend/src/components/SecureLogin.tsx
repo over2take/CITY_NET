@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { LogoScene } from './LogoScene';
+import { PasswordField } from './PasswordField';
 import { THEMES } from '../theme/themes';
 import type { ThemeName } from '../theme/themes';
 
@@ -277,7 +278,7 @@ export function SecureLogin({
           {secureModeEnabled && loginView === 'login' && (
             <form onSubmit={handleSecureLogin} style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
               <input value={loginForm.username} onChange={e => setLoginForm(f => ({ ...f, username: e.target.value }))} placeholder="OPERATOR_ID" style={{ textAlign: 'center', width: '100%' }} />
-              <input type="password" value={loginForm.password} onChange={e => setLoginForm(f => ({ ...f, password: e.target.value }))} placeholder="PASSWORD" style={{ textAlign: 'center', width: '100%' }} />
+              <PasswordField value={loginForm.password} onChange={(text) => setLoginForm(f => ({ ...f, password: text }))} placeholder="PASSWORD" style={{ textAlign: 'center' }} />
               <button type="submit" className="upload-btn" style={{ fontSize: '1.1rem', padding: '10px' }}>LOGIN</button>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
                 <button type="button" className="utility-btn" style={{ fontSize: '0.65rem' }} onClick={() => { setLoginView('register'); setLoginError(''); }}>REGISTER</button>
@@ -290,8 +291,8 @@ export function SecureLogin({
           {secureModeEnabled && loginView === 'register' && (
             <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
               <input value={registerForm.username} onChange={e => setRegisterForm(f => ({ ...f, username: e.target.value }))} placeholder="OPERATOR_ID" style={{ textAlign: 'center', width: '100%' }} />
-              <input type="password" value={registerForm.password} onChange={e => setRegisterForm(f => ({ ...f, password: e.target.value }))} placeholder="PASSWORD" style={{ textAlign: 'center', width: '100%' }} />
-              <input type="password" value={registerForm.confirmPassword} onChange={e => setRegisterForm(f => ({ ...f, confirmPassword: e.target.value }))} placeholder="CONFIRM_PASSWORD" style={{ textAlign: 'center', width: '100%' }} />
+              <PasswordField value={registerForm.password} onChange={(text) => setRegisterForm(f => ({ ...f, password: text }))} placeholder="PASSWORD" style={{ textAlign: 'center' }} />
+              <PasswordField value={registerForm.confirmPassword} onChange={(text) => setRegisterForm(f => ({ ...f, confirmPassword: text }))} placeholder="CONFIRM_PASSWORD" style={{ textAlign: 'center' }} />
               <select value={registerForm.security_question} onChange={e => setRegisterForm(f => ({ ...f, security_question: e.target.value }))} style={{ width: '100%' }}>
                 <option value="">SELECT_SECURITY_QUESTION</option>
                 <option>What was the color of your first car?</option>
@@ -354,8 +355,8 @@ export function SecureLogin({
             <form onSubmit={handleResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
               {resetUsername && <div style={{ fontSize: '0.7rem', opacity: 0.5, letterSpacing: '2px' }}>{resetUsername}</div>}
               <div style={{ fontSize: '0.7rem', opacity: 0.7 }}>SET_NEW_PASSWORD</div>
-              <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="NEW_PASSWORD" style={{ textAlign: 'center', width: '100%' }} />
-              <input type="password" value={confirmNewPassword} onChange={e => setConfirmNewPassword(e.target.value)} placeholder="CONFIRM_PASSWORD" style={{ textAlign: 'center', width: '100%' }} />
+              <PasswordField value={newPassword} onChange={(text) => setNewPassword(text)} placeholder="NEW_PASSWORD" style={{ textAlign: 'center' }} />
+              <PasswordField value={confirmNewPassword} onChange={(text) => setConfirmNewPassword(text)} placeholder="CONFIRM_PASSWORD" style={{ textAlign: 'center' }} />
               <button type="submit" className="upload-btn">SET_PASSWORD</button>
             </form>
           )}

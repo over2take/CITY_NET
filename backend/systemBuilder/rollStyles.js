@@ -319,7 +319,8 @@ const tallyOf = (faces, symbols) => {
  * `value(text)` works formula text out for the character rolling, `rng` gives [0, 1), `chosen`
  * names the changes the player picked (any it doesn't have are left out). `terms` are amounts from
  * outside the roll, each with its label, added to the total before it is judged: a condition's
- * modifier on all rolls, HURT -1 (6b3b).
+ * modifier on all rolls, HURT -1 (6b3b). `own.floors` (rollFloor.js) is what each die, and the total, counts as at least: one raised keeps
+ * what it was as `was`, and everything after reads it raised.
  */
 const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
   const picked = (roll.changes ?? []).filter((c) => chosen.includes(c.id));
@@ -399,6 +400,15 @@ const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
     keepText = '1';
   }
 
+  // A die that counts as at least so much, though never as more than its highest face; one taken away, or with no number, as it fell.
+  const floors = own.floors ?? {};
+  if (Number.isFinite(floors.die)) {
+    groups.forEach((g, k) => {
+      const least = Math.min(floors.die, topOf(k));
+      for (const f of g.faces) if (!f.minus && !f.blank && f.value < least) { f.was = f.value; f.value = least; }
+    });
+  }
+
   const all = groups.flatMap((g) => g.faces);
   let dice;
   if (read === 'count') {
@@ -440,7 +450,8 @@ const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
   const glitched = !!roll.glitch && all.length > 0 && glitchFaces >= Math.ceil(all.length * roll.glitch.share);
 
   const add = (roll.add !== undefined ? value(roll.add) : 0) + picked.reduce((n, c) => n + (c.add !== undefined ? value(c.add) : 0), 0);
-  const total = dice + add + terms.reduce((n, t) => n + t.amount, 0);
+  const came = dice + add + terms.reduce((n, t) => n + t.amount, 0);
+  const total = Number.isFinite(floors.total) ? Math.max(came, floors.total) : came;
   const target = roll.against !== undefined ? value(roll.against) : null;
   const success = target === null ? null : roll.under ? total <= target : total >= target;
   const band = roll.bands ? (roll.bands.find((b) => b.upTo === undefined || total <= b.upTo)?.label ?? null) : null;
@@ -457,7 +468,7 @@ const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
     return true;
   }).map((e) => e.label);
   return {
-    groups, dice, add, ...(terms.length ? { terms: terms.map((t) => ({ label: t.label, amount: t.amount })) } : {}), total, target, success, band,
+    groups, dice, add, ...(terms.length ? { terms: terms.map((t) => ({ label: t.label, amount: t.amount })) } : {}), total, ...(total !== came ? { was: came } : {}), target, success, band,
     natural: nat ? { label: nat.label, ...(nat.critical ? { critical: nat.critical } : {}) } : null,
     matches: matched, glitch, effects, critical, ...(zeroed ? { zero: true } : {}), ...(symbols ? { symbols } : {}),
     changes: picked.map((c) => c.label),

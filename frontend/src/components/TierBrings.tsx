@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import { LIMITS, bringsOf, withTierList, type Brought, type Tier } from '../sheets/npcs';
-import { itemTypes, ownTypes, nameOf } from '../sheets/itemTypes';
+import { itemTypes, ownTypes, nameOf, typeOf } from '../sheets/itemTypes';
 import { itemList } from '../sheets/items';
 import { resistancesIn } from '../sheets/resistances';
-import { asItem, newThing, thingAs, thingColumns, thingFrom, thingWords, withThing } from '../sheets/tierThings';
+import { asItem, newThing, thingAs, thingColumns, thingFrom, thingPlays, thingWords, withThing } from '../sheets/tierThings';
 import { HINTS } from '../sheets/builderHelp';
+import { canAttack } from '../sheets/attackWays';
+import { AnimationPicker, ItemAttacks } from './AttacksPicker';
 import { FieldName } from './HelpHint';
 import { ThingValues } from './ItemTypesSection';
 import { ResistanceRows } from './ResistanceRows';
@@ -34,6 +36,7 @@ function ThingForm({ definition, api, thing, onChange, onDone }: { definition: D
   // The same draft until something changes, so its formulas are asked about only then.
   const draft = useMemo(() => withThing(definition, thing), [definition, thing]);
   const types = ownTypes(definition) ? itemTypes(definition) : [];
+  const type = typeOf(definition, thing.type);
   return (
     <div role="region" aria-label={`${thing.name || 'Thing'}, opened`} style={{ border: '1px solid var(--cyan)', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', gap: '8px 10px', alignItems: 'start' }}>
@@ -46,6 +49,13 @@ function ThingForm({ definition, api, thing, onChange, onDone }: { definition: D
           <select id="thing-type" value={thing.type ?? types[0].id} style={{ ...input, justifySelf: 'start' }} onChange={(e) => onChange(thingAs(definition, thing, e.target.value))}>
             {types.map((t) => <option key={t.id} value={t.id}>{nameOf(t).toUpperCase()}</option>)}
           </select>
+        </>}
+        {/* As an item's (2026-12-29): a rock thrown by a game's melee weapons is RANGED. */}
+        {types.length > 0 && canAttack(type) && <>
+          <FieldName beside htmlFor="thing-attacks" hint={HINTS['npcs.attacks']} style={small}>ATTACKS</FieldName>
+          <ItemAttacks type={type} attacks={thing.attacks} id="thing-attacks" style={input} onChange={(attacks) => onChange(thingPlays(thing, { attacks }))} />
+          <FieldName beside htmlFor="thing-animation" hint={HINTS['items.animation']} style={small}>ANIMATION</FieldName>
+          <AnimationPicker definition={definition} type={type} item={asItem(thing)} name={thing.name || 'Thing'} id="thing-animation" style={input} onChange={(animation) => onChange(thingPlays(thing, { animation }))} />
         </>}
         <ThingValues definition={draft} edit={(next) => onChange(thingFrom(next, thing))} api={api} item={asItem(thing)} columns={thingColumns(definition, thing)} />
       </div>

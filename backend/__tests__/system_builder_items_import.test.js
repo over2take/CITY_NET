@@ -153,8 +153,8 @@ describe('a section per type', () => {
     expect(read(FILE('[gear]', 'name, words', 'Twin, x'), twice).skipped).toEqual([{ line: 3, message: 'Twin: there are 2 items called that; rename one in the builder first' }]);
     expect(read(FILE('[gear]', 'name, words', ', x', '-, y', `${'x'.repeat(41)}, z`)).skipped.map((s) => s.message)).toEqual(['No name', 'No name', 'xxxxxxxxxxxxxxxxxxxx…: a name is 40 characters at most']);
     expect(read(FILE('[gear]', 'name, words', `Rope, ${'w'.repeat(1001)}`)).skipped).toEqual([{ line: 3, message: 'Rope: the words are longer than 1000 characters' }]);
-    const full = { ...ARMORY, items: { ...ARMORY.items, list: Array.from({ length: 600 }, (_, i) => ({ id: `i${i}`, label: `I${i}` })) } };
-    expect(read(FILE('[gear]', 'name', 'More'), full).skipped).toEqual([{ line: 3, message: 'More: there are 600 items, the most a system holds' }]);
+    const full = { ...ARMORY, items: { ...ARMORY.items, list: Array.from({ length: 1000 }, (_, i) => ({ id: `i${i}`, label: `I${i}` })) } };
+    expect(read(FILE('[gear]', 'name', 'More'), full).skipped).toEqual([{ line: 3, message: 'More: there are 1000 items, the most a system holds' }]);
   });
 });
 
@@ -227,7 +227,7 @@ describe('[features]', () => {
     expect(r.skipped[3].message).toBe('Burn: uses: @nope isn\'t one of this system\'s names');
     expect(r.notes).toEqual([{ line: 12, message: 'Ring of Might · Mighty keeps its modifiers, set in the builder' }]);
     sound(r);
-    expect(read(FILE('[features]', 'feature', 'Glow')).skipped).toEqual([{ line: 2, message: '[features] needs a item column: its first line names the columns (item, feature, words, uses, refill)' }]);
+    expect(read(FILE('[features]', 'feature', 'Glow')).skipped).toEqual([{ line: 2, message: '[features] needs a item column: its first line names the columns (item, feature, words, uses, refill, back)' }]);
   });
 });
 
