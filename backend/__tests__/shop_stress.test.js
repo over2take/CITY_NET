@@ -1,6 +1,6 @@
 /**
  * The shops under load (8n3; asked by the user 2026-11-21, "a stress test for the store like having 1000+ items"): a game with
- * 600 items of its own (the most a system holds) and a catalogue of 1500 lines across three types and a shelf. The file
+ * 1,000 items of its own (the most a system holds) and a catalogue of 1500 lines across three types and a shelf. The file
  * previewed and saved; every catalogue sent to a player; a cart of 100 lines checked out; 300 lines of gear sold back at once.
  * Each within about twenty times what it took on a desk (CI is several times slower), and each answer still right at that size.
  */
@@ -20,13 +20,13 @@ const socketsFactory = (await import('../sockets/index.js')).default;
 
 const ID = 'sys_stressstressstre';
 const LINES = 1500;
-const ITEMS = 600;
+const ITEMS = 1000;
 const TYPES = [
   { id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }, { id: 'ammo', label: 'AMMO', kind: 'count' }, { id: 'price', label: 'PRICE', kind: 'number' }] },
   { id: 'armor', label: 'ARMOR', one: 'Armor', columns: [{ id: 'defense', label: 'DEFENSE', kind: 'number' }, { id: 'grade', label: 'GRADE', kind: 'pick', options: ['LIGHT', 'HEAVY'] }] },
   { id: 'potions', label: 'POTIONS', one: 'Potion', columns: [{ id: 'heals', label: 'HEALS', kind: 'dice' }] },
 ];
-/** 600 items, a third of each type, every one priced and IN SHOPS. */
+/** 1,000 items, a third of each type, every one priced and IN SHOPS. */
 const ITEM_LIST = Array.from({ length: ITEMS }, (_, i) => {
   const t = TYPES[i % 3];
   const values = t.id === 'weapons' ? { damage: '1d6', ammo: 6, price: 100 + i } : t.id === 'armor' ? { defense: 1 + (i % 5), grade: 'LIGHT' } : { heals: '2d4' };
@@ -80,7 +80,7 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('the shops under load', () => {
-  it('the game itself is sound: 600 items, three types, no problems', () => {
+  it('the game itself is sound: 1,000 items, three types, no problems', () => {
     expect(checkDefinition(SYSTEM).problems).toEqual([]);
   });
 
@@ -99,7 +99,7 @@ describe('the shops under load', () => {
     expect(saved.ms).toBeLessThan(3_000);
   }, 60_000);
 
-  it('every catalogue sent to a player in time: 1500 lines and 600 items, the payload\'s size said', async () => {
+  it('every catalogue sent to a player in time: 1500 lines and 1,000 items, the payload\'s size said', async () => {
     const kes = await boot('kes', false);
     const sent = await timed(async () => { kes.emitted.length = 0; kes.handlers.requestCatalogues(); return (await last(kes.emitted, 'catalogues')).data; });
     const lines = Object.values(sent.out.entries).flat().filter((e) => e.source === 'uploaded' || e.source === 'items');

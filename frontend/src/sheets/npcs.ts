@@ -17,8 +17,16 @@ import type { Resistance } from './resistances';
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 
+/** Past this many, a list of them to pick from has a FIND box. */
+export const TIERS_BEFORE_FIND = 10;
+/** The tiers FIND leaves: those with every word typed in their name, any capitals; all of them for nothing typed. */
+export const tiersFound = <T extends { label: string }>(tiers: T[], find: string): T[] => {
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  return tiers.filter((t) => words.every((w) => t.label.toLowerCase().includes(w)));
+};
+
 /** The server's limits (npc.js LIMITS). */
-export const LIMITS = { tiers: 20, label: 30, text: 300, brings: 20, thing: 80, qty: 999 };
+export const LIMITS = { tiers: 60, label: 30, text: 300, brings: 20, thing: 80, qty: 999 };
 
 export type Box = number | string;
 /** What a tier brings (backend/systemBuilder/tierBrings.js): one of ITEMS by its id, or a thing of its own, a line of a type. */

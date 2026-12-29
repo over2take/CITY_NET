@@ -425,7 +425,7 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
     // A DAMAGE names its types after its dice (8b2a): read part by part, each with its type.
     definition, api, kind: c.kind === 'damage' ? 'damage' : 'refill', cast: true, value: typeof value === 'string' ? value : '', id,
     onChange: (text) => edit(withItemValue(definition, item.id, c.id, text)),
-    label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : c.kind === 'per_level' ? '1d6' : '2d4 + 2', maxLength: LIMITS.text,
+    label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : c.kind === 'per_level' ? '1d6' : '2d4 + 2', maxLength: LIMITS.dice,
     inputStyle: { ...input, width: '100%' },
   });
   return <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>{box.field}{box.help}</span>;

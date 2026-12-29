@@ -71,7 +71,7 @@ describe('the checks', () => {
     ]);
     expect(feature([{ kind: 'resist', type: 'all' }, { kind: 'immune', type: 'all' }])).toEqual(['list kin, option dwarf, feature f, resistance 2, type: Already says ALL']);
     expect(feature({ kind: 'resist', type: 'fire' })).toEqual(['list kin, option dwarf, feature f, resistance: Must be a list of resistances']);
-    expect(feature(Array.from({ length: LIMIT + 1 }, (_, i) => ({ kind: 'resist', type: ['fire', 'cold', 'acid', 'poison', 'radiant', 'psychic', 'force', 'thunder', 'piercing', 'slashing', 'sonic'][i] })))).toEqual([`list kin, option dwarf, feature f, resistance: At most ${LIMIT}`]);
+    expect(feature(Array.from({ length: LIMIT + 1 }, (_, i) => ({ kind: 'resist', type: `none_${i}` }))).filter((m) => !m.includes('Not one of'))).toEqual([`list kin, option dwarf, feature f, resistance: At most ${LIMIT}`]);
   });
 
   it('an item\'s feature and a condition are checked the same', () => {

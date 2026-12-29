@@ -11,7 +11,7 @@ export interface Resistance { kind: Kind; type: string }
 /** A row's type for every type the game has on. */
 export const ALL = 'all';
 /** The most rows one feature or condition has. */
-export const LIMIT = 10;
+export const LIMIT = 30;
 export const KIND_WORDS: Record<Kind, string> = { resist: 'RESIST', immune: 'IMMUNE', vulnerable: 'VULNERABLE' };
 
 /** What a row may name: ALL, then every type that is on; a type switched off only where a row already names it. */

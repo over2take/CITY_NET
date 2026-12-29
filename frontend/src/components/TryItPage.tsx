@@ -3,6 +3,7 @@ import type { ApplyDamage, Definition, DownKept, systemsApi, TriedHealth, TriedM
 import { targetOf, aimedWith, attackAfter, afterStrike, applyWaiting, dismissWaiting, attackBonusOf, withWaitingBack, settleBack, ATTACK_WORDS, type TryTarget, type AttackStage, type WaitingHit } from '../sheets/tryTarget';
 import { templateFromRender, type CustomRender, type CustomRenderSheet } from '../sheets/customTemplates';
 import { fieldsOn } from '../sheets/sheetDesigner';
+import { TierSelect } from './TierSelect';
 import { tierList, settableFields, triedText } from '../sheets/npcs';
 import {
   withTyped, withCharacterAsData, differsFromSample, withCharacterAsSample,
@@ -840,9 +841,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
             {tiers.length === 0 ? <p style={{ ...why, margin: 0 }}>No tiers yet: make one in NPCS.</p> : (
               <>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <select aria-label="Tier" value={pickedTier} style={input} onChange={(e) => setTier(e.target.value)}>
-                    {tiers.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                  </select>
+                  <TierSelect label="Tier" tiers={tiers} value={pickedTier} onChange={setTier} style={input} />
                   <FieldName hint={HINTS['try.level']} style={small}>LEVEL</FieldName>
                   <input type="number" className="in-place-number" aria-label="NPC level" min={0} max={99} value={level} style={{ ...input, width: 56 }}
                     onChange={(e) => { if (e.target.value.trim() !== '') setLevel(Math.max(0, Math.min(99, Math.round(Number(e.target.value) || 0)))); }} />

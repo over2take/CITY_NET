@@ -84,9 +84,9 @@ describe('tiers', () => {
     expect(tierList(withNewTier({ format: 1, name: 'X' }, []))).toEqual([{ id: 'new_tier', label: 'NEW TIER' }]);
   });
 
-  it('stops at twenty', () => {
+  it('stops at sixty', () => {
     let def = H;
-    for (let i = 0; i < 25; i += 1) def = withNewTier(def, []);
+    for (let i = 0; i < 65; i += 1) def = withNewTier(def, []);
     expect(tierList(def)).toHaveLength(LIMITS.tiers);
     expect(problems(def)).toEqual([]);
   });

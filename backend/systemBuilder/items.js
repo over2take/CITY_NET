@@ -57,7 +57,7 @@ const PICKS_KEY = '_choices';
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
 
-const LIMITS = { items: 600, slots: 10, count: 20, features: 20, installs: 10, cost: 1000 };
+const LIMITS = { items: 1000, slots: 10, count: 20, features: 20, installs: 10, cost: 1000 };
 const ITEMS_KEYS = new Set(['slots', 'installs', 'list', 'types', 'encumbrance']);
 const SLOT_KEYS = new Set(['id', 'label', 'count']);
 const INSTALL_KEYS = new Set(['id', 'label', 'against', 'way', 'limit', 'weighs']);

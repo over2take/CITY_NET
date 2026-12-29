@@ -43,7 +43,7 @@ type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const KINDS = ['number', 'text', 'damage', 'heal', 'dice', 'count', 'pick', 'per_level'];
 /** The most a COUNT holds, and the longest words, as the server's limits. */
-export const LIMITS = { count: 1000, text: 200 };
+export const LIMITS = { count: 1000, text: 200, /** DAMAGE, DICE and the like. */ dice: 400 };
 
 /** The system's types, those well formed enough to draw; none where the render copy has none. */
 export const typesOf = (shown: ItemsShown | null | undefined): TypeShown[] =>
@@ -58,7 +58,7 @@ export const fits = (column: ColumnShown, v: unknown): v is Value => {
   switch (column.kind) {
     case 'number': return typeof v === 'number' && Number.isFinite(v);
     case 'text': return typeof v === 'string' && v.length <= LIMITS.text;
-    case 'damage': case 'heal': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.text;
+    case 'damage': case 'heal': case 'dice': case 'per_level': return typeof v === 'string' && !!v.trim() && v.length <= LIMITS.dice;
     case 'count': return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= LIMITS.count;
     case 'pick': return typeof v === 'string' && (column.options ?? []).includes(v);
     default: return false;
@@ -342,7 +342,7 @@ export const withLineValue = (line: InventoryItem, column: ColumnShown, typed: s
     const n = Number(typed);
     if (!Number.isFinite(n)) return line;
     values[column.id] = column.kind === 'count' ? Math.min(LIMITS.count, Math.max(0, Math.trunc(n))) : n;
-  } else values[column.id] = typed.slice(0, LIMITS.text);
+  } else values[column.id] = typed.slice(0, column.kind === 'text' ? LIMITS.text : LIMITS.dice);
   const next: InventoryItem = { ...line, values };
   if (!Object.keys(values).length) delete next.values;
   return next;

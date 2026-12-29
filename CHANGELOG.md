@@ -317,6 +317,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Room for bigger games.** A game made in the System Builder can hold 1,000 items (it was 600), 60 lists (40), 60 NPC tiers (20), 30 resistances on a condition, a feature or a tier (10), dice of 400 characters (200) and 1 MB in all (512 KB), after a game of that size was
+  measured and still opened, saved and typed quickly. Past ten NPC tiers, GENERATE_SHEET and TRY IT have a FIND box over the list, and on NPCS the list scrolls by itself, so the settings stay beside it.
 - **What each skill rolls, on the sheet.** On STATS & RULES a group of stats can SHOW WHAT EACH ROLLS: all that a stat adds to its roll, worked out, is said by its ROLL, `+7`, and follows what is worn, picked and leveled. Only where a stat has one roll, and one
   that adds a number to its dice. Off to start, in every game.
 - **Uses that come back a few at a time.** A feature's uses, or an item's charges, can come back only in part at the rest that refills them: GIVES BACK SOME, a number, a formula or a roll like `1d6 + 1`. The sheet says so beside the boxes, the rest's line in the

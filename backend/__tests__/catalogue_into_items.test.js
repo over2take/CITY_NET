@@ -1,7 +1,7 @@
 /**
  * A shop catalogue's new lines made items of the system (8a7a4a; decided 2026-11-21, mockup docs/mockups/types-in-shops.html,
  * questions 10 to 13): ADD NEW LINES TO ITEMS, off to start, adds each line that isn't an item already to the builder's draft
- * (of its section's type, a shelf's of the DEFAULT type), its columns, price, IN SHOPS and words; past 600 items, said. The
+ * (of its section's type, a shelf's of the DEFAULT type), its columns, price, IN SHOPS and words; past 1,000 items, said. The
  * preview says what it would add; the save adds it to the draft only, the running game untouched until a publish.
  */
 
@@ -51,16 +51,16 @@ describe('the lines made items', () => {
     expect(checkDefinition({ ...DEF, items: { ...DEF.items, list: [...DEF.items.list, ...out.items] } }).problems).toEqual([]);
   });
 
-  it('an id apart from what the system already names; a name too long, and past 600 items, said and not added', () => {
+  it('an id apart from what the system already names; a name too long, and past 1,000 items, said and not added', () => {
     const named = { ...DEF, items: { ...DEF.items, list: [...DEF.items.list, { id: 'hand_cannon', label: 'Old Cannon', type: 'weapons' }] } };
     expect(itemsFromLines(named, parse(FILE)).items[0].id).toBe('hand_cannon_2');
     const long = itemsFromLines(DEF, parse(`[gear]\nname, price\n${'X'.repeat(41)}, 1\n`));
     expect(long.skipped).toEqual([{ line: 3, catalogue: 'type:gear', name: 'X'.repeat(41), message: 'an item\'s name is 40 characters at most: not added' }]);
-    const full = { ...DEF, items: { ...DEF.items, list: Array.from({ length: 599 }, (_, i) => ({ id: `i${i}`, label: `I${i}` })) } };
+    const full = { ...DEF, items: { ...DEF.items, list: Array.from({ length: 999 }, (_, i) => ({ id: `i${i}`, label: `I${i}` })) } };
     const one = itemsFromLines(full, parse(FILE));
     expect(one.items.map((i) => i.label)).toEqual(['Pistol']);
     expect(one.skipped.map((s) => s.name)).toEqual(['Hand Cannon', 'Scope']);
-    expect(one.skipped[0].message).toBe('ITEMS holds 600, the most a system can: not added');
+    expect(one.skipped[0].message).toBe('ITEMS holds 1000, the most a system can: not added');
   });
 
   it('a name in the file twice made one item, from its first line', () => {
@@ -108,7 +108,7 @@ describe('at the table', () => {
     gm.handlers.previewCatalogue({ text: FILE });
     expect((await last(gm.emitted, 'cataloguePreview')).data.toItems).toEqual({
       added: [{ line: 4, catalogue: 'type:weapons', name: 'Hand Cannon', type: 'WEAPONS', price: 900 }, { line: 7, catalogue: 'weapon_mods', name: 'Scope', type: 'GEAR', price: 2 }],
-      skipped: [], have: 1, most: 600,
+      skipped: [], have: 1, most: 1000,
     });
   });
 

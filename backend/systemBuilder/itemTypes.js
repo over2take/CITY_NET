@@ -71,7 +71,7 @@ const linesOf = (data) => {
 const KINDS = ['number', 'text', 'damage', 'heal', 'dice', 'count', 'pick', 'classes', 'per_level', 'mark', 'items'];
 /** The kinds as the builder names them, for a problem's words. */
 const KIND_WORDS = 'NUMBER, TEXT, DAMAGE, HEALING, DICE, COUNT, PICK ONE, CLASSES, PER LEVEL ABOVE, MARK or ITEMS NEEDED';
-const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, count: 1000, reload: 10, number: 1000000000, unit: 12, needs: 10, needed: 99 };
+const LIMITS = { types: 10, columns: 20, options: 20, word: 30, text: 200, dice: 400, count: 1000, reload: 10, number: 1000000000, unit: 12, needs: 10, needed: 99 };
 /** The keys of one item an ITEMS NEEDED value needs (9d6d). */
 const NEED_KEYS = new Set(['item', 'count', 'used']);
 const TYPE_KEYS = new Set(['id', 'label', 'one', 'columns', 'sold_at', 'on_sheet', 'cast', 'prepared', 'buy_back', 'takes', 'attacks', 'animation']);
@@ -187,7 +187,7 @@ const valueProblem = (column, value, names) => {
     case 'text': return typeof value === 'string' && value.length <= LIMITS.text ? null : `Words, at most ${LIMITS.text} characters`;
     case 'damage': case 'heal': case 'dice': case 'per_level': {
       if (typeof value !== 'string' || !value.trim()) return column.kind === 'per_level' ? 'Dice added for each level above, like 1d6' : 'Dice, like 1d8 + @might_mod';
-      if (value.length > LIMITS.text) return `At most ${LIMITS.text} characters`;
+      if (value.length > LIMITS.dice) return `At most ${LIMITS.dice} characters`;
       // DAMAGE names its type after its dice (8b2a, damageText.js): "2d6 FIRE DMG", "1d8 SLASHING + 2d6 FIRE".
       return column.kind === 'damage' ? damageProblem(value, names) : boxProblem(value, names);
     }

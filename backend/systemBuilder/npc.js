@@ -24,7 +24,7 @@ const { boxProblem } = require('./tierRolls');
 const { checkBrings } = require('./tierBrings');
 
 const NAME = /^[a-z][a-z0-9_]{0,63}$/;
-const LIMITS = { tiers: 20, label: 30, values: 200, text: 300, hp: 9999, defense: 99 };
+const LIMITS = { tiers: 60, label: 30, values: 200, text: 300, hp: 9999, defense: 99 };
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 

@@ -127,7 +127,7 @@ describe('item types, checked', () => {
       { where: 'item x, values, grade', message: 'One of LIGHT, HEAVY' },
     ]);
     expect(item({ values: { damage: '1d1' } })).toEqual([{ where: 'item x, values, damage', message: 'A die has 2 to 1000 sides' }]);
-    expect(item({ values: { damage: 'd'.repeat(201) } })).toEqual([{ where: 'item x, values, damage', message: 'At most 200 characters' }]);
+    expect(item({ values: { damage: 'd'.repeat(401) } })).toEqual([{ where: 'item x, values, damage', message: 'At most 400 characters' }]);
     expect(item({ values: { damage: '1d8 + @might', heals: '2d4 + 2', range: 'melee', ammo: 0, weight: 0.5, grade: 'HEAVY' } })).toEqual([]);
   });
 

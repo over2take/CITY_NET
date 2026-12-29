@@ -85,7 +85,7 @@ describe('the page', () => {
     expect(screen.getByRole('button', { name: 'MOOK tier' }).getAttribute('aria-current')).toBe('true');
     expect((settings().getByLabelText('HP') as HTMLInputElement).value).toBe('@level d6');
     expect((settings().getByLabelText('Defense') as HTMLInputElement).value).toBe('10');
-    expect(screen.getByText('2 of 20')).toBeTruthy();
+    expect(screen.getByText('2 of 60')).toBeTruthy();
   });
 
   it('says what no tiers means', async () => {
@@ -109,11 +109,11 @@ describe('tiers', () => {
     expect(problems(last())).toEqual([]);
   });
 
-  it('stops adding at twenty', () => {
-    const many = { ...H, npc: { tiers: Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, label: `T${i}` })) } };
+  it('stops adding at sixty', () => {
+    const many = { ...H, npc: { tiers: Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, label: `T${i}` })) } };
     open(many);
     expect((screen.getByRole('button', { name: '+ TIER' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('20 of 20')).toBeTruthy();
+    expect(screen.getByText('60 of 60')).toBeTruthy();
   });
 
   it('renames the open tier, refusing a blank name in place', async () => {

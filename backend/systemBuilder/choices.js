@@ -177,7 +177,7 @@ const WORKED_KEY = '_worked';
 const ROLLED_KEY = '_rolled';
 
 const LIMITS = {
-  lists: 40,
+  lists: 60,
   options: 100,
   features: 40,
   modifiers: 10,

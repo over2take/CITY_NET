@@ -70,7 +70,7 @@ describe('their values', () => {
     expect(valueProblem(higher, '2d8 + 1', ANY)).toBeNull();
     expect(valueProblem(higher, '', ANY)).toBe('Dice added for each level above, like 1d6');
     expect(valueProblem(higher, 7, ANY)).toBe('Dice added for each level above, like 1d6');
-    expect(valueProblem(higher, 'x'.repeat(201), ANY)).toBe('At most 200 characters');
+    expect(valueProblem(higher, 'x'.repeat(401), ANY)).toBe('At most 400 characters');
   });
 
   it('a MARK is on, or not there: never false, never words', () => {

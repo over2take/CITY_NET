@@ -17,7 +17,7 @@
 // A spell a feature gives by name, or casts with ITS OWN (learning.js castAsOf, 2026-12-28), is its class's too, or rolls the feature's own HIT
 // and DC, the higher where there are two. A class's MODIFIER (castMod.js) is picked the same way, and read in an item's dice as @cast_mod.
 
-const { lineColumns, typesOf, linesOf, isSave, typeNamed } = require('./itemTypes');
+const { lineColumns, typesOf, linesOf, isSave, typeNamed, LIMITS: { dice: DICE_LENGTH } } = require('./itemTypes');
 const { rollAmount } = require('./tierRolls');
 const { namesOf, effectiveData, poolsOf, valueOn } = require('./choices');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
@@ -372,7 +372,7 @@ const READ_LINES_LIMIT = 200;
 const readGearLines = (definition, data, texts) => {
   if (!Array.isArray(texts) || texts.length > READ_LINES_LIMIT) return { ok: false, error: 'Nothing to read' };
   const reading = readingOf(definition, data);
-  return { ok: true, reads: texts.map((t) => (typeof t === 'string' ? readGearDice(definition, data, t.slice(0, 200), reading) : { ok: false, error: 'Not dice' })) };
+  return { ok: true, reads: texts.map((t) => (typeof t === 'string' ? readGearDice(definition, data, t.slice(0, DICE_LENGTH), reading) : { ok: false, error: 'Not dice' })) };
 };
 
 /**
