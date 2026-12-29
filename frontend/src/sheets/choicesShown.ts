@@ -26,6 +26,10 @@ export interface FeatureShown {
   modifies?: string[]; uses?: { refill: string | null }; rolls?: string[]; changes?: string[]; opens?: string;
   /** How many picks it opens (7a5a): 1 when it says nothing. */
   opensCount?: number;
+  /** Only these of the list it opens (2026-12-28), by id; every one of it when it says nothing. */
+  opensOnly?: string[];
+  /** Only for their first class (2026-12-28), by what the list calls one. */
+  first?: string;
   increase?: IncreaseShown;
   /** An improvement's time (8L3): which improvement, made on LEVELS; its level is `at`. */
   improvement?: string;
@@ -57,8 +61,8 @@ export interface Worked {
   /** What each {formula} in words comes to (2026-12-22, wordFormulas.ts); `levelWords` at the level LEVEL_UP.EXE is raising. */
   words: import('./wordFormulas').WordNumbers;
   levelWords: import('./wordFormulas').WordNumbers;
-  /** Every pick kept: `from` the feature it was picked under, `waiting` when that no longer counts. */
-  picks: { list: string; option: string; level?: number; from?: string; waiting?: true; locked?: true; roll?: number }[];
+  /** Every pick kept: `from` the feature it was picked under, `waiting` when that no longer counts, `later` a class taken after their first. */
+  picks: { list: string; option: string; level?: number; from?: string; waiting?: true; later?: true; locked?: true; roll?: number }[];
   /** Each unlocked feature opening a list picked through features, and how many it gives and has; `instead` a list an increase offers (7d6c). */
   opens: { feature: string; list: string; count: number; used: number; instead?: true }[];
   levels: Record<string, number>;
@@ -287,7 +291,8 @@ const pickShown = (list: ChoiceListShown, p: Worked['picks'][number]): PickShown
   const option = list.options.find((o) => o.id === p.option);
   if (!option) return null;
   const gate = list.levelled ? (Number.isInteger(p.level) ? p.level as number : 1) : Number.isInteger(p.level) ? p.level as number : null;
-  const sorted = [...option.features].sort((a, b) => atOf(a) - atOf(b));
+  // What is only for their first class isn't here on one taken later.
+  const sorted = option.features.filter((f) => !(f.first && p.later)).sort((a, b) => atOf(a) - atOf(b));
   return {
     option,
     level: list.levelled ? gate : null,
@@ -351,6 +356,8 @@ export interface UnderFeature {
   open: { option: OptionShown; unmet: string | null }[];
 }
 
+/** The options a feature offers of a list: those it names with ONLY (2026-12-28), or every one. */
+export const offeredBy = (list: ChoiceListShown, only?: string[]): OptionShown[] => (only ? list.options.filter((o) => only.includes(o.id)) : list.options);
 /** The lists picked under a feature: the one it opens, and the one its increase offers instead (7d6c). */
 export const listsUnder = (feature: FeatureShown): string[] => [feature.opens, feature.increase?.instead].filter((id): id is string => !!id);
 
@@ -370,7 +377,7 @@ export const underFeature = (feature: FeatureShown, lists: ChoiceListShown[], wo
     picks: mine.filter((p) => !p.waiting).map((p) => pickShown(list, p)).filter((p): p is PickShown => !!p),
     waiting: mine.filter((p) => p.waiting).map((p) => list.options.find((o) => o.id === p.option)).filter((o): o is OptionShown => !!o),
     room: opening ? Math.max(0, opening.count - opening.used) : 0,
-    open: list.options.filter((o) => !taken.has(o.id)).map((option) => ({ option, unmet: unmet.has(option.id) ? option.needs ?? 'a requirement' : null })),
+    open: offeredBy(list, listId === feature.opens ? feature.opensOnly : undefined).filter((o) => !taken.has(o.id)).map((option) => ({ option, unmet: unmet.has(option.id) ? option.needs ?? 'a requirement' : null })),
   };
 };
 
@@ -399,6 +406,7 @@ export const spentAfterClick = (pip: number, spent: number): number => (pip < sp
 
 /** What a feature does, in a few words: MODIFIES DEFENSE, ROLL SPARK, ADVANTAGE ON MIND SAVE, OPENS SPECIALTY. */
 export const featureDoes = (f: FeatureShown, lists: ChoiceListShown[]): string[] => [
+  ...(f.first ? [`FIRST ${f.first.toUpperCase()} ONLY`] : []),
   ...(f.modifies?.length ? [`+ ${f.modifies.join(', ').toUpperCase()}`] : []),
   ...(f.increase ? [`RAISES STATS: ${f.increase.points} ${f.increase.points === 1 ? 'POINT' : 'POINTS'}${f.increase.instead ? `, OR A ${(lists.find((l) => l.id === f.increase!.instead)?.one ?? f.increase.instead).toUpperCase()}` : ''}`] : []),
   ...(f.rolls ?? []).map((r) => `ROLL ${r.toUpperCase()}`),
@@ -430,9 +438,9 @@ export const sourceOf = (s: { feature: string; amount: number; got?: number; lea
  * A condition's change in the sheet's words (8a5e3; the user, 2026-11-18: "we just need to show the effect SLOWED: Speed ×0.5"):
  * its name in capitals, the number it changes, and how: +2, −2, ×0.5, to 0, at most 10.
  */
-export const conditionWords = (line: { feature: string; amount: number; way?: 'times' | 'set' | 'most' }, label: string): string => {
+export const conditionWords = (line: { feature: string; amount: number; least?: true; way?: 'times' | 'set' | 'most' }, label: string): string => {
   const n = Math.round(line.amount * 100) / 100;
-  const how = line.way === 'times' ? `×${n}` : line.way === 'set' ? `to ${n}` : line.way === 'most' ? `at most ${n}` : `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
+  const how = line.least ? `at least ${n}` : line.way === 'times' ? `×${n}` : line.way === 'set' ? `to ${n}` : line.way === 'most' ? `at most ${n}` : `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
   return `${line.feature.toUpperCase()}: ${label} ${how}`;
 };
 

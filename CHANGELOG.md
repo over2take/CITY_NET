@@ -317,6 +317,10 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Only for a first class, and only some of a list.** A class's feature can be ONLY FOR THEIR FIRST CLASS: armor, saves and starting skills a
+  second class doesn't give. A feature that opens a list can offer ONLY some of it, like a class's eight skills of all eighteen; you can still give a
+  player another one yourself.
+- **A condition can set a number AT LEAST.** `AT LEAST 16` lifts a lower Defense to 16 and leaves a higher one alone, as a feature's modifier already could.
 - **Spells a feature gives.** LEARNS SPELLS has two new ways to teach. THESE SPELLS names them: they are in the book and always ready, whoever's list
   they are on. MORE TO PICK FROM adds the ones you name to what its class's other features offer.
   - CAST WITH says whose HIT, DC and MODIFIER they roll with: ITS CLASS'S, or ITS OWN, for a gift that has nothing to do with a class.

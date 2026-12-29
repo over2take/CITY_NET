@@ -21,6 +21,7 @@ import { allStats, formulaList, statGroups } from './statsRules';
 import { healthLayout } from './setup';
 import { restList } from './rests';
 import { rollList } from './rolls';
+import { findWords, textHasEvery } from './findWords';
 
 /** backend choices.js LIMITS, held equal by a test. */
 export const LIMITS = { lists: 40, options: 100, features: 40, modifiers: 10, rolls: 10, level: 30, picks: 100, label: 40, description: 1000, opens: 10, dieLeast: 2, dieMost: 100, tableDice: 4, increase: 10, cap: 9999 } as const;
@@ -69,7 +70,7 @@ export interface PutsOn { condition: string; who?: 'picked' }
  * (all the points when absent), from one group of stats (all when absent), none past `cap` (no cap).
  */
 export interface Increase { points: number; most?: number; stats?: string; cap?: number; /** OR A FEAT INSTEAD (7d6c): a list picked through features. */ instead?: string }
-export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; changes?: RollChange[]; choice?: string; choice_count?: number; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
+export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; changes?: RollChange[]; choice?: string; choice_count?: number; /** ONLY these of the list it opens (2026-12-28); every one when it says nothing. */ only?: string[]; /** ONLY FOR THEIR FIRST CLASS (2026-12-28). */ first?: true; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
   /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool;
   /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells;
   /** HEALS (2026-12-15). */ healing?: Healing;
@@ -77,7 +78,7 @@ export interface Feature { id: string; label: string; text?: string; at?: number
   /** PUTS ON a condition (2026-12-28). */ puts_on?: PutsOn;
   /** What doing it TAKES of a turn (sheets/actionKinds.ts). */ takes?: Takes }
 /** A change to a feature: `uses: null`, `choice: null`, `increase: null`, `pool: null` and `learns: null` take them away. */
-export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing' | 'spends' | 'puts_on'>> & { spends?: Spends | null; puts_on?: PutsOn | null; healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
+export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing' | 'spends' | 'puts_on' | 'first'>> & { first?: true | null; spends?: Spends | null; puts_on?: PutsOn | null; healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -255,6 +256,9 @@ export const withList = (def: Definition, id: string, patch: ListPatch): Definit
   if (next.picked === 'everyone') delete next.levelled;
   // A list without levels has no dice (R1b): turning LEVELLED off takes its options' with it.
   if (next.levelled !== true && next.options.some((o) => o.die !== undefined)) next.options = next.options.map((o) => { const copy = { ...o }; delete copy.die; return copy; });
+  // Nor a first one: what was ONLY FOR THEIR FIRST CLASS is given as any feature is (2026-12-28).
+  if (next.levelled !== true) next.options = next.options.map((o) => (Array.isArray(o.features) && o.features.some((f) => isObject(f) && f.first !== undefined)
+    ? { ...o, features: o.features.map((f) => { if (!isObject(f)) return f; const copy = { ...f }; delete copy.first; return copy; }) } : o));
   return next;
 }));
 
@@ -305,6 +309,17 @@ export const withOption = (def: Definition, listId: string, optionId: string, pa
 /** The definition without one option, its features with it. */
 export const withoutOption = (def: Definition, listId: string, optionId: string): Definition => withLists(def, choiceLists(def)
   .map((c) => (c.id !== listId ? c : { ...c, options: c.options.filter((o) => o.id !== optionId) })));
+
+/** How many + OPTION lists at once. */
+export const OPTIONS_SHOWN = 12;
+/** The options ONLY names, as the list calls them; one gone from it by its id. */
+export const onlyNamed = (list: ChoiceList, only: string[] = []): { id: string; label: string }[] => only.map((id) => ({ id, label: list.options.find((o) => o.id === id)?.label || id }));
+/** What + OPTION offers: those FIND leaves that aren't named yet, the first few, and how many more there are. */
+export const optionsToName = (list: ChoiceList, only: string[] = [], find = ''): { shown: { id: string; label: string }[]; more: number } => {
+  const words = findWords(find);
+  const left = list.options.filter((o) => !only.includes(o.id) && textHasEvery((o.label || o.id).toLowerCase(), words)).map((o) => ({ id: o.id, label: o.label || o.id }));
+  return { shown: left.slice(0, OPTIONS_SHOWN), more: Math.max(0, left.length - OPTIONS_SHOWN) };
+};
 
 /** An option's features, those well formed enough to show. */
 export const featureList = (o: ChoiceOption): Feature[] => (Array.isArray(o.features) ? o.features : [])
@@ -394,6 +409,9 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     else if (next.healing.points && !next.uses) next.healing = { dice: '', ...(next.healing.how ? { how: next.healing.how } : {}), ...(next.healing.temp ? { temp: true } : {}) };
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
+    // ONLY names options of the list it opens: gone with it, or for another; none named is all of it.
+    if (!next.choice || next.choice !== f.choice || !next.only?.length) delete next.only;
+    if (!next.first) delete next.first;
     if (!next.choice) delete next.choice;
     // How many it opens: only with a list, 1 stored as nothing, no more than the most.
     if (!next.choice || !Number.isInteger(next.choice_count) || (next.choice_count as number) <= 1) delete next.choice_count;

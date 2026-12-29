@@ -47,9 +47,9 @@ const save = (data, def = SLOW) => { metaOf(def).recompute(data); return data; }
 describe('the checks', () => {
   const problems = (modifiers, more = {}) => checkDefinition({ ...SLOW, conditions: { x: { name: 'X', modifiers, ...more } } }).problems;
 
-  it('a way of four, ALL ROLLS adding only; the amount a number or a formula that reads', () => {
+  it('a way of five, ALL ROLLS adding only; the amount a number or a formula that reads', () => {
     expect(checkDefinition(SLOW).problems).toEqual([]);
-    expect(problems([{ target: 'speed', way: 'halve', amount: 1 }])).toEqual([{ where: 'condition x, modifier 1, way', message: 'ADD, TIMES, SET TO or AT MOST' }]);
+    expect(problems([{ target: 'speed', way: 'halve', amount: 1 }])).toEqual([{ where: 'condition x, modifier 1, way', message: 'ADD, AT LEAST, TIMES, SET TO or AT MOST' }]);
     expect(problems([{ target: 'all_rolls', way: 'times', amount: 2 }])).toEqual([{ where: 'condition x, modifier 1, way', message: 'All rolls only take an ADD' }]);
     expect(problems([{ target: 'all_rolls', amount: '@might' }])).toEqual([{ where: 'condition x, modifier 1, amount', message: 'A whole number from -99 to 99, not 0' }]);
     expect(problems([{ target: 'speed', amount: '@might *' }]).map((p) => p.where)).toEqual(['condition x, modifier 1, amount']);

@@ -4,7 +4,7 @@
 //
 //   pick   a player picks for their own character while the list has room and the option's
 //          requirement is met; once the character is made, in a system with its own way up, only what is earned (8p): under
-//          a feature that opens the list, or a new class through LEVEL UP, the GM's otherwise; the GM may pick past a requirement, never past the list's room, and
+//          a feature that opens the list, or a new class through LEVEL UP, the GM's otherwise; the GM may pick past a requirement, or what a feature offers ONLY (2026-12-28), never past the list's room, and
 //          on a list a player can roll on, what the GM picks is locked as a roll is.
 //          A list picked through features (7a5a) is picked under one that opens it (`from`), while
 //          that feature is unlocked and has room; a list picked both ways takes either. Nothing
@@ -40,7 +40,7 @@ const { featureHeal } = require('./featureHealing');
 const { featureUse } = require('./featureCost');
 const { changeGauge } = require('./gauges');
 const {
-  choicesOf, heldOf, pickedOf, openingsOf, capOf, meets, needsText, usesOf, tableOf, playersOf, rolledOn, rolledKey, rolledOf,
+  choicesOf, heldOf, pickedOf, openingsOf, capOf, meets, needsText, usesOf, tableOf, playersOf, opensTo, rolledOn, rolledKey, rolledOf,
   PICKS_KEY, USES_KEY, ROLLED_KEY, LIMITS, poolsOf: castingPoolsOf,
 } = require('./choices');
 const { POOLS_KEY, storedOf, spentWith } = require('./castingPools');
@@ -90,6 +90,13 @@ const noRoom = (definition, held, c, from, data = null) => {
   // One bought with XP (7f2a2) takes no room.
   if (held.filter((p) => p.list === c && !p.from && p.bought === undefined && p.active).length >= capOf(c)) return `No more ${many} can be picked`;
   return null;
+};
+
+/** Why the feature a pick is made under doesn't offer `option`, or null (ONLY, 2026-12-28): it may name some of its list. */
+const notOffered = (held, c, from, option) => {
+  if (!from) return null;
+  const feature = held.flatMap((p) => (Array.isArray(p.option.features) ? p.option.features : [])).find((f) => isPlainObject(f) && f.id === from);
+  return opensTo(feature, c, option) ? null : `${feature.label || feature.id} doesn't offer ${option.label || option.id}`;
 };
 
 /**
@@ -198,7 +205,7 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     const key = rolledKey(c.id, from);
     const landed = { list: c, dice: c.table.trim().toLowerCase(), sides: table.sides, rolls, total, option: hit };
     if (hit && before.some((p) => p.list === c && p.option === hit)) return { ok: true, data: withRolled(base, key, null), rolled: landed };
-    if (!hit || (!gm && !meets(definition, base, hit))) return { ok: true, data: withRolled(base, key, { option: hit ? hit.id : null, roll: total }), rolled: landed };
+    if (!hit || (!gm && (!meets(definition, base, hit) || notOffered(before, c, from, hit)))) return { ok: true, data: withRolled(base, key, { option: hit ? hit.id : null, roll: total }), rolled: landed };
     const added = { option: hit.id, ...(c.levelled === true ? { level: 1 } : {}), ...(from ? { from } : {}), locked: true, roll: total };
     return { ok: true, data: withRolled(withPicks(base, c.id, [...storedPicks(before, c), added]), key, null), rolled: landed };
   }
@@ -230,6 +237,8 @@ const pickAction = (definition, data, action, { gm = false, rng = cryptoRng, lev
     const rolled = rolledOf(sheet, c.id, from);
     if (!gm && rolled && rolled.option !== option.id) return fail(ROLLED_KEPT);
     if (!gm && playersOf(c) === 'roll' && !rolled) return fail(`The ${many} are picked by roll: ROLL FOR IT`);
+    const unoffered = gm ? null : notOffered(held, c, from, option);
+    if (unoffered) return fail(unoffered);
     if (!gm && !meets(definition, sheet, option)) return fail(`${name} needs ${needsText(definition, option.requires)}`);
     // What was rolled and has come to be met, or the GM's say on a list a player could roll on: locked.
     const locks = rolled || (gm && playersOf(c) !== 'hand');

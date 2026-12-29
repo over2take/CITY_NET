@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
-  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, pickedOf, unlocksByLevel, increaseGroups, levelNames, LIMITS, NEW_INCREASE,
+  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, onlyNamed, optionsToName, pickedOf, unlocksByLevel, increaseGroups, levelNames, LIMITS, NEW_INCREASE,
   type ChoiceList, type ChoiceOption, type Feature, type FeatureKind, type FeaturePatch,
 } from '../sheets/choices';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
+import { NamedPicks } from './NamedPicks';
 import { ToggleSwitch } from './ToggleSwitch';
 import { HEALS, THEMSELVES, takesTemp } from '../sheets/healTo';
 import { useFormulaBox } from '../hooks/useFormulaBox';
@@ -72,6 +73,8 @@ type Modifier = NonNullable<Feature['modifiers']>[number];
 interface FeaturePlace {
   /** Its features unlock by level: a levelled list's, one everyone has, or one those open. */
   levelled: boolean;
+  /** A class's, an option of a levelled list: what the list calls one, for ONLY FOR THEIR FIRST CLASS (2026-12-28). */
+  classOf?: string;
   /** An item's: no level, list or increase. */
   item: boolean;
   /** The list it is in, which it can't open: none for an item. */
@@ -182,6 +185,10 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           <FieldName beside htmlFor={id('at')} hint={HINTS['choices.at']} style={small}>AT LEVEL</FieldName>
           <input id={id('at')} type="number" min={1} max={LIMITS.level} step={1} value={levelText} style={{ ...input, width: 64 }}
             onChange={(e) => setLevelText(e.target.value)} onBlur={commitLevel} onKeyDown={(e) => { if (e.key === 'Enter') commitLevel(); }} />
+        </>}
+        {place.classOf && <>
+          <FieldName beside hint={HINTS['choices.first']} style={small}>GIVEN</FieldName>
+          <ToggleSwitch label={`ONLY FOR THEIR FIRST ${place.classOf.toUpperCase()}`} on={feature.first === true} style={{ justifySelf: 'start' }} onChange={(on) => set({ first: on ? true : null })} />
         </>}
         <FieldName beside htmlFor={id('text')} hint={HINTS['choices.text']} style={small}>WORDS</FieldName>
         <WordsBox definition={definition} api={api} id={id('text')} label={`${feature.label.trim() || feature.id} words`} maxLength={LIMITS.description} value={feature.text ?? ''} inputStyle={input}
@@ -360,6 +367,14 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
               </span>
             )}
           </span>
+          {opened && <>
+            <FieldName beside hint={HINTS['choices.only']} style={small}>ONLY</FieldName>
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+              <NamedPicks one="option" label="Only" named={onlyNamed(opened, feature.only)} most={opened.options.length} found={(find) => optionsToName(opened, feature.only, find)} input={input}
+                onName={(x) => set({ only: [...(feature.only ?? []), x] })} onDrop={(x) => set({ only: (feature.only ?? []).filter((o) => o !== x) })} />
+              {!feature.only?.length && <span style={{ ...why, fontSize: 11 }}>None chosen: the whole list.</span>}
+            </span>
+          </>}
         </>}
         </>}
       </div>
@@ -390,6 +405,7 @@ export function FeaturesEditor({ definition, edit, list, option, api }: Props) {
   const features = featureList(option);
   const place: FeaturePlace = {
     levelled, item: false, ownList: list.id, most: LIMITS.features, level: poolLevel(definition, list.levelled === true ? levelNames(list).options[option.id] : undefined),
+    ...(list.levelled === true ? { classOf: list.one || list.id } : {}),
     // A class's, or a subclass's with its own spells (backend learning.js): its own list; any other pick's, every list.
     own: list.levelled === true || (list as { spell_lists?: unknown }).spell_lists === true ? `its own class's list (${(option.label || option.id).toUpperCase()})` : 'every list',
     patch: (def, featureId, patch) => withFeature(def, list.id, option.id, featureId, patch),

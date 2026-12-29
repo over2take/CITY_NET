@@ -8,7 +8,7 @@
 /**
  * A condition's modifier as the server sends it: a number or formula text (8a5e1), and its way, ADD where unsaid.
  */
-export interface TokenModifier { target: string; amount: number | string; way?: 'times' | 'set' | 'most'; /** What it changes in the game's words (8d3a). */ label?: string }
+export interface TokenModifier { target: string; amount: number | string; way?: 'least' | 'times' | 'set' | 'most'; /** What it changes in the game's words (8d3a). */ label?: string }
 
 /** One of the running game's conditions, as the server describes it (systemBuilder/conditions.js conditionsOf). */
 export interface GameCondition {
@@ -100,7 +100,7 @@ export const withTakenOff = (onToken: OnToken[], detail: OnToken[] | null | unde
 export const notOnYet = (onToken: OnToken[], game: GameCondition[]) => game.filter((c) => !onToken.some((t) => t.id === c.id));
 
 /** The builder's words for a modifier's way, said before formula text: "SPEED ADD −5 × @value". */
-const WAY_WORDS = { add: 'ADD', times: 'TIMES', set: 'SET TO', most: 'AT MOST' } as const;
+const WAY_WORDS = { add: 'ADD', least: 'AT LEAST', times: 'TIMES', set: 'SET TO', most: 'AT MOST' } as const;
 
 /**
  * A modifier as the HEALTH folder says it, with its way as the sheet says it (choicesShown.ts conditionWords): "ALL ROLLS −1",
@@ -115,7 +115,7 @@ export const modifierText = (m: TokenModifier, value?: number) => {
     return `${target} ${WAY_WORDS[m.way ?? 'add']} ${text.trim().replace(/\s*\*\s*/g, ' × ').replace(/^-/, '−')}`;
   }
   const n = Math.round(m.amount * 100) / 100;
-  const how = m.way === 'times' ? `×${n}` : m.way === 'set' ? `to ${n}` : m.way === 'most' ? `at most ${n}` : `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
+  const how = m.way === 'times' ? `×${n}` : m.way === 'set' ? `to ${n}` : m.way === 'most' ? `at most ${n}` : m.way === 'least' ? `at least ${n}` : `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
   return `${target} ${how}`;
 };
 

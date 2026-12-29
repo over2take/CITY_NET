@@ -12,7 +12,8 @@ test('SLOWED APPLIED at the table: Speed halved with "SLOWED: Speed ×0.5" under
   await runningSystem(request, gm, {
     format: 1, name: `Snailtown${again}`, core: { health: { model: 'pool' } },
     stats: [{ id: 'move', label: 'MOVEMENT', stats: [{ id: 'speed', label: 'Speed' }] }],
-    conditions: { slowed: { name: 'Slowed', icon: 'snow', applied: true, modifiers: [{ target: 'speed', way: 'times', amount: 0.5 }] } },
+    conditions: { slowed: { name: 'Slowed', icon: 'snow', applied: true, modifiers: [{ target: 'speed', way: 'times', amount: 0.5 }] },
+      fleet: { name: 'Fleet', icon: 'snow', applied: true, modifiers: [{ target: 'speed', way: 'least', amount: 40 }] } },
   });
   const player = { username: `e2e_snail${again}`, password: 'e2e-player-password' };
   await approvedPlayer(request, gm, player);
@@ -56,5 +57,10 @@ test('SLOWED APPLIED at the table: Speed halved with "SLOWED: Speed ×0.5" under
   await mine.getByRole('group', { name: 'Slowed', exact: true }).getByRole('button', { name: 'Take Slowed off' }).click();
   await expect(note).toHaveCount(0, { timeout: 15_000 });
   await expect(mine.getByLabel('Speed', { exact: true })).toHaveValue('30');
+
+  // AT LEAST (2026-12-28): lifted to 40.
+  await chips.getByRole('button', { name: 'Put on a condition' }).click();
+  await mine.getByRole('listbox', { name: 'Put on a condition' }).getByRole('option', { name: /FLEET/ }).click();
+  await expect(note).toHaveText('FLEET: Speed at least 40 · typed 30', { timeout: 15_000 });
   await context.close();
 });
