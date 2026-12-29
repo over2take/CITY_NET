@@ -58,7 +58,13 @@ export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | '
  */
 export interface Modifier { target: string; amount: string; how?: 'least'; cap?: number }
 export interface Uses { count: string; refill?: string }
-export interface RollChange { roll: string; change: string }
+/** A lowest number on a roll (2026-12-28; backend rollFloor.js), always on: each die, or the total, counts as at least so much, `if` it says when. */
+export interface RollFloor { roll: string; least: string; of?: 'total'; if?: string }
+/** One of CHANGES A ROLL: a change the roll has, for its player to pick, or a lowest number. */
+export type RollChange = { roll: string; change: string } | RollFloor;
+export const isFloor = (c: RollChange): c is RollFloor => 'least' in c;
+/** The most characters of a lowest number's boxes (backend rollFloor.js MOST_TEXT). */
+export const LEAST_TEXT = 200;
 /** What using a feature spends where that isn't its own uses: another feature's, so many (1 when it doesn't say), or a slot of this level or higher. */
 export type Spends = { feature: string; count?: number } | { slot: number };
 /** What a feature heals with (2026-12-15; backend featureHealing.js): dice, or its uses one for one; and who. */

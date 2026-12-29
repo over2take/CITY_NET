@@ -31,7 +31,7 @@
 //                                                               // cap: 20, an ADD that STOPS AT 20
 //               uses: { count: '1', refill: 'short_rest' },     // ticked off on the sheet, refilled by a rest
 //               rolls: ['rally'],                               // rolls of the system it gives
-//               changes: [{ roll: 'mind_save', change: 'advantage' }], // a change it lets one roll take
+//               changes: [{ roll: 'mind_save', change: 'advantage' }], // a change it lets one roll take, or a lowest number (rollFloor.js)
 //               choice: 'specialties', choice_count: 2,         // a list picked from when it unlocks, and how many (1)
 //               only: ['sniper', 'medic'],                       // only these of it (2026-12-28); none said is all
 //               first: true,                                     // a class's: only for their first class (2026-12-28)
@@ -141,6 +141,7 @@ const { checkLearns } = require('./learns');
 const { diceKnown } = require('./castMod');
 const { damageTypesOf } = require('./damageTypes');
 const { checkCritical, checkNumber } = require('./criticals');
+const { isFloor, checkFloor } = require('./rollFloor');
 const { checkSheetDefense } = require('./sheetDefense');
 const { fieldsOf } = require('./sheet');
 const { checkEncumbrance, encumbranceOf, carriedOf, capacityText, CARRIED, CAPACITY } = require('./encumbrance');
@@ -457,9 +458,10 @@ const checkChoices = (definition, problems) => {
         f.changes.slice(0, LIMITS.rolls).forEach((c, i) => {
           const at = `${where}, change ${i + 1}`;
           if (!isPlainObject(c)) { problems.push({ where: at, message: 'Must name a roll and one of its changes' }); return; }
-          keys(c, new Set(['roll', 'change']), at, 'a change');
           if (typeof c.roll !== 'string' || !rolls.has(c.roll)) problems.push({ where: `${at}, roll`, message: 'Not one of this system\'s rolls' });
-          else if (typeof c.change !== 'string' || !rolls.get(c.roll).has(c.change)) problems.push({ where: `${at}, change`, message: 'Not one of that roll\'s changes' });
+          if (isFloor(c)) { checkFloor(c, at, problems, formula); return; }
+          keys(c, new Set(['roll', 'change']), at, 'a change');
+          if (rolls.has(c.roll) && (typeof c.change !== 'string' || !rolls.get(c.roll).has(c.change))) problems.push({ where: `${at}, change`, message: 'Not one of that roll\'s changes' });
         });
       }
     }
@@ -909,7 +911,7 @@ const ownableOf = (definition) => new Map([...choicesOf(definition).flatMap((c) 
 ]).concat(improvementsOf(definition).map((i) => [i.id, i.label || i.id])));
 
 /** The keys of a definition that hold formula text, wherever they sit. */
-const FORMULA_KEYS = new Set(['formula', 'when', 'then', 'else', 'requires', 'amount', 'count', 'add', 'against', 'plus']);
+const FORMULA_KEYS = new Set(['formula', 'when', 'then', 'else', 'requires', 'amount', 'count', 'add', 'against', 'plus', 'least', 'if']);
 /** How a problem names what it is in, as the other checks do: "list classes, option mage, requires". */
 const IN_WORDS = { derived: 'derived', choices: 'list', options: 'option', features: 'feature', rolls: 'roll', changes: 'change' };
 
@@ -1356,6 +1358,8 @@ const featuresShownBy = (definition) => {
     ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)), rollIds: f.rolls, ...(f.roll_free === true ? { rollFree: true } : {}) } : {}),
     ...(list(f.changes).length ? { changes: list(f.changes).map((ch) => {
       const roll = rolls.get(ch.roll);
+      // A lowest number (rollFloor.js), always on.
+      if (isFloor(ch)) return `${ch.of === 'total' ? 'At least' : 'Each die at least'} ${needsText(definition, ch.least)} on ${(roll && roll.label) || ch.roll}${typeof ch.if === 'string' ? ` if ${needsText(definition, ch.if)}` : ''}`;
       const change = roll ? list(roll.changes).find((x) => x.id === ch.change) : null;
       return `${(change && change.label) || ch.change} on ${(roll && roll.label) || ch.roll}`;
     }) } : {}),

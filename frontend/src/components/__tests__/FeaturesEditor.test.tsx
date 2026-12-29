@@ -336,8 +336,8 @@ describe('a feature open', () => {
     const f = form('Guard Stance');
     expect(f.getByText(/No stats yet to raise: make them on STATS & RULES\./)).toBeTruthy();
     expect(f.getByRole('switch', { name: 'RAISES STATS' })).toHaveProperty('disabled', true);
-    expect(f.getByText(/No rolls yet: make them on STATS & RULES' ROLLS tab\./)).toBeTruthy();
-    expect(f.getByText(/None of the system's rolls has a change to pick yet/)).toBeTruthy();
+    // For the rolls it gives, and those it changes.
+    expect(f.getAllByText(/No rolls yet: make them on STATS & RULES' ROLLS tab\./)).toHaveLength(2);
     expect(f.getByRole('button', { name: '+ CHANGE' })).toHaveProperty('disabled', true);
   });
 

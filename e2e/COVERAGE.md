@@ -170,6 +170,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | MORE TO PICK FROM (2026-12-28) | spells added to its class's lists | `given_spells`, `GivenSpells` | - | server and page tests |
 | Classes and lists (2026-12-28) | ONLY FOR THEIR FIRST CLASS; ONLY, some of the list a feature opens | `first_and_only`, `FirstAndOnly` | `sheet-first-class` | **AT THE TABLE** |
 | Rolls a feature gives (2026-12-28) | its button; ROLLING IT: SPENDS A USE, SPENDS NOTHING; `@slot` in its dice | `given_rolls`, `FeatureRolls` | `sheet-feature-rolls` | **AT THE TABLE** |
+| A lowest number on a roll (2026-12-28) | COUNTS AT LEAST: EACH DIE, THE TOTAL; ONLY IF | `roll_floor`, `RollChangeRow` | `sheet-roll-floor` | **AT THE TABLE** |
 | A condition's modifier (2026-12-28) | AT LEAST | `first_and_only`, `FirstAndOnly` | `sheet-condition-modifiers` | **AT THE TABLE** |
 | HEALS as temporary health, and themselves (2026-12-28) | AS HEALTH, TEMPORARY HEALTH; THEMSELVES | `puts_on`, `PutsOn` | `sheet-puts-on` | **AT THE TABLE** |
 | A feature that HEALS (2026-12-15) | its dice, spending a use; ITS USES ARE THE HEALING; who it heals | `healing` | `sheet-healing` (its uses) | **AT THE TABLE** (its dice in `healing.test.js`) |

@@ -10,6 +10,7 @@ import { NamedPicks } from './NamedPicks';
 import { ToggleSwitch } from './ToggleSwitch';
 import { HEALS, THEMSELVES, takesTemp } from '../sheets/healTo';
 import { useFormulaBox } from '../hooks/useFormulaBox';
+import { RollChangeRow } from './RollChangeRow';
 import { itemFeatures, withNewItemFeature, withItemFeature, withoutItemFeature, LIMITS as ITEM_LIMITS, type Item } from '../sheets/items';
 import { ResistanceRows } from './ResistanceRows';
 import { IncreaseRows } from './IncreaseRows';
@@ -334,28 +335,13 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
 
         <FieldName beside hint={HINTS['choices.changes']} style={small}>CHANGES A ROLL</FieldName>
         <div role="group" aria-label="Changes a roll" style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          {changes.map((ch, i) => {
-            const roll = withChanges.find((r) => r.id === ch.roll);
-            return (
-              <span key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) auto', gap: 6, alignItems: 'center' }}>
-                <select aria-label={`Change ${i + 1}: roll`} value={ch.roll} style={input}
-                  onChange={(e) => { const r = withChanges.find((x) => x.id === e.target.value); set({ changes: changes.map((x, j) => (j === i ? { roll: e.target.value, change: r?.changes[0]?.id ?? '' } : x)) }); }}>
-                  {!roll && <option value={ch.roll}>{ch.roll || 'PICK ONE'}</option>}
-                  {withChanges.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-                </select>
-                <select aria-label={`Change ${i + 1}: which`} value={ch.change} style={input}
-                  onChange={(e) => set({ changes: changes.map((x, j) => (j === i ? { ...x, change: e.target.value } : x)) })}>
-                  {!roll?.changes.some((c) => c.id === ch.change) && <option value={ch.change}>{ch.change || 'PICK ONE'}</option>}
-                  {(roll?.changes ?? []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                </select>
-                <button type="button" className="utility-btn" style={xBtn} aria-label={`Remove change ${i + 1}`}
-                  onClick={() => set({ changes: changes.filter((_, j) => j !== i) })}>×</button>
-              </span>
-            );
-          })}
-          <div><button type="button" className="utility-btn" style={btn} disabled={!withChanges.length || changes.length >= LIMITS.rolls}
-            onClick={() => set({ changes: [...changes, { roll: withChanges[0].id, change: withChanges[0].changes[0].id }] })}>+ CHANGE</button></div>
-          {!withChanges.length && <span style={{ ...why, fontSize: 11 }}>None of the system&apos;s rolls has a change to pick yet, like ADVANTAGE: add one in a roll&apos;s step 5.</span>}
+          {changes.map((ch, i) => (
+            <RollChangeRow key={i} definition={definition} api={api} i={i} change={ch} rolls={rolls} input={input} button={choice} xBtn={xBtn} small={small}
+              onChange={(next) => set({ changes: changes.map((x, j) => (j === i ? next : x)) })} onRemove={() => set({ changes: changes.filter((_, j) => j !== i) })} />
+          ))}
+          <div><button type="button" className="utility-btn" style={btn} disabled={!rolls.length || changes.length >= LIMITS.rolls}
+            onClick={() => set({ changes: [...changes, withChanges.length ? { roll: withChanges[0].id, change: withChanges[0].changes[0].id } : { roll: rolls[0].id, least: '' }] })}>+ CHANGE</button></div>
+          {!rolls.length && <span style={{ ...why, fontSize: 11 }}>No rolls yet: make them on STATS &amp; RULES&apos; ROLLS tab.</span>}
         </div>
 
         {!place.item && <>

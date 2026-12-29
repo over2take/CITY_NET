@@ -329,7 +329,7 @@ describe('help', () => {
     // RESISTANCES (8b3b) the feature's, in FeaturesEditor.test. A class's row for an improvement (8L2a), in ImprovementsSection.test.
     // A CASTING POOL's nine (9d2a; SPELL HIT and SAVE DC, 9d6e2a), in CastingPoolEditor.test. TAKES, in FeaturesEditor.test.
     // SPENDS, in FeatureUse.test; PUTS ON, in PutsOn.test (2026-12-28). A pool's MODIFIER, SPELLS and CAST WITH, in GivenSpells.test. FIRST and ONLY, in FirstAndOnly.test.
-    expect(Object.keys(HINTS).filter((k) => k.startsWith('choices.'))).toHaveLength(63);
+    expect(Object.keys(HINTS).filter((k) => k.startsWith('choices.'))).toHaveLength(64);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   });
 

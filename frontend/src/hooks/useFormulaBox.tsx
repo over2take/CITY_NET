@@ -54,7 +54,7 @@ const askBox: React.CSSProperties = { background: 'var(--black)', color: 'var(--
 const startOf = (s: Shape, kind: FormulaKind) => (s.id === 'at_least' || (kind === 'against' && s.id === 'number') ? 13
   : s.id === 'level_at_least' || s.id === 'per_new' ? 5 : s.id === 'per_level' || s.id === 'per_class_level' ? 2 : 1);
 /** What a shape's ask row starts with. */
-const LEAD: Partial<Record<FormulaKind, string>> = { requires: 'NEEDS', amount: 'ADD', least: 'AT LEAST', add: 'ADD', against: 'AGAINST', cost: 'COSTS', price: 'COSTS' };
+const LEAD: Partial<Record<FormulaKind, string>> = { requires: 'NEEDS', amount: 'ADD', least: 'AT LEAST', floor: 'AT LEAST', add: 'ADD', against: 'AGAINST', cost: 'COSTS', price: 'COSTS' };
 
 /**
  * The box, as two parts the caller places: `field`, the text and its FORMULA button, where the

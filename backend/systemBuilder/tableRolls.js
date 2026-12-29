@@ -20,7 +20,8 @@ const { lookupIn } = require('./derived');
 const { ruleValue } = require('./rules');
 const { ALL_ROLLS } = require('./conditions');
 const { diceOf, symbolsOf } = require('./diceFaces');
-const { effectiveData } = require('./choices');
+const { effectiveData, featuresHad } = require('./choices');
+const { floorsOn } = require('./rollFloor');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const groupsOf = (def) => (Array.isArray(def.stats) ? def.stats.filter((g) => isPlainObject(g) && Array.isArray(g.stats)) : []);
@@ -93,11 +94,16 @@ const faceText = (f, sides) => (sides === FATE ? (f.value > 0 ? '+' : f.value < 
  * A roll's sum as the log says it (the user's form, 2026-11-11): one die that is its own value, then what is
  * added, `3 + 13 = 16` (`20` alone); several, each said in a group, then their value and what is added,
  * `(4, 2) | 6 + 13 = 19` (`(4, 2) = 6` with nothing added); a die not kept `5 dropped`, or, counting
- * successes, one that isn't `2 miss`; one taken away `-3`.
+ * successes, one that isn't `2 miss`; one taken away `-3`. A lowest number (rollFloor.js) says both, `4 → 10 + 7 = 17`, or `4 + 7 = 11 → 15` on the total.
  */
+const totalText = (result) => (result.was === undefined ? `${result.total}` : `${result.was} → ${result.total}`);
 const sumWords = (faces, result, added) => {
-  const total = `${result.total}`;
-  if (faces.length === 1 && faces[0].text === String(result.dice)) return added ? `${result.dice}${added} = ${total}` : total;
+  const total = totalText(result);
+  if (faces.length === 1 && faces[0].alone === String(result.dice)) {
+    const [{ text, alone }] = faces;
+    if (!added && text === alone) return total;
+    return `${text}${added}${added || result.was !== undefined ? ` = ${total}` : ''}`;
+  }
   const notCounted = result.read === 'count' ? 'miss' : 'dropped';
   const group = faces.length
     ? `(${faces.map((f) => (f.kept ? f.text : `${f.text.replace(/^(-?)\((.*)\)/, '$1$2')} ${notCounted}`)).join(', ')})`
@@ -118,8 +124,10 @@ const describe = (result, symbols = [], hide = {}) => {
   // kind it is already said ("rolled 3×dF"), so the faces stand alone.
   const mixed = result.groups.filter((g) => g.faces.length).length > 1;
   const faces = result.groups.flatMap((g) => g.faces.map((f) => {
-    const t = g.die ? ownFaceText(g, f, marks) : faceText(f, g.sides);
-    return { text: `${f.minus ? '-' : ''}${f.kept ? t : `(${t})`}${g.name && mixed ? ` ${g.name}` : ''}`, kept: f.kept };
+    const said = (x) => (g.die ? ownFaceText(g, x, marks) : faceText(x, g.sides));
+    const t = f.was === undefined ? said(f) : `${said({ ...f, value: f.was })} → ${said(f)}`;
+    const alone = `${f.minus ? '-' : ''}${f.kept ? said(f) : `(${said(f)})`}${g.name && mixed ? ` ${g.name}` : ''}`;
+    return { alone, text: `${f.minus ? '-' : ''}${f.kept ? t : `(${t})`}${g.name && mixed ? ` ${g.name}` : ''}`, kept: f.kept };
   }));
   const dice = faces.map((f) => f.text).join(' ');
   // The dice's own value is said only when something is added to it; the total always. A
@@ -130,7 +138,7 @@ const describe = (result, symbols = [], hide = {}) => {
   // any other read says them after its total.
   const tally = result.symbols ? leftWords(result.symbols, symbols) : null;
   const working = result.read === 'symbols'
-    ? `${dice || 'no dice'} = ${tally}${added ? ` · ${result.dice}${added} = ${result.total}` : ''}`
+    ? `${dice || 'no dice'} = ${tally}${added || result.was !== undefined ? ` · ${result.dice}${added} = ${totalText(result)}` : ''}`
     : `${sumWords(faces, result, added)}${tally ? ` · ${tally}` : ''}`;
   const verdict = result.success ? 'SUCCESS' : 'FAILURE';
   const kept = new Set(hide.effects ?? []);
@@ -227,7 +235,9 @@ const trayOf = (result, symbols = [], dice = []) => {
   for (const g of result.groups) {
     if (!g.faces.length) continue;
     const key = g.name ?? (g.sides === FATE ? 'dF' : String(g.sides));
-    results[key] = [...(results[key] ?? []), ...g.faces.map((f) => (g.die ? ownFaceText(g, f, marks) : f.value))];
+    // A die that counts as more lands on what it showed.
+    const fell = g.faces.map((f) => (f.was === undefined ? f : { ...f, value: f.was }));
+    results[key] = [...(results[key] ?? []), ...fell.map((f) => (g.die ? ownFaceText(g, f, marks) : f.value))];
     if (g.name || g.sides === FATE) diceSides[key] = g.sides === FATE ? 6 : g.sides;
     const die = g.die ? dice.find((d) => d.id === g.die) : null;
     if (!die) continue;
@@ -309,7 +319,9 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
 
   const symbols = symbolsOf(definition);
   const reads = effectiveData(definition, data);
-  const result = makeRoll(roll, valueOf(definition, fieldsFor(definition, reads, fieldId, slot), reads), rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols });
+  const value = valueOf(definition, fieldsFor(definition, reads, fieldId, slot), reads);
+  const floors = floorsOn(featuresHad(definition, data), roll.id, value);
+  const result = makeRoll(roll, value, rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols, floors });
   const label = roll.label || roll.id;
   const what = typeof fieldId === 'string' ? (statOf(definition, fieldId)?.label || formulaOf(definition, fieldId)?.label || fieldId) : null;
   const read = { ...result, read: roll.read ?? 'sum' };
