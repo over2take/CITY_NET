@@ -37,6 +37,7 @@ const { improvingStats } = require('./improveByUse');
 const { derivedOf } = require('./encumbrance');
 const { rankedOf, sampleSheetOf } = require('./ranks');
 const { SLOT, LIMITS: COST_LIMITS } = require('./featureCost');
+const { slotForRoll } = require('./givenRoll');
 
 /** What every level name reads for the sample character. */
 const SAMPLE_LEVEL = 3;
@@ -191,8 +192,10 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   try { tree = parse(text, isTable); } catch (e) { return { ok: false, problem: e.message }; }
   const rolled = kind === 'add' || kind === 'against';
   const costs = kind === 'cost';
+  // A roll given by a feature that spends a slot (givenRoll.js): @slot, the sample's the least level one takes.
+  const least = rolled && !namesOf(definition).has(SLOT) ? slotForRoll(definition, roll) : null;
   // A condition with a number's modifier (8d2a): @value its number, the sample's at NUMBER_SAMPLE.
-  const names = new Map([...namesOf(definition), ...(rolled ? ROLL_OWN : []), ...(costs ? COST_OWN : []), ...(number ? [['value', 'its number']] : [])]);
+  const names = new Map([...namesOf(definition), ...(rolled ? ROLL_OWN : []), ...(least === null ? [] : [[SLOT, 'the slot\'s level']]), ...(costs ? COST_OWN : []), ...(number ? [['value', 'its number']] : [])]);
   const fields = [...references(tree).fields];
   const unknown = fields.find((n) => !names.has(n));
   if (unknown) return unknownName(unknown, names.keys());
@@ -211,7 +214,7 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   // A roll's box reads the first stat it is ROLLED BY as @this, as the table would.
   const found = rolled && Array.isArray(definition.rolls) ? definition.rolls.find((r) => isPlainObject(r) && r.id === roll) : null;
   const stat = found ? fieldsRolledBy(definition, found)[0] : undefined;
-  const field = rolled ? fieldsFor(definition, sample, stat)
+  const field = rolled ? fieldsFor(definition, sample, stat, least ?? undefined)
     : costs ? (name) => (own(COST_SAMPLE, name) ? COST_SAMPLE[name] : num(sample[name]))
       : number ? (name) => (name === 'value' ? NUMBER_SAMPLE : num(sample[name])) : (name) => num(sample[name]);
   const value = evaluate(tree, {

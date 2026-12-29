@@ -70,7 +70,7 @@ export interface PutsOn { condition: string; who?: 'picked' }
  * (all the points when absent), from one group of stats (all when absent), none past `cap` (no cap).
  */
 export interface Increase { points: number; most?: number; stats?: string; cap?: number; /** OR A FEAT INSTEAD (7d6c): a list picked through features. */ instead?: string }
-export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; changes?: RollChange[]; choice?: string; choice_count?: number; /** ONLY these of the list it opens (2026-12-28); every one when it says nothing. */ only?: string[]; /** ONLY FOR THEIR FIRST CLASS (2026-12-28). */ first?: true; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
+export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; /** Rolling one spends nothing (2026-12-28, backend givenRoll.js). */ roll_free?: true; changes?: RollChange[]; choice?: string; choice_count?: number; /** ONLY these of the list it opens (2026-12-28); every one when it says nothing. */ only?: string[]; /** ONLY FOR THEIR FIRST CLASS (2026-12-28). */ first?: true; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
   /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool;
   /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells;
   /** HEALS (2026-12-15). */ healing?: Healing;
@@ -407,6 +407,8 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     if (!next.healing) delete next.healing;
     // Its uses were the healing, and it has none now: dice again, to write.
     else if (next.healing.points && !next.uses) next.healing = { dice: '', ...(next.healing.how ? { how: next.healing.how } : {}), ...(next.healing.temp ? { temp: true } : {}) };
+    // ROLLING IT SPENDS NOTHING: only where it gives a roll and has something to spend.
+    if (!next.roll_free || !next.rolls?.length || !(next.uses || next.spends)) delete next.roll_free;
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
     // ONLY names options of the list it opens: gone with it, or for another; none named is all of it.

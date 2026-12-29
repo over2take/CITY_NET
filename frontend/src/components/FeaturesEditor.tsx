@@ -323,6 +323,14 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
               ))}
             </div>
           : <span style={{ ...why, fontSize: 11 }}>No rolls yet: make them on STATS &amp; RULES&apos; ROLLS tab.</span>}
+        {/* Pressing one on the sheet (2026-12-28; approved mockup hits-and-defense, part 3): only a question where it has something to spend. */}
+        {given.size > 0 && (feature.uses || feature.spends) && <>
+          <FieldName beside hint={HINTS['choices.rollFree']} style={small}>ROLLING IT</FieldName>
+          <div role="group" aria-label="Rolling it" style={row}>
+            <button type="button" aria-pressed={!feature.roll_free} style={choice(!feature.roll_free)} onClick={() => set({ roll_free: undefined })}>{feature.uses ? 'SPENDS A USE' : 'SPENDS WHAT USING IT DOES'}</button>
+            <button type="button" aria-pressed={!!feature.roll_free} style={choice(!!feature.roll_free)} onClick={() => set({ roll_free: true })}>SPENDS NOTHING</button>
+          </div>
+        </>}
 
         <FieldName beside hint={HINTS['choices.changes']} style={small}>CHANGES A ROLL</FieldName>
         <div role="group" aria-label="Changes a roll" style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>

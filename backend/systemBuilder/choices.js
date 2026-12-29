@@ -202,7 +202,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'spell_lists', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'only', 'first', 'increase', 'resistances', 'learns', 'healing', 'takes', 'spends', 'puts_on']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'roll_free', 'changes', 'choice', 'choice_count', 'only', 'first', 'increase', 'resistances', 'learns', 'healing', 'takes', 'spends', 'puts_on']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -448,6 +448,8 @@ const checkChoices = (definition, problems) => {
         }
       }
     }
+    // A roll it gives costing nothing to press (givenRoll.js).
+    if (f.roll_free !== undefined && (f.roll_free !== true || !list(f.rolls).length)) problems.push({ where: `${where}, roll_free`, message: 'true, on a feature that gives rolls, or nothing' });
     if (f.changes !== undefined) {
       if (!Array.isArray(f.changes)) problems.push({ where: `${where}, changes`, message: 'Must be a list of a roll and its change' });
       else {
@@ -1259,8 +1261,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     ...(() => { const turn = require('./thisTurn').turnMaxes(definition, data); return Object.keys(turn).length ? { turn } : {}; })(),
     // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
     ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
-    // Each feature they have that TAKES a kind of action, with uses or not, spends another's or puts a condition on, for the ACTIONS tab.
-    ...(() => { const acts = [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature).filter((f) => spendsOf(f) || putsOnOf(f) || takesShown(definition, f.takes).takes); return acts.length ? { acts: acts.map((f) => f.id) } : {}; })(),
+    // Each feature they have that TAKES a kind of action, with uses or not, spends another's, puts a condition on or gives a roll, for the ACTIONS tab.
+    ...(() => { const acts = [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature).filter((f) => spendsOf(f) || putsOnOf(f) || list(f.rolls).length || takesShown(definition, f.takes).takes); return acts.length ? { acts: acts.map((f) => f.id) } : {}; })(),
     // 9d1a: the casting pools the character has, only when they have any.
     // Each with its SPELL HIT worked out for the CASTING band (9d6e3b; loaded here, as it loads this).
     ...(pools.length ? { pools: require('./gearRolls').poolsShown(definition, data, pools) } : {}),
@@ -1351,7 +1353,7 @@ const featuresShownBy = (definition) => {
     // A casting pool (2026-12-17): CASTING is on ACTIONS, so a game with one has the tab.
     ...(isPlainObject(f.pool) ? { pool: true } : {}),
     ...takesShown(definition, f.takes),
-    ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),
+    ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)), rollIds: f.rolls, ...(f.roll_free === true ? { rollFree: true } : {}) } : {}),
     ...(list(f.changes).length ? { changes: list(f.changes).map((ch) => {
       const roll = rolls.get(ch.roll);
       const change = roll ? list(roll.changes).find((x) => x.id === ch.change) : null;

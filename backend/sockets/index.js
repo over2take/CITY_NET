@@ -52,9 +52,10 @@ const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeTok
 const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
 const { POOLS_KEY } = require('../systemBuilder/castingPools');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('../systemBuilder/sheetRoll');
+const { givenRoll, saidWith } = require('../systemBuilder/givenRoll');
 const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
-const { healableGear, keepHealing, healingShown, healingsOf, healPreview, sendHealing } = require('../tokens/healing');
-const { tellPutOn } = require('../tokens/putOn');
+const { healableGear, keptToSend, keepHealing, healingShown, healingsOf, healPreview, sendHealing } = require('../tokens/healing');
+const { tellPutOn, putOnThemselves } = require('../tokens/putOn');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
 const { attackAsProblem, characterKey, createAttacksWaiting, createHitsWaiting, isToHit } = require('../tokens/attackAs');
 const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
@@ -2054,9 +2055,60 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         // on the stored sheet with the server's secure dice, into the same log and tray.
         const custom = customSystems.definitionOf(system);
         if (custom) {
-          rollSheetOf(info, payload, system, ({ row, forName, updated, conditions }) => {
+          rollSheetOf(info, payload, system, ({ row, forName, updated, conditions, tokenId }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
+            // The roll said to everyone and kept in the log; `sends`, what a feature's roll leaves to send to who they pick.
+            const sayMade = (made, sends = null) => {
+              const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
+              const broadcastData = {
+                userName: identity.displayName(info.userName),
+                account: info.userName,
+                color,
+                // Its dice, the working and the board, and what players see where the target is kept from them (6c4h): each sent their own.
+                ...fieldHeard(made),
+              };
+              db.run(
+                'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
+                [info.userName, made.total, JSON.stringify(made.results), color, made.historyText, made.players ? made.players.historyText : null],
+                function saved(err3) {
+                  if (err3) console.error('Error saving sheet roll:', err3);
+                  if (sends && !err3) {
+                    // What it PUTS ON who they pick, sent from its line in the tray as a healing is.
+                    const kept = { roll_id: this.lastID, system, ...sends, from_name: (typeof data.name === 'string' && data.name.trim()) || forName || identity.displayName(info.userName), by_user: info.userName };
+                    const tell = (d) => emitRoll(io, connections, isGmSocket, withThrow(d, made.own), (s) => (userSockets.get(s.id) || {}).userName ?? null);
+                    keepHealing(db, kept).then(() => tell({ ...broadcastData, healing: { user: info.userName, heal: healingShown(kept) } }), () => tell(broadcastData));
+                    return;
+                  }
+                  // A plain roll's total, kept for the GM to send on as damage of no type (8b7a).
+                  const own = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
+                  offerSend(err3 ? null : this.lastID, sendableField(made), { system, from: forName || own || identity.displayName(info.userName), user: info.userName },
+                    (gm) => emitRoll(io, connections, isGmSocket, withThrow(gm ? { ...broadcastData, gm } : broadcastData, made.own)));
+                }
+              );
+            };
+            // A roll a feature gives (2026-12-28, givenRoll.js): paid for in the same write, off the sheet as it is now.
+            if (payload.given && typeof payload.given === 'object') {
+              let given = null;
+              mutateSheet(db, row.id, (d) => {
+                given = givenRoll(custom, d, payload.given, {
+                  fieldId: payload.fieldId, rollId: payload.rollId, changes: payload.changes, luck: payload.luck,
+                  rng: cryptoRng, who: identity.displayName(info.userName), forName, conditions: onTokenWhole(customSystems.conditionsIn(system), conditions),
+                });
+                if (!given.ok || given.data === d) return undefined;
+                sheetTemplates.applyDerived(system, given.data);
+                return given.data;
+              }, async (e6, stored) => {
+                if (e6 || !given) return;
+                if (!given.ok) { socket.emit('choicesRefused', { error: given.error }); return; }
+                if (stored) io.emit('sheetUpdated', updated);
+                const whose = updated.npc_id ? { npc: { id: updated.npc_id }, locationId: tokenId } : { username: updated.username };
+                const on = given.putsOn && !given.putsOn.picked
+                  ? await putOnThemselves(db, { io, runtime: customSystems, system, who: whose }, given.putsOn).catch((e7) => { console.error('[sheet roll] condition not put on:', e7.message); return null; }) : null;
+                sayMade(saidWith(given.made, [given.paid, on]), keptToSend(given, null));
+              });
+              return;
+            }
             // LUCK set aside on the strip (8c5a): spent on this roll, where the game's luck is on it and there are enough; refused
             // (nothing rolled) otherwise, as the strip only offers what may be spent. Worked out as TRY IT works it (8t1b, sheetRoll.js).
             const rolled = fieldRoll(custom, data, {
@@ -2088,25 +2140,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 () => io.emit('sheetUpdated', updated)
               );
             }
-            const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
-            const broadcastData = {
-              userName: identity.displayName(info.userName),
-              account: info.userName,
-              color,
-              // Its dice, the working and the board, and what players see where the target is kept from them (6c4h): each sent their own.
-              ...fieldHeard(made),
-            };
-            db.run(
-              'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
-              [info.userName, made.total, JSON.stringify(made.results), color, made.historyText, made.players ? made.players.historyText : null],
-              function saved(err3) {
-                if (err3) console.error('Error saving sheet roll:', err3);
-                // A plain roll's total, kept for the GM to send on as damage of no type (8b7a).
-                const own = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
-                offerSend(err3 ? null : this.lastID, sendableField(made), { system, from: forName || own || identity.displayName(info.userName), user: info.userName },
-                  (gm) => emitRoll(io, connections, isGmSocket, withThrow(gm ? { ...broadcastData, gm } : broadcastData, made.own)));
-              }
-            );
+            sayMade(made);
           });
           return;
         }

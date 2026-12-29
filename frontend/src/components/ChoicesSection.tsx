@@ -11,6 +11,8 @@ import { spreadWords } from '../sheets/levelRecord';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
 import { FeatureHeal } from './FeatureHeal';
 import { FeatureUse } from './FeatureUse';
+import { FeatureRolls } from './FeatureRolls';
+import type { RollGiven } from '../sheets/featureRolls';
 import { poolsWorkedOn, type PoolWorked } from '../sheets/casting';
 import { UseBoxes } from './UseBoxes';
 import { ReadWords } from './ReadWords';
@@ -48,6 +50,7 @@ interface Props {
   useOnly?: boolean;
   /** Asks the server to pick, set a level or tick a use. Absent: nothing can be changed here. */
   onChoices?: (action: ChoicesAction) => void;
+  onRollGiven?: RollGiven;
   /** Why the server last said no, to show under the block. */
   refused?: string | null;
   /** The viewer is the GM: DROP, and ADD ANYWAY for an option not met. */
@@ -95,6 +98,8 @@ interface Ctx {
   canUse: boolean;
   gm: boolean;
   ask: (action: ChoicesAction) => void;
+  /** A roll a feature gives, from its button beside it (2026-12-28). */
+  onRollGiven?: RollGiven;
   dropping: string | null;
   setDropping: (key: string | null) => void;
   /** The sheet as stored, for what ROLL FOR IT last rolled (7a5b2). */
@@ -107,7 +112,8 @@ interface Ctx {
 }
 
 function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
-  const does = featureDoes(f, ctx.lists);
+  // A roll with its button beside it isn't said in words too.
+  const does = featureDoes(ctx.onRollGiven ? { ...f, rolls: undefined } : f, ctx.lists);
   const use = ctx.worked.uses[f.id];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', fontSize: '0.68rem' }}>
@@ -122,6 +128,7 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         )}
         <FeatureHeal f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} ask={ctx.ask} />
         <FeatureUse f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} ask={ctx.ask} />
+        <FeatureRolls f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} onRoll={ctx.onRollGiven} />
       </div>
       {f.text && <span style={{ ...small, opacity: 0.65 }}><ReadWords text={f.text} /></span>}
       {/* LEARNS SPELLS (9d4b1): its picker under it; taken back by the GM, or a player making their character. */}
@@ -282,7 +289,7 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoices, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
+export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoices, onRollGiven, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
@@ -294,7 +301,7 @@ export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoic
   const canUse = can || (useOnly && !!onChoices);
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;
-  const ctx: Ctx = { lists, worked, pools: poolsWorkedOn(data), can, canUse, gm, ask: (action) => onChoices?.(action), dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
+  const ctx: Ctx = { lists, worked, pools: poolsWorkedOn(data), can, canUse, gm, ask: (action) => onChoices?.(action), onRollGiven, dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
   const aside = keptAside(lists, worked).filter((a) => !only || a.list.id === only);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

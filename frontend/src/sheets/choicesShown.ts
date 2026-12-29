@@ -24,6 +24,8 @@ export interface IncreaseShown { points: number; most: number; /** A stat held a
 export interface FeatureShown {
   id: string; label: string; text?: string; at?: number;
   modifies?: string[]; uses?: { refill: string | null }; rolls?: string[]; changes?: string[]; opens?: string;
+  /** The rolls it gives, by id in the same order, and whether rolling one spends nothing (2026-12-28; featureRolls.ts). */
+  rollIds?: string[]; rollFree?: true;
   /** How many picks it opens (7a5a): 1 when it says nothing. */
   opensCount?: number;
   /** Only these of the list it opens (2026-12-28), by id; every one of it when it says nothing. */

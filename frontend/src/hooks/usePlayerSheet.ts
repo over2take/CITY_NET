@@ -1,4 +1,5 @@
 import type { RollPick } from '../sheets/types';
+import { pickSent } from '../sheets/featureRolls';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getTemplate, getMaxPairs, hiddenTabsFor, type CharacterSheet, type SheetFieldValue } from '../sheets';
 import { SLOW_ADVANCEMENT_RULE } from '../sheets/cwnAdvancement';
@@ -203,7 +204,7 @@ export function usePlayerSheet(
   const rolled = () => onRolledRef.current?.();
   const actions: PlayerSheetActions = {
     onRoll: (fieldId, luck, negateFumble, pick) => {
-      socket?.emit('requestSheetRoll', { fieldId, luck, luckNegate: negateFumble, ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) });
+      socket?.emit('requestSheetRoll', { fieldId, luck, luckNegate: negateFumble, ...pickSent(pick) });
       rolled();
     },
     onDeathSave: () => { socket?.emit('requestDeathSave'); rolled(); },

@@ -31,6 +31,8 @@ import { WhatItDoes } from './WhatItDoes';
 import { ReadWords } from './ReadWords';
 import { FeatureHeal } from './FeatureHeal';
 import { FeatureUse } from './FeatureUse';
+import { FeatureRolls } from './FeatureRolls';
+import type { RollGiven } from '../sheets/featureRolls';
 import { spendsWords } from '../sheets/featureCost';
 
 // The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, SPELLS, ITEMS, USES, MOVES and CHECKS, bands
@@ -110,6 +112,8 @@ interface Props {
   onGearCount?: GearCount;
   /** A field's roll, asked as its own die button does; without it, no CHECKS. */
   onRoll?: (fieldId: string) => void;
+  /** A roll a feature gives, from its button. */
+  onRollGiven?: RollGiven;
   /** The viewer is the GM, for SPELLBOOK.EXE's PREPARE ANYWAY. */
   gm?: boolean;
   /** PLAYERS CHANGE GEAR off at this table, for a player: a spell's card shows its columns, not to change. */
@@ -129,7 +133,7 @@ interface Props {
   toggle: (id: string) => void;
 }
 
-export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
+export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, onRollGiven, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
   const kinds = template.actions?.kinds ?? [];
   // What a condition on them stops (2026-12-17; approved mockup actions-tab, section 6): the game's list asked only once something is on.
   const onIds = parseOnToken(conditionsOn).map((c) => c.id);
@@ -335,6 +339,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
                   <button type="button" className="utility-btn" aria-label={`Use ${f.label}`} disabled={!canUse || use.spent >= use.max} title={use.spent >= use.max ? 'None left' : 'Spend one use'}
                     onClick={() => { tick(`feature:${f.id}`, f.takes); onChoices!({ kind: 'use', feature: f.id, spent: use.spent + 1 }); }} style={{ fontSize: '0.6rem', padding: '1px 8px' }}>USE</button>
                 )}
+              <FeatureRolls f={f} worked={worked} pools={pools} can={canUse} onRoll={onRollGiven} then={() => tick(`feature:${f.id}`, f.takes)} />
             </span>
           </div>
           {f.text && <span style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}><ReadWords text={f.text} /></span>}

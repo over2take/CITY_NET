@@ -28,8 +28,8 @@ export interface SheetOption { value: string; label: string }
 export type SheetLinkSource =
   | 'token_hp' | 'token_hp_max' | 'bank_balance' | 'token_ac' | 'token_ac_ranged';
 
-/** Which of a field's rolls, and the changes picked, from the chooser by the sheet (6b2b). */
-export interface RollPick { rollId: string; changes: string[] }
+/** Which of a field's rolls, and the changes picked, from the chooser by the sheet (6b2b); `given`, the feature that gives the roll (featureRolls.ts). */
+export interface RollPick { rollId: string; changes: string[]; given?: import('./featureRolls').GivenAsk }
 
 /** One of a custom system's rolls, as a sheet offers it (backend runtime.js renderOf rolls). */
 export interface CustomFieldRoll {
@@ -302,6 +302,8 @@ export interface SheetTemplate {
   luck?: import('./luckPoints').LuckShown;
   /** A custom system's stress, sanity and the like, as a sheet shows them (sheets/gaugeBox.ts); absent without any. */
   gauges?: import('./gaugeBox').GaugeShown[];
+  /** A custom system's rolls, with what each is ROLLED BY, for those a feature gives (sheets/featureRolls.ts). */
+  rolls?: import('./featureRolls').RollShown[];
   /** The game has casting pools (9d3e). */
   casting?: boolean;
   /** A game made in the builder: its kinds of action and moves, for its ACTIONS tab (sheets/actionsTab.ts). */

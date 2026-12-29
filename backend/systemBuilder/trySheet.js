@@ -23,6 +23,7 @@ const { rollGear, lineCritical } = require('./gearRolls');
 const { criticalFor, judgeHit } = require('./criticals');
 const { healLine, keptToSend } = require('./featureHealing');
 const { useLine } = require('./featureCost');
+const { givenRoll, saidWith } = require('./givenRoll');
 const { castAction, castLine, castLineGm } = require('./casting');
 const { POOLS_KEY } = require('./castingPools');
 const { markedByRoll } = require('./improveByUse');
@@ -124,7 +125,7 @@ const firstKept = (result) => {
 
 /**
  * One action on a made-up character's sheet. `sheet` is its values; `action` is what its socket would get, with `act`
- * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck? } and
+ * naming which ('choices', 'level', 'item', 'count', 'spend', 'improve'; 'roll' { fieldId, rollId?, changes?, luck?, given? }, `given` the feature giving it, and
  * 'gear' { line, column }; 'typed', the sheet as typed only worked out, and 'give' { item } or { every: true }, the draft's
  * items onto the gear, 8t2a; 'xp' { amount }, THE GM'S HAND's GIVE XP, 8t3a; 'resistances' { rows }, the GM's by hand, and
  * 'taken' { parts: [{ value, type? }] }, what a typed hit comes to, answered as `hit`, 8t3b; 'turn' { moment, token, effects? },
@@ -168,16 +169,19 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   let back = null;
   /** A condition a feature put on them ('choices'): the list as it left it. */
   let put = null;
+  /** What was used PUTS ON them (2026-12-28), as it goes on a token (tokens/putOn.js): the words for its line, or null. */
+  const wear = (using) => {
+    if (!using || !using.putsOn || using.putsOn.picked) return null;
+    put = withPutOn(parseTokenConditions(Array.isArray(conditions) ? conditions : []), using.putsOn.id, conditionsOf(definition));
+    return put ? put.words : null;
+  };
   let done;
   if (action.act === 'choices') {
     if (action.kind === 'recovery' && !maySpend(definition, { gm, open: recoveryOpen })) return { ok: false, error: CLOSED };
     done = pickAction(definition, data, action, { gm, rng });
-    // What a feature PUTS ON them (2026-12-28), as it goes on a token (tokens/putOn.js).
     const using = done.ok ? done.healed || done.used : null;
-    if (using && using.putsOn && !using.putsOn.picked) {
-      put = withPutOn(parseTokenConditions(Array.isArray(conditions) ? conditions : []), using.putsOn.id, conditionsOf(definition));
-      if (put) using.on = put.words;
-    }
+    const worn = wear(using);
+    if (worn) using.on = worn;
     // HEAL on a feature (2026-12-15): its roll to the tray, given to someone from there.
     if (done.ok && done.healed) rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard({ ...done.healed, history: healLine(who, done.healed) }), ...(done.healed.points ? { quiet: true } : {}), ...healing(definition, done.healed) }));
     if (done.ok && done.used) rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, results: {}, modifiers: [], color: TRY_COLOR, total: 0, historyString: useLine(who, done.used), quiet: true, ...healing(definition, done.used) }));
@@ -199,6 +203,14 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     else if (action.kind === 'reload') done = reloadCount(definition, data, action.line, action.column, from);
     else return { ok: false, error: 'Not something the sheet does' };
     if (done.ask) return { ok: false, ask: done.ask };
+  } else if (action.act === 'roll' && isPlainObject(action.given)) {
+    // A roll a feature gives (2026-12-28): paid for and put on as the table does it.
+    const given = givenRoll(definition, data, action.given, { fieldId: action.fieldId, rollId: action.rollId, changes: action.changes, luck: action.luck, conditions: on, rng, who });
+    if (!given.ok) return { ok: false, error: given.error };
+    const heardRoll = fieldHeard(saidWith(given.made, [given.paid, wear(given)]));
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...heardRoll, ...healing(definition, given) }, given.made.own));
+    madeRoll = { kind: 'roll', total: heardRoll.total, ...judged(action, criticalFor(definition, data), heardRoll.total, firstKept(given.made.result)) };
+    done = { ok: true, data: given.data };
   } else if (action.act === 'roll') {
     const rolled = fieldRoll(definition, data, {
       fieldId: action.fieldId, rollId: action.rollId, changes: action.changes, luck: action.luck,

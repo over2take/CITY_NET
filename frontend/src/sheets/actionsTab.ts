@@ -5,7 +5,7 @@
 //   ATTACKS   equipped gear of the types that sit in EQUIPPED, with a button: HIT, DAMAGE, FIRE
 //   SPELLS    CASTING, then every spell that can be cast now: its HIT, DC, DAMAGE, words and CAST; the rest wait in SPELLBOOK.EXE
 //   ITEMS     other equipped gear with a button: a potion's HEALING, a kit's USE
-//   USES      features with uses, that heal, or that TAKE a kind of action; a class's and a working item's
+//   USES      features with uses, that heal, that give a roll, or that TAKE a kind of action; a class's and a working item's
 //   MOVES     the game's moves, to read (the builder's RULE LIBRARY)
 //   CHECKS    every field with a roll
 //
@@ -31,7 +31,7 @@ export const ACTIONS_TAB = 'ACTIONS';
 
 /** The kinds of column with something to press. */
 const PRESSED = ['damage', 'heal', 'dice', 'count'];
-const acts = (f: FeatureShown) => !!(f.uses || f.spends || f.putsOn || f.healing || f.takes || f.pool);
+const acts = (f: FeatureShown) => !!(f.uses || f.spends || f.putsOn || f.healing || f.takes || f.pool || f.rollIds?.length);
 
 /** Whether a game has anything that could ever be on the tab: one with only numbers and notes isn't given it. */
 export const hasActions = (template: SheetTemplate): boolean => !!template.actions && (
