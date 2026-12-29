@@ -98,7 +98,7 @@ function ImprovementForm({ definition, edit, imp, onGoTo, api }: { definition: D
           <ToggleSwitch label="TEACHES SPELLS" on={!!imp.learns} disabled={!imp.learns && !hasSpells(definition)} style={{ alignSelf: 'start' }}
             onChange={(has) => set({ learns: has ? newLearns('@level') : undefined })} />
           {!imp.learns && !hasSpells(definition) && <span style={{ ...why, fontSize: 11 }}>No spells yet to learn: set a type CAST FROM THE CASTING POOLS on ITEMS.</span>}
-          {imp.learns && <LearnsSpellsEditor definition={definition} learns={imp.learns} own={onOf(imp) === 'class' ? 'each class\'s own list' : 'every list'} idOf={id} input={input}
+          {imp.learns && <LearnsSpellsEditor definition={definition} api={api} learns={imp.learns} own={onOf(imp) === 'class' ? 'each class\'s own list' : 'every list'} idOf={id} input={input}
             onChange={(learns) => set({ learns })} />}
         </span>
       </div>

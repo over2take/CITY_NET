@@ -5,7 +5,7 @@
 // unlocks has its points spent, FINISH waiting for every one, or (7d6c) a pick from the list it offers instead: chosen
 // between on its card in WHAT IT UNLOCKS (approved mockup level-up-choice, 2026-12-15, all A), not on a step of its own.
 
-import { WORKED_KEY, listShown, pickedOf, workedOn, type ChoiceListShown, type FeatureShown, type IncreaseShown, type OptionShown } from './choicesShown';
+import { WORKED_KEY, listShown, offeredBy, pickedOf, workedOn, type ChoiceListShown, type FeatureShown, type IncreaseShown, type OptionShown } from './choicesShown';
 import { characterLevel, levelUpOffer, HEALTH_SHOWN_KEY, type BeatShown, type HealthGainBy, type LevelTarget, type LevelUpIncreases, type LevelUpOffer, type LevelUpPick } from './xpMeter';
 import { averageOf } from './levels';
 import type { SheetTemplate } from './types';
@@ -104,7 +104,7 @@ export const chosenTarget = (offer: LevelUpOffer, joinable: LevelTarget[] = []):
 
 /** One thing the new level brings: a feature, what it comes from, the list it opens a pick of (its name, id and how many), and an INCREASE (7d6b). */
 export interface Unlocked {
-  id: string; label: string; text?: string; from: string; opens?: string; opensList?: string; count?: number; increase?: IncreaseShown;
+  id: string; label: string; text?: string; from: string; opens?: string; opensList?: string; /** Only these of it (2026-12-28). */ opensOnly?: string[]; count?: number; increase?: IncreaseShown;
   /** An improvement's time (8L3): the level it comes at, which time of how many on what it comes from. */
   time?: { level: number; n: number; of: number };
 }
@@ -126,14 +126,17 @@ export const unlockedBy = (template: SheetTemplate | null | undefined, data: Rec
     const opens = f.opens ? (lists.find((l) => l.id === f.opens)?.one ?? f.opens) : undefined;
     // An improvement's time (8L3): its place among its own times on what it comes from, which the server sends low to high.
     const times = f.improvement ? all.filter((x) => x.improvement === f.improvement).map(at) : [];
-    out.push({ id: f.id, label: f.label, ...(f.text ? { text: f.text } : {}), from, ...(opens ? { opens, opensList: f.opens, count: f.opensCount ?? 1 } : {}), ...(f.increase ? { increase: f.increase } : {}),
+    out.push({ id: f.id, label: f.label, ...(f.text ? { text: f.text } : {}), from, ...(opens ? { opens, opensList: f.opens, ...(f.opensOnly ? { opensOnly: f.opensOnly } : {}), count: f.opensCount ?? 1 } : {}), ...(f.increase ? { increase: f.increase } : {}),
       ...(times.length ? { time: { level: at(f), n: times.indexOf(at(f)) + 1, of: times.length } } : {}) });
   };
   const optionOf = (list: string, option: string) => lists.find((l) => l.id === list)?.options.find((o) => o.id === option);
   if (target.list && target.option) {
     const option = optionOf(target.list, target.option);
     const to = target.level + 1;
-    for (const f of option?.features ?? []) if (at(f) === to) add(f, option!.label, option!.features);
+    // A class after their first has none of what is only for it (2026-12-28).
+    const first = picks.find((p) => p.list === target.list && !p.from);
+    const later = !!first && first.option !== target.option;
+    for (const f of option?.features ?? []) if (at(f) === to && !(f.first && later)) add(f, option!.label, option!.features);
     const opened = new Set((option?.features ?? []).map((f) => f.id));
     for (const p of picks) {
       if (!p.from || !opened.has(p.from) || lists.find((l) => l.id === p.list)?.levelled) continue;
@@ -162,7 +165,7 @@ export const picksAsked = (template: SheetTemplate | null | undefined, data: Rec
     const held = new Set(worked.picks.filter((p) => p.list === list.id).map((p) => p.option));
     return [{
       feature: u.id, list, count: u.count ?? 1, rolled: list.players === 'roll',
-      options: list.options.filter((o) => !held.has(o.id)).map((option) => ({ option, unmet: worked.unmet.includes(option.id) ? option.needs ?? 'a requirement' : null })),
+      options: offeredBy(list, u.opensOnly).filter((o) => !held.has(o.id)).map((option) => ({ option, unmet: worked.unmet.includes(option.id) ? option.needs ?? 'a requirement' : null })),
     }];
   });
 };

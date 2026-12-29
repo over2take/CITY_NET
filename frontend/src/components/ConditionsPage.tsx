@@ -26,7 +26,7 @@ import { small, why, btn, input, row, choice, restChip, boxStyle } from './condi
 // is sheets/conditions.ts; every change goes through the builder's `edit`.
 //
 // A modifier's way and a formula amount, and ITS MODIFIERS A REMINDER or APPLIED (8a5e2; approved mockup
-// docs/mockups/condition-modifiers.html, 2026-11-18): ADD, TIMES, SET TO or AT MOST, the amount a formula box with eˣ, ALL
+// docs/mockups/condition-modifiers.html, 2026-11-18): ADD, AT LEAST (2026-12-28), TIMES, SET TO or AT MOST, the amount a formula box with eˣ, ALL
 // ROLLS adding a whole number as before; APPLIED, a character whose token has it sees the number change.
 //
 // EACH TURN (8a9b; approved mockup docs/mockups/condition-turn-effects.html, 2026-11-19): up to three things a condition does on
@@ -78,7 +78,7 @@ function EndsAt({ c, definition, set }: { c: Listed; definition: Definition; set
 }
 
 /** A modifier's ways, as the box says them (8a5e2). */
-const WAY_WORDS: [ModifierWay, string][] = [['add', 'ADD'], ['times', 'TIMES'], ['set', 'SET TO'], ['most', 'AT MOST']];
+const WAY_WORDS: [ModifierWay, string][] = [['add', 'ADD'], ['least', 'AT LEAST'], ['times', 'TIMES'], ['set', 'SET TO'], ['most', 'AT MOST']];
 
 /**
  * One modifier (8a5e2): what it changes, its way, its amount and ×. ALL ROLLS only adds a whole number; a stat or formula takes a

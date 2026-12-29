@@ -602,6 +602,9 @@ db.serialize(() => {
     total INTEGER NOT NULL,
     how TEXT NOT NULL
   )`);
+  // Temporary health, and the condition it puts on who it goes to (2026-12-28): { id, name } as JSON.
+  db.run(`ALTER TABLE healing_rolls ADD COLUMN temp INTEGER DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE healing_rolls ADD COLUMN puts_on TEXT`, () => {});
   db.run(`CREATE TABLE IF NOT EXISTS roll_heals (
     roll_id INTEGER NOT NULL,
     target_key TEXT NOT NULL,

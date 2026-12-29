@@ -164,6 +164,14 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | A bonus named on the field it changes | a stat as typed and with it; a formula with it | `choices_numbers` | `sheet-choices` (10 → 11, Guard Stance +1) | **AT THE TABLE** |
 | A rest refilling a feature's uses | the rest itself; one it counts as | `picking` | `sheet-choices` (a short rest) | **AT THE TABLE** (the rest itself) |
 | Healing (2026-12-15) | a HEALING column's dice; HEALS: ONE, EACH IN FULL, SPLIT BETWEEN THEM | `healing` | `sheet-healing` (SPLIT, ONE) | **AT THE TABLE** (EACH in `healing.test.js`) |
+| What a feature SPENDS (2026-12-28) | another's uses, how many; a slot of a level or higher | `feature_cost`, `FeatureUse` | `sheet-feature-cost` | **AT THE TABLE** (HEAL paying in `feature_cost.test.js`) |
+| What a feature PUTS ON (2026-12-28) | a condition; themselves, who they pick | `puts_on`, `PutsOn` | `sheet-puts-on` | **AT THE TABLE** |
+| LEARNS SPELLS by name (2026-12-28) | THESE SPELLS; CAST WITH ITS CLASS'S, ITS OWN; a pool's MODIFIER, `@cast_mod` | `given_spells`, `GivenSpells` | `sheet-given-spells` | **AT THE TABLE** |
+| MORE TO PICK FROM (2026-12-28) | spells added to its class's lists | `given_spells`, `GivenSpells` | - | server and page tests |
+| Classes and lists (2026-12-28) | ONLY FOR THEIR FIRST CLASS; ONLY, some of the list a feature opens | `first_and_only`, `FirstAndOnly` | `sheet-first-class` | **AT THE TABLE** |
+| Rolls a feature gives (2026-12-28) | its button; ROLLING IT: SPENDS A USE, SPENDS NOTHING; `@slot` in its dice | `given_rolls`, `FeatureRolls` | `sheet-feature-rolls` | **AT THE TABLE** |
+| A condition's modifier (2026-12-28) | AT LEAST | `first_and_only`, `FirstAndOnly` | `sheet-condition-modifiers` | **AT THE TABLE** |
+| HEALS as temporary health, and themselves (2026-12-28) | AS HEALTH, TEMPORARY HEALTH; THEMSELVES | `puts_on`, `PutsOn` | `sheet-puts-on` | **AT THE TABLE** |
 | A feature that HEALS (2026-12-15) | its dice, spending a use; ITS USES ARE THE HEALING; who it heals | `healing` | `sheet-healing` (its uses) | **AT THE TABLE** (its dice in `healing.test.js`) |
 | BUY BACK (9d3e) | on a type: SHOPS BUY THESE BACK; on an item: AS ITS TYPE, YES, NO | `spell_trade` | `shop-spells` (a type's start, an item's YES) | **AT THE TABLE** |
 | REFILL POOLS (9d3e) | the GAME tab's button, in a game with casting pools | `pool_spending` | `shop-spells` | **AT THE TABLE** |
@@ -208,6 +216,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | A section under a house rule | | `house_rules` | | **GAP** |
 | NPC stat block | | `npc_sheets`, `npc_privacy` | | **GAP** |
 | NPC tiers | GENERATE_SHEET at a level: numbers, formulas, dice | `tier_rolls`, `parts_tiers`, `npc_tiers` | | **GAP** |
+| NPC tiers | BRINGS and RESISTANCES: an item of the game worn, an attack of its own rolled | `system_builder_tier_brings`, `TierBrings` | `npc-tier-brings` | **AT THE TABLE** |
 | Sheet import (PDF) for a custom system | | `sheet_import`, `sheet_import_routes` | | **GAP** |
 
 ## Conditions, rests and house rules

@@ -18,7 +18,7 @@ import { useFormulaBox } from '../hooks/useFormulaBox';
 
 interface Props {
   definition: Definition;
-  api?: ReturnType<typeof systemsApi>;
+  api?: Pick<ReturnType<typeof systemsApi>, 'previewFormulas'>;
   pool: CastingPool;
   /** The class's level name its presets are sized by: `@wizard_level`. */
   level: string;
@@ -37,7 +37,7 @@ const seg = (on: boolean): React.CSSProperties => ({
 const xBtn: React.CSSProperties = { fontFamily: 'monospace', fontSize: 11, padding: '2px 7px', color: 'var(--danger)', borderColor: 'var(--danger)' };
 
 /** One formula box with its words under it, for a size or an amount. */
-function PoolFormula({ definition, api, value, label, placeholder, input, onChange, kind = 'formula', after, maxLength }: {
+export function PoolFormula({ definition, api, value, label, placeholder, input, onChange, kind = 'formula', after, maxLength }: {
   definition: Definition; api?: Props['api']; value: string; label: string; placeholder: string; input: React.CSSProperties; onChange: (text: string) => void;
   kind?: 'formula' | 'refill' | 'dc'; after?: React.ReactNode; maxLength?: number;
 }) {
@@ -163,6 +163,9 @@ export function CastingPoolEditor({ definition, api, pool, level, idOf, onChange
       <FieldName beside hint={HINTS['choices.poolDc']} style={small}>SAVE DC</FieldName>
       <PoolFormula definition={definition} api={api} kind="dc" value={pool.dc ?? ''} label="Save DC" placeholder="8 + @int_mod + @prof" maxLength={POOL_LIMITS.formula} input={input}
         onChange={(text) => onChange(withCasting(pool, { dc: text }))} />
+      <FieldName beside hint={HINTS['choices.poolMod']} style={small}>MODIFIER</FieldName>
+      <PoolFormula definition={definition} api={api} value={pool.mod ?? ''} label="Modifier" placeholder="@int_mod" maxLength={POOL_LIMITS.formula} input={input}
+        onChange={(text) => onChange(withCasting(pool, { mod: text }))} />
     </div>
   );
 }

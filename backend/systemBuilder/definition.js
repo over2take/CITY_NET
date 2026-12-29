@@ -208,7 +208,8 @@ const checkDefinition = (definition) => {
   });
   checkSheet(definition.sheet, derivedIds, problems);
   checkCore(definition.core, derivedIds, problems);
-  checkNpc(definition, derivedIds, problems);
+  let names = null;
+  checkNpc(definition, derivedIds, problems, (n) => { names = names || namesOf(definition); return names.has(n); });
   // A modifier's formula (8a5e1) read as any formula is.
   checkConditions(definition.conditions, new Set([...statIdsOf(definition), ...derivedIds]), problems, restIdsOf(definition),
     (text) => parseFormula(text, (name) => isPlainObject(definition.lookups) && Object.prototype.hasOwnProperty.call(definition.lookups, name)),

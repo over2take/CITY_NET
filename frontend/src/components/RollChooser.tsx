@@ -17,7 +17,10 @@ interface Props {
   field: SheetField;
   /** The sheet as it is, for what a cost would take or add. */
   data: Record<string, unknown>;
-  onRoll: (pick: RollPick) => void;
+  /** What a roll a feature gives may be rolled for, where that is one of several (2026-12-28): asked here. */
+  of?: { id: string; label: string }[];
+  /** The roll picked, and what it is for where that was asked. */
+  onRoll: (pick: RollPick, of?: string) => void;
   onCancel: () => void;
 }
 
@@ -33,10 +36,11 @@ const costOf = (cost: NonNullable<NonNullable<SheetField['customRolls']>[number]
   return { words: `COSTS ${cost.amount} ${name} · YOU HAVE ${has}`, can: has >= cost.amount };
 };
 
-export function RollChooser({ field, data, onRoll, onCancel }: Props) {
+export function RollChooser({ field, data, of = [], onRoll, onCancel }: Props) {
   const rolls = field.customRolls ?? [];
   const [rollId, setRollId] = useState(rolls[0]?.id ?? '');
   const [changes, setChanges] = useState<string[]>([]);
+  const [forId, setForId] = useState(of[0]?.id);
   /** The one change keeping dice, or '' for a straight roll. */
   const [how, setHow] = useState('');
   const roll = rolls.find((r) => r.id === rollId) ?? rolls[0];
@@ -53,6 +57,14 @@ export function RollChooser({ field, data, onRoll, onCancel }: Props) {
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } }}
       style={{ position: 'sticky', top: 0, zIndex: 2, border: '1px solid var(--warning)', background: 'var(--black)', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.7rem', boxShadow: '0 4px 14px rgba(0, 0, 0, 0.6)' }}>
       <div style={{ color: 'var(--warning)', letterSpacing: 1, fontSize: '0.62rem' }}>ROLL · {field.label.toUpperCase()}</div>
+      {of.length > 0 && (
+        <label style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'center' }}>
+          FOR
+          <select value={forId} onChange={(e) => setForId(e.target.value)} style={{ background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--green)', fontFamily: 'inherit', fontSize: '0.65rem', padding: '2px 4px' }}>
+            {of.map((x) => <option key={x.id} value={x.id}>{x.label.toUpperCase()}</option>)}
+          </select>
+        </label>
+      )}
       {rolls.length > 1 && (
         <div role="radiogroup" aria-label="Which roll" style={{ display: 'flex', flexWrap: 'wrap', gap: 5, justifyContent: 'center' }}>
           {rolls.map((r) => (
@@ -95,7 +107,7 @@ export function RollChooser({ field, data, onRoll, onCancel }: Props) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
-        <button type="button" autoFocus onClick={() => onRoll({ rollId: roll.id, changes: [...(how ? [how] : []), ...changes] })}
+        <button type="button" autoFocus onClick={() => onRoll({ rollId: roll.id, changes: [...(how ? [how] : []), ...changes] }, forId)}
           style={{ background: 'var(--warning)', color: 'var(--black)', border: 0, fontFamily: 'inherit', fontWeight: 'bold', fontSize: '0.65rem', letterSpacing: 1, padding: '3px 12px', cursor: 'pointer' }}>
           ROLL
         </button>

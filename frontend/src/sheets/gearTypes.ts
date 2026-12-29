@@ -92,6 +92,8 @@ export interface Cell {
   why?: string; classless?: true;
   /** A spell's SAVE with its DC worked out (9d6e3a), said after its words. */
   dc?: number;
+  /** What @cast_mod is in a spell's dice here (2026-12-28), worked out by the server (castMod.ts). */
+  castMod?: number;
 }
 /**
  * What a line TAKES of a turn (2026-12-17, the user: "we are missing what action type it is"), in a game with kinds of action: its own,
@@ -140,6 +142,7 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
   const given = ofItem && isObject(item.values) ? item.values : {};
   // Its SAVE's DC, worked out by the server: its item's here, or that of a spell they wrote.
   const dc = ofItem ? item.dc : item || line.item ? undefined : shown?.own_dc?.[`own:${key(line.name)}`];
+  const castMod = ofItem ? item.cast_mod : item || line.item ? undefined : shown?.own_mod?.[`own:${key(line.name)}`];
   const more = lineMore(shown, line, type, ofItem ? item : undefined);
   // Renamed, its NAME is its own too.
   const said = ofItem ? [...(line.item && key(line.name) !== key(item.label) ? [{ id: '_name', label: 'NAME', words: line.name.trim() || 'none', was: item.label }] : []), ...ownSaid(shown, more)] : [];
@@ -158,7 +161,7 @@ export const lineColumns = (shown: ItemsShown | null | undefined, line: Inventor
       const unique = ofItem && o !== undefined && String(o).trim() !== String(g ?? '').trim();
       return { column, ...(o !== undefined ? { own: o } : {}), ...(g !== undefined ? { given: g } : {}), ...(value !== undefined ? { value } : {}), ...(unique ? { unique: true as const } : {}),
         ...(said && o === undefined ? { why: hitWhy(said), ...(said.of ? {} : { classless: true as const }) } : {}),
-        ...(typeof dc === 'number' && value !== undefined && column.id === type.columns.find(isSaveColumn)?.id ? { dc } : {}) };
+        ...(typeof dc === 'number' && value !== undefined && column.id === type.columns.find(isSaveColumn)?.id ? { dc } : {}), ...(typeof castMod === 'number' && rollsFrom(column.kind) ? { castMod } : {}) };
     }),
   };
 };
@@ -278,6 +281,11 @@ export const uniqueTitle = (row: TableRow): string =>
 
 /** A value as a box shows it. */
 export const valueText = (v: Value | undefined): string => (v === undefined ? '' : String(v));
+/** Dice as this character reads them (2026-12-28): @cast_mod its caster's number, a different one for each class, where the server said one. */
+export const withCastMod = (text: string, mod: number | undefined): string =>
+  (mod === undefined ? text : text.replace(/@cast_mod\b/g, mod < 0 ? `(${mod})` : String(mod)));
+/** What ROLL would read in a cell of dice: its text, with its caster's MODIFIER as this character has it. */
+export const diceRead = (cell: Cell): string => withCastMod(valueText(cell.value), cell.castMod);
 
 /**
  * The cells a compact line shows (8a3c1; approved mockup docs/mockups/gear-compact.html): only those it has, its own value

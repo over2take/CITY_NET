@@ -3,6 +3,7 @@
 // props the players' sheet gets and the draft plays as the table would, nothing saved. The hook is hooks/useTrySheet.ts.
 
 import type { RollPick } from './types';
+import { pickSent } from './featureRolls';
 import type { Definition, DownKept, TrySheetAction, TriedSheet } from './systemsApi';
 import { itemList } from './items';
 import { conditionsOf, modifierTargets, ALL_ROLLS, type Condition } from './conditions';
@@ -19,7 +20,7 @@ import { switchRules, APPLY_CONDITION_MODIFIERS, CONDITION_TURN_EFFECTS, SHOW_EN
 
 /** A stat's ROLL, with the luck set aside and the roll and changes picked, as the socket's requestSheetRoll gets it. */
 export const rollAction = (fieldId: string, luck?: number, pick?: RollPick): TrySheetAction => ({
-  act: 'roll', fieldId, ...(luck ? { luck } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}),
+  act: 'roll', fieldId, ...(luck ? { luck } : {}), ...pickSent(pick),
 });
 
 /** A gear line's DAMAGE or DICE rolled, by the line's place and the column's id; (9d6c1) levels above, for a spell cast higher. */

@@ -30,7 +30,7 @@
 // - modifiers name a stat, a formula or all rolls, and are recorded and shown; one on all rolls
 //   reaches every roll of a system's own (tableRolls.js, 6b3b).
 //
-// A modifier's way (8a5e1; approved mockup docs/mockups/condition-modifiers.html, 2026-11-18): ADD, TIMES, SET TO or AT MOST,
+// A modifier's way (8a5e1; approved mockup docs/mockups/condition-modifiers.html, 2026-11-18): ADD, AT LEAST (2026-12-28), TIMES, SET TO or AT MOST,
 // its amount a number or a formula (`{ target: 'speed', way: 'times', amount: '0.5' }`); ALL ROLLS adds a whole number only,
 // as before. A condition APPLIED (`applied: true`) changes the numbers on the sheet of a character whose token has it,
 // worked out in choices.js overlayOf; otherwise its modifiers stay a reminder. Conditions don't stack (the user: "they
@@ -75,7 +75,7 @@ const ROLLED_BY = ['table', 'player'];
 /** A modifier's target that is no single number: every roll the character makes. */
 const ALL_ROLLS = 'all_rolls';
 /** How a modifier counts (8a5e1): added, times, set to, or no more than. */
-const WAYS = ['add', 'times', 'set', 'most'];
+const WAYS = ['add', 'least', 'times', 'set', 'most'];
 
 /** The standard set every system starts with, in this order. Names and words are CITY_NET's own. */
 const STANDARD = [
@@ -142,7 +142,7 @@ const checkModifiers = (modifiers, where, targets, problems, parse, numbered = f
     if (m.target !== ALL_ROLLS && !(typeof m.target === 'string' && targets.has(m.target))) {
       problems.push({ where: `${mw}, target`, message: 'Must be all rolls, or one of this system\'s stats or formulas' });
     }
-    if (m.way !== undefined && !WAYS.includes(m.way)) problems.push({ where: `${mw}, way`, message: 'ADD, TIMES, SET TO or AT MOST' });
+    if (m.way !== undefined && !WAYS.includes(m.way)) problems.push({ where: `${mw}, way`, message: 'ADD, AT LEAST, TIMES, SET TO or AT MOST' });
     else if (m.target === ALL_ROLLS && m.way !== undefined && m.way !== 'add') problems.push({ where: `${mw}, way`, message: 'All rolls only take an ADD' });
     checkAmount(m, mw, problems, parse, numbered);
   });

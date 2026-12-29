@@ -12,7 +12,7 @@ import type { Definition } from './systemsApi';
 import type { Takes } from './actionKinds';
 import { idFor } from './setup';
 import { keptFeature, takenIds, type Feature, type FeaturePatch } from './choices';
-import { withoutReloadFrom, withoutNeedOf, ownTypes, typeOf, withItemType, withInShops, withItemValue, needsOf, LIMITS as TYPE_LIMITS } from './itemTypes';
+import { tidied, withoutReloadFrom, withoutNeedOf, ownTypes, typeOf, withItemType, withInShops, withItemValue, needsOf, LIMITS as TYPE_LIMITS } from './itemTypes';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -156,7 +156,7 @@ export const withItem = (def: Definition, id: string, patch: { label?: string; d
 
 /** An item removed, with its features; a COUNT reloaded from it (8a2) no longer is. */
 export const withoutItem = (def: Definition, id: string): Definition =>
-  withoutNeedOf(withoutReloadFrom(withItems(def, itemSlots(def), itemList(def).filter((i) => i.id !== id)), id), id);
+  tidied(withoutNeedOf(withoutReloadFrom(withItems(def, itemSlots(def), itemList(def).filter((i) => i.id !== id)), id), id));
 
 /** What an item's features need, as the page offers it: CARRIED, WORN, WORN AND each slot's name, INSTALLED AS each install's. */
 export const needsChoices = (def: Definition): { id: string; label: string }[] => [

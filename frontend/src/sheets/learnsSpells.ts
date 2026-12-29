@@ -5,11 +5,18 @@
 // (backend learns.js); this writes it as it reads, and says it in words. Pure, so LearnsSpellsEditor.tsx only draws.
 
 import type { Definition } from './systemsApi';
-import { itemTypes, classesOf } from './itemTypes';
+import { itemTypes, classesOf, typeOf } from './itemTypes';
+import { itemList } from './items';
+import { findWords, textHasEvery } from './findWords';
 
-export interface LearnsSpells { count?: number; classes?: string[]; least?: number; most?: number | string; change?: 'any' | 'none' | number; all?: true; always?: true }
-export const LEARN_LIMITS = { count: 20, level: 20 };
-export type LearnWay = 'pick' | 'all';
+export interface LearnsSpells { count?: number; classes?: string[]; least?: number; most?: number | string; change?: 'any' | 'none' | number; all?: true; always?: true;
+  /** THESE SPELLS, named and always ready, and MORE TO PICK FROM, added to its class's lists (approved mockup features-and-dice, part 4, 2026-12-28): item ids. */
+  these?: string[]; more?: string[];
+  /** CAST WITH ITS OWN: what the spells it gives roll to hit, are saved against and add; unsaid, its class's. */
+  with?: OwnCasting }
+export interface OwnCasting { hit?: string; dc?: string; mod?: string }
+export const LEARN_LIMITS = { count: 20, level: 20, named: 40, formula: 200 };
+export type LearnWay = 'pick' | 'all' | 'these' | 'more';
 export type ChangeWay = 'any' | 'upto' | 'none';
 
 /** Whether a game has a type of spells to learn from (CAST FROM THE CASTING POOLS on one). */
@@ -20,12 +27,51 @@ export const newLearns = (level: string): LearnsSpells => ({ count: 2, least: 1,
 
 const whole = (n: number, least: number, most: number) => Math.max(least, Math.min(most, Math.trunc(n)));
 
-/** How it teaches: a number picked, or the whole list (no count, nothing to change at a level up). */
-export const wayOf = (l: LearnsSpells): LearnWay => (l.all ? 'all' : 'pick');
+/** How it teaches: a number picked, the whole list (no count, nothing to change at a level up), spells by name, or more on its class's lists. */
+export const wayOf = (l: LearnsSpells): LearnWay => (l.these ? 'these' : l.more ? 'more' : l.all ? 'all' : 'pick');
 export const withWay = (l: LearnsSpells, way: LearnWay): LearnsSpells => {
-  const { count, change, all, ...rest } = l;
-  void count; void change; void all;
+  const own = l.with ? { with: l.with } : {};
+  // The spells named carry over between the two that name them; a list's settings mean nothing to either.
+  if (way === 'these') return { these: l.these ?? l.more ?? [], ...own };
+  if (way === 'more') return { more: l.more ?? l.these ?? [] };
+  const { count, change, all, these, more, ...rest } = l;
+  void count; void change; void all; void these; void more;
   return way === 'all' ? { ...rest, all: true } : { ...rest, count: l.count ?? 2, ...(l.change !== undefined ? { change: l.change } : {}) };
+};
+
+/** The game's spells: its items of a type cast from the casting pools. */
+export const spellsIn = (def: Definition) => itemList(def).filter((i) => typeOf(def, i.type).cast === 'pools');
+/** The spells it names, as the game calls them; one gone from the game by its id. */
+export const namedOn = (def: Definition, l: LearnsSpells): { id: string; label: string }[] => {
+  const all = itemList(def);
+  return (l.these ?? l.more ?? []).map((id) => ({ id, label: all.find((i) => i.id === id)?.label || id }));
+};
+/** How many + SPELL lists at once: a game may have hundreds. */
+export const SPELLS_SHOWN = 8;
+/** What + SPELL offers: the spells FIND leaves that aren't named yet, the first few, and how many more there are. */
+export const spellsToName = (def: Definition, l: LearnsSpells, find: string): { shown: { id: string; label: string }[]; more: number } => {
+  const had = new Set(l.these ?? l.more ?? []);
+  const words = findWords(find);
+  const left = spellsIn(def).filter((i) => !had.has(i.id) && textHasEvery((i.label || i.id).toLowerCase(), words)).map((i) => ({ id: i.id, label: i.label || i.id }));
+  return { shown: left.slice(0, SPELLS_SHOWN), more: Math.max(0, left.length - SPELLS_SHOWN) };
+};
+/** A spell named, or no longer. */
+export const withNamed = (l: LearnsSpells, id: string, on: boolean): LearnsSpells => {
+  const key = l.more ? 'more' : 'these';
+  const now = l[key] ?? [];
+  return { ...l, [key]: on ? (now.includes(id) || now.length >= LEARN_LIMITS.named ? now : [...now, id]) : now.filter((x) => x !== id) };
+};
+
+/** CAST WITH: ITS OWN keeps what is written; ITS CLASS'S keeps nothing. */
+export const withOwnCasting = (l: LearnsSpells, on: boolean): LearnsSpells => {
+  const { with: was, ...rest } = l;
+  return on ? { ...rest, with: was ?? {} } : rest;
+};
+/** One of ITS OWN written; blank, not said. */
+export const withOwnSaid = (l: LearnsSpells, patch: OwnCasting): LearnsSpells => {
+  const own: OwnCasting = { ...l.with, ...patch };
+  for (const k of ['hit', 'dc', 'mod'] as const) if (!own[k]?.trim()) delete own[k];
+  return { ...l, with: own };
 };
 
 /** How many, held to 1 to 20. */
@@ -82,6 +128,12 @@ const ordinal = (n: number) => (n === 0 ? 'cantrips' : `${n}${n % 100 >= 11 && n
  * any may change." `own` what none ticked means here: "its own class's list (MAGE)", "each class's own list" or "every list".
  */
 export const learnsWords = (def: Definition, l: LearnsSpells, own: string): string => {
+  const cast = l.with ? ` Cast with its own ${[l.with.hit && 'HIT', l.with.dc && 'DC', l.with.mod && 'MODIFIER'].filter(Boolean).join(', ') || 'HIT and DC, once you say them'}.` : '';
+  if (l.these || l.more) {
+    const said = namedOn(def, l).map((s) => s.label.toUpperCase()).join(', ');
+    if (!said) return `No spells named yet.${cast}`;
+    return l.these ? `Gives ${said}: always ready, not counted.${cast}` : `Its class's other features that teach spells offer ${said} too, within their levels.`;
+  }
   const names = classesOf(def);
   const from = l.classes?.length ? `the ${l.classes.map((id) => (names.find((c) => c.id === id)?.label ?? id).toUpperCase()).join(', ')} list${l.classes.length > 1 ? 's' : ''}`
     : own;
@@ -89,5 +141,5 @@ export const learnsWords = (def: Definition, l: LearnsSpells, own: string): stri
   const levels = l.most === undefined ? `${ordinal(least)} and up` : String(l.most) === String(least) ? `${ordinal(least)} only` : `${ordinal(least)} up to ${typeof l.most === 'number' ? ordinal(l.most) : l.most}`;
   const what = l.all ? `Gives the whole of ${from}, ${levels}, nothing to pick` : `Teaches ${l.count ?? 1} ${(l.count ?? 1) === 1 ? 'spell' : 'spells'} from ${from}, ${levels}`;
   const change = l.all ? '' : l.change === 'none' ? '; kept as learned at a level up' : typeof l.change === 'number' ? `; at a level up, up to ${l.change} may change` : '; at a level up, any may change';
-  return `${what}${change}${l.always ? '. ALWAYS PREPARED: ready without preparing, not counted.' : '.'}`;
+  return `${what}${change}${l.always ? '. ALWAYS PREPARED: ready without preparing, not counted.' : '.'}${cast}`;
 };

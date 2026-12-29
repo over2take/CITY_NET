@@ -20,6 +20,7 @@ import {
 import React, { useState, useEffect, useMemo } from 'react';
 import type { SheetTemplate, SheetSection, SheetField, SheetData, SheetFieldValue } from '../sheets';
 import type { RollPick } from '../sheets/types';
+import { rolledFor, type GivenAsk, type RollGiven } from '../sheets/featureRolls';
 import { RollChooser } from './RollChooser';
 import { wordFor, asLabel } from '../sheets/words';
 import { BracketPortrait } from './BracketPortrait';
@@ -2001,7 +2002,8 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
   const [armedLuck, setArmedLuck] = useState(0);
   const [armedNegate, setArmedNegate] = useState(false);
   // A custom system's field with more than one roll, or a roll with changes, asks first (6b2b).
-  const [choosing, setChoosing] = useState<SheetField | null>(null);
+  // `given`: a roll a feature gives (2026-12-28), what it may be rolled `of`, and what is done once it is.
+  const [choosing, setChoosing] = useState<{ field: SheetField; given?: GivenAsk; of?: { id: string; label: string }[]; then?: () => void } | null>(null);
   const rollNow = (fieldId: string, pick?: RollPick) => {
     if (!onRoll) return;
     // A pick only when the chooser made one, so every other roll calls onRoll as it always has.
@@ -2018,10 +2020,21 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
     ? (fieldId: string) => {
         const field = template.sections.flatMap((s) => s.fields).find((f) => f.id === fieldId);
         const rolls = field?.customRolls ?? [];
-        if (field && (rolls.length > 1 || rolls.some((r) => r.changes.length))) setChoosing(field);
+        if (field && (rolls.length > 1 || rolls.some((r) => r.changes.length))) setChoosing({ field });
         else rollNow(fieldId);
       }
     : undefined;
+  /** A feature's own roll (sheets/featureRolls.ts): asked first where it has changes, or could be for one of several. */
+  const rollGiven: RollGiven | undefined = onRoll && ((f, rollId, paid, then) => {
+    const roll = template.rolls?.find((r) => r.id === rollId);
+    if (!roll) return;
+    const given = { feature: f.id, ...paid };
+    const labels = new Map(template.sections.flatMap((s) => s.fields).map((x) => [x.id, x.label]));
+    const of = rolledFor(roll, (id) => labels.get(id));
+    if (of.length || roll.changes.length) return setChoosing({ field: { id: roll.fields[0] ?? '', label: roll.label, type: 'number', customRolls: [roll] }, given, of, then });
+    rollNow(roll.fields[0] ?? '', { rollId, changes: [], given });
+    then?.();
+  });
   // Remembered in this browser by game (the user, 2026-12-09: they reopened when the tab was opened again).
   const { shut: closedSections, toggle } = useSectionFolds(template.id);
 
@@ -2154,8 +2167,8 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
         gap: '6px', paddingRight: '18px', scrollbarGutter: 'stable',
       }}>
         {choosing && onRoll && (
-          <RollChooser key={choosing.id} field={choosing} data={data} onCancel={() => setChoosing(null)}
-            onRoll={(pick) => { rollNow(choosing.id, pick); setChoosing(null); }} />
+          <RollChooser key={`${choosing.given?.feature ?? ''}:${choosing.field.id}:${choosing.field.label}`} field={choosing.field} data={data} of={choosing.of} onCancel={() => setChoosing(null)}
+            onRoll={(pick, of) => { rollNow(of ?? choosing.field.id, choosing.given ? { ...pick, given: choosing.given } : pick); choosing.then?.(); setChoosing(null); }} />
         )}
         {tabHasRolls && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', fontSize: '0.6rem', opacity: 0.55, letterSpacing: '1px' }}>
@@ -2164,7 +2177,7 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
         )}
         {shownTab === ACTIONS_TAB && hasActions(template) && (
           <ActionsTab conditionsOn={vitals?.token?.conditions ?? conditionsOn} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
-            onGearRoll={onGearRoll} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} refused={choicesRefused} shut={closedSections} toggle={toggle}
+            onGearRoll={onGearRoll} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} onRollGiven={rollGiven} refused={choicesRefused} shut={closedSections} toggle={toggle}
             gm={gm} columnsLocked={playersChangeGear === false && !gm} onReadGearDice={onReadGearDice} onItem={onItem} onCast={onCast} rests={template.resting?.rests} />
         )}
         {/* A custom system's CARRYING (8a6a), at the top of the tab its INVENTORY is on, as CWN's count is. */}
@@ -2212,7 +2225,7 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
                   {section.layout === 'weapon_stash' && <WeaponStashSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onFieldsChange={onFieldsChange} rows={weaponRows} />}
                   {section.layout === 'encumbrance' && <EncumbranceSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} enforced={encumbranceEnforced} />}
                   {section.layout === 'cyberware' && <CyberwareSection section={section} template={template} data={data} readOnly={readOnly} onFieldChange={onFieldChange} />}
-                  {section.layout === 'choices' && <ChoicesSection game={template.id} spells={template.items?.list} levelsFixed={!!template.levels} creation={!template.creation ? 'off' : flowState(template, data as Record<string, unknown>) === 'going' ? 'going' : 'done'} lists={template.choices ?? []} data={data as Record<string, unknown>} readOnly={readOnly} useOnly={useOnly} gm={gm} onChoices={onChoices} refused={choicesRefused} onRecoverySpend={onRecoverySpend} recoveryOpen={recoveryOpen}
+                  {section.layout === 'choices' && <ChoicesSection game={template.id} spells={template.items?.list} levelsFixed={!!template.levels} creation={!template.creation ? 'off' : flowState(template, data as Record<string, unknown>) === 'going' ? 'going' : 'done'} lists={template.choices ?? []} data={data as Record<string, unknown>} readOnly={readOnly} useOnly={useOnly} gm={gm} onChoices={onChoices} onRollGiven={rollGiven} refused={choicesRefused} onRecoverySpend={onRecoverySpend} recoveryOpen={recoveryOpen}
                     recoveryElsewhere={template.sections.some((s) => s.layout === 'rests')} />}
                   {section.layout === 'choices' && <LevelRecord template={template} data={data as Record<string, unknown>} gm={gm} onLevel={readOnly ? undefined : onLevel} />}
                   {section.layout === 'spend' && <SpendSection spend={template.spend} lists={template.choices ?? []} data={data as Record<string, unknown>} word={wordFor(template.id, 'xp', 'short', 'XP').toUpperCase()}

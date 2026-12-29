@@ -38,6 +38,7 @@
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
+const { diceKnown } = require('./castMod');
 const { LIMITS, slotsOf, installsOf } = require('./items');
 const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
@@ -277,7 +278,7 @@ const readItemsFile = (definition, input) => {
   const changed = { items: [], features: [] };
   let unchanged = 0;
   const own = ownTypes(definition);
-  const names = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n} isn't one of this system's names` };
+  const names = { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n} isn't one of this system's names` };
   const skip = (line, message) => skipped.push({ line, message });
   const clearing = (v) => v === CLEAR;
   const isInstall = (needs) => installsOf(definition).some((s) => s.id === needs);
@@ -513,6 +514,7 @@ const readItemsFile = (definition, input) => {
       continue;
     }
     const parts = [];
+    if (uses && !clearing(uses) && feature.spends !== undefined) { skip(row.line, `${name}: it spends something else, set in the builder, so it has no uses of its own`); continue; }
     const text = typeof feature.text === 'string' ? feature.text : '';
     if (words && !sameWords(text, clearing(words) ? '' : words)) {
       parts.push({ part: 'words', from: text, to: clearing(words) ? '' : words });
@@ -530,7 +532,7 @@ const readItemsFile = (definition, input) => {
     if (took) parts.push(took);
     if (parts.length) changed.features.push({ line: row.line, item: item.label, feature: feature.label, parts });
     else unchanged += 1;
-    const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['resistances', 'its resistances'], ['pool', 'its casting pool']]
+    const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['resistances', 'its resistances'], ['pool', 'its casting pool'], ['spends', 'what it spends'], ['puts_on', 'the condition it puts on']]
       .filter(([k]) => (Array.isArray(feature[k]) ? feature[k].length : feature[k] !== undefined)).map(([, w]) => w);
     if (keeps.length) notes.push({ line: row.line, message: `${item.label} · ${feature.label} keeps ${keeps.join(', ')}, set in the builder` });
   }

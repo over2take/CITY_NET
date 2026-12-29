@@ -15,6 +15,7 @@
 // the character's level.
 
 import { wordNumbers } from './wordFormulas';
+import { spendsWords } from './featureCost';
 import type { SheetEffects, FieldEffect, ModSource } from './cyberwareEffects';
 import type { SheetTemplate } from './types';
 
@@ -23,15 +24,25 @@ export interface IncreaseShown { points: number; most: number; /** A stat held a
 export interface FeatureShown {
   id: string; label: string; text?: string; at?: number;
   modifies?: string[]; uses?: { refill: string | null }; rolls?: string[]; changes?: string[]; opens?: string;
+  /** The rolls it gives, by id in the same order, and whether rolling one spends nothing (2026-12-28; featureRolls.ts). */
+  rollIds?: string[]; rollFree?: true;
   /** How many picks it opens (7a5a): 1 when it says nothing. */
   opensCount?: number;
+  /** Only these of the list it opens (2026-12-28), by id; every one of it when it says nothing. */
+  opensOnly?: string[];
+  /** Only for their first class (2026-12-28), by what the list calls one. */
+  first?: string;
   increase?: IncreaseShown;
   /** An improvement's time (8L3): which improvement, made on LEVELS; its level is `at`. */
   improvement?: string;
   /** It gives a casting pool (2026-12-17), so the game has ACTIONS, where CASTING is. */
   pool?: true;
   /** It heals (2026-12-15): one, each in full, or split between them. */
-  healing?: { how: 'one' | 'each' | 'split' };
+  healing?: { how: 'one' | 'each' | 'split' | 'self'; temp?: true };
+  /** The condition using it puts on (2026-12-28), on who they pick or on themselves. */
+  putsOn?: { id: string; name: string; picked: boolean };
+  /** What using it spends, where that isn't its own uses (2026-12-28; featureCost.ts). */
+  spends?: import('./featureCost').SpendsShown;
   /** What doing it TAKES of a turn (2026-12-16), while the game has kinds of action on. */
   takes?: import('./actionsTab').TakesShown;
 }
@@ -52,8 +63,8 @@ export interface Worked {
   /** What each {formula} in words comes to (2026-12-22, wordFormulas.ts); `levelWords` at the level LEVEL_UP.EXE is raising. */
   words: import('./wordFormulas').WordNumbers;
   levelWords: import('./wordFormulas').WordNumbers;
-  /** Every pick kept: `from` the feature it was picked under, `waiting` when that no longer counts. */
-  picks: { list: string; option: string; level?: number; from?: string; waiting?: true; locked?: true; roll?: number }[];
+  /** Every pick kept: `from` the feature it was picked under, `waiting` when that no longer counts, `later` a class taken after their first. */
+  picks: { list: string; option: string; level?: number; from?: string; waiting?: true; later?: true; locked?: true; roll?: number }[];
   /** Each unlocked feature opening a list picked through features, and how many it gives and has; `instead` a list an increase offers (7d6c). */
   opens: { feature: string; list: string; count: number; used: number; instead?: true }[];
   levels: Record<string, number>;
@@ -67,7 +78,7 @@ export interface Worked {
   turn: Record<string, number>;
   /** What each feature that heals rolls on this character (2026-12-15), or that its uses are the healing. */
   heals: Record<string, { text?: string | null; points?: true }>;
-  /** Each feature they have that TAKES a kind of action (2026-12-16), for the ACTIONS tab. */
+  /** Each feature they have that TAKES a kind of action (2026-12-16), or spends another's uses or a slot, for the ACTIONS tab. */
   acts: string[];
   unmet: string[];
   /** The recovery dice (R2b), in the sheet's words, with the character's pools; null without. */
@@ -96,7 +107,10 @@ export type ChoicesAction =
   | { kind: 'level'; list: string; option: string; level: number }
   | { kind: 'use'; feature: string; spent: number }
   // HEAL on a feature that heals (2026-12-15), `points` how many of its uses where those are the healing.
-  | { kind: 'heal'; feature: string; points?: number }
+  // One that spends another's uses, or a slot (2026-12-28), says which slot.
+  | { kind: 'heal'; feature: string; points?: number; pool?: string; level?: number }
+  /** USE on a feature that spends another's uses or a slot, or puts a condition on (2026-12-28, backend featureCost.js). */
+  | { kind: 'useFeature'; feature: string; pool?: string; level?: number }
   // A casting pool's spent count set by hand (9d1b's pool action; on the CASTING band 2026-12-09).
   | { kind: 'pool'; feature: string; level?: number; spent: number }
   | { kind: 'recovery'; pool: string; spent: number }
@@ -182,7 +196,7 @@ const learnsOn = (v: unknown): import('./learning').LearnWorked[] => (Array.isAr
     most: whole(l.most, 0), offers: ids(l.offers), past: ids(l.past),
     ...(l.change === 'none' || (Number.isInteger(l.change) && (l.change as number) >= 1) ? { change: l.change as 'none' | number } : {}),
     ...(typeof l.option === 'string' ? { option: l.option } : {}), ...(l.fresh === true ? { fresh: true as const } : {}),
-    ...(l.all === true ? { all: true as const } : {}), ...(l.always === true ? { always: true as const } : {}),
+    ...(l.all === true ? { all: true as const } : {}), ...(l.these === true ? { these: true as const } : {}), ...(l.always === true ? { always: true as const } : {}),
   }];
 });
 
@@ -279,7 +293,8 @@ const pickShown = (list: ChoiceListShown, p: Worked['picks'][number]): PickShown
   const option = list.options.find((o) => o.id === p.option);
   if (!option) return null;
   const gate = list.levelled ? (Number.isInteger(p.level) ? p.level as number : 1) : Number.isInteger(p.level) ? p.level as number : null;
-  const sorted = [...option.features].sort((a, b) => atOf(a) - atOf(b));
+  // What is only for their first class isn't here on one taken later.
+  const sorted = option.features.filter((f) => !(f.first && p.later)).sort((a, b) => atOf(a) - atOf(b));
   return {
     option,
     level: list.levelled ? gate : null,
@@ -343,6 +358,8 @@ export interface UnderFeature {
   open: { option: OptionShown; unmet: string | null }[];
 }
 
+/** The options a feature offers of a list: those it names with ONLY (2026-12-28), or every one. */
+export const offeredBy = (list: ChoiceListShown, only?: string[]): OptionShown[] => (only ? list.options.filter((o) => only.includes(o.id)) : list.options);
 /** The lists picked under a feature: the one it opens, and the one its increase offers instead (7d6c). */
 export const listsUnder = (feature: FeatureShown): string[] => [feature.opens, feature.increase?.instead].filter((id): id is string => !!id);
 
@@ -362,7 +379,7 @@ export const underFeature = (feature: FeatureShown, lists: ChoiceListShown[], wo
     picks: mine.filter((p) => !p.waiting).map((p) => pickShown(list, p)).filter((p): p is PickShown => !!p),
     waiting: mine.filter((p) => p.waiting).map((p) => list.options.find((o) => o.id === p.option)).filter((o): o is OptionShown => !!o),
     room: opening ? Math.max(0, opening.count - opening.used) : 0,
-    open: list.options.filter((o) => !taken.has(o.id)).map((option) => ({ option, unmet: unmet.has(option.id) ? option.needs ?? 'a requirement' : null })),
+    open: offeredBy(list, listId === feature.opens ? feature.opensOnly : undefined).filter((o) => !taken.has(o.id)).map((option) => ({ option, unmet: unmet.has(option.id) ? option.needs ?? 'a requirement' : null })),
   };
 };
 
@@ -391,10 +408,13 @@ export const spentAfterClick = (pip: number, spent: number): number => (pip < sp
 
 /** What a feature does, in a few words: MODIFIES DEFENSE, ROLL SPARK, ADVANTAGE ON MIND SAVE, OPENS SPECIALTY. */
 export const featureDoes = (f: FeatureShown, lists: ChoiceListShown[]): string[] => [
+  ...(f.first ? [`FIRST ${f.first.toUpperCase()} ONLY`] : []),
   ...(f.modifies?.length ? [`+ ${f.modifies.join(', ').toUpperCase()}`] : []),
   ...(f.increase ? [`RAISES STATS: ${f.increase.points} ${f.increase.points === 1 ? 'POINT' : 'POINTS'}${f.increase.instead ? `, OR A ${(lists.find((l) => l.id === f.increase!.instead)?.one ?? f.increase.instead).toUpperCase()}` : ''}`] : []),
   ...(f.rolls ?? []).map((r) => `ROLL ${r.toUpperCase()}`),
   ...(f.changes ?? []).map((c) => c.toUpperCase()),
+  ...(f.spends ? [`SPENDS ${spendsWords(f.spends)}`] : []),
+  ...(f.putsOn ? [`PUTS ON ${f.putsOn.name.toUpperCase()}`] : []),
   ...(f.opens ? [`PICK ${(lists.find((l) => l.id === f.opens)?.one ?? f.opens).toUpperCase()}`] : []),
 ];
 
@@ -420,9 +440,9 @@ export const sourceOf = (s: { feature: string; amount: number; got?: number; lea
  * A condition's change in the sheet's words (8a5e3; the user, 2026-11-18: "we just need to show the effect SLOWED: Speed ×0.5"):
  * its name in capitals, the number it changes, and how: +2, −2, ×0.5, to 0, at most 10.
  */
-export const conditionWords = (line: { feature: string; amount: number; way?: 'times' | 'set' | 'most' }, label: string): string => {
+export const conditionWords = (line: { feature: string; amount: number; least?: true; way?: 'times' | 'set' | 'most' }, label: string): string => {
   const n = Math.round(line.amount * 100) / 100;
-  const how = line.way === 'times' ? `×${n}` : line.way === 'set' ? `to ${n}` : line.way === 'most' ? `at most ${n}` : `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
+  const how = line.least ? `at least ${n}` : line.way === 'times' ? `×${n}` : line.way === 'set' ? `to ${n}` : line.way === 'most' ? `at most ${n}` : `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
   return `${line.feature.toUpperCase()}: ${label} ${how}`;
 };
 

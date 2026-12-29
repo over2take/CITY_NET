@@ -12,15 +12,18 @@
 import type { Definition, TriedTier } from './systemsApi';
 import type { CustomRenderField, CustomRenderSheet } from './customTemplates';
 import { idFor } from './setup';
+import type { Resistance } from './resistances';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** The server's limits (npc.js LIMITS). */
-export const LIMITS = { tiers: 20, label: 30, text: 300 };
+export const LIMITS = { tiers: 20, label: 30, text: 300, brings: 20, thing: 80, qty: 999 };
 
 export type Box = number | string;
-export interface Tier { id: string; label: string; hp?: Box; defense?: Box; values?: Record<string, Box> }
+/** What a tier brings (backend/systemBuilder/tierBrings.js): one of ITEMS by its id, or a thing of its own, a line of a type. */
+export interface Brought { item?: string; name?: string; type?: string; qty?: number; values?: Record<string, unknown> }
+export interface Tier { id: string; label: string; hp?: Box; defense?: Box; values?: Record<string, Box>; brings?: Brought[]; resistances?: Resistance[] }
 
 const npcOf = (def: Definition): Obj => (isObject(def.npc) ? def.npc : {});
 const withNpc = (def: Definition, npc: Obj): Definition => {
@@ -135,6 +138,46 @@ export const withTierValue = (def: Definition, id: string, field: CustomRenderFi
     const { values: _old, ...rest } = t;
     return Object.keys(values).length ? { ...rest, values } : rest;
   }));
+
+/** What a tier brings, as written. */
+export const bringsOf = (tier: Tier): Brought[] => (Array.isArray(tier.brings) ? tier.brings.filter((b): b is Brought => isObject(b)) : []);
+
+/** A tier's BRINGS or RESISTANCES changed; none, and nothing is kept. */
+export const withTierList = <K extends 'brings' | 'resistances'>(def: Definition, id: string, key: K, rows: NonNullable<Tier[K]>): Definition =>
+  withTiers(def, tierList(def).map((t) => {
+    if (t.id !== id) return t;
+    const next: Tier = { ...t };
+    if (rows.length) next[key] = rows as Tier[K]; else delete next[key];
+    return next;
+  }));
+
+/**
+ * The tiers after an item, a type or a column went: an item gone is brought by none, and a thing of a tier's own keeps only the
+ * columns its type still has, its type the first where its own went. The same definition where nothing changes.
+ */
+export const tidyBrings = (def: Definition, items: string[], types: { id: string; columns: { id: string }[] }[]): Definition => {
+  let any = false;
+  const tiers = tierList(def).map((t) => {
+    let changed = false;
+    const kept = bringsOf(t).filter((b) => b.item === undefined || items.includes(b.item)).map((b) => {
+      if (b.item !== undefined || !b.type) return b;
+      const type = types.find((x) => x.id === b.type);
+      const values = Object.fromEntries(Object.entries(b.values ?? {}).filter(([c]) => type?.columns.some((x) => x.id === c)));
+      if (type && Object.keys(values).length === Object.keys(b.values ?? {}).length) return b;
+      changed = true;
+      const next: Brought = { ...b, type: type?.id ?? types[0]?.id, values };
+      if (!next.type) delete next.type;
+      if (!Object.keys(values).length) delete next.values;
+      return next;
+    });
+    if (kept.length === bringsOf(t).length && !changed) return t;
+    any = true;
+    const next: Tier = { ...t, brings: kept };
+    if (!kept.length) delete next.brings;
+    return next;
+  });
+  return any ? withTiers(def, tiers) : def;
+};
 
 /** A box as the page shows it: what was written, a number as its digits, nothing as empty. */
 export const boxText = (box: Box | undefined): string => (box === undefined ? '' : String(box));

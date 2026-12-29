@@ -32,7 +32,7 @@
 
 const { effectiveSheet } = require('./sheet');
 const { withRankFields } = require('./ranks');
-const { PICKS_KEY, ROLLED_KEY, INCREASES_KEY, LIMITS: CHOICE_LIMITS, choicesOf, pickedOf, capOf, meets, needsText, heldOf, openingsOf, openCountOf, tokenMaxFieldOf } = require('./choices');
+const { PICKS_KEY, ROLLED_KEY, INCREASES_KEY, LIMITS: CHOICE_LIMITS, choicesOf, pickedOf, capOf, meets, needsText, heldOf, openingsOf, openCountOf, opensTo, tokenMaxFieldOf } = require('./choices');
 const { normaliseInventory } = require('../sheets/inventoryImport');
 const { XP_KEY, LIMITS: XP_LIMITS, keepsXp, healthOf, HEALTH_BASE_KEY, HEALTH_BASE_MOST, healthBaseFrom } = require('./levels');
 const { partOn } = require('./parts');
@@ -206,7 +206,10 @@ const placePicks = (definition, data, wanted) => {
     moved = false;
     waiting = waiting.filter(({ c, pick }) => {
       const held = heldOf(definition, { ...data, [PICKS_KEY]: stored }).filter((p) => p.active);
-      const opening = openingsOf(definition, held).find((o) => o.list === c && o.used < o.count);
+      // Under one that offers it (ONLY, 2026-12-28), first where it is one of a few.
+      const option = namedOptions(c).find((o) => o.id === pick.option);
+      const open = openingsOf(definition, held).filter((o) => o.list === c && o.used < o.count && opensTo(o.feature, c, option));
+      const opening = open.find((o) => o.feature.choice === c.id && o.feature.only) || open[0];
       if (!opening) return true;
       stored[c.id] = [...stored[c.id], { ...pick, from: opening.feature.id }];
       moved = true;

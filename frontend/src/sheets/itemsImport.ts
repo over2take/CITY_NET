@@ -277,7 +277,7 @@ const cellOf = (def: Definition, c: ItemColumn, value: unknown): unknown => (c.k
     : c.kind === 'items' ? (Array.isArray(value) ? needsCell(def, value) : '') : value ?? '');
 
 /** The words an item's feature has beyond what a file carries, for its # note. */
-const ALSO: Record<string, string> = { healing: 'healing', modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes' };
+const ALSO: Record<string, string> = { healing: 'healing', spends: 'what it spends', putsOn: 'the condition it puts on', modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes' };
 
 /** DOWNLOAD THIS LIST: the system's items as they are now (or one type's alone), to keep as a copy or edit and import back. */
 export const itemsListFile = (def: Definition, typeId?: string): string => {

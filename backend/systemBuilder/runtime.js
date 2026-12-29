@@ -31,6 +31,7 @@ const { fieldsRolledBy } = require('./tableRolls');
 const { effectiveSheet, fieldsOf } = require('./sheet');
 const { npcSheetOf, tiersOf, LIMITS: NPC_LIMITS } = require('./npc');
 const { rollTier } = require('./tierRolls');
+const { tierDataOf } = require('./tierBrings');
 const { ownWords } = require('./definition');
 const { partOn, PARTS } = require('./parts');
 const { buildingOn, buildingName, catalogueCurrency, ownBuildings } = require('./buildings');
@@ -180,9 +181,7 @@ const tiersFor = (definition, recompute) => {
     build: (tierId, level, rng) => {
       const tier = tiers.find((t) => t.id === tierId) || tiers[0];
       const rolled = rollTier(tier, level, fields, NPC_LIMITS, rng);
-      const data = {};
-      for (const [id, box] of Object.entries(rolled.values)) if ('value' in box) data[id] = box.value;
-      recompute(data);
+      const data = tierDataOf(definition, tier, rolled, recompute);
       const number = (box) => ('value' in box ? box.value : null);
       const defense = number(rolled.defense);
       // Its token has what its sheet comes to, where the game says so, whatever the tier's own box has.
@@ -436,4 +435,4 @@ const hiddenConditionsIn = (system) => {
 /** A published system's house rules, each with whether the table has it on; empty for any other. */
 const houseRulesIn = (system) => (loaded.has(system) ? loaded.get(system).render.house_rules : []);
 
-module.exports = { load, refresh, meta, render, list, tiers, health, wordIn, partIn, buildingIn, buildingNameIn, currenciesIn, catalogueCurrencyIn, conditionsIn, hiddenConditionsIn, definitionOf, houseRulesIn, metaOf, renderOf, HEALTH_SHOWN_KEY };
+module.exports = { load, refresh, meta, render, list, tiers, tiersFor, health, wordIn, partIn, buildingIn, buildingNameIn, currenciesIn, catalogueCurrencyIn, conditionsIn, hiddenConditionsIn, definitionOf, houseRulesIn, metaOf, renderOf, HEALTH_SHOWN_KEY };

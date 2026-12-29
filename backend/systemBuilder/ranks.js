@@ -56,6 +56,18 @@ const sampleSheetOf = (definition) => {
   return { ...samples, ...Object.fromEntries(rankedOf(definition).map((r) => [r.step, samples[r.id] ?? 0])) };
 };
 
+/** An NPC tier's numbers as a sheet holds them: a ranked stat's is its step, as a sample's is, within its list's. */
+const tierSheetOf = (definition, values) => {
+  const data = { ...values };
+  for (const r of rankedOf(definition)) {
+    if (!Object.prototype.hasOwnProperty.call(data, r.id)) continue;
+    const step = Math.round(Number(data[r.id]));
+    data[r.step] = Number.isFinite(step) ? Math.max(0, Math.min(r.worths.length - 1, step)) : 0;
+    delete data[r.id];
+  }
+  return data;
+};
+
 /** Each ranked stat's step field, by the stat: a modifier or INCREASE on the stat moves its step. */
 const stepFieldsOf = (definition) => new Map(rankedStatsOf(definition).map(({ stat }) => [stat.id, stepFieldOf(stat.id)]));
 
@@ -139,4 +151,4 @@ const rankNameAt = (ranks, step) => {
   return names[Math.min(names.length - 1, Math.max(0, n))];
 };
 
-module.exports = { LIMITS, STEP_SUFFIX, stepFieldOf, rankListsOf, rankedStatsOf, rankedOf, sampleSheetOf, stepFieldsOf, checkRanks, rankNameAt, withRankFields };
+module.exports = { LIMITS, STEP_SUFFIX, stepFieldOf, rankListsOf, rankedStatsOf, rankedOf, sampleSheetOf, tierSheetOf, stepFieldsOf, checkRanks, rankNameAt, withRankFields };

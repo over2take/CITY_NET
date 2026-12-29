@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **An NPC tier's ranks count.** In a game with ranks, a skill or save set on a tier (NPCS page) did nothing on the NPC made from it. Now the number is its rank, 0 for the first in the list, as it is on the test character.
 - **Large games are quick again.** In a game with hundreds of items or options, each change on a character's sheet could take the server several seconds, and nobody else's worked meanwhile. One with 440 items took 7 seconds, and now takes a few hundredths of one. An uploaded sheet is worked out once, where it was once for every box on it. A large game's exported file installs again: over about 290 KB it was refused as too large. Nothing on any sheet comes out different.
 - **Private messages are private on the server too.** It never checked who was asking, so a player who knew how could have read other people's messages, or sent one as somebody else. Now only the two people a conversation is between and the GM can read it, and a message is sent as whoever sent it.
 - **Chat times are right.** Private messages showed the wrong time where the server isn't on UTC, and the global chat showed the server's time. Both now show yours. Messages sent in the same second stay in order, and lines no longer break in the middle of a word.
@@ -316,6 +317,26 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Rolls a feature gives have a button.** In the System Builder a feature could be given a roll, and the sheet only said so in words. Now each has a button, on ACTIONS and beside the feature, on players' sheets and NPCs': ROLL TRICK DIE rolls in the dice tray like any other roll, with its changes, luck and conditions. It takes a use as USE does, and is grayed out with none left; set ROLLING IT to SPENDS NOTHING for dice rolled after USE. Where the feature spends a slot, the roll can read `@slot`, the level of the one spent.
+- **Only for a first class, and only some of a list.** A class's feature can be ONLY FOR THEIR FIRST CLASS: armor, saves and starting skills a
+  second class doesn't give. A feature that opens a list can offer ONLY some of it, like a class's eight skills of all eighteen; you can still give a
+  player another one yourself.
+- **A condition can set a number AT LEAST.** `AT LEAST 16` lifts a lower Defense to 16 and leaves a higher one alone, as a feature's modifier already could.
+- **Spells a feature gives.** LEARNS SPELLS has two new ways to teach. THESE SPELLS names them: they are in the book and always ready, whoever's list
+  they are on. MORE TO PICK FROM adds the ones you name to what its class's other features offer.
+  - CAST WITH says whose HIT, DC and MODIFIER they roll with: ITS CLASS'S, or ITS OWN, for a gift that has nothing to do with a class.
+  - A casting pool has a MODIFIER, and a spell's DAMAGE or HEALING can say `@cast_mod`: `1d8 + @cast_mod` is the caster's own, whichever class casts it.
+- **A feature can put a condition on, and give temporary health.** PUTS ON, under a feature's USES, names one of your CONDITIONS, on THEMSELVES or
+  on WHO THEY PICK. One press of USE spends the use and puts it on; it ends as CONDITIONS says, or when it is taken off.
+  - WHO THEY PICK is sent from the dice tray as healing is: PUT ON ▾ under its line. A player sends it to other players and friendly NPCs, the GM to anyone.
+  - HEALS can be AS TEMPORARY HEALTH: the higher of what they have and this, never added. And it can heal THEMSELVES, at once, with nothing to send.
+  - The log says it all in one line: "Bram used FURY · 1 LEFT · RAGING ON".
+- **A feature can spend another's uses, or a spell slot.** Under a feature's USES, SPENDS says what using it takes: ITS OWN USES, as
+  before, ANOTHER'S USES (whose, and how many), or A SPELL SLOT of a level or higher. Several features can share one count, back on one rest.
+  - On the sheet it says SPENDS 2 FOCUS and has USE, on ACTIONS and on its card, grayed out with why when too few are left. For a slot, the
+    player picks which one pays, as CAST asks. A feature that HEALS pays the same way, and its dice may read `@slot`, the slot's level.
+  - The log says it for everyone: "Wren used STAGGERING BLOW · 1 FOCUS · 4 LEFT".
+- **NPCs that arrive ready to fight.** A tier on the NPCS page has BRINGS and RESISTANCES. + FROM ITEMS finds one of the game's items by name, and + WRITE ONE makes a thing only that tier has, like a bite, with the columns of any of your item types. An NPC made with GENERATE_SHEET has them at once: weapons in hand with their HIT and DAMAGE on ACTIONS, armor worn, implants installed and spells prepared, and its defense counts what it wears. What it resists starts on its sheet, where the GM can change it. A tier with neither works as before.
 - **A token's defense can come from the sheet.** In the System Builder, DAMAGE TYPES has WHAT AN ATTACK MUST BEAT: DEFENSE is TYPED ON THE TOKEN, as it has been, or FROM THE SHEET, where IT IS one of your game's formulas or stats, and
   another AGAINST RANGED attacks if you like. The token of every character, and of every NPC with a sheet, then has that number and follows it: armor put on, a condition, a level. A token with no sheet keeps the number typed on it. The GM
   can still type one, on the sheet's box or in ID.EXE: the difference is kept (+2 BY THE GM) and moves with the sheet, until BACK TO THE SHEET'S. Before you publish, the builder says that tokens with a sheet will take the sheet's number. Every game stays as it is until

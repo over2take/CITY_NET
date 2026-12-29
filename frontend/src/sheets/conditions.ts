@@ -41,9 +41,9 @@ export const WHENS: [EachTurnWhen, string][] = [['turn_start', 'START OF ITS TUR
 export const DOES: [EachTurnDoes, string][] = [['damage', 'DAMAGE'], ['heal', 'HEAL'], ['roll_to_end', 'ROLL TO END'], ['just_roll', 'JUST ROLL']];
 /** One thing a condition does each turn. Stored only where it differs: CHANGES HP on and ROLLED BY THE TABLE say nothing. */
 export interface EachTurn { when: EachTurnWhen; does: EachTurnDoes; roll: string; ends_on?: number; changes_hp?: boolean; rolled_by?: 'table' | 'player' }
-/** How a modifier counts (8a5e1): added (said by nothing), times, set to, or no more than. */
-export type ModifierWay = 'add' | 'times' | 'set' | 'most';
-export const WAYS: ModifierWay[] = ['add', 'times', 'set', 'most'];
+/** How a modifier counts (8a5e1): added (said by nothing), at least (2026-12-28), times, set to, or no more than. */
+export type ModifierWay = 'add' | 'least' | 'times' | 'set' | 'most';
+export const WAYS: ModifierWay[] = ['add', 'least', 'times', 'set', 'most'];
 /** A modifier: its target, and an amount, a number or (8a5e1) formula text, counted its way. */
 export interface Modifier { target: string; amount: number | string; way?: ModifierWay }
 export interface Condition {

@@ -5,7 +5,7 @@ import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
 import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withKinds, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction, spentAfterClick } from '../sheets/choicesShown';
-import { shownCells, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
+import { shownCells, diceRead, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
 import { wayOfLine } from '../sheets/attackWays';
 import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
@@ -30,6 +30,10 @@ import { useConditionList } from '../hooks/useConditionList';
 import { WhatItDoes } from './WhatItDoes';
 import { ReadWords } from './ReadWords';
 import { FeatureHeal } from './FeatureHeal';
+import { FeatureUse } from './FeatureUse';
+import { FeatureRolls } from './FeatureRolls';
+import type { RollGiven } from '../sheets/featureRolls';
+import { spendsWords } from '../sheets/featureCost';
 
 // The sheet's ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16): ATTACKS, SPELLS, ITEMS, USES, MOVES and CHECKS, bands
 // that close and stay closed, each left out while it has nothing. Its buttons are GEAR's and CHOICES' own (GearCell, CastControls, UseBoxes, FeatureHeal),
@@ -108,6 +112,8 @@ interface Props {
   onGearCount?: GearCount;
   /** A field's roll, asked as its own die button does; without it, no CHECKS. */
   onRoll?: (fieldId: string) => void;
+  /** A roll a feature gives, from its button. */
+  onRollGiven?: RollGiven;
   /** The viewer is the GM, for SPELLBOOK.EXE's PREPARE ANYWAY. */
   gm?: boolean;
   /** PLAYERS CHANGE GEAR off at this table, for a player: a spell's card shows its columns, not to change. */
@@ -127,7 +133,7 @@ interface Props {
   toggle: (id: string) => void;
 }
 
-export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
+export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, onRollGiven, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
   const kinds = template.actions?.kinds ?? [];
   // What a condition on them stops (2026-12-17; approved mockup actions-tab, section 6): the game's list asked only once something is on.
   const onIds = parseOnToken(conditionsOn).map((c) => c.id);
@@ -188,7 +194,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
   const counts = useGearCounts(spendThenHeal(counting, rolling, shown, lines));
   const [lastAsked, setLastAsked] = useState<number | null>(null);
   const reads = useGearReads(
-    textsToRead([...[...gear.attacks, ...gear.items].flatMap((g) => g.rows), ...spells.map((s) => s.row)].flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) })))),
+    textsToRead([...[...gear.attacks, ...gear.items].flatMap((g) => g.rows), ...spells.map((s) => s.row)].flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: diceRead(c) })))),
     onGearRoll ? onReadGearLines : undefined, data);
 
   const write = (next: InventoryItem[]) => onFieldChange(INVENTORY_FIELD, writeInventory(next));
@@ -322,14 +328,18 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
             <span>{name.toUpperCase()}</span>
             <Takes kinds={kinds} takes={f.takes} of={f.label} stopped={isStopped(f.takes)} />
+            {f.putsOn && <span style={{ ...small, color: 'var(--cyan)' }}>PUTS ON {f.putsOn.name.toUpperCase()}</span>}
+            {f.spends && <span style={{ ...small, color: 'var(--cyan)' }}>SPENDS {spendsWords(f.spends)}</span>}
             {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '6px' }}>
-              {/* HEAL spends its own; anything else with uses has USE. */}
-              {worked.heals[f.id] ? <FeatureHeal f={f} worked={worked} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />
-                : use && use.max > 0 && (
+              {/* HEAL spends its own; anything else with uses, that spends another's or puts a condition on, has USE. */}
+              <FeatureUse f={f} worked={worked} pools={pools} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />
+              {worked.heals[f.id] ? <FeatureHeal f={f} worked={worked} pools={pools} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />
+                : use && use.max > 0 && !f.putsOn && (
                   <button type="button" className="utility-btn" aria-label={`Use ${f.label}`} disabled={!canUse || use.spent >= use.max} title={use.spent >= use.max ? 'None left' : 'Spend one use'}
                     onClick={() => { tick(`feature:${f.id}`, f.takes); onChoices!({ kind: 'use', feature: f.id, spent: use.spent + 1 }); }} style={{ fontSize: '0.6rem', padding: '1px 8px' }}>USE</button>
                 )}
+              <FeatureRolls f={f} worked={worked} pools={pools} can={canUse} onRoll={onRollGiven} then={() => tick(`feature:${f.id}`, f.takes)} />
             </span>
           </div>
           {f.text && <span style={{ ...small, letterSpacing: 0, fontSize: '0.62rem', whiteSpace: 'pre-wrap' }}><ReadWords text={f.text} /></span>}

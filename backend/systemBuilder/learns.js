@@ -13,7 +13,13 @@
 //     all: true,                         // instead of a count (9d4b3): THE WHOLE LIST, every spell on its lists within its levels
 //                                        //   known, nothing to pick, the next level's as its highest level rises
 //     always: true,                      // ALWAYS PREPARED (9d4b3): its spells ready without preparing, outside the slot's count
+//     with: { hit: '1d20 + @cha_mod + @prof', dc: '8 + @cha_mod + @prof', mod: '@cha_mod' }, // CAST WITH ITS OWN (2026-12-28): what the spells
+//                                        //   it gives roll to hit, are saved against and add (castMod.js), any of the three; unsaid, its class's
 //   }
+//
+// Or, instead of all but `with` (approved mockup docs/mockups/features-and-dice.html, part 4, 2026-12-28), spells by name:
+//   learns: { these: ['light', 'spark'] }     // THESE SPELLS: known, always ready, whoever's list they are on; nothing to pick
+//   learns: { more: ['spirit_hammer'] }       // MORE TO PICK FROM: teaches none itself, but its class's other features offer these too
 //
 // `classes` may name a subclass too (9d4b3): an option of a list set ITS OPTIONS HAVE SPELL LISTS (`spell_lists`, itemTypes.js
 // classesOf), as a spell's CLASSES may.
@@ -23,20 +29,47 @@
 //
 // A leaf: what the check and the sheet read, with nothing of choices.js loaded (it loads this).
 
+const { boxProblem } = require('./tierRolls');
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const LEARNS_KEYS = new Set(['count', 'classes', 'least', 'most', 'change', 'all', 'always']);
+const LEARNS_KEYS = new Set(['count', 'classes', 'least', 'most', 'change', 'all', 'always', 'these', 'more', 'with']);
+const WITH_KEYS = new Set(['hit', 'dc', 'mod']);
+/** The ways that name their spells. */
+const NAMED = { these: 'THESE SPELLS', more: 'MORE TO PICK FROM' };
+const ANY_NAME = { known: () => true, refused: () => '' };
 /** CHANGE AT LEVEL UP's words (9d4b2; the user, 2026-12-09: different for every class, the GM judging under ANY). */
 const CHANGES = ['any', 'none'];
-const LIMITS = { count: 20, level: 20, classes: 50 };
+const LIMITS = { count: 20, level: 20, classes: 50, named: 40, formula: 200 };
 
 /**
  * Problems with a feature's `learns`, pushed onto `problems`. `formula(text, where)` is the definition check's own, `classIds` the
- * game's classes (options of its lists with levels), `spells` whether the game has a type of spells to learn from.
+ * game's classes (options of its lists with levels), `spells` whether the game has a type of spells to learn from, `isSpell(id)` whether an
+ * item is one, `names` the system's names, for a HIT's dice.
  */
-const checkLearns = (learns, where, { formula, classIds, spells, problems }) => {
+const checkWith = (own, where, { formula, names, problems }) => {
+  if (!isPlainObject(own) || !Object.keys(own).length) { problems.push({ where, message: 'Its own HIT, DC or MODIFIER, or nothing' }); return; }
+  for (const k of Object.keys(own)) if (!WITH_KEYS.has(k)) problems.push({ where: `${where}, ${k}`, message: 'Not part of ITS OWN' });
+  for (const k of ['hit', 'dc', 'mod']) {
+    if (own[k] === undefined) continue;
+    if (typeof own[k] === 'string' && own[k].length > LIMITS.formula) problems.push({ where: `${where}, ${k}`, message: `At most ${LIMITS.formula} characters` });
+    else if (k !== 'hit') formula(own[k], `${where}, ${k}`);
+    else if (typeof own.hit !== 'string' || !own.hit.trim()) problems.push({ where: `${where}, hit`, message: 'Dice to hit, like 1d20 + @int_mod + @prof, or nothing' });
+    else { const problem = boxProblem(own.hit, names); if (problem) problems.push({ where: `${where}, hit`, message: problem }); }
+  }
+};
+const checkNamed = (learns, way, where, { isSpell, problems }) => {
+  for (const k of Object.keys(learns)) if (LEARNS_KEYS.has(k) && k !== way && !(k === 'with' && way === 'these')) problems.push({ where: `${where}, ${k}`, message: `Not with ${NAMED[way]}` });
+  const ids = learns[way];
+  if (!Array.isArray(ids) || !ids.length || ids.length > LIMITS.named) { problems.push({ where: `${where}, ${way}`, message: `1 to ${LIMITS.named} of this game's spells` }); return; }
+  for (const id of ids) if (!isSpell(id)) problems.push({ where: `${where}, ${way}`, message: `${typeof id === 'string' ? id : String(id)} is not one of this game's spells` });
+  if (new Set(ids).size !== ids.length) problems.push({ where: `${where}, ${way}`, message: 'A spell named twice' });
+};
+const checkLearns = (learns, where, { formula, classIds, spells, isSpell = () => true, names = ANY_NAME, problems }) => {
   if (!isPlainObject(learns)) { problems.push({ where, message: 'Must say how many spells it teaches' }); return; }
   for (const k of Object.keys(learns)) if (!LEARNS_KEYS.has(k)) problems.push({ where: `${where}, ${k}`, message: 'Not part of LEARNS SPELLS' });
   if (!spells) problems.push({ where, message: 'This game has no type of spells to learn from: set CAST FROM THE CASTING POOLS on one' });
+  const way = Object.keys(NAMED).find((k) => learns[k] !== undefined);
+  if (learns.with !== undefined && way !== 'more') checkWith(learns.with, `${where}, with`, { formula, names, problems });
+  if (way) { checkNamed(learns, way, where, { isSpell, problems }); return; }
   for (const k of ['all', 'always']) if (learns[k] !== undefined && learns[k] !== true) problems.push({ where: `${where}, ${k}`, message: 'true, or nothing' });
   if (learns.all === true) {
     for (const k of ['count', 'change']) if (learns[k] !== undefined) problems.push({ where: `${where}, ${k}`, message: 'Not with THE WHOLE LIST: there is nothing to pick' });
@@ -63,11 +96,16 @@ const checkLearns = (learns, where, { formula, classIds, spells, problems }) => 
 
 /**
  * A feature's LEARNS SPELLS as it reads, or null without one: { count, classes (none said: []), least, most (null: any), change
- * ('any' unsaid, 'none', or a number), all (THE WHOLE LIST: a count of none), always (ALWAYS PREPARED) }.
+ * ('any' unsaid, 'none', or a number), all (THE WHOLE LIST, or THESE SPELLS: a count of none), always (ALWAYS PREPARED) }, with, only where
+ * they are said, these or more (the ids named) and own (ITS OWN hit, dc and mod).
  */
 const learnsOf = (feature) => {
   const l = isPlainObject(feature) ? feature.learns : null;
   if (!isPlainObject(l)) return null;
+  const own = isPlainObject(l.with) ? { own: l.with } : {};
+  const none = { count: 0, classes: [], least: 0, most: null, change: 'none' };
+  if (Array.isArray(l.these)) return { ...none, all: true, always: true, these: l.these, ...own };
+  if (Array.isArray(l.more)) return { ...none, all: false, always: false, more: l.more };
   const all = l.all === true;
   if (!all && (!Number.isInteger(l.count) || l.count < 1)) return null;
   return {
@@ -78,6 +116,7 @@ const learnsOf = (feature) => {
     change: l.change === 'none' ? 'none' : Number.isInteger(l.change) && l.change >= 1 ? Math.min(l.change, LIMITS.count) : 'any',
     all,
     always: l.always === true,
+    ...own,
   };
 };
 

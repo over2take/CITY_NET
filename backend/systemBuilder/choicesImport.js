@@ -389,6 +389,7 @@ const readChoicesFile = (definition, listId, input) => {
       continue;
     }
 
+    if (uses && !clearing(uses) && feature.spends !== undefined) { skip(row.line, `${name}: it spends something else, set in the builder, so it has no uses of its own`); continue; }
     const parts = [];
     const set = (part, from, to, write) => { if (from !== to) { parts.push({ part, from, to }); write(to); } };
     if (levelled && level !== undefined) set('level', atOf(feature), level, (to) => { if (to > 1) feature.at = to; else delete feature.at; });
@@ -408,7 +409,7 @@ const readChoicesFile = (definition, listId, input) => {
     if (levelled && parts.some((p) => p.part === 'level')) option.features.sort((a, b) => atOf(a) - atOf(b));
     if (parts.length) changed.features.push({ line: row.line, option: option.label, feature: feature.label, parts });
     else unchanged += 1;
-    const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['choice', 'the list it opens'], ['resistances', 'its resistances'], ['pool', 'its casting pool'], ['learns', 'the spells it teaches']]
+    const keeps = [['modifiers', 'its modifiers'], ['rolls', 'the rolls it gives'], ['changes', 'the roll changes it allows'], ['choice', 'the list it opens'], ['first', 'being for their first only'], ['resistances', 'its resistances'], ['pool', 'its casting pool'], ['spends', 'what it spends'], ['puts_on', 'the condition it puts on'], ['learns', 'the spells it teaches']]
       .filter(([k]) => (Array.isArray(feature[k]) ? feature[k].length : feature[k] !== undefined)).map(([, words2]) => words2);
     if (keeps.length) notes.push({ line: row.line, message: `${option.label} · ${feature.label} keeps ${keeps.join(', ')}, set in the builder` });
   }

@@ -33,6 +33,8 @@
 //               rolls: ['rally'],                               // rolls of the system it gives
 //               changes: [{ roll: 'mind_save', change: 'advantage' }], // a change it lets one roll take
 //               choice: 'specialties', choice_count: 2,         // a list picked from when it unlocks, and how many (1)
+//               only: ['sniper', 'medic'],                       // only these of it (2026-12-28); none said is all
+//               first: true,                                     // a class's: only for their first class (2026-12-28)
 //               resistances: [{ kind: 'resist', type: 'poison' }],   // 8b3a: while it is unlocked (resistances.js)
 //               increase: { points: 2, most: 2, stats: 'abilities', cap: 20, instead: 'feats' } }, // 7d6a: points the player
 //                                                               // spreads on stats, at most `most` on one (all of them when
@@ -125,14 +127,18 @@ const { takesProblem, takesShown } = require('./actionKinds');
 const { WAYS } = require('./attackWays');
 const { restIdsOf } = require('./rests');
 const { healthLayout } = require('./core');
+const { takesTemp } = require('./health');
 const { partOn } = require('./parts');
 const { currenciesOf } = require('./currencies');
 const { checkItems, itemsOf, hasItems, itemsHeld, slotsOf, installsOf, workingItems, workingFeatures, itemsOwned, itemsShown } = require('./items');
 const { stepFieldsOf, stepFieldOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
 const { canHeal, healsOf, howOf, checkFeatureHealing } = require('./healing');
+const { putsOnOf, checkPutsOn, putsOnShown } = require('./putsOn');
+const { SLOT, checkSpends, slotOf, spendsOf, spendsShown } = require('./featureCost');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns } = require('./learns');
+const { diceKnown } = require('./castMod');
 const { damageTypesOf } = require('./damageTypes');
 const { checkCritical, checkNumber } = require('./criticals');
 const { checkSheetDefense } = require('./sheetDefense');
@@ -147,6 +153,7 @@ const CONDITIONS_KEY = '_conditions_applied';
 const CONDITION_VALUES_KEY = '_condition_values';
 /** Whether one condition's amount, counted `way`, changes a number more than another's: conditions don't stack (8a5e1). */
 const stronger = (way, a, b) => (way === 'add' ? Math.abs(a) > Math.abs(b)
+  : way === 'least' ? a > b
   : way === 'times' ? (a <= 0 ? Infinity : Math.abs(Math.log(a))) > (b <= 0 ? Infinity : Math.abs(Math.log(b))) : a < b);
 const { wornNamesOf, wornSumsOf, checkWornSums } = require('./wornSums');
 const { gaugesOf } = require('./gauges');
@@ -195,7 +202,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'spell_lists', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'changes', 'choice', 'choice_count', 'increase', 'resistances', 'learns', 'healing', 'takes']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'roll_free', 'changes', 'choice', 'choice_count', 'only', 'first', 'increase', 'resistances', 'learns', 'healing', 'takes', 'spends', 'puts_on']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -313,10 +320,13 @@ const checkChoices = (definition, problems) => {
   // For LEARNS SPELLS (9d4a): the game's classes, and whether it has a type of spells.
   const classIds = new Set(classesOf(definition).map((c) => c.id));
   const hasSpells = typesOf(definition).some((t) => CASTS.includes(t.cast));
+  const spellNamed = (id) => itemsOf(definition).some((i) => i.id === id && isSpell(definition, i));
+  const boxNames = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` };
   // The groups an INCREASE may name (7d6a): those with a stat in them.
   const statGroups = new Set(list(definition.stats).filter((g) => isPlainObject(g) && typeof g.id === 'string' && list(g.stats).some((s) => isPlainObject(s) && typeof s.id === 'string')).map((g) => g.id));
   const listSeen = new Set();
   const named = new Set();
+  const withUses = usesByIdOf(definition);
 
   const text = (value, where, max, { required = false } = {}) => {
     if (value === undefined) { if (required) problems.push({ where, message: 'Required' }); return; }
@@ -361,14 +371,14 @@ const checkChoices = (definition, problems) => {
   };
 
   /** A feature; an item's (7e2) counts while the item is worn, so it has no level, list or increase. */
-  const checkFeature = (feature, where, levelled, ownList, item = false) => {
+  const checkFeature = (feature, where, levelled, ownList, item = false, classed = false) => {
     keys(feature, FEATURE_KEYS, where, 'a feature');
     if (item) {
-      for (const k of ['at', 'choice', 'choice_count', 'increase', 'learns']) {
+      for (const k of ['at', 'choice', 'choice_count', 'only', 'first', 'increase', 'learns']) {
         if (feature[k] !== undefined) problems.push({ where: `${where}, ${k}`, message: 'An item\'s feature counts while it is worn: no level, list or increase' });
       }
     }
-    const f = item ? { ...feature, at: undefined, choice: undefined, choice_count: undefined, increase: undefined } : feature;
+    const f = item ? { ...feature, at: undefined, choice: undefined, choice_count: undefined, only: undefined, first: undefined, increase: undefined } : feature;
     id(f.id, where, named, 'Another option or feature');
     text(f.label, `${where}, label`, LIMITS.label, { required: true });
     text(f.text, `${where}, text`, LIMITS.description);
@@ -417,15 +427,18 @@ const checkChoices = (definition, problems) => {
         }
       }
     }
+    // What using it SPENDS, where that isn't its own uses (featureCost.js).
+    if (f.spends !== undefined) checkSpends(f, `${where}, spends`, problems, { keys, withUses });
     // What doing it TAKES of a turn (actionKinds.js).
     const taking = takesProblem(definition, f.takes);
     if (taking) problems.push({ where: `${where}, takes`, message: taking });
-    // HEALING (2026-12-15, featureHealing.js): its dice, or its uses as points, and who it heals.
-    if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
+    // What it PUTS ON (putsOn.js), then HEALING (2026-12-15, featureHealing.js): its dice, or its uses as points, and who it heals.
+    if (f.puts_on !== undefined) checkPutsOn(f.puts_on, `${where}, puts on`, problems, { keys, conditions: new Set(conditionsOf(definition).map((c) => c.id)) });
+    if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), temp: takesTemp(isPlainObject(definition.core) ? definition.core.health : null), names: { known: (n) => namesOf(definition).has(n) || (n === SLOT && slotOf(f) !== null), refused: (n) => `@${n}: no stat or formula is called that` } });
     // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
-    if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems, names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
+    if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems, names: boxNames });
     // LEARNS SPELLS (9d4a, learns.js): how many, from whose lists, between which levels.
-    if (f.learns !== undefined) checkLearns(f.learns, `${where}, learns`, { formula, classIds, spells: hasSpells, problems });
+    if (f.learns !== undefined) checkLearns(f.learns, `${where}, learns`, { formula, classIds, spells: hasSpells, isSpell: spellNamed, names: boxNames, problems });
     if (f.rolls !== undefined) {
       if (!Array.isArray(f.rolls)) problems.push({ where: `${where}, rolls`, message: 'Must be a list of rolls' });
       else {
@@ -435,6 +448,8 @@ const checkChoices = (definition, problems) => {
         }
       }
     }
+    // A roll it gives costing nothing to press (givenRoll.js).
+    if (f.roll_free !== undefined && (f.roll_free !== true || !list(f.rolls).length)) problems.push({ where: `${where}, roll_free`, message: 'true, on a feature that gives rolls, or nothing' });
     if (f.changes !== undefined) {
       if (!Array.isArray(f.changes)) problems.push({ where: `${where}, changes`, message: 'Must be a list of a roll and its change' });
       else {
@@ -476,6 +491,23 @@ const checkChoices = (definition, problems) => {
     if (f.choice_count !== undefined) {
       if (f.choice === undefined) problems.push({ where: `${where}, choice_count`, message: 'Only a feature that opens a list says how many' });
       else if (!Number.isInteger(f.choice_count) || f.choice_count < 1 || f.choice_count > LIMITS.opens) problems.push({ where: `${where}, choice_count`, message: `A number from 1 to ${LIMITS.opens}` });
+    }
+    // ONLY these of the list it opens (2026-12-28): a class's few skills of all of them.
+    if (f.only !== undefined) {
+      const at = `${where}, only`;
+      const opens = choicesOf(definition).find((c) => c.id === f.choice);
+      if (f.choice === undefined) problems.push({ where: at, message: 'Only a feature that opens a list says which of it' });
+      else if (!Array.isArray(f.only) || !f.only.length || f.only.length > LIMITS.options) problems.push({ where: at, message: `1 to ${LIMITS.options} of the list's options` });
+      else if (new Set(f.only).size !== f.only.length) problems.push({ where: at, message: 'An option named twice' });
+      else if (opens) {
+        const ids = new Set(optionsOf(opens).map((o) => o.id));
+        for (const x of f.only) if (!ids.has(x)) problems.push({ where: at, message: `${x} is not one of the ${opens.many || opens.id}` });
+      }
+    }
+    // ONLY FOR THEIR FIRST CLASS (2026-12-28).
+    if (f.first !== undefined) {
+      if (f.first !== true) problems.push({ where: `${where}, first`, message: 'true, or nothing' });
+      else if (!classed) problems.push({ where: `${where}, first`, message: 'Only a feature of a class, an option of a levelled list, is for their first one only' });
     }
   };
 
@@ -555,7 +587,7 @@ const checkChoices = (definition, problems) => {
       o.features.slice(0, LIMITS.features).forEach((f, k) => {
         const fw = isPlainObject(f) && typeof f.id === 'string' && NAME.test(f.id) ? `${at}, feature ${f.id}` : `${at}, feature ${k + 1}`;
         if (!isPlainObject(f)) { problems.push({ where: fw, message: 'Must be a feature' }); return; }
-        checkFeature(f, fw, byLevel.has(c.id), c.id);
+        checkFeature(f, fw, byLevel.has(c.id), c.id, false, c.levelled === true);
       });
     });
   });
@@ -619,7 +651,7 @@ const checkChoices = (definition, problems) => {
     // An install's limit, and what it costs against (7e4).
     formula, targets, onToken: tokenMaxFieldOf(definition),
     // An item's dice read the sheet's names, and a COUNT is refilled by a rest (8a1).
-    boxNames: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` }, restIds: new Set(restIdsOf(definition)),
+    boxNames: { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n}: no stat or formula is called that` }, restIds: new Set(restIdsOf(definition)),
   });
   // Encumbrance (8a5a): what it counts, CAN CARRY, its bands, and an install's WEIGHS.
   checkEncumbrance(definition, problems, { text, keys, formula, targets });
@@ -665,6 +697,8 @@ const capOf = (c) => (c.again === true || c.picks === 'any' ? Infinity : Number.
 
 /** How a list is picked: on its own when it says nothing. */
 const pickedOf = (c) => (PICKED.includes(c.picked) ? c.picked : 'own');
+/** Whether a feature opening list `c` offers `option` (2026-12-28): those it says with ONLY, or the whole list. */
+const opensTo = (feature, c, option) => !(feature && feature.choice === c.id && Array.isArray(feature.only) && feature.only.length) || feature.only.includes(option.id);
 /** How many picks a feature opening a list gives: 1 when it says nothing. */
 const openCountOf = (f) => (Number.isInteger(f.choice_count) && f.choice_count >= 1 ? Math.min(f.choice_count, LIMITS.opens) : 1);
 
@@ -698,7 +732,8 @@ const openingsOf = (definition, picks, data = null) => {
  * what it allows (those past it aren't kept); one picked under a feature counts while that feature is
  * unlocked by a pick that counts, and has room, worked out down the lists until nothing more
  * changes. Picks that don't count are kept for when they do: a list switched to THROUGH FEATURES
- * keeps its own, a list switched back keeps those picked under features.
+ * keeps its own, a list switched back keeps those picked under features. `later` a class taken after their first, in the order
+ * they were taken (2026-12-28), which has none of what is ONLY FOR THEIR FIRST.
  */
 const heldOf = (definition, data) => {
   const stored = isPlainObject(data) && isPlainObject(data[PICKS_KEY]) ? data[PICKS_KEY] : {};
@@ -738,6 +773,8 @@ const heldOf = (definition, data) => {
       held.push({ list: c, option: options.get(id), level, from, active: counts, ...(locked ? { locked } : {}), ...(roll === null ? {} : { roll }), ...(bought === null ? {} : { bought }) });
     }
   }
+  // Before anything unlocks: the first of a levelled list's own picks is their first class.
+  for (const c of levelledOf(definition)) held.filter((p) => p.list === c && !p.from).slice(1).forEach((p) => { p.later = true; });
   // What everyone has: the options whose requirement is met on the sheet as typed and the levels so
   // far (never what picks add, which would read back into this), at the character's total level.
   const ownLevel = targetsOf(definition).has('level');
@@ -795,7 +832,7 @@ const heldOf = (definition, data) => {
  * numbers, uses, rests and rolls read.
  */
 const picksOf = (definition, data) => heldOf(definition, data).filter((p) => p.active)
-  .map(({ list: c, option, level, from }) => ({ list: c, option, level, from }));
+  .map(({ list: c, option, level, from, later }) => ({ list: c, option, level, from, ...(later ? { later } : {}) }));
 
 /**
  * A feature's INCREASE as it reads (7d6b): its points, the most on one stat (all of them when unsaid), the ids of the
@@ -842,8 +879,15 @@ const levelsOf = (definition, picks) => {
 
 /** The features `picks` have unlocked: [{ feature, option, list }], each pick's in its order. */
 const unlockedOf = (picks) => picks.flatMap((p) => list(p.option.features)
-  .filter((f) => isPlainObject(f) && typeof f.id === 'string' && (p.level === null || (Number.isInteger(f.at) ? f.at : 1) <= p.level))
+  .filter((f) => isPlainObject(f) && typeof f.id === 'string' && !(f.first === true && p.later) && (p.level === null || (Number.isInteger(f.at) ? f.at : 1) <= p.level))
   .map((feature) => ({ feature, option: p.option, list: p.list })));
+
+/** The pick a pick came by: the one whose feature opened its list, up to one picked on its own. A subclass's is its class. */
+const rootOf = (picks, p) => {
+  let at = p;
+  for (let n = 0; at && at.from && n < LIMITS.lists; n += 1) { const { from } = at; at = picks.find((q) => list(q.option.features).some((f) => f && f.id === from)); }
+  return at;
+};
 
 /** What has(name) reads for `picks`: has:<id> for each option held and each feature it has unlocked. */
 function ownedBy(picks) {
@@ -1133,9 +1177,15 @@ const usesOf = (definition, data) => {
   });
 };
 
-/** Each unlocked feature, and each working item's, that heals (2026-12-15; featureHealing.js). */
-const healingFeaturesOf = (definition, data) => [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)].map(({ feature }) => feature)
-  .filter((f) => isPlainObject(f.healing));
+/** Each unlocked feature, and each working item's. */
+const featuresHad = (definition, data) => [...unlockedOf(picksOf(definition, data)), ...workingFeatures(definition, data)].map(({ feature }) => feature);
+
+/** Those that heal (2026-12-15; featureHealing.js). */
+const healingFeaturesOf = (definition, data) => featuresHad(definition, data).filter((f) => isPlainObject(f.healing));
+
+/** Every feature with uses, of the lists' options and the items, by id. */
+const usesByIdOf = (definition) => new Map([...choicesOf(definition).flatMap((c) => optionsOf(c)), ...itemsOf(definition)]
+  .flatMap((o) => list(o.features)).filter((f) => isPlainObject(f) && typeof f.id === 'string' && isPlainObject(f.uses)).map((f) => [f.id, f]));
 
 /**
  * Each unlocked feature's, and each working item's, casting pool (9d1a, castingPools.js): its slots or points worked out on
@@ -1151,11 +1201,9 @@ const poolsOf = (definition, data) => {
   const read = readerOn(definition, data);
   const worked = ({ feature, option }) => ({ ...poolWorked(feature, stored, read),
     ...(option ? { class: option.id, class_name: typeof option.label === 'string' && option.label.trim() ? option.label.trim() : option.id } : {}) });
-  // A subclass's pool is its class's: the pick whose feature opened it, up to one picked on its own.
-  const rootOf = (p) => { let at = p; for (let n = 0; at && at.from && n < LIMITS.lists; n += 1) { const { from } = at; at = picks.find((q) => list(q.option.features).some((f) => f && f.id === from)); } return at; };
   return joinPools(sharedRuleOf(definition), [
     ...picks.flatMap((p) => unlockedOf([p]).filter(has).map((u) => {
-      const root = rootOf(p);
+      const root = rootOf(picks, p);
       const own = !!root && root.level !== null && root.level !== undefined;
       return { pool: worked(u), root: own ? root.option.id : null, level: own ? root.level : null, shares: u.feature.pool.shares };
     })),
@@ -1194,7 +1242,7 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
   return {
     ...(kits.length ? { kitsUnmet: kits.filter((k) => !meets(definition, data, k, read)).map((k) => k.id) } : {}),
     picks: held.map((p) => ({ list: p.list.id, option: p.option.id, ...(p.level === null ? {} : { level: p.level }),
-      ...(p.from ? { from: p.from } : {}), ...(p.active ? {} : { waiting: true }), ...(p.locked ? { locked: true } : {}), ...(p.roll === undefined ? {} : { roll: p.roll }),
+      ...(p.from ? { from: p.from } : {}), ...(p.later ? { later: true } : {}), ...(p.active ? {} : { waiting: true }), ...(p.locked ? { locked: true } : {}), ...(p.roll === undefined ? {} : { roll: p.roll }),
       ...(p.bought === undefined ? {} : { bought: p.bought }) })),
     // 7a5a: each unlocked feature opening a list picked through features, and how many it gives and has.
     opens: openingsOf(definition, picks, data).map((o) => ({ feature: o.feature.id, list: o.list.id, count: o.count, used: o.used, ...(o.instead ? { instead: true } : {}) })),
@@ -1213,8 +1261,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     ...(() => { const turn = require('./thisTurn').turnMaxes(definition, data); return Object.keys(turn).length ? { turn } : {}; })(),
     // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
     ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
-    // Each feature they have that TAKES a kind of action, with uses or not, for the ACTIONS tab.
-    ...(() => { const acts = [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature).filter((f) => takesShown(definition, f.takes).takes); return acts.length ? { acts: acts.map((f) => f.id) } : {}; })(),
+    // Each feature they have that TAKES a kind of action, with uses or not, spends another's, puts a condition on or gives a roll, for the ACTIONS tab.
+    ...(() => { const acts = [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature).filter((f) => spendsOf(f) || putsOnOf(f) || list(f.rolls).length || takesShown(definition, f.takes).takes); return acts.length ? { acts: acts.map((f) => f.id) } : {}; })(),
     // 9d1a: the casting pools the character has, only when they have any.
     // Each with its SPELL HIT worked out for the CASTING band (9d6e3b; loaded here, as it loads this).
     ...(pools.length ? { pools: require('./gearRolls').poolsShown(definition, data, pools) } : {}),
@@ -1289,7 +1337,9 @@ const featuresShownBy = (definition) => {
   const restName = new Map(list(Object.entries(isPlainObject(definition.rests) ? definition.rests : {}).map(([id, r]) => ({ id, ...r }))).map((r) => [r.id, r.name]));
   const STANDARD_REST = { short_rest: 'Short rest', long_rest: 'Long rest', end_of_scene: 'End of scene', end_of_session: 'End of session' };
   const lists = choicesOf(definition);
-  return (features, { levelled = false } = {}) => list(features).filter((f) => isPlainObject(f) && typeof f.id === 'string').map((f) => ({
+  const withUses = usesByIdOf(definition);
+  const useName = (id) => { const f = withUses.get(id); return f ? f.label || f.id : null; };
+  return (features, { levelled = false, one = null } = {}) => list(features).filter((f) => isPlainObject(f) && typeof f.id === 'string').map((f) => ({
     id: f.id, label: f.label || f.id,
     ...(typeof f.text === 'string' && f.text.trim() ? { text: f.text } : {}),
     ...(levelled ? { at: Number.isInteger(f.at) && f.at >= 1 ? f.at : 1 } : {}),
@@ -1297,17 +1347,20 @@ const featuresShownBy = (definition) => {
     ...(typeof f.improvement === 'string' ? { improvement: f.improvement } : {}),
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
     ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
-    ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing) } } : {}),
+    ...spendsShown(f, useName),
+    ...putsOnShown(definition, f),
+    ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing), ...(f.healing.temp === true ? { temp: true } : {}) } } : {}),
     // A casting pool (2026-12-17): CASTING is on ACTIONS, so a game with one has the tab.
     ...(isPlainObject(f.pool) ? { pool: true } : {}),
     ...takesShown(definition, f.takes),
-    ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)) } : {}),
+    ...(Array.isArray(f.rolls) && f.rolls.length ? { rolls: f.rolls.map((id) => (rolls.get(id) ? rolls.get(id).label || id : id)), rollIds: f.rolls, ...(f.roll_free === true ? { rollFree: true } : {}) } : {}),
     ...(list(f.changes).length ? { changes: list(f.changes).map((ch) => {
       const roll = rolls.get(ch.roll);
       const change = roll ? list(roll.changes).find((x) => x.id === ch.change) : null;
       return `${(change && change.label) || ch.change} on ${(roll && roll.label) || ch.roll}`;
     }) } : {}),
-    ...(typeof f.choice === 'string' && lists.some((l) => l.id === f.choice) ? { opens: f.choice, opensCount: openCountOf(f) } : {}),
+    ...(typeof f.choice === 'string' && lists.some((l) => l.id === f.choice) ? { opens: f.choice, opensCount: openCountOf(f), ...(list(f.only).length ? { opensOnly: f.only } : {}) } : {}),
+    ...(f.first === true && one ? { first: one } : {}),
     // An INCREASE (7d6b): its points, the most on one, the stats it may raise by name, and where they stop.
     ...(increaseOf(definition, f) ? { increase: increaseShown(increaseOf(definition, f), names, new Map(rankedStatsOf(definition).map(({ stat, ranks }) => [stat.id, ranks]))) } : {}),
   }));
@@ -1335,7 +1388,7 @@ const choicesShown = (definition) => {
       ...(typeof o.description === 'string' && o.description.trim() ? { description: o.description } : {}),
       ...(typeof o.requires === 'string' && o.requires.trim() ? { needs: needsText(definition, o.requires) } : {}),
       ...(giftsShown(definition, o) ? { gives: giftsShown(definition, o) } : {}),
-      features: featuresShown(o.features, { levelled: byLevel.has(c.id) }),
+      features: featuresShown(o.features, { levelled: byLevel.has(c.id), one: c.one || c.id }),
     })),
   }));
 };
@@ -1349,7 +1402,7 @@ const itemsRenderedOf = (definition) => {
   const installs = installsOf(definition);
   const items = itemsOf(definition);
   if (!slots.length && !items.length && !installs.length && !ownTypes(definition)) return null;
-  const boxNames = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}` };
+  const boxNames = { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n}` };
   const featuresShown = featuresShownBy(definition);
   const names = namesOf(definition);
   // A HIT kept but not used, its OWN HIT off (9d6e3a), isn't shown as if it were: the class's is worked out on each character.
@@ -1388,8 +1441,8 @@ const itemsRenderedOf = (definition) => {
 };
 
 module.exports = {
-  LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, lastingData, roomOf, resistanceSourcesOf, resistancesOf,
+  LIMITS, PICKED, PLAYERS, opensTo, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, lastingData, roomOf, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
-  capOf, valueOn, readerOn, meets, namesOf, needsText, usesOf, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
+  capOf, valueOn, readerOn, rootOf, meets, namesOf, needsText, usesOf, featuresHad, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
   MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,
 };

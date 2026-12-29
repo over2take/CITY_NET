@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { healReady, healSends, healedWords, healsOf, healthSaid, spentUp, withPick, wouldBe, type HealPerson, type HealPicks, type RollHeal } from '../sheets/healTo';
+import { healReady, healSends, healedWords, healsOf, healthSaid, onlyPutsOn, sendWords, spentUp, withPick, wouldBe, type HealPerson, type HealPicks, type RollHeal } from '../sheets/healTo';
 import type { SendTarget } from '../sheets/sendTo';
 import { useHealTo } from '../hooks/useHealTo';
 import type { SendSocketRef } from '../hooks/useSendTo';
@@ -37,7 +37,9 @@ export function HealTo({ heal, targets, socketRef, gm, open, onOpen, onClose }: 
   };
   const one = heal.how === 'one' && !gm;
   const split = heal.how === 'split';
-  const heading = `HEAL WITH ${heal.what.toUpperCase()} (${heal.total})`;
+  // Temporary health, or a condition to put on (2026-12-28), sent the same way in words of its own.
+  const words = sendWords(heal);
+  const { heading } = words;
   const row = (p: HealPerson) => {
     const picked = picks[p.locationId] !== undefined;
     return (
@@ -55,7 +57,7 @@ export function HealTo({ heal, targets, socketRef, gm, open, onOpen, onClose }: 
         </span>
         {(p.healed || picked) && (
           <span data-testid="heal-would" style={{ gridColumn: '2 / 4', fontSize: '0.6rem', ...(p.healed ? { color: 'var(--cyan)' } : { opacity: 0.85 }) }}>
-            {p.healed ? 'HEALED' : wouldBe(heal, p, picks[p.locationId])}
+            {p.healed ? words.done : wouldBe(heal, p, picks[p.locationId])}
           </span>
         )}
       </div>
@@ -67,8 +69,8 @@ export function HealTo({ heal, targets, socketRef, gm, open, onOpen, onClose }: 
     <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginTop: '4px' }}>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
         {!done && (
-          <button type="button" className="utility-btn" aria-expanded={open} aria-label={`Heal with ${heal.what}`} onClick={open ? close : onOpen} style={small}>
-            HEAL {open ? '▴' : '▾'}
+          <button type="button" className="utility-btn" aria-expanded={open} aria-label={onlyPutsOn(heal) ? `Put ${heal.putsOn} on, from ${heal.what}` : `${heal.temp ? 'Give' : 'Heal with'} ${heal.what}`} onClick={open ? close : onOpen} style={small}>
+            {words.button} {open ? '▴' : '▾'}
           </button>
         )}
         {split && went && <span data-testid="heal-left" style={{ fontSize: '0.6rem', letterSpacing: '1px', opacity: 0.85 }}>{heal.left} OF {heal.total} LEFT</span>}
@@ -79,14 +81,14 @@ export function HealTo({ heal, targets, socketRef, gm, open, onOpen, onClose }: 
           style={{ border: '1px solid var(--cyan)', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '5px', color: 'var(--green)',
             background: 'color-mix(in srgb, var(--cyan) 5%, var(--panel-bg))', textShadow: 'none' }}>
           <span style={{ fontSize: '0.65rem', letterSpacing: '1px' }}>{heading}</span>
-          <span style={{ fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.8 }}>{healsOf(heal.how).said}{gm && heal.how === 'one' ? ' · THE GM MAY PICK MORE' : ''}</span>
-          {people && people.length === 0 && <span style={{ fontSize: '0.6rem', opacity: 0.8 }}>Nobody here to heal.</span>}
+          <span style={{ fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.8 }}>{onlyPutsOn(heal) ? 'ON EACH PICKED' : heal.temp ? healsOf(heal.how).label : healsOf(heal.how).said}{gm && heal.how === 'one' ? ' · THE GM MAY PICK MORE' : ''}</span>
+          {people && people.length === 0 && <span style={{ fontSize: '0.6rem', opacity: 0.8 }}>{words.none}</span>}
           {(people ?? []).map(row)}
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: '2px' }}>
             <span role="status" aria-label="Who and how much" style={{ fontSize: '0.6rem', ...(ready.over ? { color: 'var(--warning)' } : { opacity: 0.8 }) }}>{ready.said}</span>
             <span style={{ display: 'flex', gap: '6px' }}>
               <button type="button" className="utility-btn" onClick={close} disabled={busy} style={{ ...small, opacity: 0.75 }}>CANCEL</button>
-              <button type="button" className="utility-btn" onClick={go} disabled={busy || !ready.ok || !to.length} style={small}>HEAL</button>
+              <button type="button" className="utility-btn" onClick={go} disabled={busy || !ready.ok || !to.length} style={small}>{words.button}</button>
             </span>
           </div>
           {said && <span role="alert" style={{ color: 'var(--warning)', fontSize: '0.6rem' }}>{said}</span>}

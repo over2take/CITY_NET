@@ -66,14 +66,14 @@ const modifierOf = (def, statId) => {
 };
 
 /**
- * What the roll's formula text reads for this field: @this and the rest named above, then the
+ * What the roll's formula text reads for this field: @this and the rest named above, @slot where a slot paid for it (givenRoll.js), then the
  * sheet. Values the sheet stores are numbers or nothing; anything else reads as 0.
  */
-const fieldsFor = (def, data, fieldId) => {
+const fieldsFor = (def, data, fieldId, slot) => {
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
   const mod = (id) => { const m = id ? modifierOf(def, id) : null; return m ? num(data[m]) : 0; };
   const tie = typeof fieldId === 'string' ? statOf(def, fieldId)?.tie : undefined;
-  const own = { this: num(data[fieldId]), this_mod: mod(fieldId), tie: tie ? num(data[tie]) : 0, tie_mod: mod(tie) };
+  const own = { this: num(data[fieldId]), this_mod: mod(fieldId), tie: tie ? num(data[tie]) : 0, tie_mod: mod(tie), ...(slot === undefined ? {} : { slot }) };
   const has = (o, name) => Object.prototype.hasOwnProperty.call(o, name);
   return (name) => (has(own, name) ? own[name] : num(has(data, name) ? data[name] : 0));
 };
@@ -287,7 +287,7 @@ const hiddenAt = (seen, roll) => (seen === 'shown' ? null : {
 /** Said on the GM's line when players were kept from some of it (6c4h). */
 const HIDDEN = ' · HIDDEN FROM PLAYERS';
 
-const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [], terms: more = [] }) => {
+const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [], terms: more = [], slot }) => {
   if (!isPlainObject(definition) || (!given && typeof fieldId !== 'string')) return { ok: false, error: 'Nothing to roll' };
   const options = given ? [given] : rollsFor(definition, fieldId);
   const roll = given ?? (rollId === undefined || rollId === null ? options[0] : options.find((r) => r.id === rollId));
@@ -309,7 +309,7 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
 
   const symbols = symbolsOf(definition);
   const reads = effectiveData(definition, data);
-  const result = makeRoll(roll, valueOf(definition, fieldsFor(definition, reads, fieldId), reads), rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols });
+  const result = makeRoll(roll, valueOf(definition, fieldsFor(definition, reads, fieldId, slot), reads), rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols });
   const label = roll.label || roll.id;
   const what = typeof fieldId === 'string' ? (statOf(definition, fieldId)?.label || formulaOf(definition, fieldId)?.label || fieldId) : null;
   const read = { ...result, read: roll.read ?? 'sum' };

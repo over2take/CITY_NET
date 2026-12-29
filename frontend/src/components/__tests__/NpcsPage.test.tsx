@@ -438,7 +438,7 @@ describe('STAT BLOCK (4b4d)', () => {
 });
 
 describe('the "?"', () => {
-  it('sits beside a tier\'s HP, defense and the level to try it at', async () => {
+  it('sits beside a tier\'s HP, defense, what it brings and resists, and the level to try it at', async () => {
   const seen = new Set<string | null>();
   const look = () => screen.queryAllByRole('note').forEach((n) => seen.add(n.getAttribute('aria-label')));
   const allSeen = (page: string, count: number) => {
@@ -451,6 +451,6 @@ describe('the "?"', () => {
     for (const name of ['HP', 'Defense']) expect(settings().getByRole('textbox', { name }), name).toBeTruthy();
     expect(settings().getByRole('spinbutton', { name: 'Level' })).toBeTruthy();
     look();
-    allSeen('npcs', 3);
+    allSeen('npcs', 5);
   });
 });

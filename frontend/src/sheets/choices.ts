@@ -21,6 +21,7 @@ import { allStats, formulaList, statGroups } from './statsRules';
 import { healthLayout } from './setup';
 import { restList } from './rests';
 import { rollList } from './rolls';
+import { findWords, textHasEvery } from './findWords';
 
 /** backend choices.js LIMITS, held equal by a test. */
 export const LIMITS = { lists: 40, options: 100, features: 40, modifiers: 10, rolls: 10, level: 30, picks: 100, label: 40, description: 1000, opens: 10, dieLeast: 2, dieMost: 100, tableDice: 4, increase: 10, cap: 9999 } as const;
@@ -58,20 +59,26 @@ export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | '
 export interface Modifier { target: string; amount: string; how?: 'least'; cap?: number }
 export interface Uses { count: string; refill?: string }
 export interface RollChange { roll: string; change: string }
+/** What using a feature spends where that isn't its own uses: another feature's, so many (1 when it doesn't say), or a slot of this level or higher. */
+export type Spends = { feature: string; count?: number } | { slot: number };
 /** What a feature heals with (2026-12-15; backend featureHealing.js): dice, or its uses one for one; and who. */
-export interface Healing { dice?: string; points?: true; how?: 'each' | 'split' }
+export interface Healing { dice?: string; points?: true; how?: 'each' | 'split' | 'self'; /** As temporary health (2026-12-28). */ temp?: true }
+/** A condition a feature puts on (2026-12-28; backend putsOn.js): on themselves, or on who they pick. */
+export interface PutsOn { condition: string; who?: 'picked' }
 /**
  * An INCREASE (7d6a; backend choices.js): points the player spreads on stats, at most `most` on one
  * (all the points when absent), from one group of stats (all when absent), none past `cap` (no cap).
  */
 export interface Increase { points: number; most?: number; stats?: string; cap?: number; /** OR A FEAT INSTEAD (7d6c): a list picked through features. */ instead?: string }
-export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; changes?: RollChange[]; choice?: string; choice_count?: number; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
+export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; /** Rolling one spends nothing (2026-12-28, backend givenRoll.js). */ roll_free?: true; changes?: RollChange[]; choice?: string; choice_count?: number; /** ONLY these of the list it opens (2026-12-28); every one when it says nothing. */ only?: string[]; /** ONLY FOR THEIR FIRST CLASS (2026-12-28). */ first?: true; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
   /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool;
   /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells;
   /** HEALS (2026-12-15). */ healing?: Healing;
+  /** SPENDS another's uses, or a slot (2026-12-28; backend featureCost.js), in place of uses of its own. */ spends?: Spends;
+  /** PUTS ON a condition (2026-12-28). */ puts_on?: PutsOn;
   /** What doing it TAKES of a turn (sheets/actionKinds.ts). */ takes?: Takes }
 /** A change to a feature: `uses: null`, `choice: null`, `increase: null`, `pool: null` and `learns: null` take them away. */
-export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing'>> & { healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
+export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing' | 'spends' | 'puts_on' | 'first'>> & { first?: true | null; spends?: Spends | null; puts_on?: PutsOn | null; healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -249,6 +256,9 @@ export const withList = (def: Definition, id: string, patch: ListPatch): Definit
   if (next.picked === 'everyone') delete next.levelled;
   // A list without levels has no dice (R1b): turning LEVELLED off takes its options' with it.
   if (next.levelled !== true && next.options.some((o) => o.die !== undefined)) next.options = next.options.map((o) => { const copy = { ...o }; delete copy.die; return copy; });
+  // Nor a first one: what was ONLY FOR THEIR FIRST CLASS is given as any feature is (2026-12-28).
+  if (next.levelled !== true) next.options = next.options.map((o) => (Array.isArray(o.features) && o.features.some((f) => isObject(f) && f.first !== undefined)
+    ? { ...o, features: o.features.map((f) => { if (!isObject(f)) return f; const copy = { ...f }; delete copy.first; return copy; }) } : o));
   return next;
 }));
 
@@ -300,6 +310,17 @@ export const withOption = (def: Definition, listId: string, optionId: string, pa
 export const withoutOption = (def: Definition, listId: string, optionId: string): Definition => withLists(def, choiceLists(def)
   .map((c) => (c.id !== listId ? c : { ...c, options: c.options.filter((o) => o.id !== optionId) })));
 
+/** How many + OPTION lists at once. */
+export const OPTIONS_SHOWN = 12;
+/** The options ONLY names, as the list calls them; one gone from it by its id. */
+export const onlyNamed = (list: ChoiceList, only: string[] = []): { id: string; label: string }[] => only.map((id) => ({ id, label: list.options.find((o) => o.id === id)?.label || id }));
+/** What + OPTION offers: those FIND leaves that aren't named yet, the first few, and how many more there are. */
+export const optionsToName = (list: ChoiceList, only: string[] = [], find = ''): { shown: { id: string; label: string }[]; more: number } => {
+  const words = findWords(find);
+  const left = list.options.filter((o) => !only.includes(o.id) && textHasEvery((o.label || o.id).toLowerCase(), words)).map((o) => ({ id: o.id, label: o.label || o.id }));
+  return { shown: left.slice(0, OPTIONS_SHOWN), more: Math.max(0, left.length - OPTIONS_SHOWN) };
+};
+
 /** An option's features, those well formed enough to show. */
 export const featureList = (o: ChoiceOption): Feature[] => (Array.isArray(o.features) ? o.features : [])
   .filter((f): f is Obj => isObject(f) && typeof f.id === 'string')
@@ -308,14 +329,25 @@ export const featureList = (o: ChoiceOption): Feature[] => (Array.isArray(o.feat
 /** The level a feature unlocks at: 1 when it says none, as the server reads it. */
 export const levelOf = (f: Feature): number => (Number.isInteger(f.at) && (f.at as number) >= 1 ? f.at as number : 1);
 
+/** Every feature with uses, by whose it is, for SPENDS: a list's options' and the items', never `but`. */
+export const featuresWithUses = (def: Definition, but: string): { id: string; label: string; of: string }[] => [
+  ...choiceLists(def).flatMap((c) => c.options.map((o) => ({ of: o.label, features: featureList(o) }))),
+  ...(isObject(def.items) && Array.isArray(def.items.list) ? def.items.list as unknown[] : []).filter(isObject).map((i) => ({ of: text(i.label), features: featureList(i as unknown as ChoiceOption) })),
+].flatMap(({ of, features }) => features.filter((f) => f.uses && f.id !== but).map((f) => ({ id: f.id, label: f.label.trim() || f.id, of })));
+/** Whether any class or item gives slots to spend: a casting pool BY SPELL LEVEL or of ONE LEVEL. */
+export const givesSlots = (def: Definition): boolean => [...choiceLists(def).flatMap((c) => c.options), ...(isObject(def.items) && Array.isArray(def.items.list) ? def.items.list as unknown[] : []).filter(isObject) as unknown as ChoiceOption[]]
+  .some((o) => featureList(o).some((f) => f.pool && f.pool.shape !== 'points'));
+
 /** What a feature does, in the order the page lists them; none is words only. */
-export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'healing' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
+export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'spends' | 'putsOn' | 'healing' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
 export const kindsOf = (f: Feature): FeatureKind[] => {
   const kinds: FeatureKind[] = [];
   if (f.modifiers?.length) kinds.push('modifier');
   if (f.resistances?.length) kinds.push('resistance');
   if (f.increase) kinds.push('increase');
   if (f.uses) kinds.push('uses');
+  if (f.spends) kinds.push('spends');
+  if (f.puts_on) kinds.push('putsOn');
   if (f.healing) kinds.push('healing');
   if (f.pool) kinds.push('pool');
   if (f.learns) kinds.push('learns');
@@ -361,6 +393,10 @@ export const withFeature = (def: Definition, listId: string, optionId: string, f
 /** A feature with a change, kept as withFeature says; `levelled` where it unlocks by level. An item's (7e2b) never does. */
 export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean): Feature => {
     const next = { ...f, ...patch } as Feature & { uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null; healing?: Healing | null };
+    // Uses of its own, or another's: the one just asked for.
+    if (next.spends && next.uses) { if (patch.uses) delete next.spends; else delete next.uses; }
+    if (!next.spends) delete next.spends;
+    if (!next.puts_on) delete next.puts_on;
     if (typeof next.text === 'string' && !next.text.trim()) delete next.text;
     if (!levelled || !(Number.isInteger(next.at) && (next.at as number) > 1)) delete next.at;
     else next.at = Math.min(next.at as number, LIMITS.level);
@@ -370,9 +406,14 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     if (next.takes === undefined) delete next.takes;
     if (!next.healing) delete next.healing;
     // Its uses were the healing, and it has none now: dice again, to write.
-    else if (next.healing.points && !next.uses) next.healing = { dice: '', ...(next.healing.how ? { how: next.healing.how } : {}) };
+    else if (next.healing.points && !next.uses) next.healing = { dice: '', ...(next.healing.how ? { how: next.healing.how } : {}), ...(next.healing.temp ? { temp: true } : {}) };
+    // ROLLING IT SPENDS NOTHING: only where it gives a roll and has something to spend.
+    if (!next.roll_free || !next.rolls?.length || !(next.uses || next.spends)) delete next.roll_free;
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
+    // ONLY names options of the list it opens: gone with it, or for another; none named is all of it.
+    if (!next.choice || next.choice !== f.choice || !next.only?.length) delete next.only;
+    if (!next.first) delete next.first;
     if (!next.choice) delete next.choice;
     // How many it opens: only with a list, 1 stored as nothing, no more than the most.
     if (!next.choice || !Number.isInteger(next.choice_count) || (next.choice_count as number) <= 1) delete next.choice_count;

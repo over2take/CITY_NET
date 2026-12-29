@@ -2,10 +2,12 @@ import React from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import { classesOf } from '../sheets/itemTypes';
 import {
-  LEARN_LIMITS, wayOf, withWay, withCount, withClass, withLeast, withMost, mostText, changeWayOf, withChange, withAlways, learnsWords,
+  LEARN_LIMITS, wayOf, withWay, withCount, withClass, withLeast, withMost, mostText, changeWayOf, withChange, withAlways, learnsWords, withOwnCasting, withOwnSaid,
   type LearnsSpells,
 } from '../sheets/learnsSpells';
 import { ToggleSwitch } from './ToggleSwitch';
+import { NamedSpells } from './NamedSpells';
+import { PoolFormula } from './CastingPoolEditor';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { useFormulaBox } from '../hooks/useFormulaBox';
@@ -13,10 +15,13 @@ import { useFormulaBox } from '../hooks/useFormulaBox';
 // LEARNS SPELLS on a feature or an improvement (9d4c; approved mockups magic-pools 12A and learning-spells, all A): how it
 // teaches, how many, whose lists, which levels, CHANGE AT LEVEL UP, ALWAYS PREPARED, and all of it in words under. What it
 // reads and writes is sheets/learnsSpells.ts.
+//
+// THESE SPELLS and MORE TO PICK FROM name them (approved mockup features-and-dice, part 4, 2026-12-28), and CAST WITH says whose HIT, DC and
+// MODIFIER they roll with: ITS CLASS'S, or ITS OWN.
 
 interface Props {
   definition: Definition;
-  api?: ReturnType<typeof systemsApi>;
+  api?: Pick<ReturnType<typeof systemsApi>, 'previewFormulas'>;
   learns: LearnsSpells;
   /** What none ticked on FROM means here: "its own class's list (MAGE)", "each class's own list" or "every list". */
   own: string;
@@ -36,6 +41,8 @@ const seg = (on: boolean): React.CSSProperties => ({
 export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChange, input }: Props) {
   const way = wayOf(learns);
   const change = changeWayOf(learns);
+  const named = way === 'these' || way === 'more';
+  const { with: ownSaid } = learns;
   const classes = classesOf(definition);
   const most = useFormulaBox({ definition, api, kind: 'formula', value: mostText(learns), onChange: (text) => onChange(withMost(learns, text)),
     label: 'Up to level', placeholder: 'any', inputStyle: input });
@@ -45,6 +52,8 @@ export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChang
       <span role="group" aria-label="Teaches" style={{ display: 'inline-flex', flexWrap: 'wrap', justifySelf: 'start' }}>
         <button type="button" aria-pressed={way === 'pick'} style={seg(way === 'pick')} onClick={() => onChange(withWay(learns, 'pick'))}>PICK A NUMBER</button>
         <button type="button" aria-pressed={way === 'all'} style={seg(way === 'all')} onClick={() => onChange(withWay(learns, 'all'))}>THE WHOLE LIST</button>
+        <button type="button" aria-pressed={way === 'these'} style={seg(way === 'these')} onClick={() => onChange(withWay(learns, 'these'))}>THESE SPELLS</button>
+        <button type="button" aria-pressed={way === 'more'} style={seg(way === 'more')} onClick={() => onChange(withWay(learns, 'more'))}>MORE TO PICK FROM</button>
       </span>
 
       {way === 'pick' && <>
@@ -53,6 +62,12 @@ export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChang
           onChange={(e) => onChange(withCount(learns, Number(e.target.value)))} />
       </>}
 
+      {named && <>
+        <FieldName beside hint={HINTS['choices.learnsNamed']} style={small}>SPELLS</FieldName>
+        <NamedSpells definition={definition} learns={learns} onChange={onChange} input={input} />
+      </>}
+
+      {!named && <>
       <FieldName beside hint={HINTS['choices.learnsFrom']} style={small}>FROM</FieldName>
       <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
         <span role="group" aria-label="From the lists of" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px' }}>
@@ -78,6 +93,7 @@ export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChang
         </span>
         {most.help}
       </span>
+      </>}
 
       {way === 'pick' && <>
         <FieldName beside hint={HINTS['choices.learnsChange']} style={small}>AT LEVEL UP</FieldName>
@@ -94,8 +110,29 @@ export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChang
         </span>
       </>}
 
+      {!named && <>
       <FieldName beside hint={HINTS['choices.learnsAlways']} style={small}>PREPARED</FieldName>
       <ToggleSwitch label="ALWAYS PREPARED" on={!!learns.always} style={{ alignSelf: 'start' }} onChange={(on) => onChange(withAlways(learns, on))} />
+      </>}
+
+      {way !== 'more' && <>
+        <FieldName beside hint={HINTS['choices.learnsWith']} style={small}>CAST WITH</FieldName>
+        <span role="group" aria-label="Cast with" style={{ display: 'inline-flex', flexWrap: 'wrap', justifySelf: 'start' }}>
+          <button type="button" aria-pressed={!ownSaid} style={seg(!ownSaid)} onClick={() => onChange(withOwnCasting(learns, false))}>ITS CLASS&apos;S</button>
+          <button type="button" aria-pressed={!!ownSaid} style={seg(!!ownSaid)} onClick={() => onChange(withOwnCasting(learns, true))}>ITS OWN</button>
+        </span>
+        {ownSaid && <>
+          <FieldName beside style={small}>HIT</FieldName>
+          <PoolFormula definition={definition} api={api} kind="refill" value={ownSaid.hit ?? ''} label="Its own hit" placeholder="1d20 + @cha_mod + @prof" maxLength={LEARN_LIMITS.formula} input={input}
+            onChange={(hit) => onChange(withOwnSaid(learns, { hit }))} />
+          <FieldName beside style={small}>DC</FieldName>
+          <PoolFormula definition={definition} api={api} kind="dc" value={ownSaid.dc ?? ''} label="Its own DC" placeholder="8 + @cha_mod + @prof" maxLength={LEARN_LIMITS.formula} input={input}
+            onChange={(dc) => onChange(withOwnSaid(learns, { dc }))} />
+          <FieldName beside style={small}>MODIFIER</FieldName>
+          <PoolFormula definition={definition} api={api} value={ownSaid.mod ?? ''} label="Its own modifier" placeholder="@cha_mod" maxLength={LEARN_LIMITS.formula} input={input}
+            onChange={(mod) => onChange(withOwnSaid(learns, { mod }))} />
+        </>}
+      </>}
 
       <span />
       <span role="note" aria-label="What it teaches" style={words}>{learnsWords(definition, learns, own)}</span>

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { DamageTypeShown } from '../sheets/gearItems';
 import type { InventoryItem } from '../sheets/inventory';
-import { rollsFrom, countOf, cellWords, valueText, type Cell } from '../sheets/gearTypes';
+import { rollsFrom, countOf, cellWords, diceRead, valueText, type Cell } from '../sheets/gearTypes';
 import { cellShown } from '../sheets/gearWorked';
 import type { GearDiceRead } from '../sheets/gearDice';
 import { reserveOf, reserveWords } from '../sheets/gearTable';
@@ -62,7 +62,7 @@ export function GearCell({ typeIcons = true, cell, line, index, items, label, wi
   const typeLook = (name: string | null) => (name ? damageTypes.find((t) => t.name.trim().toUpperCase() === name) : undefined);
   // Worked out on this character (8e1): the sum done as the button, the formula behind its "?"; as typed where it
   // has no plain sum or won't roll; as before until the server has read it.
-  const shown = rolls ? cellShown(valueText(cell.value), reads.get(valueText(cell.value))) : null;
+  const shown = rolls ? cellShown(diceRead(cell), reads.get(diceRead(cell))) : null;
   return (
     <span role="note" aria-label={`${label}: ${cellWords(cell, line)}`} style={{ display: 'inline-flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap', textAlign: 'left',
       // Words wrap in their column (RANGE, NOTES); a number and its buttons keep together.

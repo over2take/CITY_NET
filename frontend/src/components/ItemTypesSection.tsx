@@ -4,7 +4,7 @@ import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
   withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, withItemAttacks, withItemAnimation, withItemCritical, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
-  needsOf, needChoices, needsWords, type Need,
+  needsOf, needChoices, needsWords, type Need, nameOf, columnName,
 } from '../sheets/itemTypes';
 import { itemSlots } from '../sheets/items';
 import { shopChoices, soldAtOf, withSoldAtToggled, withNewShop, soldAtWords, ownShopsOf, SHOPS_MOST } from '../sheets/gameShops';
@@ -51,9 +51,6 @@ const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: '170px
 const th: React.CSSProperties = { textAlign: 'left', fontSize: 10, letterSpacing: 2, opacity: 0.75, fontWeight: 'normal', padding: '4px 6px' };
 const td: React.CSSProperties = { padding: '3px 6px', verticalAlign: 'top' };
 const tag: React.CSSProperties = { fontSize: 9, letterSpacing: 1, border: '1px solid currentColor', padding: '0 4px', color: 'var(--cyan)', whiteSpace: 'nowrap' };
-
-const nameOf = (t: ItemType) => t.label.trim() || t.id;
-const columnName = (c: ItemColumn) => c.label.trim() || c.id;
 
 /** PICK ONE's words as one box, commas between: what is typed is kept while it is being typed, the words written each time. */
 function WordsBox({ words, label, onWords }: { words: string[]; label: string; onWords: (words: string[]) => void }) {
@@ -398,7 +395,7 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
 
 /** One part of a DAMAGE (8b2b): its dice in a formula box with eˣ, read as a rest's amount is, its sample under it. */
 function PartBox({ definition, api, dice, onDice, label, id, place }: { definition: Definition; api?: ReturnType<typeof systemsApi>; dice: string; onDice: (dice: string) => void; label: string; id?: string; place: (field: React.ReactNode, help: React.ReactNode) => React.ReactElement }) {
-  const box = useFormulaBox({ definition, api, kind: 'refill', value: dice, id, onChange: onDice, label, placeholder: '1d8 + @might_mod', maxLength: LIMITS.text, inputStyle: { ...input, width: '100%' } });
+  const box = useFormulaBox({ definition, api, kind: 'refill', cast: true, value: dice, id, onChange: onDice, label, placeholder: '1d8 + @might_mod', maxLength: LIMITS.text, inputStyle: { ...input, width: '100%' } });
   return place(box.field, box.help);
 }
 
@@ -426,7 +423,7 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
   const value = itemValues(definition, item)[c.id];
   const box = useFormulaBox({
     // A DAMAGE names its types after its dice (8b2a): read part by part, each with its type.
-    definition, api, kind: c.kind === 'damage' ? 'damage' : 'refill', value: typeof value === 'string' ? value : '', id,
+    definition, api, kind: c.kind === 'damage' ? 'damage' : 'refill', cast: true, value: typeof value === 'string' ? value : '', id,
     onChange: (text) => edit(withItemValue(definition, item.id, c.id, text)),
     label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : c.kind === 'per_level' ? '1d6' : '2d4 + 2', maxLength: LIMITS.text,
     inputStyle: { ...input, width: '100%' },
@@ -704,6 +701,23 @@ export function ItemValues({ definition, edit, api, item, inline }: Props & { ap
           {spellPart(c) === 'hit' ? <SpellHitValue key={item.id} definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} />
             : spellPart(c) === 'save' ? <SpellSaveValue key={item.id} definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} />
             : <ValueField definition={definition} edit={edit} api={api} item={item} c={c} id={id(`value-${c.id}`)} inline={inline} />}
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
+/**
+ * The columns of a thing of an NPC tier's own (sheets/tierThings.ts), as names beside fields: `definition` is the draft with the
+ * thing among its items, as `item`.
+ */
+export function ThingValues({ definition, edit, api, item, columns }: Props & { api?: ReturnType<typeof systemsApi>; item: Item; columns: ItemColumn[] }) {
+  return (
+    <>
+      {columns.map((c) => (
+        <React.Fragment key={c.id}>
+          <FieldName beside htmlFor={`thing-${c.id}`} style={small}>{columnName(c).toUpperCase()}</FieldName>
+          <ValueField definition={definition} edit={edit} api={api} item={item} c={c} id={`thing-${c.id}`} />
         </React.Fragment>
       ))}
     </>

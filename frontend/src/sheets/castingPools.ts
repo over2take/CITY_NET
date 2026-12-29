@@ -11,6 +11,8 @@ export interface PoolRefill { rests?: string[]; how?: RefillHow; by?: string }
 export interface CastingPool { name: string; shape: PoolShape; levels?: Record<string, string>; count?: string; at?: string; refill?: PoolRefill; prepares?: true;
   /** SPELL HIT and SAVE DC (9d6e1a; approved mockup class-spell-hit): what this class's spells roll to hit, and their saves are against. */
   hit?: string; dc?: string;
+  /** MODIFIER (approved mockup features-and-dice, part 4, 2026-12-28): what its spells' dice read as @cast_mod. */
+  mod?: string;
   /** How much of its class counts where casters share slots (sheets/sharedSlots.ts): unsaid, all of it. */
   shares?: 'half' | 'half_up' | 'third' | 'no' | 'all' }
 
@@ -66,17 +68,18 @@ export const withPrepares = (pool: CastingPool, on: boolean): CastingPool => {
   return next;
 };
 
-/** The pool's SPELL HIT or SAVE DC written (9d6e2a; approved mockup class-spell-hit, answer 3A): blank stores nothing. */
-export const withCasting = (pool: CastingPool, patch: { hit?: string; dc?: string }): CastingPool => {
+/** The pool's SPELL HIT, SAVE DC or MODIFIER written (9d6e2a; approved mockup class-spell-hit, answer 3A): blank stores nothing. */
+export const withCasting = (pool: CastingPool, patch: { hit?: string; dc?: string; mod?: string }): CastingPool => {
   const next: CastingPool = { ...pool, ...patch };
   if (!next.hit?.trim()) delete next.hit;
   if (!next.dc?.trim()) delete next.dc;
+  if (!next.mod?.trim()) delete next.mod;
   return next;
 };
 
-/** What a class's magic keeps whatever its pool's size: whether it PREPARES, its SPELL HIT and its SAVE DC. */
+/** What a class's magic keeps whatever its pool's size: whether it PREPARES, its SPELL HIT, its SAVE DC and its MODIFIER. */
 const castingKept = (pool: CastingPool): Partial<CastingPool> => ({
-  ...(pool.prepares ? { prepares: true } : {}), ...(pool.hit !== undefined ? { hit: pool.hit } : {}), ...(pool.dc !== undefined ? { dc: pool.dc } : {}),
+  ...(pool.prepares ? { prepares: true } : {}), ...(pool.hit !== undefined ? { hit: pool.hit } : {}), ...(pool.dc !== undefined ? { dc: pool.dc } : {}), ...(pool.mod !== undefined ? { mod: pool.mod } : {}),
 });
 
 /** A preset picked on a pool that is there: its name, shape, size and refill written over, the rest kept (9d6e2a). */

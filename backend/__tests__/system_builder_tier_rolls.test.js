@@ -164,6 +164,15 @@ describe('TRY IT (4b4a2)', () => {
   afterEach(() => elevatedUsers.delete('ghost'));
   const post = (body, token = GM) => request(app).post('/api/systems/try-tier').set({ Authorization: `Bearer ${token}` }).send(body);
 
+  it('reads a ranked stat on a tier as its rank, in the defense its sheet comes to', async () => {
+    const ranked = { format: 1, name: 'Wardens', core: { health: { model: 'pool' } }, ranks: [{ id: 'skill', label: 'SKILL', list: [{ name: 'NONE', worth: '0' }, { name: 'ABLE', worth: '4' }] }],
+      stats: [{ id: 'core', label: 'CORE', stats: [{ id: 'guard', label: 'Guard', rank: 'skill' }] }], derived: [{ id: 'block', label: 'Block', formula: '10 + @guard' }],
+      damage: { defense: { is: 'block' } }, npc: { tiers: [{ id: 'one', label: 'ONE', values: { guard: 1 } }] } };
+    const res = await post({ definition: ranked, tier: 'one' });
+    expect(res.body.defense).toEqual({ value: 14, dice: [] });
+    expect(res.body.values.guard.value).toBe(1);
+  });
+
   it('rolls one of a draft\'s tiers for a level, each box with its dice', async () => {
     const res = await post({ definition: HEARTH, tier: 'boss', level: 6 });
     expect(res.status).toBe(200);

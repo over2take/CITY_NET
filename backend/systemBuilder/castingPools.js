@@ -14,6 +14,7 @@
 //     prepares: true,                              // 9d3a: THIS CLASS PREPARES, its spells waiting in the book until PREPARED
 //     hit: '1d20 + @int_mod + @prof',              // 9d6e1a: SPELL HIT, what this class's spells roll to hit (dice)
 //     dc: '8 + @int_mod + @prof',                  // 9d6e1a: SAVE DC, what this class's spells' saves are against
+//     mod: '@int_mod',                             // 2026-12-28: MODIFIER, what @cast_mod is in its spells' dice (castMod.js)
 //     shares: 'half',                              // how much this class counts where casters share slots (sharedSlots.js)
 //   }
 //
@@ -36,7 +37,7 @@ const ANY_NAME = { known: () => true, refused: () => '' };
 const SHAPES = ['level', 'one', 'points'];
 const HOWS = ['all', 'half', 'by'];
 const LIMITS = { name: 30, levels: 10, rests: 10, formula: 200 };
-const POOL_KEYS = new Set(['name', 'shape', 'levels', 'count', 'at', 'refill', 'prepares', 'hit', 'dc', 'shares']);
+const POOL_KEYS = new Set(['name', 'shape', 'levels', 'count', 'at', 'refill', 'prepares', 'hit', 'dc', 'mod', 'shares']);
 const SHARE_IDS = ['all', 'half', 'half_up', 'third', 'no'];
 const REFILL_KEYS = new Set(['rests', 'how', 'by']);
 
@@ -92,6 +93,10 @@ const checkPool = (pool, where, { formula, rests, problems, names = ANY_NAME }) 
     if (typeof pool.dc === 'string' && pool.dc.length > LIMITS.formula) problems.push({ where: `${where}, dc`, message: `At most ${LIMITS.formula} characters` });
     else formula(pool.dc, `${where}, dc`);
   }
+  if (pool.mod !== undefined) {
+    if (typeof pool.mod === 'string' && pool.mod.length > LIMITS.formula) problems.push({ where: `${where}, mod`, message: `At most ${LIMITS.formula} characters` });
+    else formula(pool.mod, `${where}, mod`);
+  }
   const r = pool.refill;
   if (r === undefined) return;
   if (!isPlainObject(r)) { problems.push({ where: `${where}, refill`, message: 'Which rests, and how much comes back' }); return; }
@@ -128,19 +133,29 @@ const whole = (v) => Math.max(0, Math.floor(Number.isFinite(v) ? v : 0));
 /** A spent count kept on the sheet, held within 0 and the most. */
 const spentWithin = (had, max) => Math.max(0, Math.min(max, Number.isInteger(had) ? had : 0));
 
+/** What a caster's spells roll with, off a pool or a feature's own (learns.js `with`): its SPELL HIT as typed, its SAVE DC and MODIFIER worked out. */
+const saysOf = (said, value) => {
+  const worked = (k) => {
+    if (typeof said[k] !== 'string' || !said[k].trim()) return {};
+    const v = value(said[k]);
+    return { [k]: Number.isFinite(v) ? Math.floor(v) : null };
+  };
+  return { ...(typeof said.hit === 'string' && said.hit.trim() ? { hit: said.hit.trim() } : {}), ...worked('dc'), ...worked('mod') };
+};
+
 /**
  * One feature's pool as the sheet and CAST read it: { feature, name, shape, refill } with, BY SPELL LEVEL, `levels`
  * [{ level, max, spent }] (a level of none left out), or `max` and `spent`, and for ONE LEVEL `at`. `value(text)` works a
  * formula out on the character (null when it can't), `stored` is the sheet's POOLS_KEY. And (9d6e1a) its SPELL HIT as
- * typed (`hit`, read on the caster where it rolls) and its SAVE DC worked out (`dc`, a whole number; null where it can't be).
+ * typed (`hit`, read on the caster where it rolls) and its SAVE DC worked out (`dc`, a whole number; null where it can't be), and its
+ * MODIFIER the same way (`mod`).
  */
 const poolWorked = (feature, stored, value) => {
   const pool = feature.pool;
   const had = isPlainObject(stored) && Object.prototype.hasOwnProperty.call(stored, feature.id) ? stored[feature.id] : undefined;
-  const dc = typeof pool.dc === 'string' && pool.dc.trim() ? value(pool.dc) : undefined;
+  const said = saysOf(pool, value);
   const base = { feature: feature.id, name: pool.name.trim(), shape: pool.shape, refill: refillOf(pool),
-    ...(typeof pool.hit === 'string' && pool.hit.trim() ? { hit: pool.hit.trim() } : {}),
-    ...(dc !== undefined ? { dc: Number.isFinite(dc) ? Math.floor(dc) : null } : {}) };
+    ...said };
   if (pool.shape === 'level') {
     const spent = isPlainObject(had) ? had : {};
     const levels = Object.entries(pool.levels)
@@ -247,4 +262,4 @@ const inReach = (pools, level, cost) => level === 0 || pools.some((p) => {
   return cost !== null && p.max >= cost;
 });
 
-module.exports = { SHARE_IDS, poolBy, POOLS_KEY, SHAPES, HOWS, LIMITS, checkPool, poolWorked, refillOf, storedOf, spentWith, refilledAt, costOf, inReach };
+module.exports = { saysOf, SHARE_IDS, poolBy, POOLS_KEY, SHAPES, HOWS, LIMITS, checkPool, poolWorked, refillOf, storedOf, spentWith, refilledAt, costOf, inReach };

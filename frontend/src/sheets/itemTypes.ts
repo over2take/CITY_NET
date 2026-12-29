@@ -16,6 +16,7 @@ import type { Way } from './attackWays';
 import type { AnimationId } from './attackPlays';
 import type { Item } from './items';
 import { idFor } from './setup';
+import { tidyBrings } from './npcs';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -165,6 +166,13 @@ const withPart = (def: Definition, types: ItemType[], stored: Obj[] = storedItem
   return next;
 };
 
+/** A type's name, or a column's, as the pages say it. */
+export const nameOf = (t: ItemType) => t.label.trim() || t.id;
+export const columnName = (c: ItemColumn) => c.label.trim() || c.id;
+
+/** What the NPC tiers bring, kept to the items, types and columns there are (npcs.ts tidyBrings). */
+export const tidied = (def: Definition): Definition => tidyBrings(def, storedItems(def).map((i) => String(i.id)), ownTypes(def) ? itemTypes(def) : []);
+
 /** An item with its type and values: `type` written, `values` only the ones it has. */
 const itemWith = (item: Obj, type: string | undefined, values: Obj): Obj => {
   const next: Obj = { ...item };
@@ -216,7 +224,7 @@ export const withoutType = (def: Definition, id: string): Definition => {
   const types = itemTypes(def);
   if (types.length <= 1) return def;
   // An item that said nothing was the first type: with the first gone, it is the new first and keeps no values either.
-  return withPart(def, types.filter((t) => t.id !== id), storedItems(def).map((i) => (typeOf(def, i.type).id !== id ? i : itemWith(i, undefined, {}))));
+  return tidied(withPart(def, types.filter((t) => t.id !== id), storedItems(def).map((i) => (typeOf(def, i.type).id !== id ? i : itemWith(i, undefined, {})))));
 };
 
 /**
@@ -281,7 +289,7 @@ export const withColumn = (def: Definition, typeId: string, columnId: string,
 
 /** A column removed, with each item's value for it. */
 export const withoutColumn = (def: Definition, typeId: string, columnId: string): Definition =>
-  withColumns(def, typeId, (cs) => cs.filter((c) => c.id !== columnId), keepValues(def, typeId, (c) => c !== columnId));
+  tidied(withColumns(def, typeId, (cs) => cs.filter((c) => c.id !== columnId), keepValues(def, typeId, (c) => c !== columnId)));
 
 /** PICK ONE's words from what the GM types: split at commas, trimmed, each once, the blanks dropped. */
 export const wordsFrom = (text: string): string[] => [...new Set(text.split(',').map((w) => w.trim()).filter(Boolean))];

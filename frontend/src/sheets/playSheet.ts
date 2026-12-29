@@ -4,6 +4,7 @@
 // The server decides who may do what (backend sockets/choices.js withCaller, sockets/index.js rollSheetOf).
 
 import type { RollPick } from './types';
+import { pickSent } from './featureRolls';
 import type { CastAction, CastAnswer, GearRollAnswer } from './casting';
 import type { ChoicesAction } from './choicesShown';
 import type { GearDiceRead } from './gearDice';
@@ -30,7 +31,7 @@ const asked = <T>(socket: Socket, event: string, payload: object): Promise<T | n
 /** Rolls from the sheet, and its gear's worked-out numbers: a stat's roll, a line's HIT or DAMAGE, one box read, or every line. */
 export const rollsOn = (socket: Socket, as: RollsAs) => ({
   onRoll: (fieldId: string, luck?: number, luckNegate?: boolean, pick?: RollPick) => socket.emit('requestSheetRoll',
-    { fieldId, ...as, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...(pick ? { rollId: pick.rollId, changes: pick.changes } : {}) }),
+    { fieldId, ...as, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...pickSent(pick) }),
   // Answered (9d6c2): rolled, and whether it settled a waiting attack; `aim` (9d6c3b), a save spell's DAMAGE at one.
   onGearRoll: (line: number, column: string, above?: number, aim?: boolean) =>
     asked<GearRollAnswer>(socket, 'requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}), ...(aim ? { aim } : {}) }, ...as }),

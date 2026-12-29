@@ -173,6 +173,7 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     ...(render.dying ? { dying: render.dying } : {}),
     ...(render.luck ? { luck: render.luck } : {}),
     ...(render.gauges ? { gauges: render.gauges } : {}),
+    ...(render.rolls?.length ? { rolls: render.rolls } : {}),
     ...(render.casting ? { casting: true } : {}),
     ...(render.actions ? { actions: render.actions } : {}),
     ...(render.creation ? { creation: render.creation } : {}),
@@ -187,7 +188,7 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     // The game's lists and items too (2026-12-15), for the CHOICES and GEAR an NPC layout has.
     ...(npcSheet ? { npcLayout: { ...layoutTemplate(render.id, render.name, npcSheet, derived, rolls), ...tiers,
       ...(render.choices?.length ? { choices: render.choices } : {}), ...(render.items ? { items: render.items } : {}), ...(render.actions ? { actions: render.actions } : {}),
-      ...(render.gauges ? { gauges: render.gauges } : {}) } } : {}),
+      ...(render.rolls?.length ? { rolls: render.rolls } : {}), ...(render.gauges ? { gauges: render.gauges } : {}) } } : {}),
   };
 };
 
