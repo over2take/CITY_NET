@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **High health is no longer cut off on the sheet.** Three digits a side, like 162/162, ran past the edge of the window beside the health bar.
 - **A stat with a rank had no ROLL.** In a game made in the System Builder, a skill or save whose rank is picked by name (NOT TRAINED, PROFICIENT) had no ROLL on the sheet, on STATS or ACTIONS, nor from its token, and wasn't among the stats a feature's roll could be for. It has all four now, with its rank counted. A token's quick rolls in such a game are called by their stat too, not all by the roll they share, and a group of more than six is a list to pick from.
 - **An NPC tier's ranks count.** In a game with ranks, a skill or save set on a tier (NPCS page) did nothing on the NPC made from it. Now the number is its rank, 0 for the first in the list, as it is on the test character.
 - **Large games are quick again.** In a game with hundreds of items or options, each change on a character's sheet could take the server several seconds, and nobody else's worked meanwhile. One with 440 items took 7 seconds, and now takes a few hundredths of one. An uploaded sheet is worked out once, where it was once for every box on it. A large game's exported file installs again: over about 290 KB it was refused as too large. Nothing on any sheet comes out different.
@@ -318,6 +319,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **SHOW and HIDE on a password.** Every password box when signing in, making an account or setting a new password has a SHOW button. Each box starts hidden and shows on its own.
+- **A tier's own attack says MELEE or RANGED.** An attack you write on an NPC tier has ATTACKS and ANIMATION, as an item has, so a rock a troll throws can be RANGED in a game whose weapons are MELEE. Its line on ACTIONS says which, its hit plays that way on the map, and a condition that makes MELEE hits critical leaves it alone. Both start as its type, so tiers you already have are as they were.
 - **Room for bigger games.** A game made in the System Builder can hold 1,000 items (it was 600), 60 lists (40), 60 NPC tiers (20), 30 resistances on a condition, a feature or a tier (10), dice of 400 characters (200) and 1 MB in all (512 KB), after a game of that size was
   measured and still opened, saved and typed quickly. Past ten NPC tiers, GENERATE_SHEET and TRY IT have a FIND box over the list, and on NPCS the list scrolls by itself, so the settings stay beside it.
 - **What each skill rolls, on the sheet.** On STATS & RULES a group of stats can SHOW WHAT EACH ROLLS: all that a stat adds to its roll, worked out, is said by its ROLL, `+7`, and follows what is worn, picked and leveled. Only where a stat has one roll, and one
@@ -1541,6 +1544,7 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- **The browser journeys wait for their GM.** The test server answers before a new database is ready, so the first sign-in of a run could come back "Invalid credentials". The run now starts once the GM can sign in.
 - **A building remembers which kind it is.** CORPO, MARKETS and the other PREMADE STRUCTURES are now saved with a building when it is placed or generated, and stay when it is renamed. Nothing shows it yet: it is for the traffic, which will be busier near some kinds than others.
 - **Bridges can hold what buildings hold (server half).** A bridge now has room for a name, a description,
   who's there, a photo, the ★ and ! marks, a chosen style, tower height and sidewalk, and the GM's private notes. The GM and players with

@@ -59,6 +59,7 @@ import { CatalogueWindow } from './components/CatalogueWindow';
 import { shopsAvailable, isShopIn, giveAvailable } from './data/buildingTypes';
 import { HitPointsPanel, HealthReviewPanel } from './components/HitPoints';
 import { SecureLogin } from './components/SecureLogin';
+import { PasswordField } from './components/PasswordField';
 import { MeasurementTool, MeasurementVisualizer } from './components/MeasurementTool';
 import { CityDataBaseMenu } from './components/CityDatabase';
 import { MapLoadingSign } from './components/MapLoadingSign';
@@ -2204,7 +2205,7 @@ function App() {
                 </div>
               </div>
             </header>
-            {isAdmin && !token && <div className="panel admin-login"><form onSubmit={handleLogin}><input placeholder="USERNAME" onChange={e => setLoginForm({...loginForm, username: e.target.value})} /><input type="password" placeholder="PASSWORD" onChange={e => setLoginForm({...loginForm, password: e.target.value})} /><button type="submit">ACCESS_SYSTEM</button></form></div>}
+            {isAdmin && !token && <div className="panel admin-login"><form onSubmit={handleLogin}><input placeholder="USERNAME" onChange={e => setLoginForm({...loginForm, username: e.target.value})} /><PasswordField placeholder="PASSWORD" onChange={(text) => setLoginForm({...loginForm, password: text})} /><button type="submit">ACCESS_SYSTEM</button></form></div>}
             {token && showPendingPanel && (
               <div className="panel" style={{ position: 'absolute', top: '60px', right: '10px', zIndex: 500, minWidth: '280px', maxHeight: '400px', overflowY: 'auto' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.7rem', letterSpacing: '3px', marginBottom: '10px', borderBottom: '1px solid var(--green)', paddingBottom: '6px' }}>

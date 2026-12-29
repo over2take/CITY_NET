@@ -52,6 +52,50 @@ describe('Non-secure login (secureModeEnabled=false)', () => {
   });
 });
 
+// ─── SHOW and HIDE on a password (2026-12-29) ────────────────────────────────
+
+describe('SHOW and HIDE on a password', () => {
+  const type = (box: string) => (screen.getByPlaceholderText(box) as HTMLInputElement).type;
+  const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+
+  it('shows what is typed and hides it again, and signs nobody in', async () => {
+    mockFetch({});
+    render(<SecureLogin {...baseProps()} />);
+    await userEvent.type(screen.getByPlaceholderText('PASSWORD'), 'secret');
+    expect(type('PASSWORD')).toBe('password');
+    await click('Show password');
+    expect(type('PASSWORD')).toBe('text');
+    expect((screen.getByPlaceholderText('PASSWORD') as HTMLInputElement).value).toBe('secret');
+    await click('Hide password');
+    expect(type('PASSWORD')).toBe('password');
+    expect(fetch).not.toHaveBeenCalledWith('/api/login', expect.anything());
+  });
+
+  it('each box of a new account on its own, and hidden again on the next screen', async () => {
+    render(<SecureLogin {...baseProps()} />);
+    await click('Show password');
+    await userEvent.click(screen.getByText('REGISTER'));
+    expect([type('PASSWORD'), type('CONFIRM_PASSWORD')]).toEqual(['password', 'password']);
+    await click('Show confirm password');
+    expect([type('PASSWORD'), type('CONFIRM_PASSWORD')]).toEqual(['password', 'text']);
+    await userEvent.type(screen.getByPlaceholderText('PASSWORD'), 'a1');
+    expect((screen.getByPlaceholderText('PASSWORD') as HTMLInputElement).value).toBe('a1');
+  });
+
+  it('both boxes of a new password after a reset', async () => {
+    mockFetch({ '/api/login': { ok: false, body: {} }, '/api/player/login': { ok: true, body: { tempPassword: true, playerToken: 't' } } });
+    render(<SecureLogin {...baseProps()} />);
+    await userEvent.type(screen.getByPlaceholderText('PASSWORD'), 'temp');
+    await userEvent.click(screen.getByText('LOGIN'));
+    await waitFor(() => expect(type('NEW_PASSWORD')).toBe('password'));
+    await userEvent.type(screen.getByPlaceholderText('NEW_PASSWORD'), 'n1');
+    await click('Show new password');
+    expect([type('NEW_PASSWORD'), type('CONFIRM_PASSWORD')]).toEqual(['text', 'password']);
+    await userEvent.type(screen.getByPlaceholderText('CONFIRM_PASSWORD'), 'n1');
+    expect([(screen.getByPlaceholderText('NEW_PASSWORD') as HTMLInputElement).value, (screen.getByPlaceholderText('CONFIRM_PASSWORD') as HTMLInputElement).value]).toEqual(['n1', 'n1']);
+  });
+});
+
 // ─── 2. Secure login registration ────────────────────────────────────────────
 
 describe('Secure login registration', () => {

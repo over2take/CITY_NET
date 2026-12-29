@@ -212,7 +212,8 @@ const num = (v: unknown): number => {
  * and below it then looked crooked against it.
  *
  * The value is left-aligned so it sits against the bar it belongs to, rather than drifting
- * out to the far edge of its box.
+ * out to the far edge of its box. One too long for the gutter (162/162) takes the room it needs from its
+ * bar: the window's edge cut it off.
  */
 const BAR_GUTTER = '32px';
 
@@ -223,6 +224,8 @@ const barLabel: React.CSSProperties = {
 const barValue: React.CSSProperties = {
   fontSize: '0.65rem', width: BAR_GUTTER, flexShrink: 0, textAlign: 'left', whiteSpace: 'nowrap',
 };
+/** The value's style by what it says: "35/35" is all the gutter holds. */
+const barValueOf = (said: string): React.CSSProperties => (said.length > 5 ? { ...barValue, width: 'auto' } : barValue);
 
 const inputStyle: React.CSSProperties = {
   background: 'color-mix(in srgb, var(--black) 50%, transparent)',
@@ -616,7 +619,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, portraitCrop
                   <div data-testid="hp-bar-fill" style={{ width: `${hpPct}%`, height: '100%', background: max > 0 ? hpColor : 'var(--green)', transition: 'width 0.2s, background 0.2s' }} />
                 )}
               </div>
-              <span style={{ ...barValue, color: hpColor, transition: 'color 0.3s', flexShrink: 0 }}>{hp ?? 0}/{hpMax ?? 0}</span>
+              <span style={{ ...barValueOf(`${hp ?? 0}/${hpMax ?? 0}`), color: hpColor, transition: 'color 0.3s', flexShrink: 0 }}>{hp ?? 0}/{hpMax ?? 0}</span>
             </div>
           );
         })()}
@@ -761,7 +764,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, portraitCrop
                     background: barColor, transition: 'width 0.2s',
                   }} />
                 </div>
-                <span style={{ ...barValue, color: barColor }}>
+                <span style={{ ...barValueOf(p.nextAt === null ? `${p.xp}` : `${p.xp}/${p.nextAt}`), color: barColor }}>
                   {p.nextAt === null ? p.xp : `${p.xp}/${p.nextAt}`}
                 </span>
               </div>
