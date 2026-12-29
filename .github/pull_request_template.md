@@ -20,10 +20,10 @@
   - [ ] `CHANGELOG.md` with release notes
 - [ ] GitHub Actions will auto-tag Docker images with the new version
 
-**Before merging to main:**
+**Before merging:**
 - [ ] All tests passing
 - [ ] PR reviewed and approved
-- [ ] Branch is up to date with main
+- [ ] Branch is up to date with `dev`, where changes go
 - [ ] No merge conflicts
 
 ## Related issues

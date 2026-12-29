@@ -12,11 +12,17 @@ on:
         required: false
         default: 'latest'
 
+# Its token only reads: no job here writes to the repo.
+permissions:
+  contents: read
+
 jobs:
   release:
     name: Build & Push
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # Only after a push to this repo's own main: `branches` above goes by the branch's name alone, and a pull request from a fork's
+    # main has that name too.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
 
     steps:
       - name: Checkout

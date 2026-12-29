@@ -2490,6 +2490,9 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 ├── .claude/skills/             # Skills for Claude Code, shared with the repo (the rest of .claude/ is local and ignored)
 │   ├── builder-piece/SKILL.md  # The steps for one builder piece: branch, tests, mutation check, upload paths, docs, then a compare link and what to try
 │   └── mutation-check/SKILL.md # Breaking new code on purpose to see the tests catch it: picking the breaks, writing the plan, acting on what survives
+├── CONTRIBUTING.md             # How to send a change: a branch off dev, tests, a PR into dev, and the license it comes in under
+├── SECURITY.md                 # How to report a security problem in private, and which versions get fixes
+├── CODE_OF_CONDUCT.md          # How people treat each other on the repo and Discord, and who to tell
 ├── AGENTS.md                   # Notes for any AI coding tool (Cursor, Copilot, Codex, Claude Code...): what the project is, its commands, and the house rules (git, spelling, themes, windows, line endings, CI journeys); docs/ is only on the main developer's machine
 ├── CLAUDE.md                   # Claude Code's way in: it loads AGENTS.md (@AGENTS.md), so there is one copy of the rules
 ├── scripts/                    # Helpers for working on the repo, run from its root
@@ -2531,10 +2534,14 @@ See [UPGRADE.md](UPGRADE.md) for step-by-step instructions when updating an exis
 
 ## Contributing
 
-1. Fork the repo and create a branch off `main`
+Everyone is welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole of it; in short:
+
+1. Fork the repo and create a branch off `dev`
 2. `npm run dev` (frontend) + `node server.js` (backend) for local development
 3. Run tests: `cd frontend && npm test` / `cd backend && npm test`
-4. Open a PR against `main` — describe what changed and why
+4. Open a PR against `dev`: describe what changed and why
+
+A security problem goes through [SECURITY.md](SECURITY.md), never a public issue. Everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ---
 
