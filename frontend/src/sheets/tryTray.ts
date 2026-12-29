@@ -29,8 +29,8 @@ export interface PretendTraySocket {
    * it listens (DiceTray.tsx). Anything asked with an answer is answered by its `answers`, or else with nothing.
    */
   emit: (event: string, payload?: unknown, ack?: (answer: never) => void) => void;
-  /** A roll heard: kept in the history and thrown in the tray if it is open. */
-  hear: (roll: TryRoll) => void;
+  /** A roll heard: kept in the history and thrown in the tray if it is open. Gives the HEALING kept with it, or null. */
+  hear: (roll: TryRoll) => TryHealing | null;
   /** Who answers an ask of the tray's, as a server would: HEAL ▾'s picker and send (2026-12-16). */
   answers: (event: string, fn: (payload: never) => unknown) => void;
   /** A HEALING in the history, by its number; null once it is gone from it. */
@@ -65,6 +65,7 @@ export const pretendTraySocket = (): PretendTraySocket => {
       const kept = withHealing(roll, healings);
       history = [...history, kept].slice(-MOST_TRAY_ROLLS);
       fire('diceRollBroadcast', kept);
+      return healOf(kept) as TryHealing | null;
     },
     answers: (event, fn) => { asked.set(event, fn); },
     healing: (rollId) => (history.map(healOf).find((h) => h?.rollId === rollId) as TryHealing | undefined) ?? null,

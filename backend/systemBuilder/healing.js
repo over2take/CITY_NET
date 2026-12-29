@@ -22,17 +22,21 @@ const healsOf = (item) => (item && HOWS.includes(item.heals) ? item.heals : 'one
 /** Who a line's HEALING heals (2026-12-17): as the line itself says, by its card, else its item, else ONE. */
 const healsOfLine = (line, item) => (line && HOWS.includes(line.heals) ? line.heals : healsOf(item));
 
+/** And for a feature (2026-12-28): `self`, the one who used it, at once. */
+const FEATURE_HOWS = [...HOWS, 'self'];
 /** Who a feature's healing heals (featureHealing.js): as its `how` says, else ONE. */
-const howOf = (healing) => (healing && HOWS.includes(healing.how) ? healing.how : 'one');
+const howOf = (healing) => (healing && FEATURE_HOWS.includes(healing.how) ? healing.how : 'one');
 
 /**
  * Problems with a feature's `healing` ({ dice } or { points: true }, and `how`), pushed onto `problems`. `names` tells the sheet's
- * names; `uses`, whether the feature has uses, which points are taken from.
+ * names; `uses`, whether the feature has uses, which points are taken from; `temp`, whether the game's health takes temporary health.
  */
-const checkFeatureHealing = (h, where, problems, { keys, names, uses }) => {
+const checkFeatureHealing = (h, where, problems, { keys, names, uses, temp = true }) => {
   if (!isPlainObject(h)) { problems.push({ where, message: 'Must say its dice, or that its uses are the healing' }); return; }
-  keys(h, new Set(['dice', 'points', 'how']), where, 'a feature\'s healing');
-  if (h.how !== undefined && !HOWS.includes(h.how)) problems.push({ where: `${where}, how`, message: 'one, each (in full) or split (between them)' });
+  keys(h, new Set(['dice', 'points', 'how', 'temp']), where, 'a feature\'s healing');
+  if (h.how !== undefined && !FEATURE_HOWS.includes(h.how)) problems.push({ where: `${where}, how`, message: 'one, each (in full), split (between them) or self (themselves)' });
+  if (h.temp !== undefined && h.temp !== true) problems.push({ where: `${where}, temp`, message: 'On, or nothing' });
+  else if (h.temp && !temp) problems.push({ where: `${where}, temp`, message: 'Temporary health is for a game whose health is hit points' });
   if (h.points !== undefined) {
     if (h.points !== true) problems.push({ where: `${where}, points`, message: 'On, or nothing' });
     else if (h.dice !== undefined) problems.push({ where: `${where}, dice`, message: 'Its uses are the healing: no dice' });

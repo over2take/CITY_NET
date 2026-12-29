@@ -65,7 +65,8 @@ const { valueOn, poolsOf } = require('../systemBuilder/choices');
 const { healLine } = require('../systemBuilder/featureHealing');
 const { useLine } = require('../systemBuilder/featureCost');
 const { gearHeard } = require('../systemBuilder/sheetRoll');
-const { healableGear, keepHealing, healingShown } = require('../tokens/healing');
+const { keptToSend, keepHealing, healingShown, sendHealing } = require('../tokens/healing');
+const { ownToken, putOnThemselves, tellPutOn } = require('../tokens/putOn');
 const { spendCount, reloadCount } = require('../systemBuilder/gearCounts');
 const { kitPatch, kitTakenBack } = require('../sheets/kitGiving');
 const identity = require('../sheets/identity');
@@ -101,7 +102,7 @@ const REST_AT_CALL = 'In this game, rests are taken when the GM calls them';
 const spendingOpen = (db, cb) => db.get('SELECT value FROM global_settings WHERE key = ?', [OPEN_SETTING], (err, row) => cb(!err && !!row && row.value === '1'));
 
 /** Registered once per connection by sockets/index.js, with what it already knows of the caller. */
-const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections = new Map(), isGmSocket = () => false, rng = cryptoRng }) => {
+const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections = new Map(), isGmSocket = () => false, sayDone = () => {}, rng = cryptoRng }) => {
   /** The color a character's lines in the log have: their token's, an NPC's its own or that of the first it is linked to. */
   const tokenColor = ({ username, npc }, cb) => {
     const [sql, args] = npc
@@ -151,11 +152,24 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       }));
     });
   };
+  /** A kept healing given to the one who rolled it, on their own token: what sendHealing answers, its lines said by the asker; null where they have none. */
+  const healThemselves = async (who, kept, locationId) => {
+    const info = userSockets.get(socket.id);
+    const token = await ownToken(db, { username: who.username, npc: who.npc, locationId });
+    if (!token) return null;
+    const done = await sendHealing(db, { system: who.system, health: customSystems.health(who.system), offered: customSystems.conditionsIn(who.system), rollId: kept.roll_id, targets: [{ locationId: token.id }], gm: true, user: info.userName });
+    if (!done.ok) return null;
+    for (const h of done.healed) if (h.owner) io.emit('sheetUpdated', { username: h.owner });
+    // Every map told, too.
+    await tellPutOn(db, { io, runtime: customSystems }, done.healed.filter((h) => h.putOn && h.owner).map((h) => h.owner));
+    return done;
+  };
   /**
    * A feature's healing (2026-12-15) said to everyone, its dice thrown, and kept for the one who pressed HEAL, or the GM, to send to who
-   * it heals, as a spell's is (tokens/healing.js).
+   * it heals, as a spell's is (tokens/healing.js). One that heals THEMSELVES (2026-12-28) goes to their own token at once, and only waits to be
+   * sent where they have none.
    */
-  const announceHealing = (who, stored, made) => {
+  const announceHealing = (who, stored, made, locationId) => {
     const info = userSockets.get(socket.id);
     const name = (stored && typeof stored.name === 'string' && stored.name.trim()) || (who.npc ? who.npc.label : identity.displayName(who.username));
     const heard = gearHeard({ ...made, history: healLine(name, made) });
@@ -164,10 +178,14 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
         if (err) console.error('[choices] healing not logged:', err.message);
         const said = withThrow({ userName: name, account: info.userName, color, ...heard, ...(made.points ? { quiet: true } : {}) });
         const tell = (data) => emitRoll(io, connections, isGmSocket, data, (s) => (userSockets.get(s.id) || {}).userName ?? null);
-        const healing = err ? null : healableGear(made, customSystems.health(who.system));
+        const healing = err ? null : keptToSend(made, customSystems.health(who.system));
         if (!healing) return tell(said);
         const kept = { roll_id: this.lastID, system: who.system, ...healing, from_name: name, by_user: info.userName };
-        return keepHealing(db, kept).then(() => tell({ ...said, healing: { user: info.userName, heal: healingShown(kept) } }), () => tell(said));
+        return keepHealing(db, kept).then(async () => {
+          const done = made.heals === 'self' ? await healThemselves(who, kept, locationId).catch((e) => { console.error('[choices] healing not given:', e.message); return null; }) : null;
+          tell({ ...said, healing: { user: info.userName, heal: done ? done.shown : healingShown(kept) } });
+          for (const h of done ? done.healed : []) sayDone(info, { words: h.words, players: h.players || null });
+        }, () => tell(said));
       });
     });
   };
@@ -201,14 +219,20 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       });
     });
   };
-  /** A line in the log with nothing rolled, `lineOf` given the character's name. */
-  const sayLine = (who, stored, lineOf) => {
+  /** A line in the log with nothing rolled, `lineOf` given the character's name; `made`, a feature used whose condition is sent to who they pick from it. */
+  const sayLine = (who, stored, lineOf, made = null) => {
+    const info = userSockets.get(socket.id);
     const name = (stored && typeof stored.name === 'string' && stored.name.trim()) || (who.npc ? who.npc.label : identity.displayName(who.username));
     const line = lineOf(name);
     tokenColor(who, (color) => {
-      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [who.username, 0, '{}', color, line], (err) => {
+      db.run('INSERT INTO dice_rolls (username, total, results, color, historyString) VALUES (?, ?, ?, ?, ?)', [who.username, 0, '{}', color, line], function logged(err) {
         if (err) console.error('[choices] use not logged:', err.message);
-        emitRoll(io, connections, isGmSocket, withThrow({ userName: name, account: who.username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true }));
+        const said = withThrow({ userName: name, account: who.username, results: {}, modifiers: [], color, total: 0, historyString: line, quiet: true });
+        const tell = (data) => emitRoll(io, connections, isGmSocket, data, (s) => (userSockets.get(s.id) || {}).userName ?? null);
+        const sends = err || !made ? null : keptToSend(made, null);
+        if (!sends || !info) return tell(said);
+        const kept = { roll_id: this.lastID, system: who.system, ...sends, from_name: name, by_user: info.userName };
+        return keepHealing(db, kept).then(() => tell({ ...said, healing: { user: info.userName, heal: healingShown(kept) } }), () => tell(said));
       });
     });
   };
@@ -258,8 +282,16 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
           if (err2) return refuse('That character has no sheet yet');
           if (!stored) return undefined;
           if (rolled) announceRoll(username, stored, rolled, rollLine, String(rolled.list.one || rolled.list.id).toUpperCase(), npc);
-          if (healed) announceHealing(who, stored, healed);
-          if (used) sayLine(who, stored, (name) => useLine(name, used));
+          // What it PUTS ON themselves (2026-12-28) goes on first, for its line to say.
+          const made = healed || used;
+          if (made) {
+            const putting = made.putsOn && !made.putsOn.picked
+              ? putOnThemselves(db, { io, runtime: customSystems, system, who: { username, npc, locationId: payload.location_id } }, made.putsOn) : Promise.resolve(null);
+            putting.catch((e) => { console.error('[choices] condition not put on:', e.message); return null; }).then((on) => {
+              if (healed) announceHealing(who, stored, { ...healed, on }, payload.location_id);
+              else sayLine(who, stored, (name) => useLine(name, { ...used, on }), used);
+            });
+          }
           if (gauged) sayGauged(who, before, stored, gauged);
           // Used while stopped (2026-12-17; approved mockup actions-tab, Q14 A): said, once a thing, for the GM to rule on.
           if (held) sayStopped(who, stored, held);

@@ -16,8 +16,8 @@ import {
   type Logged, type TryCondition,
 } from '../sheets/trySheet';
 import { pretendTraySocket, rollFor, type PretendTraySocket } from '../sheets/tryTray';
-import { ALLIES, MOST_HEALTH, FIRST_NPC, withAlly, draftHeals, healPeople, peopleAsked, checkHeal, withHealed, healedLine, type Ally } from '../sheets/tryHeal';
-import type { HealPerson } from '../sheets/healTo';
+import { ALLIES, CHARACTER, MOST_HEALTH, FIRST_NPC, withAlly, draftHeals, healPeople, peopleAsked, checkHeal, withHealed, healedLine, type Ally, type TryHealing } from '../sheets/tryHeal';
+import { onlyPutsOn, type HealPerson } from '../sheets/healTo';
 import { DiceTrayWindow } from './DiceTray';
 import { useTrySheet } from '../hooks/useTrySheet';
 import { LevelUpFlow } from './LevelUpWindow';
@@ -184,6 +184,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [attack, setAttackShown] = useState<AttackStage | null>(null);
   const attackNow = useRef<AttackStage | null>(null);
   const setAttack = (s: AttackStage | null) => { attackNow.current = s; setAttackShown(s); };
+  /** One on themselves (2026-12-28) given as it is heard, by the page as it is then. */
+  const giveThemselves = useRef<(heal: TryHealing) => void>(() => {});
   const played = useTrySheet(api, definition, {
     gm: asGm,
     conditions,
@@ -193,7 +195,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     // Stress, sanity and the like (2026-12-23): what a point did said in the log, its condition on or off the character.
     onPoints: (points) => { for (const line of points.lines) logged('SHEET', line); if (points.conditions) setConditions(tryConditionsOf(points.conditions)); },
     // Heard by the tray and thrown, in the words the one trying it would be sent.
-    onRolled: (rolled) => { for (const r of rolled) traySocket.hear(rollFor(r, asGm)); },
+    onRolled: (rolled) => { for (const r of rolled) { const heal = traySocket.hear(rollFor(r, asGm)); if (heal?.self) giveThemselves.current(heal); } },
   });
   const character = played.sheet as Character;
   const [problems, setProblems] = useState<{ where: string; message: string }[]>([]);
@@ -466,8 +468,16 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
 
   // HEAL ▾ in the tray (2026-12-16): who may be healed, and a send, checked as the table checks it, then each one's health.
   const people = healPeople({ name: String(played.sheet.name ?? '').trim() || 'SAMPLE', token, down, allies, npc: target ? { id: npcAt, target } : null }, asGm);
-  /** One of them healed: their health after, or null where it couldn't be. */
-  const healOne = async (person: HealPerson, amount: number): Promise<{ current: number; max: number } | null> => {
+  /** One of them healed, given temporary health (the higher kept), or only a condition: their health after, or null where it couldn't be. */
+  const healOne = async (person: HealPerson, amount: number, heal: TryHealing): Promise<{ current: number; max: number } | null> => {
+    if (heal.puts && person.locationId === CHARACTER) setConditions((on) => (on.some((x) => x.id === heal.puts) ? on : withTryPutOn(definition, on, heal.puts!)));
+    if (onlyPutsOn(heal)) return person;
+    if (heal.temp) {
+      const temp = Math.max(person.temp ?? 0, amount);
+      if (person.locationId === CHARACTER) await change('set_temp', { hp_temp: temp }, true);
+      else setAllies((l) => l.map((a) => (a.id === person.locationId ? { ...a, temp } : a)));
+      return person;
+    }
     const after = { current: Math.min(person.max, person.current + amount), max: person.max };
     if (allies.some((a) => a.id === person.locationId)) { setAllies((l) => withAlly(l, person.locationId, after)); return after; }
     const aimed = targetNow.current;
@@ -481,8 +491,8 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     if ('error' in checked || !heal) return { ok: false, error: 'error' in checked ? checked.error : '' };
     const went: typeof checked.picks = [];
     for (const pick of checked.picks) {
-      const after = await healOne(pick.person, pick.amount);
-      if (after) { went.push(pick); logged('HEAL', healedLine(heal, pick.person, after)); }
+      const after = await healOne(pick.person, pick.amount, heal);
+      if (after) { went.push(pick); logged('HEAL', healedLine(heal, pick.person, after, pick.amount, pick.person.locationId === CHARACTER && conditions.some((x) => x.id === heal.puts))); }
     }
     if (!went.length) return { ok: false, error: 'Nobody could be healed' };
     traySocket.healed(withHealed(heal, went));
@@ -495,6 +505,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       return heal ? { ok: true, targets: peopleAsked(heal, people, ids) } : { ok: false };
     });
     traySocket.answers('healRoll', healAsked);
+    giveThemselves.current = (heal) => { void healAsked({ rollId: heal.rollId, targets: [{ locationId: CHARACTER }] }); };
   });
 
   const givable = givableItems(definition);

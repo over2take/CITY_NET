@@ -19,16 +19,19 @@ export function PaySlots({ of, pay }: { of: string; pay: FeaturePay }) {
 }
 
 /**
- * USE on a feature that spends another's uses, or a slot (2026-12-28; approved mockup docs/mockups/features-and-dice.html, part 2), on ACTIONS and
+ * USE on a feature that spends another's uses or a slot, or PUTS a condition ON (then with uses of its own too) (2026-12-28; approved mockup docs/mockups/features-and-dice.html, parts 2 and 3), on ACTIONS and
  * on its card: grayed out, saying why, with too few left. One that heals has HEAL instead (FeatureHeal.tsx), paying the same.
  */
 export function FeatureUse({ f, worked, pools, can, ask }: { f: FeatureShown; worked: Worked; pools: PoolWorked[]; can: boolean; ask: (action: ChoicesAction) => void }) {
   const cost = costOn(f, worked, pools);
   const pay = useFeaturePay(cost, (paid) => ask({ kind: 'useFeature', feature: f.id, ...paid }));
-  if (!cost || f.healing) return null;
+  if ((!cost && !f.putsOn) || f.healing) return null;
+  const use = worked.uses[f.id];
+  const short = cost?.short ?? (use && use.spent >= use.max ? 'None left' : null);
+  const does = [cost ? `Spends ${cost.words}` : use ? 'Spends one use' : null, f.putsOn ? `puts ${f.putsOn.name.toUpperCase()} on${f.putsOn.picked ? ' who you pick, from the dice tray' : ''}` : null].filter(Boolean).join(', ');
   return (
     <span style={{ display: 'inline-flex', gap: '5px', alignItems: 'center', flexWrap: 'wrap' }}>
-      <button type="button" className="utility-btn" aria-label={`Use ${f.label}`} disabled={!can || !!cost.short} title={cost.short ?? `Spends ${cost.words}`} onClick={pay.press} style={small}>USE</button>
+      <button type="button" className="utility-btn" aria-label={`Use ${f.label}`} disabled={!can || !!short} title={short ?? does.charAt(0).toUpperCase() + does.slice(1)} onClick={pay.press} style={small}>USE</button>
       <PaySlots of={f.label} pay={pay} />
     </span>
   );

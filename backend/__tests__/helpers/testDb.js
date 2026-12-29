@@ -331,7 +331,9 @@ function makeTestDb() {
         from_name TEXT NOT NULL,
         by_user TEXT,
         total INTEGER NOT NULL,
-        how TEXT NOT NULL
+        how TEXT NOT NULL,
+        temp INTEGER DEFAULT 0,
+        puts_on TEXT
       )`);
       db.run(`CREATE TABLE roll_heals (
         roll_id INTEGER NOT NULL,

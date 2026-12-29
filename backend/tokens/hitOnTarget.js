@@ -8,7 +8,7 @@
 // 2026-11-25).
 
 const { parseTokenConditions } = require('./conditions');
-const { poolAfter } = require('./poolHealth');
+const { poolAfter, whole } = require('./poolHealth');
 const { mutateSheet } = require('../sheets/mutate');
 const { applyDerived } = require('../sheets/templates');
 const { applyHealthAction } = require('../systemBuilder/health');
@@ -65,6 +65,8 @@ const takeOff = (db, { system, health, target: { row, player, sheet }, amount, k
     });
   };
   const token = { current: row.hp_current, max: row.hp_max, temp: row.hp_temp };
+  // Temporary health (2026-12-28) is the token's own whatever the model: the higher of the two, never added.
+  if (kind === 'temp') return writeToken({ ...poolAfter(token, 'heal', 0), temp: Math.max(whole(token.temp), amount) });
   if (!health || health.model === 'pool') return writeToken(poolAfter(token, kind, amount));
   // Another model: its rule on the sheet as it is when written, as the HEALTH folder's DAMAGE.
   const act = { kind, amount };

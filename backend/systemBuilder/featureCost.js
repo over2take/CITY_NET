@@ -7,6 +7,7 @@
 // Never both that and uses of its own. USE, HEAL and the feature's own roll all pay here. Pure: the sheet is handed in, and the sheet to
 // store comes back.
 
+const { putsOnOf, putsOnShown } = require('./putsOn');
 const { POOLS_KEY, poolBy, storedOf, spentWith } = require('./castingPools');
 
 /** The most uses one feature spends of another's, and the highest slot it may ask for. */
@@ -67,16 +68,19 @@ const payFor = (definition, sheet, feature, action = {}) => {
   };
 };
 
-/** USE pressed on a feature that spends: { feature, pool?, level? }. Gives { ok: true, data, used: { name, paid } } or { ok: false, error }. */
+/**
+ * USE pressed on a feature that spends, or puts a condition on: { feature, pool?, level? }. Gives { ok: true, data, used: { name, paid, putsOn? } }
+ * (`putsOn`: putsOn.js putsOnShown's) or { ok: false, error }.
+ */
 const featureUse = (definition, sheet, action) => {
   const feature = require('./choices').featuresHad(definition, sheet).find((f) => f.id === action.feature);
-  if (!feature || !spendsOf(feature)) return { ok: false, error: 'This character has no such feature to use' };
+  if (!feature || !(spendsOf(feature) || putsOnOf(feature))) return { ok: false, error: 'This character has no such feature to use' };
   const done = payFor(definition, sheet, feature, action);
-  return done.ok ? { ok: true, data: done.data, used: { name: nameOf(feature), paid: done.paid } } : done;
+  return done.ok ? { ok: true, data: done.data, used: { name: nameOf(feature), paid: done.paid, ...putsOnShown(definition, feature) } } : done;
 };
 
-/** Its line in the log: "Wren used STAGGERING BLOW · 1 FOCUS · 4 LEFT". */
-const useLine = (who, used) => `${who} used ${used.name.toUpperCase()}${used.paid ? ` · ${used.paid}` : ''}`;
+/** Its line in the log: "Wren used STAGGERING BLOW · 1 FOCUS · 4 LEFT", with what it put on them (`used.on`, tokens/putOn.js): "Bram used FURY · 2 LEFT · FURY ON". */
+const useLine = (who, used) => `${who} used ${used.name.toUpperCase()}${used.paid ? ` · ${used.paid}` : ''}${used.on ? ` · ${used.on}` : ''}`;
 
 /** What a feature spends as the sheet says it, never whose sheet it is on: { feature, label, count } or { slot }. `named` finds a feature's name by id. */
 const spendsShown = (feature, named) => {

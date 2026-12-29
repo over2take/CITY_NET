@@ -111,7 +111,7 @@ describe('a feature that heals', () => {
     expect(bad({ points: true })).toContain('needs USES');
     expect(bad({ points: true, dice: '1d4' }, { count: '2' })).toContain('no dice');
     expect(bad({ points: 1 }, { count: '2' })).toBe('On, or nothing');
-    expect(bad({ dice: '1d4', how: 'all' })).toContain('one, each (in full) or split');
+    expect(bad({ dice: '1d4', how: 'all' })).toContain('one, each (in full), split (between them) or self');
     expect(bad('1d4')).toContain('Must say its dice');
     expect(bad({ dice: '1d4', who: 'me' })).not.toBe('');
   });

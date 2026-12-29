@@ -54,6 +54,7 @@ const { POOLS_KEY } = require('../systemBuilder/castingPools');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('../systemBuilder/sheetRoll');
 const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
 const { healableGear, keepHealing, healingShown, healingsOf, healPreview, sendHealing } = require('../tokens/healing');
+const { tellPutOn } = require('../tokens/putOn');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
 const { attackAsProblem, characterKey, createAttacksWaiting, createHitsWaiting, isToHit } = require('../tokens/attackAs');
 const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
@@ -1562,7 +1563,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     };
     registerCharacterFileHandlers(socket, characters);
     registerCharacterLibraryHandlers(socket, characters);
-    registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket });
+    registerChoicesHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, getShopSystem, withMoney, sendBankUpdate, connections, isGmSocket, sayDone: (...said) => sayDone(...said) });
     // A condition's EACH TURN rolled by the player, or the GM for an NPC (8a9a2).
     registerTurnAskHandlers(socket, { io, db, userSockets, isAdminSocket, getGameSystem, emitUpdate });
     // THIS TURN's pips in INITIATIVE.EXE (2026-12-17): the GM everyone's, a player the characters'.
@@ -3571,12 +3572,13 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     };
     socket.on('healPreview', (payload, ack) => asHealer(payload, ack, async (info, asked) => ack(await healPreview(db, { ...asked, ids: payload.ids }))));
     socket.on('healRoll', (payload, ack) => asHealer(payload, ack, async (info, asked) => {
-      const done = await sendHealing(db, { ...asked, health: customSystems.health(asked.system), targets: payload.targets });
+      const done = await sendHealing(db, { ...asked, health: customSystems.health(asked.system), offered: customSystems.conditionsIn(asked.system), targets: payload.targets });
       if (!done.ok) return ack(done);
       for (const h of done.healed) {
         if (h.owner) io.emit('sheetUpdated', { username: h.owner });
         sayDone(info, { words: h.words, players: h.players || null });
       }
+      if (done.healed.some((h) => h.putOn)) await tellPutOn(db, { io, runtime: customSystems }, done.healed.filter((h) => h.putOn && h.owner).map((h) => h.owner));
       emitUpdate({ isRhombusOnly: true });
       // Every tray showing the line: who it healed, and what is left.
       emitToGm('rollHealed', done.shown);

@@ -61,7 +61,9 @@ export interface RollChange { roll: string; change: string }
 /** What using a feature spends where that isn't its own uses: another feature's, so many (1 when it doesn't say), or a slot of this level or higher. */
 export type Spends = { feature: string; count?: number } | { slot: number };
 /** What a feature heals with (2026-12-15; backend featureHealing.js): dice, or its uses one for one; and who. */
-export interface Healing { dice?: string; points?: true; how?: 'each' | 'split' }
+export interface Healing { dice?: string; points?: true; how?: 'each' | 'split' | 'self'; /** As temporary health (2026-12-28). */ temp?: true }
+/** A condition a feature puts on (2026-12-28; backend putsOn.js): on themselves, or on who they pick. */
+export interface PutsOn { condition: string; who?: 'picked' }
 /**
  * An INCREASE (7d6a; backend choices.js): points the player spreads on stats, at most `most` on one
  * (all the points when absent), from one group of stats (all when absent), none past `cap` (no cap).
@@ -72,9 +74,10 @@ export interface Feature { id: string; label: string; text?: string; at?: number
   /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells;
   /** HEALS (2026-12-15). */ healing?: Healing;
   /** SPENDS another's uses, or a slot (2026-12-28; backend featureCost.js), in place of uses of its own. */ spends?: Spends;
+  /** PUTS ON a condition (2026-12-28). */ puts_on?: PutsOn;
   /** What doing it TAKES of a turn (sheets/actionKinds.ts). */ takes?: Takes }
 /** A change to a feature: `uses: null`, `choice: null`, `increase: null`, `pool: null` and `learns: null` take them away. */
-export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing' | 'spends'>> & { spends?: Spends | null; healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
+export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing' | 'spends' | 'puts_on'>> & { spends?: Spends | null; puts_on?: PutsOn | null; healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -321,7 +324,7 @@ export const givesSlots = (def: Definition): boolean => [...choiceLists(def).fla
   .some((o) => featureList(o).some((f) => f.pool && f.pool.shape !== 'points'));
 
 /** What a feature does, in the order the page lists them; none is words only. */
-export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'spends' | 'healing' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
+export type FeatureKind = 'modifier' | 'resistance' | 'increase' | 'uses' | 'spends' | 'putsOn' | 'healing' | 'pool' | 'learns' | 'roll' | 'change' | 'choice' | 'text';
 export const kindsOf = (f: Feature): FeatureKind[] => {
   const kinds: FeatureKind[] = [];
   if (f.modifiers?.length) kinds.push('modifier');
@@ -329,6 +332,7 @@ export const kindsOf = (f: Feature): FeatureKind[] => {
   if (f.increase) kinds.push('increase');
   if (f.uses) kinds.push('uses');
   if (f.spends) kinds.push('spends');
+  if (f.puts_on) kinds.push('putsOn');
   if (f.healing) kinds.push('healing');
   if (f.pool) kinds.push('pool');
   if (f.learns) kinds.push('learns');
@@ -377,6 +381,7 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     // Uses of its own, or another's: the one just asked for.
     if (next.spends && next.uses) { if (patch.uses) delete next.spends; else delete next.uses; }
     if (!next.spends) delete next.spends;
+    if (!next.puts_on) delete next.puts_on;
     if (typeof next.text === 'string' && !next.text.trim()) delete next.text;
     if (!levelled || !(Number.isInteger(next.at) && (next.at as number) > 1)) delete next.at;
     else next.at = Math.min(next.at as number, LIMITS.level);
@@ -386,7 +391,7 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     if (next.takes === undefined) delete next.takes;
     if (!next.healing) delete next.healing;
     // Its uses were the healing, and it has none now: dice again, to write.
-    else if (next.healing.points && !next.uses) next.healing = { dice: '', ...(next.healing.how ? { how: next.healing.how } : {}) };
+    else if (next.healing.points && !next.uses) next.healing = { dice: '', ...(next.healing.how ? { how: next.healing.how } : {}), ...(next.healing.temp ? { temp: true } : {}) };
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
     if (!next.choice) delete next.choice;

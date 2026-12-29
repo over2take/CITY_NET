@@ -7,7 +7,7 @@ import {
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
-import { HEALS } from '../sheets/healTo';
+import { HEALS, THEMSELVES, takesTemp } from '../sheets/healTo';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { itemFeatures, withNewItemFeature, withItemFeature, withoutItemFeature, LIMITS as ITEM_LIMITS, type Item } from '../sheets/items';
 import { ResistanceRows } from './ResistanceRows';
@@ -20,6 +20,7 @@ import { newPool } from '../sheets/castingPools';
 import { kindsOffered } from '../sheets/actionKinds';
 import { TakesPicker } from './TakesPicker';
 import { SpendsPicker } from './SpendsPicker';
+import { PutsOnPicker } from './PutsOnPicker';
 import { WordsBox } from './WordsBox';
 
 // An option's features on the CHOICES page (7a2b2; approved mockup docs/mockups/builder-choices.html,
@@ -58,7 +59,7 @@ const choice = (on: boolean): React.CSSProperties => ({
 
 /** Each kind as a tag: its word and its color, as the mockup has them. */
 const TAGS: Record<FeatureKind, [string, string]> = {
-  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], spends: ['SPENDS', 'var(--cyan)'], healing: ['HEALS', 'var(--cyan)'], pool: ['CASTING POOL', 'var(--cyan)'], learns: ['LEARNS SPELLS', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
+  modifier: ['MODIFIER', 'var(--green)'], resistance: ['RESISTANCE', 'var(--cyan)'], increase: ['INCREASE', 'var(--green)'], uses: ['USES', 'var(--cyan)'], putsOn: ['PUTS ON', 'var(--cyan)'], spends: ['SPENDS', 'var(--cyan)'], healing: ['HEALS', 'var(--cyan)'], pool: ['CASTING POOL', 'var(--cyan)'], learns: ['LEARNS SPELLS', 'var(--cyan)'], roll: ['ROLL', 'var(--warning)'],
   change: ['CHANGE', 'var(--warning)'], choice: ['CHOICE', 'var(--warning)'], text: ['TEXT', 'color-mix(in srgb, var(--green) 60%, transparent)'],
 };
 const Tag = ({ kind }: { kind: FeatureKind }) => (
@@ -253,6 +254,10 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           <TakesPicker definition={definition} takes={feature.takes} id={id('takes')} name={feature.label.trim() || feature.id} onChange={(takes) => set({ takes })} />
         </>}
 
+        {/* PUTS ON (2026-12-28; approved mockup features-and-dice, part 3). */}
+        <FieldName beside htmlFor={id('puts-on')} hint={HINTS['choices.putsOn']} style={small}>PUTS ON</FieldName>
+        <PutsOnPicker definition={definition} puts={feature.puts_on} id={id('puts-on')} input={input} onChange={(puts_on) => set({ puts_on })} />
+
         {/* HEALS (2026-12-15; approved mockup healing-spells, answer 5A): HEAL on the sheet, then who, from the dice tray. */}
         <FieldName beside hint={HINTS['choices.healing']} style={small}>HEALING</FieldName>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
@@ -260,16 +265,25 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           {healing && <>
             {!healing.points && <>{healBox.field}{healBox.help}</>}
             <ToggleSwitch label="ITS USES ARE THE HEALING" on={!!healing.points} disabled={!healing.points && !feature.uses} style={{ alignSelf: 'start' }}
-              onChange={(on) => set({ healing: { ...(on ? { points: true as const } : { dice: '1d8' }), ...(healing.how ? { how: healing.how } : {}) } })} />
+              onChange={(on) => set({ healing: { ...(on ? { points: true as const } : { dice: '1d8' }), ...(healing.how ? { how: healing.how } : {}), ...(healing.temp ? { temp: true as const } : {}) } })} />
             <span style={{ ...why, fontSize: 11 }}>{healing.points ? 'HEAL asks how many of its uses to give, one for one: a pool of healing, shared as they like.'
               : feature.uses ? 'HEAL rolls this and spends one use.' : feature.spends ? `HEAL rolls this and spends what it says above.${'slot' in feature.spends ? ' @slot reads as the level of the slot spent: 1d8 + @slot d8.' : ''}` : 'HEAL rolls this, as often as they like: give it USES to limit it.'}</span>
             <span role="group" aria-label="Who it heals" style={row}>
               <span style={small}>HEALS</span>
-              {HEALS.map((h) => (
+              {[...HEALS, THEMSELVES].map((h) => (
                 <button key={h.id} type="button" aria-pressed={h.id === (healing.how ?? 'one')} style={choice(h.id === (healing.how ?? 'one'))}
-                  onClick={() => set({ healing: { ...(healing.points ? { points: true as const } : { dice: healing.dice ?? '' }), ...(h.id === 'one' ? {} : { how: h.id }) } })}>{h.label}</button>
+                  onClick={() => set({ healing: { ...(healing.points ? { points: true as const } : { dice: healing.dice ?? '' }), ...(h.id === 'one' ? {} : { how: h.id }), ...(healing.temp ? { temp: true as const } : {}) } })}>{h.label}</button>
               ))}
             </span>
+            {(takesTemp(definition) || healing.temp) && (
+              <span role="group" aria-label="What it gives" style={row}>
+                <span style={small}>AS</span>
+                {([['HEALTH', false], ['TEMPORARY HEALTH', true]] as const).map(([label, temp]) => (
+                  <button key={label} type="button" aria-pressed={temp === !!healing.temp} style={choice(temp === !!healing.temp)}
+                    onClick={() => { const next = { ...healing }; if (temp) next.temp = true; else delete next.temp; set({ healing: next }); }}>{label}</button>
+                ))}
+              </span>
+            )}
           </>}
         </div>
 

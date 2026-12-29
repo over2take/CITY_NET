@@ -317,6 +317,11 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **A feature can put a condition on, and give temporary health.** PUTS ON, under a feature's USES, names one of your CONDITIONS, on THEMSELVES or
+  on WHO THEY PICK. One press of USE spends the use and puts it on; it ends as CONDITIONS says, or when it is taken off.
+  - WHO THEY PICK is sent from the dice tray as healing is: PUT ON ▾ under its line. A player sends it to other players and friendly NPCs, the GM to anyone.
+  - HEALS can be AS TEMPORARY HEALTH: the higher of what they have and this, never added. And it can heal THEMSELVES, at once, with nothing to send.
+  - The log says it all in one line: "Bram used FURY · 1 LEFT · RAGING ON".
 - **A feature can spend another's uses, or a spell slot.** Under a feature's USES, SPENDS says what using it takes: ITS OWN USES, as
   before, ANOTHER'S USES (whose, and how many), or A SPELL SLOT of a level or higher. Several features can share one count, back on one rest.
   - On the sheet it says SPENDS 2 FOCUS and has USE, on ACTIONS and on its card, grayed out with why when too few are left. For a slot, the

@@ -32,7 +32,9 @@ export interface FeatureShown {
   /** It gives a casting pool (2026-12-17), so the game has ACTIONS, where CASTING is. */
   pool?: true;
   /** It heals (2026-12-15): one, each in full, or split between them. */
-  healing?: { how: 'one' | 'each' | 'split' };
+  healing?: { how: 'one' | 'each' | 'split' | 'self'; temp?: true };
+  /** The condition using it puts on (2026-12-28), on who they pick or on themselves. */
+  putsOn?: { id: string; name: string; picked: boolean };
   /** What using it spends, where that isn't its own uses (2026-12-28; featureCost.ts). */
   spends?: import('./featureCost').SpendsShown;
   /** What doing it TAKES of a turn (2026-12-16), while the game has kinds of action on. */
@@ -101,7 +103,7 @@ export type ChoicesAction =
   // HEAL on a feature that heals (2026-12-15), `points` how many of its uses where those are the healing.
   // One that spends another's uses, or a slot (2026-12-28), says which slot.
   | { kind: 'heal'; feature: string; points?: number; pool?: string; level?: number }
-  /** USE on a feature that spends another's uses, or a slot (2026-12-28, backend featureCost.js). */
+  /** USE on a feature that spends another's uses or a slot, or puts a condition on (2026-12-28, backend featureCost.js). */
   | { kind: 'useFeature'; feature: string; pool?: string; level?: number }
   // A casting pool's spent count set by hand (9d1b's pool action; on the CASTING band 2026-12-09).
   | { kind: 'pool'; feature: string; level?: number; spent: number }
@@ -402,6 +404,7 @@ export const featureDoes = (f: FeatureShown, lists: ChoiceListShown[]): string[]
   ...(f.rolls ?? []).map((r) => `ROLL ${r.toUpperCase()}`),
   ...(f.changes ?? []).map((c) => c.toUpperCase()),
   ...(f.spends ? [`SPENDS ${spendsWords(f.spends)}`] : []),
+  ...(f.putsOn ? [`PUTS ON ${f.putsOn.name.toUpperCase()}`] : []),
   ...(f.opens ? [`PICK ${(lists.find((l) => l.id === f.opens)?.one ?? f.opens).toUpperCase()}`] : []),
 ];
 

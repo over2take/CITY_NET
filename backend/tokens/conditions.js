@@ -160,6 +160,16 @@ const numberWords = (before, after, offered, reached = []) => {
   return words;
 };
 
+/** `id`, one of the conditions `offered`, put on a token's `had`: { list, changed, words }, the log's words ("FURY ON"), or null where the game has it off. */
+const withPutOn = (had, id, offered) => {
+  const condition = offered.find((c) => c.id === id);
+  if (!condition) return null;
+  const put = putOnAgain(had, condition);
+  if (!put.changed) return { list: had, changed: false, words: `${condition.name.toUpperCase()} ON ALREADY` };
+  const { list, reached } = atMost(had, put.list, offered);
+  return { list, changed: true, words: numberWords(had, list, offered, reached)[0] || `${condition.name.toUpperCase()} ON` };
+};
+
 /**
  * The conditions on a token as the game runs them (8d1b3): those of `offered` on it, whole, each with a number carrying it as
  * `value` (its PUT ON AT where kept without one), for ALL ROLLS to read as @value.
@@ -260,4 +270,4 @@ const tickCombat = (db, combatants, cb = () => {}) => {
   step(0);
 };
 
-module.exports = { entryFor, putOnAgain, atMost, numberWords, lowerNumbers, onTokenWhole, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };
+module.exports = { withPutOn, entryFor, putOnAgain, atMost, numberWords, lowerNumbers, onTokenWhole, LIMITS, parseTokenConditions, checkTokenConditions, publicTokenConditions, tickRound, combatTokens, tickCombat };

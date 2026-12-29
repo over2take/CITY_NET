@@ -173,6 +173,9 @@ const locations = (health, token, sheet, action) => {
  * Returns { ok: true, token, sheetPatch, out, overflow?, penalty?, turned?, placed? } or
  * { ok: false, error }. turned: boxes that turned heavier; placed: the harm level written to.
  */
+/** Whether damage takes temporary health first: one pool, a second track's pool, or hit locations'. */
+const takesTemp = (health) => ['pool', 'tracks', 'locations'].includes(health && health.model ? health.model : 'pool');
+
 const applyHealthAction = (health, token, sheet, action) => {
   if (!health || typeof health !== 'object') return fail('This system has no health model');
   if (!action || !['damage', 'heal', 'set_max'].includes(action.kind)) return fail('Damage or heal');
@@ -216,4 +219,4 @@ const outNow = (health, token, sheet) => {
   return max > 0 && num(t.current) <= 0;
 };
 
-module.exports = { applyHealthAction, poolDamage, poolHeal, outNow };
+module.exports = { applyHealthAction, takesTemp, poolDamage, poolHeal, outNow };
