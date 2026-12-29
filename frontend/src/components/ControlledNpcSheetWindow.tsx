@@ -4,6 +4,8 @@ import { SheetRenderer } from './SheetRenderer';
 import { getTemplate, hiddenTabsFor, npcTemplateOf, type CharacterSheet } from '../sheets';
 import { actsOn, rollsOn } from '../sheets/playSheet';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
+import { useAttackAims } from '../hooks/useAttackAims';
+import { aimOf } from '../sheets/rollChanges';
 
 // A friendly NPC's sheet for the player the GM gave it to (4b5b4; asked for by the user
 // 2026-10-07): read-only, from GET /api/sheets/npcs/controlled/:location_id, which only answers
@@ -68,6 +70,7 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
 
   const refused = useChoicesRefused(socket);
   const npcId = sheet?.id;
+  const aims = useAttackAims(socket);
   const plays = useMemo(() => (socket ? { ...rollsOn(socket, { location_id: locationId }), ...(npcId !== undefined ? actsOn(socket, { npc_id: npcId }, locationId) : {}) } : {}), [socket, locationId, npcId]);
   const rollAbility = useCallback((formula: string, label: string) => {
     socket?.emit('rollAbility', { formula, label, location_id: locationId });
@@ -102,6 +105,7 @@ export function ControlledNpcSheetWindow({ token, locationId, name, socket, pos,
           {...plays}
           choicesRefused={refused}
           conditionsOn={sheet.conditions}
+          aimedAt={aimOf(aims, { token: locationId })}
           onRollAbility={rollAbility}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
         />

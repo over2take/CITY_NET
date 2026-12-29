@@ -24,6 +24,7 @@ import { useTrySheet } from '../hooks/useTrySheet';
 import { LevelUpFlow } from './LevelUpWindow';
 import { restsOf } from '../sheets/rests';
 import { criticalConditions, criticalOf } from '../sheets/criticals';
+import { onThem } from '../sheets/rollChanges';
 import { houseRuleList, withHouseRules, rulesOnAtStart } from '../sheets/houseRules';
 import { SheetRenderer } from './SheetRenderer';
 import { HeartMonitor } from './HitPoints';
@@ -336,6 +337,9 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
 
   const sheet = (render?.sheet ?? null) as CustomRenderSheet | null;
   const template = useMemo(() => (render ? templateFromRender({ ...render, id: 'sys_0000000000000000' } as unknown as CustomRender) : null), [render]);
+  // What the NPC may be given: a condition that makes a hit on it critical, or picks a change on an attack against it (2026-12-29).
+  const picking = template?.conditionPicks ?? [];
+  const targetOffers = [...criticalsBy, ...picking.filter((p) => p.on_them && !criticalsBy.some((c) => c.id === p.id))];
   const data = shownData(played.sheet, token, healthSheet);
   const fields = sheet ? fieldsOn(sheet) : [];
   const armorField = template ? armorFieldOf(template) : undefined;
@@ -692,6 +696,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                 onRestTake={(restId) => { void callRest(restId); }}
                 choicesRefused={played.refused}
                 onLevelUp={() => setLevelUpAt({ x: 120, y: 80 })}
+                aimedAt={attack === 'aim' && target ? { target: target.name, changes: onThem(picking, (target.on ?? []).map((id) => ({ id }))) } : null}
                 {...played.actions} />
             </div>
           ) : <p style={why}>{api ? 'LOADING…' : 'No sheet without the server.'}</p>}
@@ -881,10 +886,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                     ))}
                     <ResistPicker name="Its resistances" label="RESISTS" definition={definition} rows={target.hand} disabled={!api}
                       onChange={(rows, words) => { setTarget({ ...target, hand: rows }); logged('THE GM', `${target.name.toUpperCase()} ${words}`); }} />
-                    {criticalsBy.length > 0 && (
+                    {targetOffers.length > 0 && (
                       <div role="group" aria-label="Its conditions" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <FieldName hint={HINTS['try.targetOn']} style={small}>IT IS</FieldName>
-                        {criticalsBy.map((c) => {
+                        {targetOffers.map((c) => {
                           const has = (target.on ?? []).includes(c.id);
                           return (
                             <button key={c.id} type="button" className="utility-btn" aria-pressed={has} style={has ? { ...btn, background: 'var(--green)', color: 'var(--black)' } : btn}

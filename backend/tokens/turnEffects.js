@@ -168,7 +168,11 @@ const sheetOf = async (db, token, system) => {
   const row = token.player
     ? await get(db, 'SELECT data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [token.player, system])
     : await get(db, 'SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id WHERE l.location_id = ?', [token.row.id]).catch(() => null);
-  try { return row ? JSON.parse(row.data || '{}') : {}; } catch { return {}; }
+  try {
+    const data = row ? JSON.parse(row.data || '{}') : {};
+    // An NPC's as its conditions leave it (sheets/npcConditions.js); a player's has them written on it.
+    return row && !token.player ? (await require('../sheets/npcConditions').wornOn(db, { runtime: require('../systemBuilder/runtime'), system, conditions: token.row.conditions })).wear(data) : data;
+  } catch { return {}; }
 };
 
 /**
@@ -245,7 +249,7 @@ const settle = async (db, { io, emitUpdate, runtime }, token, { pool, hpChanged,
     if (token.player) {
       io.emit('sheetUpdated', { username: token.player });
       if (listChanged) await require('../sheets/conditionsOnSheet').syncConditionsOnSheet(db, { username: token.player, io, runtime });
-    }
+    } else if (listChanged) await require('./sheetDefense').syncTokenDefense(db, { io, runtime, tokenId: token.row.id });
   }
 };
 

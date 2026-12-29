@@ -304,6 +304,8 @@ export interface SheetTemplate {
   gauges?: import('./gaugeBox').GaugeShown[];
   /** A custom system's rolls, with what each is ROLLED BY, for those a feature gives (sheets/featureRolls.ts). */
   rolls?: import('./featureRolls').RollShown[];
+  /** Its conditions that pick a roll's changes by themselves (2026-12-29; sheets/rollChanges.ts). */
+  conditionPicks?: import('./rollChanges').PickingCondition[];
   /** The game has casting pools (9d3e). */
   casting?: boolean;
   /** A game made in the builder: its kinds of action and moves, for its ACTIONS tab (sheets/actionsTab.ts). */

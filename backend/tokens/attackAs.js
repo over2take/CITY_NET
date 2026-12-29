@@ -38,15 +38,16 @@ const characterKey = (tokenId) => (tokenId === null || tokenId === undefined ? '
 
 /**
  * The attacks picked on the map, each waiting for its to-hit: one per window (socket id), kept with the window and whose it
- * is, so the window it was picked in can be told it was answered.
+ * is, so the window it was picked in can be told it was answered. `changed(userName)` is called each time theirs do.
  */
-const createAttacksWaiting = () => {
+const createAttacksWaiting = (changed = () => {}) => {
   const byWindow = new Map();
   return {
     set(window, userName, attack) {
       // Put last, as the newest.
       byWindow.delete(window);
       byWindow.set(window, { ...attack, window, userName });
+      changed(userName);
     },
     get(window) { return byWindow.get(window) ?? null; },
     /**
@@ -57,7 +58,26 @@ const createAttacksWaiting = () => {
       const forIt = [...byWindow.values()].filter((a) => a.userName === userName && characterKey(a.as) === key);
       return forIt.find((a) => a.window === window) ?? forIt.at(-1) ?? null;
     },
-    delete(window) { byWindow.delete(window); },
+    delete(window) {
+      const was = byWindow.get(window);
+      if (byWindow.delete(window)) changed(was.userName);
+    },
+    /** Who the attack in `window` is made as: an NPC (`as` its token, `sheet` its sheet, `name`), or themselves with nothing. */
+    madeAs(window, { as = null, sheet = null, name = null } = {}) {
+      const attack = byWindow.get(window);
+      if (!attack) return;
+      Object.assign(attack, { as, asSheet: sheet, asName: name });
+      changed(attack.userName);
+    },
+    /**
+     * What a sheet in `window` is told of the attacks its next HIT answers (2026-12-29): for each character one waits for, [{ as, sheet,
+     * target, way, changes }], `way` how it was started, for a weapon that doesn't say, and `changes` what the target's conditions pick (systemBuilder/conditionChanges.js onThem).
+     */
+    aims(window, userName) {
+      const keys = [...new Set([...byWindow.values()].filter((a) => a.userName === userName).map((a) => characterKey(a.as)))];
+      return keys.map((key) => this.answeredBy(window, userName, key))
+        .map((a) => ({ as: a.as ?? null, sheet: a.asSheet ?? null, target: a.targetName ?? null, way: a.attackType, changes: a.onThem ?? [] }));
+    },
   };
 };
 
@@ -96,9 +116,10 @@ const createHitsWaiting = () => {
 
 /**
  * Whether a gear line's roll (systemBuilder/gearRolls.js rollGear) is a to-hit that answers a waiting attack (the user,
- * 2026-12-01): a DICE column's roll of one d20 and what is added, as the sheet shows it +n. A DAMAGE never is.
+ * 2026-12-01): a DICE column's roll of one d20 and what is added, as the sheet shows it +n, also where a change picked threw more
+ * (`toHit`). A DAMAGE never is.
  */
-const isToHit = (made) => !!made && made.ok === true && made.kind === 'dice' && Array.isArray(made.dice) && made.dice.length === 1
-  && made.dice[0].sides === 20 && Array.isArray(made.dice[0].rolls) && made.dice[0].rolls.length === 1;
+const isToHit = (made) => !!made && made.ok === true && made.kind === 'dice' && (made.toHit === true || (Array.isArray(made.dice) && made.dice.length === 1
+  && made.dice[0].sides === 20 && Array.isArray(made.dice[0].rolls) && made.dice[0].rolls.length === 1));
 
 module.exports = { NPC_SHAPES, sameScene, attackAsProblem, characterKey, createAttacksWaiting, createHitsWaiting, isToHit };

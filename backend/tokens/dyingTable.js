@@ -14,9 +14,10 @@
 // Who goes down is the rule's WHO GOES DOWN: a player's character always, an NPC as ticked (the user, 2026-11-26).
 
 const { dyingRuleOf, goesDown, afterHealth, aTurn, deathSave, stateOf, stabilizeTarget, afterStabilize, byHand } = require('../systemBuilder/dying');
-const { rollField } = require('../systemBuilder/tableRolls');
+const { rollField, rollsFor } = require('../systemBuilder/tableRolls');
 const { parseTokenConditions, putOnAgain, atMost, onTokenWhole } = require('./conditions');
 const { effectiveData } = require('../systemBuilder/choices');
+const { turnedOn } = require('../systemBuilder/conditionChanges');
 const { outNow } = require('../systemBuilder/health');
 
 const get = (db, sql, args = []) => new Promise((ok, no) => db.get(sql, args, (e, row) => (e ? no(e) : ok(row))));
@@ -55,7 +56,11 @@ const sheetOf = async (db, row, system) => {
   const sheet = isPlayer(row)
     ? await get(db, 'SELECT data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [row.owner, system])
     : await get(db, 'SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id WHERE l.location_id = ? AND cs.system = ?', [row.id, system]);
-  try { return sheet ? JSON.parse(sheet.data || '{}') : {}; } catch { return {}; }
+  try {
+    const data = sheet ? JSON.parse(sheet.data || '{}') : {};
+    // An NPC's as its conditions leave it (sheets/npcConditions.js); a player's has them written on it.
+    return sheet && !isPlayer(row) ? (await require('../sheets/npcConditions').wornOn(db, { runtime: require('../systemBuilder/runtime'), system, conditions: row.conditions })).wear(data) : data;
+  } catch { return {}; }
 };
 
 /** A token's state written, every copy of a player's alike. */
@@ -228,6 +233,7 @@ const putOn = async (db, { runtime, system, row, id, io }) => {
   if (isPlayer(row)) await run(db, "UPDATE locations SET conditions = ? WHERE shape = 'rhombus' AND owner = ?", [text, row.owner]);
   else await run(db, 'UPDATE locations SET conditions = ? WHERE id = ?', [text, row.id]);
   if (isPlayer(row) && io) await require('../sheets/conditionsOnSheet').syncConditionsOnSheet(db, { username: row.owner, io, runtime }).catch(() => null);
+  else if (!isPlayer(row)) await require('./sheetDefense').syncTokenDefense(db, { io, runtime, tokenId: row.id });
   return true;
 };
 
@@ -247,9 +253,12 @@ const stabilizeToken = (db, { runtime = require('../systemBuilder/runtime'), hit
   if (helper.row.id === row.id || (isPlayer(row) && isPlayer(helper.row) && helper.row.owner === row.owner)) return { ok: false, error: 'Someone else stabilizes them' };
   const definition = runtime.definitionOf(system);
   const helperData = await sheetOf(db, helper.row, system);
+  const helpOn = onTokenWhole(runtime.conditionsIn(system), parseTokenConditions(helper.row.conditions));
   const rolled = rollField({
     definition, data: helperData, fieldId: rule.stabilize.field, rollId: rule.stabilize.roll || undefined, rng, who: whoOf(helper.row),
-    conditions: onTokenWhole(runtime.conditionsIn(system), parseTokenConditions(helper.row.conditions)),
+    // Nobody picks for it, so what their conditions turn on is rolled.
+    chosen: turnedOn(helpOn, (rule.stabilize.roll || (rollsFor(definition, rule.stabilize.field)[0] || {}).id)).map((t) => t.change),
+    conditions: helpOn,
   });
   if (!rolled.ok) return { ok: false, error: rolled.error };
   const target = stabilizeTarget(definition, rule, st, effectiveData(definition, await sheetOf(db, row, system)));

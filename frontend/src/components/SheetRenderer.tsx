@@ -48,6 +48,8 @@ import { GaugeBox } from './GaugeBox';
 import { gaugesNowOf, type GaugeNow } from '../sheets/gaugeBox';
 import { defenseOf, marksFor, MOST_BAR_SEGMENTS, type SheetVitals } from '../sheets/vitals';
 import { sheetDefenseOf } from '../sheets/sheetDefense';
+import { parseOnToken } from '../sheets/tokenConditions';
+import { turnedOn } from '../sheets/rollChanges';
 import { choiceEffects, effectsWorked, restSection, workedOn, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
 
 function DiceIcon({ size = 14 }: { size?: number }) {
@@ -179,7 +181,9 @@ export interface SheetRendererProps {
   /** CAST a spell on the GEAR tab (9d3c): asks the server (castFromPool), answered once it is in the log. */
   onCast?: (action: import('../sheets/casting').CastAction) => Promise<import('../sheets/casting').CastAnswer | null>;
   /** A line of gear's DAMAGE or DICE rolled into the log (8a3b): the line's place in the inventory, the column's id. */
-  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
+  /** Who the next HIT is aimed at, for what their conditions pick on it (2026-12-29; hooks/useAttackAims.ts, or TRY IT's target). */
+  aimedAt?: import('../sheets/rollChanges').AimedAt | null;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean, changes?: string[]) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
   /** A line's DAMAGE or DICE as typed under ✎, read as ROLL would on this character (8a3c2): the box's words and eˣ. */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */
@@ -1955,7 +1959,7 @@ function dropEmptyRetired(section: SheetSection, data: SheetData): SheetSection 
   return fields.length === 0 ? null : { ...section, fields };
 }
 
-export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, portraitCrop, onPortraitUpload, onCropPortrait, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, npc = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
+export function SheetRenderer({ conditionsOn, aimedAt, opensOn, showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, portraitCrop, onPortraitUpload, onCropPortrait, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, npc = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
   // The vitals strip's REST ▾ (8s3c): the sheet's own RESTS, where this character has a rest to take from here or the GM
   // has called one; on the player's own sheet, beside the strip.
   const restView = vitals && !readOnly && onRestTake && template.resting ? restSection(template.resting, data as Record<string, unknown>, gm) : null;
@@ -2175,7 +2179,7 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
         gap: '6px', paddingRight: '18px', scrollbarGutter: 'stable',
       }}>
         {choosing && onRoll && (
-          <RollChooser key={`${choosing.given?.feature ?? ''}:${choosing.field.id}:${choosing.field.label}`} field={choosing.field} data={data} of={choosing.of} onCancel={() => setChoosing(null)}
+          <RollChooser key={`${choosing.given?.feature ?? ''}:${choosing.field.id}:${choosing.field.label}`} field={choosing.field} data={data} of={choosing.of} reasonsFor={(rollId) => turnedOn(template.conditionPicks ?? [], parseOnToken(vitals?.token?.conditions ?? conditionsOn), rollId)} onCancel={() => setChoosing(null)}
             onRoll={(pick, of) => { rollNow(of ?? choosing.field.id, choosing.given ? { ...pick, given: choosing.given } : pick); choosing.then?.(); setChoosing(null); }} />
         )}
         {tabHasRolls && (
@@ -2184,7 +2188,7 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
           </div>
         )}
         {shownTab === ACTIONS_TAB && hasActions(template) && (
-          <ActionsTab conditionsOn={vitals?.token?.conditions ?? conditionsOn} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
+          <ActionsTab conditionsOn={vitals?.token?.conditions ?? conditionsOn} aimedAt={aimedAt} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
             onGearRoll={onGearRoll} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} onRollGiven={rollGiven} refused={choicesRefused} shut={closedSections} toggle={toggle}
             gm={gm} columnsLocked={playersChangeGear === false && !gm} onReadGearDice={onReadGearDice} onItem={onItem} onCast={onCast} rests={template.resting?.rests} />
         )}

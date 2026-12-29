@@ -26,11 +26,12 @@ const ownToken = async (db, { username, npc = null, locationId = null }) => {
   return t ? { id: t.id, owner: username } : null;
 };
 
-/** Told once on: every map, and a player's sheet given its condition (sheets/conditionsOnSheet.js). */
-const tellPutOn = async (db, { io, runtime }, owners) => {
+/** Told once on: every map, a player's sheet given its condition (sheets/conditionsOnSheet.js), and an NPC's token (`npcs`) the defense its own leaves. */
+const tellPutOn = async (db, { io, runtime }, owners, npcs = []) => {
   io.emit('dataUpdated', { isRhombusOnly: true });
   // Loaded here: it loads the sheets, which load this module's neighbors.
   for (const username of owners) await require('../sheets/conditionsOnSheet').syncConditionsOnSheet(db, { username, io, runtime });
+  for (const tokenId of npcs) await require('./sheetDefense').syncTokenDefense(db, { io, runtime, tokenId });
 };
 
 /** PUTS ON themselves, `who` as ownToken takes them: the log's words, saying so where they have no token to hold it. Null: nothing to say. */
@@ -38,7 +39,7 @@ const putOnThemselves = async (db, { io, runtime, system, who }, putsOn) => {
   const token = await ownToken(db, who);
   if (!token) return `NO TOKEN TO PUT ${putsOn.name.toUpperCase()} ON`;
   const put = await putOnToken(db, token, putsOn.id, runtime.conditionsIn(system));
-  if (put && put.changed) await tellPutOn(db, { io, runtime }, token.owner ? [token.owner] : []);
+  if (put && put.changed) await tellPutOn(db, { io, runtime }, token.owner ? [token.owner] : [], token.owner ? [] : [token.id]);
   return put ? put.words : null;
 };
 

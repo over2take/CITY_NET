@@ -1026,7 +1026,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
           if (row.shape === 'rhombus' && row.owner) {
             io.emit('sheetUpdated', { username: row.owner });
             syncConditionsOnSheet(db, { username: row.owner, io, runtime: customSystems });
-          }
+          } else syncTokenDefense(db, { io, runtime: customSystems, tokenId: Number(id) });
           res.json({ id: Number(id), conditions: topped.list, ...(topped.reached.length ? { reached: topped.reached } : {}) });
         });
       });

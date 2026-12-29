@@ -155,7 +155,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   const { recompute } = metaOf(definition);
   const on = conditionsOn(definition, conditions);
   /** What of ATTACK IT's NPC makes a hit made `way` critical (criticals.js criticalOn); a ROLL has no way, so only ANY. */
-  const givenOn = (way) => criticalOn(definition, Array.isArray(action.against_on) ? action.against_on : [], way);
+  const givenOn = (way) => criticalOn(definition, Array.isArray(action.against_on) ? action.against_on : [], way, data);
   const data = Array.isArray(conditions) ? withConditionsOn({ ...(isPlainObject(sheet) ? sheet : {}) }, modifiers ? on : []) : { ...(isPlainObject(sheet) ? sheet : {}) };
   recompute(data);
   const who = (typeof data.name === 'string' && data.name.trim()) || 'Sample';
@@ -233,7 +233,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   } else if (action.act === 'gear') {
     const rule = lineCritical(definition, data, action.line);
     const way = linePlays(definition, data, action.line).attackType;
-    const made = rollGear(definition, data, action.line, action.column, { rng, who, above: Number.isInteger(action.above) ? action.above : 0, ...(action.critical === true && rule ? struckBy(rule, way) : {}) });
+    const made = rollGear(definition, data, action.line, action.column, { rng, who, above: Number.isInteger(action.above) ? action.above : 0, changes: action.changes, ...(action.critical === true && rule ? struckBy(rule, way) : {}) });
     if (!made.ok) return { ok: false, error: made.error };
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made), ...healing(definition, made) }));
     madeRoll = {
@@ -241,7 +241,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
       ...(isToHit(made) ? judged(action, rule, made.value, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }, givenOn(way)) : {}),
       ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type }) => ({ value, ...(type ? { type } : {}) })) : [{ value: made.value }] } : {}),
     };
-    done = { ok: true, data };
+    // What the changes picked on a HIT cost (2026-12-29).
+    done = { ok: true, data: made.spends && made.spends.length ? { ...data, ...costsPaid(data, made.spends) } : data };
   } else if (action.act === 'cast') {
     // CAST (2026-12-16), its pool paid; its line to the tray as the log has it, the materials' notes the GM's. Its HIT, DAMAGE and
     // HEALING are rolled after, as the sheet asks them.

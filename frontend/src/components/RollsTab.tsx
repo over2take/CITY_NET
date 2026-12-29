@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi, TestedRoll } from '../sheets/systemsApi';
 import {
   PRESETS, SIDES, rollList, rollables, stepsOf, fieldsRolledBy,
-  withNewRoll, withRollPreset, withRollLabel, withRolledBy, withoutRoll,
+  withNewRoll, withRollPreset, withRollLabel, withRolledBy, withRollHits, withoutRoll,
   withRollDice, withRollDiceAdded, withRollDiceRemoved, withRollRead, withRollAdd, withRollAgainst, withRollBands,
   withRollExplode, withRollList, withRollCancel, withRollGlitch, withRollZero, withRollChange, costables,
   type Roll, type Sides, type ChangePatch,
@@ -499,6 +499,14 @@ export function RollEditor({ definition, edit, roll, onRemoved, api }: Props & {
             </div>
           );
         })}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
+          <button type="button" role="checkbox" aria-checked={roll.hits === true} onClick={() => edit(withRollHits(definition, roll.id, roll.hits !== true))}
+            style={{ background: roll.hits ? 'var(--green)' : 'none', color: roll.hits ? 'var(--black)' : 'var(--green)', border: '1px solid var(--dark-green)', fontFamily: 'monospace', fontSize: 11, padding: '2px 8px', cursor: 'pointer' }}>
+            {roll.hits ? '✓ ' : ''}HIT, ON EVERY WEAPON AND SPELL
+          </button>
+          <HelpHint text={HINTS['rolls.hits']} />
+          {roll.hits && !roll.changes?.length && <span style={{ ...why, fontSize: 11, color: 'var(--warning)' }}>It has no changes to offer yet: add them in step 5.</span>}
+        </div>
         {!choices.length && <None text="NO STATS OR FORMULAS YET: ADD THEM ON STATS AND FORMULAS" />}
         <span style={{ ...why, fontSize: 11 }}>In the roll, @this is what is rolled and @this_mod its modifier; a skill&apos;s @tie and @tie_mod are its ability&apos;s. A modifier is a formula reading that stat alone: through a table, or named after it, as str_mod is for str.</span>
       </section>

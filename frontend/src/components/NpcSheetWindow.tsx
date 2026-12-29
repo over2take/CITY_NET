@@ -16,6 +16,8 @@ import type { GearCount } from '../sheets/gearTypes';
 import { actsOn, gmActsOn, restsOn, rollsOn, type Which } from '../sheets/playSheet';
 import { WhichTokens, type TokenAsked } from './WhichTokens';
 import { useChoicesRefused } from '../hooks/useChoicesRefused';
+import { useAttackAims } from '../hooks/useAttackAims';
+import { aimOf } from '../sheets/rollChanges';
 import { useRecoveryOpen } from '../hooks/useRecoveryOpen';
 import { CropWindow } from './CropWindow';
 import { NpcToken } from './NpcToken';
@@ -81,6 +83,7 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
   const whose = playerUsername ? { username: playerUsername } : { npc_id: npcId };
   // A rest or recovery dice on a sheet behind several tokens: which of them (2026-12-15).
   const [which, setWhich] = useState<Which<TokenAsked> | null>(null);
+  const aims = useAttackAims(socket);
   const rollsAs = !playerUsername && locationId !== undefined ? { location_id: locationId } : whose;
   const recoveryOpen = useRecoveryOpen(playerUsername ? socket : null);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -390,6 +393,8 @@ export function NpcSheetWindow({ token, npcId, npcLabel, playerUsername, headsho
             : undefined}
           onTogglePortraitShadow={handleTogglePortraitShadow}
           conditionsOn={sheet.conditions}
+          // Who this NPC's next HIT is aimed at (2026-12-29); a player's is their own to roll for.
+          aimedAt={playerUsername ? null : aimOf(aims, { token: locationId, sheet: sheet.id })}
           hiddenTabs={hiddenTabsFor(sheet.system, ruleSettings)}
           // What a player's sheet and an NPC's do alike (2026-12-15, the user: an NPC's "shouldn't be much different from a player's"):
           // picks and their levels, dropped and changed, WEAR and ATTUNE with the GM's ANYWAY and own count, FIRE, RELOAD and CAST.

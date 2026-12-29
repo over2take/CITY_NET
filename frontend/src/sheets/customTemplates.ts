@@ -68,7 +68,9 @@ export interface CustomRender {
   /** Its house rules, each with whether the table has it on (backend runtime.js, 4j). */
   house_rules?: import('./types').HouseRuleState[];
   /** Its own rolls (6b2a): each one's name, the fields with a die button for it, and its changes. */
-  rolls?: (CustomFieldRoll & { fields: string[] })[];
+  rolls?: import('./featureRolls').RollShown[];
+  /** Its conditions that pick a roll's changes by themselves (2026-12-29); none, nothing said. */
+  condition_changes?: import('./rollChanges').PickingCondition[];
   /** Its lists to pick from, in words, never a formula (7a3b1). */
   choices?: import('./choicesShown').ChoiceListShown[];
   /** How a sheet rests (R3a): who finishes a called rest, and each rest by name. */
@@ -179,6 +181,7 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     ...(render.luck ? { luck: render.luck } : {}),
     ...(render.gauges ? { gauges: render.gauges } : {}),
     ...(render.rolls?.length ? { rolls: render.rolls } : {}),
+    ...(render.condition_changes?.length ? { conditionPicks: render.condition_changes } : {}),
     ...(render.casting ? { casting: true } : {}),
     ...(render.actions ? { actions: render.actions } : {}),
     ...(render.creation ? { creation: render.creation } : {}),
@@ -193,7 +196,7 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     // The game's lists and items too (2026-12-15), for the CHOICES and GEAR an NPC layout has.
     ...(npcSheet ? { npcLayout: { ...layoutTemplate(render.id, render.name, npcSheet, derived, rolls), ...tiers,
       ...(render.choices?.length ? { choices: render.choices } : {}), ...(render.items ? { items: render.items } : {}), ...(render.actions ? { actions: render.actions } : {}),
-      ...(render.rolls?.length ? { rolls: render.rolls } : {}), ...(render.gauges ? { gauges: render.gauges } : {}) } } : {}),
+      ...(render.rolls?.length ? { rolls: render.rolls } : {}), ...(render.condition_changes?.length ? { conditionPicks: render.condition_changes } : {}), ...(render.gauges ? { gauges: render.gauges } : {}) } } : {}),
   };
 };
 

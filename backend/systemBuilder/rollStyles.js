@@ -82,7 +82,7 @@ const LIMITS = {
 /** A Fate die: −1, 0 or +1. */
 const FATE = 'F';
 const READS = ['sum', 'highest', 'lowest', 'count', 'symbols'];
-const ROLL_KEYS = new Set(['id', 'label', 'dice', 'read', 'keep', 'at', 'on', 'add', 'against', 'under', 'seen', 'bands', 'explode', 'natural', 'matches', 'cancel', 'glitch', 'effects', 'zero', 'changes', 'by']);
+const ROLL_KEYS = new Set(['id', 'label', 'dice', 'read', 'keep', 'at', 'on', 'add', 'against', 'under', 'seen', 'bands', 'explode', 'natural', 'matches', 'cancel', 'glitch', 'effects', 'zero', 'changes', 'by', 'hits']);
 /**
  * How much of a roll's target players see (6c4h; approved mockup docs/mockups/players-see-target.html,
  * 2026-10-24): SHOWN "vs 12: SUCCESS", VERDICT ONLY "SUCCESS", GM ONLY nothing of it. The GM sees all.
@@ -328,19 +328,20 @@ const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
   let keepText = roll.keep;
 
   // How many of each kind, then the picked changes' extra dice on the first kind: kept highest
-  // and kept lowest cancel die for die, and what is left of them turns a sum into keeping as many
-  // dice as there were.
+  // and kept lowest cancel die for die, and what is left of them turns a sum into keeping as many of
+  // that kind as there were, any other kind's all counted (a d4 beside the d20 is never the one kept).
   let left = LIMITS.dice;
   const kinds = roll.dice.slice(0, LIMITS.groups);
   const counts = kinds.map((g) => { const n = whole(value(g.count), 0, left); left -= n; return n; });
-  const before = counts.reduce((a, b) => a + b, 0);
+  const first = counts[0] ?? 0;
   const by = (keep) => picked.filter((c) => c.extra && (c.extra.keep ?? null) === keep).reduce((n, c) => n + c.extra.dice, 0);
   const net = by('highest') - by('lowest');
   const added = whole(by(null) + Math.abs(net), 0, left);
   if (kinds.length) counts[0] += added;
-  if (net !== 0 && read === 'sum') {
+  const turned = net !== 0 && read === 'sum';
+  if (turned) {
     read = net > 0 ? 'highest' : 'lowest';
-    keepText = String(before);
+    keepText = String(first);
   }
 
   // A die of the system's own (6c1b) lands on one of its faces: its number (0 when it has none) is
@@ -417,11 +418,14 @@ const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
     // Each die showing the cancelling face takes a success away, down to none.
     if (roll.cancel) dice = Math.max(0, dice - all.filter((f) => f.value === roll.cancel.face).length);
   } else if (read === 'highest' || read === 'lowest') {
-    const n = whole(value(keepText ?? '1'), 0, all.length);
-    const order = [...all].sort((a, b) => (read === 'highest' ? b.value - a.value : a.value - b.value));
-    const keep = new Set(order.slice(0, n));
+    // Turned from a sum by a change: only the first kind is chosen from.
+    const from = turned && !zeroed ? groups[0].faces : all;
+    const rest = all.filter((f) => !from.includes(f));
+    const n = whole(value(keepText ?? '1'), 0, from.length);
+    const order = [...from].sort((a, b) => (read === 'highest' ? b.value - a.value : a.value - b.value));
+    const keep = new Set([...order.slice(0, n), ...rest]);
     for (const f of all) f.kept = keep.has(f);
-    dice = order.slice(0, n).reduce((s, f) => s + f.value, 0);
+    dice = [...keep].reduce((s, f) => s + (f.minus && rest.includes(f) ? -f.value : f.value), 0);
   } else {
     dice = all.reduce((s, f) => s + (f.minus ? -f.value : f.value), 0);
   }
@@ -506,6 +510,9 @@ const checkRolls = (definition, problems) => {
       if (ids.has(roll.id)) problems.push({ where, message: 'Defined twice' });
       ids.add(roll.id);
     }
+    // ROLLED BY: HIT (2026-12-29): its changes are every weapon's and spell's HIT's, so one roll at most.
+    if (roll.hits !== undefined && roll.hits !== true) problems.push({ where: `${where}, hits`, message: 'true, or nothing' });
+    else if (roll.hits && rolls.slice(0, i).some((r) => isPlainObject(r) && r.hits === true)) problems.push({ where: `${where}, hits`, message: 'Only one roll is rolled by HIT' });
     if (roll.by === undefined) return;
     if (!Array.isArray(roll.by)) { problems.push({ where: `${where}, by`, message: 'A list of stats, stats groups and formulas' }); return; }
     if (roll.by.length > LIMITS.by) problems.push({ where: `${where}, by`, message: `At most ${LIMITS.by}` });

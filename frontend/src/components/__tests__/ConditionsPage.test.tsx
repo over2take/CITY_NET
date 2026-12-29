@@ -292,13 +292,98 @@ describe('the "?"', () => {
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   };
     // The first one with A NUMBER on, so its own two show too.
-    open({ ...H, conditions: { blinded: { ends: 'number', number: { most: 6 } } }, action_kinds: { list: [{ id: 'action', label: 'ACTION' }] }, damage: { critical: { is: 'face' } } } as Definition);
+    open({ ...H, conditions: { blinded: { ends: 'number', number: { most: 6 }, critical: 'any' } }, action_kinds: { list: [{ id: 'action', label: 'ACTION' }] },
+      rolls: [{ id: 'attack', hits: true, dice: [{ count: '1', sides: 20 }], changes: [{ id: 'edge', label: 'Edge', add: '2' }] }], damage: { critical: { is: 'face' } } } as Definition);
     // ITS MODIFIERS and MODIFIERS joined them in 8a5e2, EACH TURN in 8a9b, RESISTANCES in 8b3b, A NUMBER and AT EACH NUMBER in 8d2a,
     // PRESETS in 8d2b, STOPS on 2026-12-17 (where the game has kinds of action), A HIT ON THEM on
-    // 2026-12-29 (where it has criticals).
-    allShown('conditions', 13);
+    // 2026-12-29 (where it has criticals), and ONLY FROM under it, TURNS ON and ON THEM (where a roll has changes, and is ROLLED BY HIT).
+    allShown('conditions', 16);
     for (const name of ['ON THE CHIP', 'DESCRIPTION']) expect(screen.getByRole('textbox', { name }), name).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'ENDS' })).toBeTruthy();
+  });
+});
+
+describe('what it picks on rolls (2026-12-29; approved mockup spells-attacks-rerolls, parts 10 and 12)', () => {
+  const EDGE = [{ id: 'advantage', label: 'Advantage', extra: { dice: 1, keep: 'highest' } }, { id: 'disadvantage', label: 'Disadvantage', extra: { dice: 1, keep: 'lowest' } }];
+  const R = { ...H, rolls: [{ id: 'check', label: 'Check', dice: [{ count: '1', sides: 20 }], by: ['str'], changes: EDGE },
+    { id: 'attack', label: 'Attack', hits: true, dice: [{ count: '1', sides: 20 }], changes: [...EDGE, { id: 'push', label: 'Push', add: '2' }] }] } as unknown as Definition;
+  const blinded = () => detail('Blinded condition');
+  const pick = (name: string, value: string) => fireEvent.change(blinded().getByRole('combobox', { name }), { target: { value } });
+
+  it('TURNS ON: a change on the rolls that have it, starting with the one ROLLED BY HIT; none left, nothing kept', () => {
+    const { last } = open(R);
+    fireEvent.click(within(blinded().getByRole('group', { name: 'Turns on' })).getByRole('button', { name: '+ CHANGE' }));
+    expect(stored(last())).toEqual({ blinded: { turns_on: [{ change: 'advantage', rolls: ['attack'] }] } });
+    pick('Turns on 1 change', 'disadvantage');
+    pick('Turns on 1 add a roll', 'check');
+    expect(stored(last())).toEqual({ blinded: { turns_on: [{ change: 'disadvantage', rolls: ['attack', 'check'] }] } });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    expect(blinded().queryByRole('combobox', { name: 'Turns on 1 add a roll' })).toBeNull();
+    // PUSH is the attack's alone: the check goes with the change.
+    pick('Turns on 1 change', 'push');
+    expect(stored(last())!.blinded.turns_on).toEqual([{ change: 'push', rolls: ['attack'] }]);
+    // And a change none of its rolls has goes on the first that does.
+    pick('Turns on 1 change', 'advantage');
+    pick('Turns on 1 add a roll', 'check');
+    fireEvent.click(blinded().getByRole('button', { name: 'Take off Attack' }));
+    pick('Turns on 1 change', 'push');
+    expect(stored(last())!.blinded.turns_on).toEqual([{ change: 'push', rolls: ['attack'] }]);
+    fireEvent.click(blinded().getByRole('button', { name: 'Take off Attack' }));
+    expect(checkDefinition(last()).problems.map((p: { message: string }) => p.message)).toEqual(['Pick at least one roll']);
+    fireEvent.click(blinded().getByRole('button', { name: 'Remove turns on 1' }));
+    expect(stored(last())).toBeUndefined();
+  });
+  it('ON THEM: for whoever attacks them, any way or one', () => {
+    const { last } = open(R);
+    const add = () => fireEvent.click(within(blinded().getByRole('group', { name: 'On them' })).getByRole('button', { name: '+ CHANGE' }));
+    add(); add();
+    pick('On them 1 attacks', 'melee');
+    pick('On them 2 change', 'disadvantage');
+    pick('On them 2 attacks', 'ranged');
+    expect(stored(last())).toEqual({ blinded: { on_them: [{ change: 'advantage', way: 'melee' }, { change: 'disadvantage', way: 'ranged' }] } });
+    expect(checkDefinition(last()).problems).toEqual([]);
+    pick('On them 1 attacks', '');
+    fireEvent.click(blinded().getByRole('button', { name: 'Remove on them 2' }));
+    expect(stored(last())!.blinded.on_them).toEqual([{ change: 'advantage' }]);
+  });
+  it('from a step, on one with a number, gone with it', () => {
+    const { last } = open({ ...R, conditions: { blinded: { ends: 'number', number: { most: 6 }, turns_on: [{ change: 'disadvantage', rolls: ['check'] }], on_them: [{ change: 'advantage' }] } } } as unknown as Definition);
+    fireEvent.change(blinded().getByRole('textbox', { name: 'Turns on 1 from' }), { target: { value: '3' } });
+    fireEvent.change(blinded().getByRole('textbox', { name: 'On them 1 from' }), { target: { value: '9' } });
+    expect([stored(last())!.blinded.turns_on, stored(last())!.blinded.on_them]).toMatchObject([[{ from: 3 }], [{ from: 6 }]]);
+    expect(checkDefinition(last()).problems).toEqual([]);
+    fireEvent.change(blinded().getByRole('textbox', { name: 'Turns on 1 from' }), { target: { value: '1' } });
+    expect(JSON.stringify(stored(last())!.blinded.turns_on)).toBe('[{"change":"disadvantage","rolls":["check"]}]');
+    fireEvent.change(blinded().getByRole('combobox', { name: 'ENDS' }), { target: { value: 'removed' } });
+    expect(stored(last())).toEqual({ blinded: { turns_on: [{ change: 'disadvantage', rolls: ['check'] }], on_them: [{ change: 'advantage' }] } });
+  });
+  it('neither in a game with nothing for it to pick', () => {
+    open(H);
+    expect([blinded().queryByRole('group', { name: 'Turns on' }), blinded().queryByRole('group', { name: 'On them' })]).toEqual([null, null]);
+    cleanup();
+    open({ ...R, rolls: [(R.rolls as object[])[0]] } as unknown as Definition);
+    expect([!!blinded().queryByRole('group', { name: 'Turns on' }), blinded().queryByRole('group', { name: 'On them' })]).toEqual([true, null]);
+  });
+  it('ONLY FROM: a critical hit by somebody with a feature, an option or an item, found by name; gone with the critical', () => {
+    const { last } = open({ ...H, damage: { critical: { is: 'face' } }, conditions: { blinded: { critical: 'any' } },
+      choices: [{ id: 'paths', one: 'Path', many: 'Paths', options: [{ id: 'stalker', label: 'Stalker', features: [{ id: 'ambusher', label: 'Ambusher' }] }] }],
+      items: { types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [] }], list: [{ id: 'garrote', label: 'Garrote', type: 'gear', features: [{ id: 'silent', label: 'Silent' }] }] } } as unknown as Definition);
+    expect(blinded().getByText('Anyone\'s hit.')).toBeTruthy();
+    fireEvent.click(blinded().getByRole('button', { name: '+ FEATURE' }));
+    for (const name of ['STALKER', 'AMBUSHER', 'GARROTE', 'SILENT']) expect(blinded().getByRole('button', { name }), name).toBeTruthy();
+    fireEvent.change(blinded().getByRole('searchbox', { name: 'Find a feature' }), { target: { value: 'amb' } });
+    expect(blinded().queryByRole('button', { name: 'STALKER' })).toBeNull();
+    fireEvent.click(blinded().getByRole('button', { name: 'AMBUSHER' }));
+    expect(stored(last())).toEqual({ blinded: { critical: 'any', critical_from: ['ambusher'] } });
+    // Named, it isn't offered again.
+    expect(blinded().queryByRole('button', { name: 'AMBUSHER' })).toBeNull();
+    expect(checkDefinition(last()).problems).toEqual([]);
+    fireEvent.click(blinded().getByRole('button', { name: 'Take off Ambusher' }));
+    expect(stored(last())).toEqual({ blinded: { critical: 'any' } });
+    fireEvent.click(blinded().getByRole('button', { name: 'AMBUSHER' }));
+    fireEvent.click(blinded().getByRole('button', { name: 'AS ROLLED' }));
+    expect(stored(last())).toBeUndefined();
+    expect(blinded().queryByRole('group', { name: 'Only from' })).toBeNull();
   });
 });
 

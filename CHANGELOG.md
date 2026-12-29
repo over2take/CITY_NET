@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **ADVANTAGE on a roll with a second kind of die.** In a game made in the System Builder, a change that keeps the highest or lowest die chose among all the dice, so 1d20 + 1d4 with ADVANTAGE could leave the d4 out. Now it chooses among the first kind of
+  dice, and the rest are added.
 - **High health is no longer cut off on the sheet.** Three digits a side, like 162/162, ran past the edge of the window beside the health bar.
 - **A stat with a rank had no ROLL.** In a game made in the System Builder, a skill or save whose rank is picked by name (NOT TRAINED, PROFICIENT) had no ROLL on the sheet, on STATS or ACTIONS, nor from its token, and wasn't among the stats a feature's roll could be for. It has all four now, with its rank counted. A token's quick rolls in such a game are called by their stat too, not all by the roll they share, and a group of more than six is a list to pick from.
 - **An NPC tier's ranks count.** In a game with ranks, a skill or save set on a tier (NPCS page) did nothing on the NPC made from it. Now the number is its rank, 0 for the first in the list, as it is on the test character.
@@ -319,6 +321,13 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Attack with advantage.** In a game made in the System Builder, tick HIT, ON EVERY WEAPON AND SPELL for one of its rolls, and that roll's changes, such as ADVANTAGE and DISADVANTAGE, are small buttons beside HIT on ACTIONS. Light one, or
+  neither, and HIT rolls at once with it. The dice stay the weapon's or spell's own, both d20s show in the tray, and the log says which was kept. A change that costs something says what, and takes it.
+- **Conditions pick ADVANTAGE or DISADVANTAGE for you.** A condition can TURN ON a roll's change for whoever has it: POISONED can light DISADVANTAGE on attacks and checks. ON THEM does it for whoever attacks them, a melee attack, a ranged one or
+  any: PRONE can give ADVANTAGE from close by and DISADVANTAGE from afar. One with a number can start at a step, from 3 up. The sheet says why, both together are a straight roll, and you can always press it to turn it off.
+- **A condition on an NPC's token changes its sheet.** A condition's modifiers now count for an NPC as they do for a player, by the same switch on the GAME tab: a Troll that is SLOWED shows, rolls and defends with its slower numbers. Tokens placed
+  from one sheet each keep their own, and the sheet shows the token it was opened from.
+- **A critical hit only from some.** A condition that makes a hit critical can do it ONLY FROM an attacker with a feature, an option or an item you name. Everyone else's is just a HIT.
 - **More ways to set up spells, uses and level ups.** In the System Builder, each off until you set it:
   - **Uses back at two rests.** ALSO AT names another rest that gives a feature's uses back, all or some, such as one at a short rest and all of them at a long one.
   - **A cost picked when pressed.** SPENDS can be THEY PICK, from one number up to another, and its dice can read `@spent`: spend 3, roll `3d6`.

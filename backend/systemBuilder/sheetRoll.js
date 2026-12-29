@@ -55,8 +55,9 @@ const fieldHeard = (made) => ({
 
 /** What a gear line's roll says to the tray. */
 const gearHeard = (made) => ({
-  results: made.dice.flatMap((d) => d.rolls),
-  diceSides: made.dice.flatMap((d) => d.rolls.map(() => d.sides)),
+  // Every die thrown, one dropped by a change picked on a HIT too.
+  results: (made.thrown || made.dice).flatMap((d) => d.rolls),
+  diceSides: (made.thrown || made.dice).flatMap((d) => d.rolls.map(() => d.sides)),
   modifiers: made.add !== 0 ? [made.add] : [],
   total: made.value,
   historyString: made.history,

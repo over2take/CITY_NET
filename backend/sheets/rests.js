@@ -161,6 +161,7 @@ const restCharacter = async (db, io, { system, definition, rest, c, rng, by = 'g
       await require('./conditionsOnSheet').syncConditionsOnSheet(db, { username: c.username, io, runtime: require('../systemBuilder/runtime') });
     } else {
       await run(db, 'UPDATE locations SET hp_current = ?, hp_max = ?, hp_temp = ?, conditions = ? WHERE id = ?', [t.current, t.max, t.temp, conditions, c.location_id]);
+      await require('../tokens/sheetDefense').syncTokenDefense(db, { io, runtime: require('../systemBuilder/runtime'), tokenId: c.location_id });
     }
     // Back up, under the game's dying rule (8c1b1).
     await require('../tokens/dyingTable').noticeHealth(db, c.kind === 'player' ? { owner: c.username } : { locationId: c.location_id });

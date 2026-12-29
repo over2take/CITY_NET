@@ -5,8 +5,11 @@ import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
 import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withKinds, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction, spentAfterClick } from '../sheets/choicesShown';
-import { shownCells, diceRead, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
+import { isHitColumn, shownCells, diceRead, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
 import { wayOfLine } from '../sheets/attackWays';
+import { aimedReasons, joined, pickedWords, pressed, sentOf, turnedOn, type AimedAt } from '../sheets/rollChanges';
+import { useHitPicks } from '../hooks/useHitPicks';
+import { HitChanges } from './HitChanges';
 import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
 import { castThenRoll, poolLines, poolsWorkedOn, spendThenHeal, waysToPay, type CastAction, type CastAnswer, type GearRollAnswer } from '../sheets/casting';
@@ -107,7 +110,9 @@ interface Props {
   onChoices?: (action: ChoicesAction) => void;
   /** The conditions on this character's token, raw as the map keeps them (2026-12-17): what they stop is dimmed and crossed out. */
   conditionsOn?: string | null;
-  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean) => Promise<GearRollAnswer | null> | void;
+  /** Who the next HIT is aimed at, for what their conditions pick on it (2026-12-29). */
+  aimedAt?: AimedAt | null;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean, changes?: string[]) => Promise<GearRollAnswer | null> | void;
   onReadGearLines?: (texts: string[]) => Promise<GearDiceRead[] | null>;
   onGearCount?: GearCount;
   /** A field's roll, asked as its own die button does; without it, no CHECKS. */
@@ -133,10 +138,11 @@ interface Props {
   toggle: (id: string) => void;
 }
 
-export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, onRollGiven, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
+export function ActionsTab({ conditionsOn, aimedAt, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, onRollGiven, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
   const kinds = template.actions?.kinds ?? [];
   // What a condition on them stops (2026-12-17; approved mockup actions-tab, section 6): the game's list asked only once something is on.
-  const onIds = parseOnToken(conditionsOn).map((c) => c.id);
+  const onThis = parseOnToken(conditionsOn);
+  const onIds = onThis.map((c) => c.id);
   const gameConditions = useConditionList(onIds.length && kinds.length ? template.id : undefined);
   const stopped = stoppedOn(kinds, gameConditions, onIds);
   const isStopped = (takes: TakesShown | undefined) => !!takes && stopped.has(takes.kind);
@@ -186,7 +192,45 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
     ?? spells.map((s) => ({ row: s.row, type: s.type })).find((x) => x.row.index === i);
   const lineTakes = (i: number) => { const at = rowAt(i); return at && takesOfLine(at.row, at.type); };
   const reloadTakes = (i: number, column: string) => rowAt(i)?.row.columns.cells.find((c) => c.column.id === column)?.column.reload_takes;
-  const rolling: typeof onGearRoll = onGearRoll && ((...args) => { tick(`line:${args[0]}`, lineTakes(args[0])); return onGearRoll(...args); });
+  // The changes of the roll ROLLED BY HIT, beside every HIT (2026-12-29; approved mockup spells-attacks-rerolls, part 9): what is lit goes
+  // with it, CAST's too, then what the conditions say is lit again.
+  const hitRoll = onGearRoll ? template.rolls?.find((r) => r.hits && r.changes.length) : undefined;
+  const picks = useHitPicks(hitRoll?.changes ?? [], data as Record<string, unknown>);
+  const hitOf = (i: number) => {
+    const columns = rowAt(i)?.row.columns;
+    const reasons = hitRoll && columns ? joined(turnedOn(template.conditionPicks ?? [], onThis, hitRoll.id), aimedReasons(aimedAt, wayOfLine(columns))) : [];
+    const key = `${i}:${lines[i]?.name ?? ''}`;
+    return { key, reasons, picked: picks.pickedFor(key, reasons) };
+  };
+  const rolling: typeof onGearRoll = onGearRoll && ((...args) => {
+    const [i, column, above, aim] = args;
+    tick(`line:${i}`, lineTakes(i));
+    if (!hitRoll || !rowAt(i)?.row.columns.cells.some((c) => c.column.id === column && isHitColumn(c.column))) return onGearRoll(...args);
+    const { key, picked } = hitOf(i);
+    picks.rolled();
+    const made = onGearRoll(i, column, above, aim, sentOf(picked));
+    void made?.then((answer) => { if (answer && !answer.ok && answer.error) picks.refuse(key, answer.error); });
+    return made;
+  });
+  /** A HIT with what it can be rolled with beside it; any other cell as it is. */
+  const withPicks = (i: number, name: string, c: Cell, drawn: React.ReactNode) => {
+    if (!hitRoll || !isHitColumn(c.column) || c.value === undefined || !String(c.value).trim()) return drawn;
+    const { key, reasons, picked } = hitOf(i);
+    return (
+      <span key={c.column.id} style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+        {drawn}
+        <HitChanges name={name} changes={hitRoll.changes} data={data as Record<string, unknown>} picked={picked} onPress={(id) => picks.pick(key, reasons, pressed(hitRoll.changes, picked, id))} />
+      </span>
+    );
+  };
+  /** Under the line: what is lit and why, or what the server said no with. */
+  const pickSays = (i: number, name: string) => {
+    if (!hitRoll || !rowAt(i)?.row.columns.cells.some((c) => isHitColumn(c.column) && c.value !== undefined && String(c.value).trim())) return null;
+    const { key, reasons, picked } = hitOf(i);
+    const refusal = picks.refusedFor(key);
+    const words = refusal ?? pickedWords(hitRoll.changes, reasons, picked);
+    return words && <span role={refusal ? 'alert' : 'note'} aria-label={`${name}'s HIT`} style={{ gridColumn: '1 / -1', fontSize: '0.6rem', paddingBottom: '3px', textAlign: 'left', color: refusal || reasons.length ? 'var(--warning)' : 'var(--green)', opacity: refusal || reasons.length ? 1 : 0.75 }}>{words}</span>;
+  };
   const counting: GearCount | undefined = onGearCount && ((i, column, kind, from) => {
     tick(kind === 'reload' ? `reload:${i}:${column}` : `line:${i}`, kind === 'reload' ? reloadTakes(i, column) : lineTakes(i));
     return onGearCount(i, column, kind, from);
@@ -214,7 +258,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
             const { index: i, line, columns } = row;
             const name = line.name.trim() || 'UNNAMED';
             const byId = new Map(shownCells(columns).map((c) => [c.column.id, c]));
-            const cell = (c: Cell, withWord: boolean) => (
+            const cell = (c: Cell, withWord: boolean) => withPicks(i, name, c,
               <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types} typeIcons={!typeShown}
                 heals={columns.more?.heals?.value} temp={columns.item?.temp} onRoll={rolling} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
             );
@@ -251,6 +295,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
                   );
                 })}
                 {folded.length > 0 && <div style={{ ...full, display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start', fontSize: '0.7rem', paddingBottom: '3px' }}>{folded.map((c) => cell(c, true))}</div>}
+                {pickSays(i, name)}
                 <WhatItDoes name={name} words={columns.more?.words.value} style={{ ...full, paddingBottom: '3px' }} />
                 <GearCountSays index={i} label={name} counts={counts} style={full} />
                 <div aria-hidden style={{ ...full, ...rule }} />
@@ -295,14 +340,14 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
               const name = line.name.trim() || 'UNNAMED';
               return (
                 <ActionSpellLine key={i} spell={s} name={name} types={typed ? <DamageTypeIcons values={shownCells(columns).filter((c) => c.column.kind === 'damage').map((c) => valueText(c.value))} types={shown?.damage_types ?? []} of={name} /> : undefined} stopped={isStopped(takesOfLine(s.row, s.type))} takes={<><WayTag columns={columns} of={name} /><Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} stopped={isStopped(takesOfLine(s.row, s.type))} /></>}
-                  cell={(c, withWord) => (
+                  cell={(c, withWord) => withPicks(i, name, c,
                     <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types} typeIcons={!typed}
                       heals={columns.more?.heals?.value} temp={columns.item?.temp} onRoll={rolling} counts={onGearCount ? counts : undefined} />
                   )}
                   pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll((a) => { tick(`line:${i}`, lineTakes(i)); return onCast(a); }, rolling, shown, line, i)}
                   onSave={onCast && played && s.item ? () => { tick(`line:${i}`, lineTakes(i)); void onCast({ item: s.item!.id, say: 'save' }); } : undefined}
                   materials={materialsOfLine(shown, lines, line)} use={s.item ? castUseBox(materialsOfLine(shown, lines, line), data, s.item.id) : null} onItem={played ? onItem : undefined}
-                  says={<GearCountSays index={i} label={name} counts={counts} style={{ gridColumn: '1 / -1' }} />}
+                  says={<>{pickSays(i, name)}<GearCountSays index={i} label={name} counts={counts} style={{ gridColumn: '1 / -1' }} /></>}
                   pencil={!readOnly && (
                     <button type="button" aria-label={`Edit ${name}`} aria-expanded={card === i} title={card === i ? 'Close its card' : 'Every column, to change'} onClick={() => setCard(card === i ? null : i)}
                       style={{ background: card === i ? 'var(--green)' : 'none', color: card === i ? 'var(--black)' : 'var(--green)', border: '1px solid var(--green)', cursor: 'pointer', padding: '0 4px', fontSize: '0.7rem', lineHeight: 1.2, fontFamily: 'inherit' }}>✎</button>

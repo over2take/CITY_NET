@@ -52,10 +52,13 @@
 // Pure: the definition checks and the running game both read it.
 
 const { isDrawn, DRAWN_PROBLEM } = require('./drawings');
+const { checkConditionChanges, conditionChangesOf } = require('./conditionChanges');
 
 const NAME = /^[a-z][a-z0-9_]{0,39}$/;
 /** What a condition makes critical on whoever has it (criticals.js): a melee attack that hits, or any that does. */
 const CRITICALS = ['melee', 'any'];
+/** The most it may be ONLY FROM. */
+const CRITICAL_FROM = 20;
 const LIMITS = { numberMost: 99, conditions: 60, name: 30, short: 8, description: 300, rounds: 99, modifiers: 10, amount: 99, number: 9999, times: 100, formula: 200, eachTurn: 3, endsOn: 9999 };
 
 /** The icons drawn for CITY_NET (frontend/src/sheets/conditionIcons.ts holds the drawings). */
@@ -95,8 +98,8 @@ const STANDARD = [
 const STANDARD_IDS = new Set(STANDARD.map((c) => c.id));
 
 // only_with, the house rule a condition waits on, is houseRules.js's to check.
-const STANDARD_KEYS = new Set(['number', 'on', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances', 'stops', 'critical']);
-const OWN_KEYS = new Set(['number', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances', 'stops', 'critical']);
+const STANDARD_KEYS = new Set(['number', 'on', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances', 'stops', 'critical', 'critical_from', 'turns_on', 'on_them']);
+const OWN_KEYS = new Set(['number', 'name', 'short', 'icon', 'drawn', 'description', 'ends', 'rounds', 'at', 'modifiers', 'only_with', 'applied', 'each_turn', 'resistances', 'stops', 'critical', 'critical_from', 'turns_on', 'on_them']);
 /** A condition's NUMBER (8d1a; approved mockup docs/mockups/condition-number.html, every recommended answer, 2026-11-27). */
 const NUMBER_KEYS = new Set(['start', 'most', 'again', 'at_most', 'rest', 'turn', 'steps']);
 /** Getting it again: ADDS ITS NUMBER (Exhaustion) or KEEPS THE HIGHER (Frightened). */
@@ -228,7 +231,7 @@ const checkNumber = (n, where, problems, { rests, conditionIds, self, ends }) =>
   }
 };
 
-const checkConditions = (conditions, targets, problems, rests = new Set(), parse = null, readRoll = null, checkResist = null, kinds = null) => {
+const checkConditions = (conditions, targets, problems, rests = new Set(), parse = null, readRoll = null, checkResist = null, kinds = null, { rolls = null, owned = () => false } = {}) => {
   if (conditions === undefined) return;
   if (!isPlainObject(conditions)) { problems.push({ where: 'conditions', message: 'Must be a set of conditions' }); return; }
   const own = Object.keys(conditions).filter((id) => !STANDARD_IDS.has(id));
@@ -282,6 +285,17 @@ const checkConditions = (conditions, targets, problems, rests = new Set(), parse
     }
     // A hit on them critical (2026-12-29); a built-in game's own conditions have none, as their resistances.
     if (c.critical !== undefined && (!checkResist || !CRITICALS.includes(c.critical))) problems.push({ where: `${where}, critical`, message: checkResist ? 'melee, any, or nothing' : 'Not part of a condition' });
+    // ONLY FROM somebody who has one of these (2026-12-29), a feature, an option or an item; nothing without what it makes critical.
+    if (c.critical_from !== undefined) {
+      const at = `${where}, critical_from`;
+      if (!checkResist) problems.push({ where: at, message: 'Not part of a condition' });
+      else if (!Array.isArray(c.critical_from) || !c.critical_from.length) problems.push({ where: at, message: 'A list of what whoever attacks has, or nothing for anyone' });
+      else if (c.critical_from.length > CRITICAL_FROM) problems.push({ where: at, message: `At most ${CRITICAL_FROM}` });
+      else c.critical_from.forEach((f) => { if (typeof f !== 'string' || !owned(f)) problems.push({ where: at, message: `No option, feature or item is called ${typeof f === 'string' ? f : 'that'}` }); });
+    }
+    // The changes it picks on rolls (conditionChanges.js), in a game with rolls of its own.
+    if (rolls) checkConditionChanges(c, where, problems, rolls, c.ends === 'number' && isPlainObject(c.number) && Number.isInteger(c.number.most) ? c.number.most : null);
+    else for (const key of ['turns_on', 'on_them']) if (c[key] !== undefined) problems.push({ where: `${where}, ${key}`, message: 'Not part of a condition' });
     // Its RESISTANCE row (8b3a), checked against the system's damage types; a built-in game's own conditions have none.
     if (c.resistances !== undefined) {
       if (checkResist) checkResist(c.resistances, `${where}, resistance`);
@@ -362,7 +376,10 @@ const conditionsOf = (definition) => {
       // the game says its own; [] none.
       ...((s) => (s === 'all' ? { stops: 'all' } : Array.isArray(s) && s.length ? { stops: s.filter((k) => typeof k === 'string') } : {}))(c.stops !== undefined ? c.stops : base.stops),
       // What it makes critical, a hit on whoever has it.
-      ...(CRITICALS.includes(c.critical) ? { critical: c.critical } : {}),
+      ...(CRITICALS.includes(c.critical) ? { critical: c.critical,
+        ...(Array.isArray(c.critical_from) && c.critical_from.length ? { critical_from: c.critical_from.filter((f) => typeof f === 'string') } : {}) } : {}),
+      // The changes it picks for its bearer's rolls, and for attacks against them.
+      ...conditionChangesOf(c),
       // What it resists while on (8b3a): the rows as written, resistances.js reading the kinds.
       ...(Array.isArray(c.resistances) && c.resistances.length ? { resistances: c.resistances.filter((r) => isPlainObject(r) && typeof r.kind === 'string' && typeof r.type === 'string').map((r) => ({ kind: r.kind, type: r.type })) } : {}),
       standard,

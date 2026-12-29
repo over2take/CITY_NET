@@ -16,6 +16,7 @@ import { FieldName } from './HelpHint';
 import * as A from '../sheets/actionKinds';
 import { ToggleSwitch } from './ToggleSwitch';
 import { ConditionNumber } from './ConditionNumber';
+import { OnlyFromRow, OnThemRow, TurnsOnRow } from './ConditionChanges';
 import { WholeBox } from './WholeBox';
 import { small, why, btn, input, row, choice, restChip, boxStyle } from './conditionStyles';
 
@@ -246,6 +247,9 @@ function Detail({ c, definition, edit, api }: Props & { c: Listed }) {
             {c.modifiers.some((m) => m.target === ALL_ROLLS) ? ' ALL ROLLS always reaches every roll of this system\'s own.' : ''}
           </p>
         </div>
+        {/* What it picks on rolls (2026-12-29), theirs and those that attack them. */}
+        <TurnsOnRow c={c} definition={definition} set={set} />
+        <OnThemRow c={c} definition={definition} set={set} />
         {/* RESISTANCES (8b3b): while it is on the token, APPLIED or not. */}
         <FieldName beside hint={HINTS['conditions.resistances']} style={small}>RESISTANCES</FieldName>
         <ResistanceRows definition={definition} rows={c.resistances ?? []} inputStyle={input} when="while it is on" onChange={(rows) => set({ resistances: rows })} />
@@ -257,6 +261,7 @@ function Detail({ c, definition, edit, api }: Props & { c: Listed }) {
               <button key={label} type="button" aria-pressed={(c.critical ?? null) === v} style={choice((c.critical ?? null) === v)} onClick={() => set({ critical: v })}>{label}</button>
             ))}
           </span>
+          <OnlyFromRow c={c} definition={definition} set={set} />
         </>}
         {/* STOPS (2026-12-17; approved mockup actions-tab, section 6), where the game has kinds of action. */}
         {A.kindsOn(definition) && A.kindList(definition).length > 0 && <>

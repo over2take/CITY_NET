@@ -18,7 +18,7 @@
 //   }
 //
 // A condition may make a hit on whoever has it critical (conditions.held.critical: 'melee', or 'any'; 2026-12-29), in a game with
-// criticals; a miss stays one. One item may say its own AT over the game's (`critical: '19'`, answer 2). The face is the first die's (answer 3). A critical is always a hit.
+// criticals; a miss stays one. ONLY FROM an attacker with one of some features (critical_from), where it says so. One item may say its own AT over the game's (`critical: '19'`, answer 2). The face is the first die's (answer 3). A critical is always a hit.
 // Pure: the socket, TRY IT and the gear's rolls read it.
 
 const { references, parse } = require('./expression');
@@ -120,10 +120,15 @@ const doesSaid = (critical, more = 0) => {
 
 /** Whether any of the game's conditions makes a hit critical, so an attack asks what its target has. */
 const conditionsSay = (definition) => !!(criticalOf(definition) || {}).is && conditionsOf(definition).some((c) => c.critical);
-/** The name of what makes a hit made `way` on somebody with conditions `ids` critical, or null: the first of the game's that does. */
-const criticalOn = (definition, ids, way) => {
+/**
+ * The name of what makes a hit made `way` on somebody with conditions `ids` critical, or null: the first of the game's that does. One
+ * that is ONLY FROM somebody who has a feature (critical_from; 2026-12-29) is read on the attacker's sheet, `data`.
+ */
+const criticalOn = (definition, ids, way, data = {}) => {
   if (!conditionsSay(definition)) return null;
-  const by = conditionsOf(definition).find((c) => ids.includes(c.id) && (c.critical === 'any' || (c.critical === 'melee' && way === 'melee')));
+  // Asked for here: choices.js checks a definition with this file.
+  const theirs = (c) => !c.critical_from || c.critical_from.some((id) => require('./choices').valueOn(definition, data, `has(${id})`) > 0);
+  const by = conditionsOf(definition).find((c) => ids.includes(c.id) && (c.critical === 'any' || (c.critical === 'melee' && way === 'melee')) && theirs(c));
   return by ? by.name.toUpperCase() : null;
 };
 
