@@ -37,6 +37,7 @@ const { partOn, PARTS } = require('./parts');
 const { buildingOn, buildingName, catalogueCurrency, ownBuildings } = require('./buildings');
 const { currenciesOf } = require('./currencies');
 const { conditionsOf } = require('./conditions');
+const { conditionChangesShown } = require('./conditionChanges');
 const { ownTypes } = require('./itemTypes');
 const { loadTableConditions, tableConditionsOf } = require('./tableConditions');
 const { bankOf } = require('./bank');
@@ -247,12 +248,16 @@ const renderOf = (id, definition, on = new Set()) => ({
     id: r.id,
     label: typeof r.label === 'string' && r.label.trim() ? r.label : r.id,
     fields: fieldsRolledBy(definition, r),
+    // Its changes are every HIT's (2026-12-29).
+    ...(r.hits === true ? { hits: true } : {}),
     // A change keeping the highest or lowest die says so (Advantage, Disadvantage): the chooser offers those as one
     // choice, with a STRAIGHT ROLL, as two picked together only cancel out (the user, 2026-11-17).
     changes: (Array.isArray(r.changes) ? r.changes : []).map((c) => ({ id: c.id, label: c.label,
       ...(c.extra && (c.extra.keep === 'highest' || c.extra.keep === 'lowest') ? { keep: c.extra.keep } : {}),
       ...(c.cost ? { cost: costShown(definition, c.cost) } : {}) })),
   })),
+  // The conditions that pick a roll's change by themselves (2026-12-29): none, nothing said.
+  ...((picking) => (picking.length ? { condition_changes: picking } : {}))(conditionChangesShown(conditionsOf(definition))),
   // Its lists to pick from (7a3a): names, options and features in words, never a formula.
   choices: choicesShown(definition),
   // How a sheet rests (R3a): who finishes a called rest, and each rest by name, with whether the

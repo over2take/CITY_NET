@@ -6,6 +6,7 @@ const customSystems = require('../systemBuilder/runtime');
 const { onTurns } = require('../systemBuilder/conditions');
 const { tickCombat, combatTokens } = require('../tokens/conditions');
 const { syncConditionsOnSheet } = require('../sheets/conditionsOnSheet');
+const { syncTokenDefense } = require('../tokens/sheetDefense');
 const { momentsOfNext, momentsOfBegin, fireTurnMoments, dropAsks } = require('../tokens/turnEffects');
 const { dyingTurns } = require('../tokens/dyingTable');
 const { turnMoments, turnsEnd } = require('../tokens/thisTurn');
@@ -86,6 +87,7 @@ function registerInitiativeHandlers(io, db, { emitUpdate = () => {} } = {}) {
       emitUpdate();
       // A condition APPLIED that ran out takes its change off the player's numbers (8a5e1).
       for (const username of combatTokens(combatants).players) syncConditionsOnSheet(db, { username, io, runtime: require('../systemBuilder/runtime') });
+      for (const tokenId of combatTokens(combatants).npcs) syncTokenDefense(db, { io, runtime: require('../systemBuilder/runtime'), tokenId });
     }
     then();
   });

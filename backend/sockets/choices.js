@@ -73,6 +73,7 @@ const identity = require('../sheets/identity');
 const { takeRest, takeNpcRest } = require('../sheets/rests');
 const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
 const customSystems = require('../systemBuilder/runtime');
+const { wornBySheet, NOTHING } = require('../sheets/npcConditions');
 const sheetTemplates = require('../sheets/templates');
 const { mutateSheet, mutateSheetForUser } = require('../sheets/mutate');
 const { spendRecovery } = require('../sheets/recover');
@@ -112,7 +113,8 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
   };
   /**
    * The sheet acted on, read, changed and written with nothing between: the player's, or the NPC's (2026-12-15). An NPC's tokens' max
-   * health then moves by what the change made of it (sheets/npcHealth.js), kept on `who` for sheetChanged to tell.
+   * health then moves by what the change made of it (sheets/npcHealth.js), kept on `who` for sheetChanged to tell. It is changed as its
+   * token's conditions leave it, and written without them (sheets/npcConditions.js).
    */
   const changeSheet = (who, change, cb) => {
     const { username, system, npc, definition } = who;
@@ -120,7 +122,9 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
     let by = 0;
     return mutateSheet(db, npc.id, (data) => {
       const was = JSON.parse(JSON.stringify(data));
-      const next = change(data);
+      const { worn = NOTHING } = npc;
+      const done = change(worn.wear(data));
+      const next = done ? worn.bare(done) : done;
       if (next) by = maxMove(definition, was, next);
       return next;
     }, (err, stored) => (err || !stored ? cb(err, stored) : moveNpcMax(db, npc.id, by, (moved) => { who.moved = moved; cb(err, stored); })));
@@ -161,7 +165,7 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
     if (!done.ok) return null;
     for (const h of done.healed) if (h.owner) io.emit('sheetUpdated', { username: h.owner });
     // Every map told, too.
-    await tellPutOn(db, { io, runtime: customSystems }, done.healed.filter((h) => h.putOn && h.owner).map((h) => h.owner));
+    await tellPutOn(db, { io, runtime: customSystems }, done.healed.filter((h) => h.putOn && h.owner).map((h) => h.owner), done.healed.filter((h) => h.putOn && !h.owner).map((h) => h.token));
     return done;
   };
   /**
@@ -212,7 +216,8 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
       if (!npcs) return refuse('NPCs don\'t do that yet');
       return db.get('SELECT id, npc_label FROM character_sheets WHERE id = ? AND is_npc = 1 AND system = ?', [payload.npc_id, system], (e, row) => {
         if (e || !row) return refuse('No such NPC in this game');
-        const act = () => go({ gm, username: info.userName, system, definition, refuse, npc: { id: row.id, label: row.npc_label || 'An NPC' } });
+        const act = () => wornBySheet(db, { runtime: customSystems, system, sheetId: row.id, locationId: payload.location_id })
+          .then((worn) => go({ gm, username: info.userName, system, definition, refuse, npc: { id: row.id, label: row.npc_label || 'An NPC', worn } }));
         if (gm) return act();
         return db.all('SELECT loc.shape, loc.owner, loc.controllers FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id WHERE l.sheet_id = ?', [row.id],
           (e2, tokens) => (!e2 && tokens.some((t) => tokenAccess.controls(t, info.userName)) ? act() : refuse('The GM hasn\'t given you this NPC')));

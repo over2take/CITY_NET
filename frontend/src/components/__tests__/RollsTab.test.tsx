@@ -145,6 +145,24 @@ describe('the ROLLS tab', () => {
     expect(within(by).getByRole('button', { name: 'STRENGTH' }).getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('ROLLED BY: HIT, on every weapon and spell (2026-12-29): one roll at a time, said while it has no changes, and off again', async () => {
+    const plain = { id: 'plain', label: 'Plain', dice: [{ count: '1', sides: 20 }], by: ['str'] };
+    const { last } = open({ ...HEARTH, rolls: [...(HEARTH.rolls as object[]), plain] } as Definition);
+    await toRolls();
+    const box = () => screen.getByRole('checkbox', { name: /HIT, ON EVERY WEAPON AND SPELL/ });
+    expect(box().getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(box());
+    expect(rollsOf(last()).map((r) => (r as { hits?: true }).hits)).toEqual([true, undefined]);
+    expect([box().getAttribute('aria-checked'), screen.queryByText(/It has no changes to offer yet/)]).toEqual(['true', null]);
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Rolls' })).getByRole('button', { name: /PLAIN/ }));
+    await userEvent.click(box());
+    expect(rollsOf(last()).map((r) => (r as { hits?: true }).hits)).toEqual([undefined, true]);
+    expect(problems(last())).toEqual([]);
+    expect(screen.getByText(/It has no changes to offer yet/)).toBeTruthy();
+    await userEvent.click(box());
+    expect(rollsOf(last()).some((r) => 'hits' in r)).toBe(false);
+  });
+
   it('makes a new roll from a preset, named after it, and opens it', async () => {
     const { last } = open();
     await toRolls();
@@ -521,7 +539,7 @@ describe('the "?"', () => {
     await userEvent.click(screen.getByRole('button', { name: '+ CHANGE' }));
     look();
     const keys = Object.keys(HINTS).filter((k) => k.startsWith('rolls.')) as (keyof typeof HINTS)[];
-    expect(keys).toHaveLength(22);
+    expect(keys).toHaveLength(23);
     for (const k of keys) expect(seen.has(HINTS[k]), k).toBe(true);
     // The "?" stays out of what the steps, parts and boxes are called.
     for (const name of ['DICE', 'READ THE DICE', 'ADD AND COMPARE', 'SPECIAL RESULTS', 'CHANGE A ROLL', 'Rolled by']) expect(screen.getByRole('region', { name }), name).toBeTruthy();

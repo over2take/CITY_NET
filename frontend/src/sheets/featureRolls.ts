@@ -13,7 +13,7 @@ import type { CustomFieldRoll, RollPick } from './types';
 /** The feature a roll is given by, as the server takes it: the slot picked to pay with, where it takes one. */
 export type GivenAsk = { feature: string } & SlotPaid;
 /** One of the system's rolls with what it is ROLLED BY (backend runtime.js renderOf rolls). */
-export type RollShown = CustomFieldRoll & { fields: string[] };
+export type RollShown = CustomFieldRoll & { fields: string[]; /** Its changes are offered beside every HIT (2026-12-29). */ hits?: true };
 /** Asks for a feature's roll: `then` once it is really rolled, not where the chooser was closed. */
 export type RollGiven = (f: FeatureShown, rollId: string, paid: SlotPaid, then?: () => void) => void;
 

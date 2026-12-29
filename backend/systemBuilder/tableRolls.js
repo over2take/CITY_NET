@@ -305,6 +305,44 @@ const hiddenAt = (seen, roll) => (seen === 'shown' ? null : {
 /** Said on the GM's line when players were kept from some of it (6c4h). */
 const HIDDEN = ' · HIDDEN FROM PLAYERS';
 
+/**
+ * What the changes picked (`picks`, ids) cost on the sheet as stored: { spends: [{ from, by, label, words }] }, or { error } where one
+ * can't be paid; a test (`free`) pays nothing.
+ */
+const costsOf = (definition, data, roll, picks, free = false) => {
+  const spends = [];
+  for (const c of (roll.changes ?? []).filter((x) => picks.includes(x.id) && x.cost)) {
+    const { from, amount, adds } = c.cost;
+    const stat = statOf(definition, from);
+    const name = (stat?.label || from).toUpperCase();
+    const now = Number.isFinite(Number(data[from])) ? Number(data[from]) : 0;
+    if (!free) {
+      if (adds && Number.isFinite(stat?.max) && now + amount > stat.max) return { error: `${c.label} adds ${amount} ${name}, past its highest (${now} of ${stat.max})` };
+      if (!adds && now < amount) return { error: `${c.label} costs ${amount} ${name}, and there ${now === 1 ? 'is' : 'are'} only ${now}` };
+    }
+    spends.push({ from, by: adds ? amount : -amount, label: c.label, words: `${c.label}: ${adds ? '+' : '−'}${amount} ${name}` });
+  }
+  return { spends };
+};
+/** The changes a roll was made with, as the log says them, one that cost something with what it cost: " (Advantage)". */
+const changesSaid = (result, spends) => {
+  const costWords = new Map(spends.map((s) => [s.label, s.words]));
+  return result.changes.length ? ` (${result.changes.map((l) => costWords.get(l) ?? l).join(', ')})` : '';
+};
+
+/**
+ * A HIT's own dice (`dice` [{ count, sides }]) and `add` rolled with `chosen` of `roll`'s changes (2026-12-29, the roll ROLLED BY HIT):
+ * { ok: true, result, working, said, spends }, `said` the changes in words, or { ok: false, error } where one can't be paid.
+ */
+const rollChanged = ({ definition, data, roll, dice, add, chosen, rng }) => {
+  const costs = costsOf(definition, data, roll, chosen);
+  if (costs.error) return { ok: false, error: costs.error };
+  const reads = effectiveData(definition, data);
+  const value = valueOf(definition, fieldsFor(definition, reads, undefined), reads);
+  const result = makeRoll({ dice: dice.map((d) => ({ count: String(d.count), sides: d.sides })), add: String(add), changes: roll.changes }, value, rng, chosen);
+  return { ok: true, result, working: describe({ ...result, read: 'sum' }).working, said: changesSaid(result, costs.spends), spends: costs.spends.map(({ from, by }) => ({ from, by })) };
+};
+
 const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [], terms: more = [], slot, spent }) => {
   if (!isPlainObject(definition) || (!given && typeof fieldId !== 'string')) return { ok: false, error: 'Nothing to roll' };
   const options = given ? [given] : rollsFor(definition, fieldId);
@@ -312,18 +350,8 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
   if (!roll) return { ok: false, error: 'That field has no such roll' };
   const picks = Array.isArray(chosen) ? chosen.filter((c) => typeof c === 'string') : [];
   // What the changes picked cost, checked against the sheet as stored; a test pays nothing.
-  const spends = [];
-  for (const c of (roll.changes ?? []).filter((x) => picks.includes(x.id) && x.cost)) {
-    const { from, amount, adds } = c.cost;
-    const stat = statOf(definition, from);
-    const name = (stat?.label || from).toUpperCase();
-    const now = Number.isFinite(Number(data[from])) ? Number(data[from]) : 0;
-    if (!tryCosts) {
-      if (adds && Number.isFinite(stat?.max) && now + amount > stat.max) return { ok: false, error: `${c.label} adds ${amount} ${name}, past its highest (${now} of ${stat.max})` };
-      if (!adds && now < amount) return { ok: false, error: `${c.label} costs ${amount} ${name}, and there ${now === 1 ? 'is' : 'are'} only ${now}` };
-    }
-    spends.push({ from, by: adds ? amount : -amount, label: c.label, words: `${c.label}: ${adds ? '+' : '−'}${amount} ${name}` });
-  }
+  const { spends, error } = costsOf(definition, data, roll, picks, tryCosts);
+  if (error) return { ok: false, error };
 
   const symbols = symbolsOf(definition);
   const reads = effectiveData(definition, data);
@@ -336,8 +364,7 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
   const described = describe(read, symbols);
   const { working, tags, board } = described;
   // A change that cost something says what it cost.
-  const costWords = new Map(spends.map((s) => [s.label, s.words]));
-  const changes = result.changes.length ? ` (${result.changes.map((l) => costWords.get(l) ?? l).join(', ')})` : '';
+  const changes = changesSaid(result, spends);
   const tray = trayOf(result, symbols, diceOf(definition));
   const named = String(what || label).toUpperCase();
   const line = (said) => `${who} rolled ${label}${what ? ` (${what})` : ''}${forName ? ` for ${forName}` : ''}${changes} [${working}]${said}`;
@@ -369,4 +396,4 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
   };
 };
 
-module.exports = { addsOf, rollsFor, fieldsRolledBy, modifierOf, fieldsFor, termsOf, rollField, describe, menuDiceOf, rollMenuDice, seenOf, HIDDEN };
+module.exports = { rollChanged, addsOf, rollsFor, fieldsRolledBy, modifierOf, fieldsFor, termsOf, rollField, describe, menuDiceOf, rollMenuDice, seenOf, HIDDEN };

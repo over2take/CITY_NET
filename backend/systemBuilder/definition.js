@@ -73,7 +73,7 @@ const { checkHouseRules } = require('./houseRules');
 const { checkGraph } = require('./graph');
 const { checkRolls, SEEN } = require('./rollStyles');
 const { checkDice } = require('./diceFaces');
-const { checkChoices, checkHasNames, namesOf } = require('./choices');
+const { checkChoices, checkHasNames, namesOf, ownableOf } = require('./choices');
 const { rollAmount } = require('./tierRolls');
 const { checkCreation, checkGifts } = require('./creation');
 const { checkLevels } = require('./levels');
@@ -222,7 +222,9 @@ const checkDefinition = (definition) => {
     // A RESISTANCE row (8b3a), naming the system's damage types.
     (value, where) => checkResistances(value, where, definition, problems),
     // STOPS (2026-12-17) names the game's kinds of action.
-    new Set(kindsOf(definition).map((k) => k.id)));
+    new Set(kindsOf(definition).map((k) => k.id)),
+    // The rolls it picks changes on, and who a hit on them is critical from.
+    { rolls: Array.isArray(definition.rolls) ? definition.rolls : [], owned: (id) => ownableOf(definition).has(id) });
   checkDamage(definition.damage, problems);
   checkDying(definition, problems);
   checkLuck(definition, problems);

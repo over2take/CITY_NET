@@ -9,6 +9,8 @@ import { OVERDRAFT_RULE } from '../data/shopRules';
 import { isOpen } from '../sheets/restCalls';
 import { INVENTORY_FIELD } from '../sheets/inventory';
 import { useChoicesRefused } from './useChoicesRefused';
+import { useAttackAims } from './useAttackAims';
+import { aimOf } from '../sheets/rollChanges';
 import type { SheetRendererProps } from '../components/SheetRenderer';
 import type { SheetVitals } from '../sheets/vitals';
 
@@ -33,7 +35,7 @@ export interface PlayerSheetActions {
   onRollAbility: (formula: string, label: string) => void;
   onResistDrain: (drainValue: number, attr: string, label: string) => void;
   /** A line of gear's DAMAGE or DICE rolled (8a3b): the line by its place in the inventory, the column by id. */
-  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean, changes?: string[]) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
   /** A line's DAMAGE or DICE as typed, read as ROLL would on this character (8a3c2). */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   onReadGearLines?: (texts: string[]) => Promise<import('../sheets/gearDice').GearDiceRead[] | null>;
@@ -201,6 +203,9 @@ export function usePlayerSheet(
     });
   }, [socket]);
 
+  // Who their next HIT is aimed at (2026-12-29), for what that one's conditions pick on it.
+  const aimedAt = aimOf(useAttackAims(socket), null);
+
   const rolled = () => onRolledRef.current?.();
   const actions: PlayerSheetActions = {
     onRoll: (fieldId, luck, negateFumble, pick) => {
@@ -213,10 +218,10 @@ export function usePlayerSheet(
     onRollAbility: (formula: string, label: string) => { socket?.emit('rollAbility', { formula, label }); rolled(); },
     onResistDrain: (drainValue: number, attr: string, label: string) => { socket?.emit('resistDrain', { drainValue, attr, label }); rolled(); },
     // Answered once in the log (9d6c2): whether a spell's HIT missed a waiting attack, so CAST stops before its DAMAGE.
-    onGearRoll: (line: number, column: string, above?: number, aim?: boolean) => new Promise((resolve) => {
+    onGearRoll: (line: number, column: string, above?: number, aim?: boolean, changes?: string[]) => new Promise((resolve) => {
       if (!socket) { resolve(null); return; }
       const timer = setTimeout(() => resolve(null), 5000);
-      socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}), ...(aim ? { aim } : {}) } }, (answer: import('../sheets/casting').GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
+      socket.emit('requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}), ...(aim ? { aim } : {}), ...(changes?.length ? { changes } : {}) } }, (answer: import('../sheets/casting').GearRollAnswer) => { clearTimeout(timer); resolve(answer ?? null); });
       rolled();
     }),
     // Answered by the server's reply; no answer in 5 s (the connection down) is none, the box saying it is reading.
@@ -290,7 +295,7 @@ export function usePlayerSheet(
 
   /** Every play prop a surface hands SheetRenderer: both spread it whole (8s1a). */
   const sheetProps = {
-    ...actions, choicesRefused, recoveryOpen, allowFumbleShield, xpRate, encumbranceEnforced, hiddenTabs, vitals, carryingShown: showCarrying, playersChangeGear,
+    ...actions, aimedAt, choicesRefused, recoveryOpen, allowFumbleShield, xpRate, encumbranceEnforced, hiddenTabs, vitals, carryingShown: showCarrying, playersChangeGear,
   } satisfies Partial<SheetRendererProps>;
 
   return {

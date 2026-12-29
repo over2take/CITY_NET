@@ -565,8 +565,8 @@ describe('STABILIZE and by hand (8c4a)', () => {
   const STABLE_AT = { field: 'heal', vs: '10' };
   const CWN_STAB = { field: 'heal', roll: 'check', vs: '8 + @turns', then: 'back_up', gets: 'frail', again: true };
   let ash;
-  const withAsh = async (dying) => {
-    await setUp(SYSTEM(dying, HEALING));
+  const withAsh = async (dying, more = {}) => {
+    await setUp(SYSTEM(dying, { ...HEALING, ...more }));
     await run(db, 'INSERT INTO character_sheets (username, system, data, is_npc) VALUES (\'ash\', ?, ?, 0)', [ID, JSON.stringify({ name: 'Ash', heal: 5 })]);
     ash = (await run(db, 'INSERT INTO locations (name, shape, owner, x, z, hp_current, hp_max, hp_temp) VALUES (\'Ash\', \'rhombus\', \'ash\', 0, 0, 10, 10, 0)')).lastID;
     await hp(kes, 0);
@@ -584,6 +584,13 @@ describe('STABILIZE and by hand (8c4a)', () => {
     expect(await states('kes')).toEqual([{ ...DOWN, state: 'stable' }, { ...DOWN, state: 'stable' }]);
     expect(lines()[1]).toEqual({ line: 'ASH stabilizes KES · Heal [9 + 5 = 14] vs 10 · STABLE', seenBy: null, account: 'ash', userName: 'ASH', results: { 20: [9] }, total: 14 });
     expect(await stabilize([9])).toEqual({ ok: false, error: 'Already stable' });
+  });
+
+  it('a condition on the helper picks the roll\'s DISADVANTAGE (2026-12-29)', async () => {
+    const rolls = HEALING.rolls.map((r) => ({ ...r, changes: [{ id: 'worse', label: 'Worse', extra: { dice: 1, keep: 'lowest' } }] }));
+    await withAsh({ ...DND, stabilize: STABLE_AT }, { rolls, conditions: { poisoned: { turns_on: [{ change: 'worse', rolls: [rolls[0].id] }] } } });
+    await run(db, 'UPDATE locations SET conditions = ? WHERE id = ?', ['[{"id":"poisoned"}]', ash]);
+    expect(await stabilize([9, 3])).toMatchObject({ made: false, words: expect.stringMatching(/\(9 dropped, 3\) \| 3 \+ 5 = 8\] vs 10 · FAILED/) });
   });
 
   it('BACK WITH 1 HP and FRAIL; down again while FRAIL, dead at once', async () => {

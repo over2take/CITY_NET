@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { SheetField, RollPick } from '../sheets/types';
+import { costOf, pickedWords, sentOf, startsWith, type Picked, type Reason } from '../sheets/rollChanges';
 import { ToggleSwitch } from './ToggleSwitch';
 
 // The chooser by a custom system's sheet (6b2b; approved mockup docs/mockups/builder-rolls.html,
@@ -12,6 +13,8 @@ import { ToggleSwitch } from './ToggleSwitch';
 // HOW IT ROLLS (the user, 2026-11-17): the changes that keep the highest or lowest die (Advantage, Disadvantage) are
 // one choice, STRAIGHT ROLL first and picked, as two together only cancel out; the others (+1 Forward, Push) stay
 // switches that add to it. ROLL and CANCEL sit centered, ROLL saying only that.
+//
+// What a condition on them picks (2026-12-29; sheets/rollChanges.ts) starts picked, with why under it.
 
 interface Props {
   field: SheetField;
@@ -19,33 +22,28 @@ interface Props {
   data: Record<string, unknown>;
   /** What a roll a feature gives may be rolled for, where that is one of several (2026-12-28): asked here. */
   of?: { id: string; label: string }[];
+  /** What the conditions on them pick for a roll, by its id. */
+  reasonsFor?: (rollId: string) => Reason[];
   /** The roll picked, and what it is for where that was asked. */
   onRoll: (pick: RollPick, of?: string) => void;
   onCancel: () => void;
 }
 
-/** What a cost says, and whether the sheet can pay it: what it has, and for one that adds, its highest. */
-const costOf = (cost: NonNullable<NonNullable<SheetField['customRolls']>[number]['changes'][number]['cost']>, data: Record<string, unknown>) => {
-  const n = Number(data[cost.from]);
-  const has = Number.isFinite(n) ? n : 0;
-  const name = (cost.label || cost.from).toUpperCase();
-  if (cost.adds) {
-    const over = cost.max !== undefined && has + cost.amount > cost.max;
-    return { words: `ADDS ${cost.amount} ${name} · ${has}${cost.max !== undefined ? ` OF ${cost.max}` : ''}`, can: !over };
-  }
-  return { words: `COSTS ${cost.amount} ${name} · YOU HAVE ${has}`, can: has >= cost.amount };
-};
-
-export function RollChooser({ field, data, of = [], onRoll, onCancel }: Props) {
+export function RollChooser({ field, data, of = [], reasonsFor, onRoll, onCancel }: Props) {
   const rolls = field.customRolls ?? [];
   const [rollId, setRollId] = useState(rolls[0]?.id ?? '');
-  const [changes, setChanges] = useState<string[]>([]);
   const [forId, setForId] = useState(of[0]?.id);
-  /** The one change keeping dice, or '' for a straight roll. */
-  const [how, setHow] = useState('');
+  /** What is picked, for the roll it was picked on; until then, what the conditions pick. */
+  const [mine, setMine] = useState<Picked | null>(null);
   const roll = rolls.find((r) => r.id === rollId) ?? rolls[0];
   if (!roll) return null;
-  const pickRoll = (id: string) => { setRollId(id); setChanges([]); setHow(''); };
+  const pickRoll = (id: string) => { setRollId(id); setMine(null); };
+  const reasons = reasonsFor?.(roll.id) ?? [];
+  const picked = mine ?? startsWith(roll.changes, reasons, data);
+  const { how, others: changes } = picked;
+  const setHow = (id: string) => setMine({ ...picked, how: id });
+  const setChanges = (others: string[]) => setMine({ ...picked, others });
+  const words = reasons.length ? pickedWords(roll.changes, reasons, picked, 'Yours to change.') : '';
   const keeps = roll.changes.filter((c) => c.keep);
   const others = roll.changes.filter((c) => !c.keep);
   const pill = (on: boolean, off = false): React.CSSProperties => ({
@@ -106,8 +104,9 @@ export function RollChooser({ field, data, of = [], onRoll, onCancel }: Props) {
           })}
         </div>
       )}
+      {words && <span role="note" aria-label="Why" style={{ textAlign: 'center', fontSize: '0.62rem', color: 'var(--warning)' }}>{words}</span>}
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
-        <button type="button" autoFocus onClick={() => onRoll({ rollId: roll.id, changes: [...(how ? [how] : []), ...changes] }, forId)}
+        <button type="button" autoFocus onClick={() => onRoll({ rollId: roll.id, changes: sentOf(picked) }, forId)}
           style={{ background: 'var(--warning)', color: 'var(--black)', border: 0, fontFamily: 'inherit', fontWeight: 'bold', fontSize: '0.65rem', letterSpacing: 1, padding: '3px 12px', cursor: 'pointer' }}>
           ROLL
         </button>

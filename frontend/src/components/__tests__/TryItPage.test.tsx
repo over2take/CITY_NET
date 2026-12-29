@@ -565,6 +565,29 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect([screen.queryByRole('group', { name: 'Its conditions' }), screen.queryByRole('combobox', { name: 'How it attacks' })]).toEqual([null, null]);
   });
 
+  it('a condition on it that picks a change on an attack (2026-12-29): offered, and lit beside HIT while the attack is aimed', async () => {
+    const { api } = open({
+      ...PLAYED, npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 40, defense: 5 }] },
+      rolls: [{ id: 'attack', label: 'Attack', hits: true, dice: [{ count: '1', sides: 20 }], changes: [{ id: 'edge', label: 'Edge', extra: { dice: 1, keep: 'highest' } }] }],
+      items: { types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'hit', label: 'HIT', kind: 'dice' }, { id: 'damage', label: 'DAMAGE', kind: 'damage' }] }], list: [{ id: 'sword', label: 'Sword', type: 'weapons', values: { hit: '1d20', damage: '1d8' } }] },
+      conditions: { prone: { on_them: [{ change: 'edge' }] } },
+    } as unknown as Definition);
+    const npc = within(screen.getByRole('region', { name: 'An NPC to fight' }));
+    fireEvent.click(npc.getByRole('button', { name: 'MAKE AN NPC' }));
+    const target = within(await npc.findByRole('group', { name: 'As a target' }));
+    fireEvent.click(within(target.getByRole('group', { name: 'Its conditions' })).getByRole('button', { name: 'PRONE' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByRole('button', { name: 'ADD EVERY ITEM' }));
+    fireEvent.click(await character().findByRole('button', { name: 'ACTIONS' }));
+    const edge = () => character().getByRole('button', { name: 'EDGE' }).getAttribute('aria-pressed');
+    await character().findByRole('group', { name: 'How Sword rolls' });
+    expect(edge()).toBe('false');
+    fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
+    expect(edge()).toBe('true');
+    fireEvent.click(character().getByRole('button', { name: 'Roll Sword HIT' }));
+    await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'gear', line: 0, column: 'hit', changes: ['edge'] } }));
+    await waitFor(() => expect(screen.getByTestId('try-tray').textContent).toMatch(/Sword HIT \(Edge\)/));
+  });
+
   it('ATTACK IT (8t5a): the sheet\'s next roll against its DEFENSE, a HIT\'s DAMAGE through what it RESISTS and off its HP, all in the log', async () => {
     const FIGHT = {
       ...PLAYED,

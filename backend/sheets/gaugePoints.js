@@ -61,6 +61,7 @@ const settle = (db, { io, runtime, sheetId, before, after, when }) => inTurn(Str
   if (done.some((d) => d.changed)) {
     io.emit('dataUpdated', { isRhombusOnly: true });
     if (!sheet.is_npc) await require('./conditionsOnSheet').syncConditionsOnSheet(db, { username: sheet.username, io, runtime });
+    else for (const { t } of done.filter((d) => d.changed)) await require('../tokens/sheetDefense').syncTokenDefense(db, { io, runtime, tokenId: t.id });
   }
   io.emit('sheetUpdated', sheet.is_npc ? { npc_id: sheetId, system: sheet.system } : { username: sheet.username, system: sheet.system });
 });

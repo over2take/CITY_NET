@@ -172,7 +172,7 @@ const sendHealing = (db, { system, health, rollId, targets: given, gm, user, off
     const got = only ? '' : roll.temp ? (p.temp > p.amount ? ` · KEEPS THE ${p.temp} TEMPORARY HEALTH THEY HAVE` : ` · ${p.amount} TEMPORARY HEALTH`)
       : ` · HEALS ${Math.max(0, to - p.current)}${up} · ${to} / ${Number(now && now.hp_max) || 0}`;
     const words = `${lead}${got}${on}`;
-    healed.push({ name: p.name, words, owner: done.owner || null, putOn: !!put && put.changed,
+    healed.push({ name: p.name, words, owner: done.owner || null, putOn: !!put && put.changed, ...(put && put.changed && !p.target.player ? { token: p.locationId } : {}),
       ...(p.target.row.shape === 'enemy_rhombus' && hidden && !only ? { players: `${lead} · ${roll.temp ? 'TEMPORARY HEALTH' : `HEALED${up}`}${on}` } : {}) });
   }
   if (!healed.length) return { ok: false, error: 'Nobody could be healed' };

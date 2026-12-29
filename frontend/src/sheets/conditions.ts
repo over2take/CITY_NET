@@ -5,6 +5,7 @@
 // written and runs it; the tests hold the two together.
 
 import { resistancesIn, type Resistance } from './resistances';
+import type { OnThem, TurnsOn } from './rollChanges';
 import type { Definition } from './systemsApi';
 import { idFor } from './setup';
 import { allStats, formulaList } from './statsRules';
@@ -71,6 +72,11 @@ export interface Condition {
   stops?: Stops;
   /** A hit on whoever has it critical (2026-12-29; sheets/criticals.ts): a melee attack's, or any's; none unsaid. */
   critical?: 'melee' | 'any';
+  /** Only from an attacker who has one of these (2026-12-29), options, items or features by id; anyone's unsaid. */
+  critical_from?: string[];
+  /** The rolls' changes it picks (2026-12-29; sheets/conditionChanges.ts): on its bearer's rolls, and on attacks against them. */
+  turns_on?: TurnsOn[];
+  on_them?: OnThem[];
   standard: boolean;
 }
 /** What a condition STOPS: every kind of action, or some of the game's. */
@@ -79,7 +85,7 @@ export type Stops = 'all' | string[];
 export type Listed = Condition & { on: boolean };
 /** What the page changes on one condition. */
 /** `only_with`: the house rule it waits on (4j), or null for none. */
-export type ConditionPatch = Partial<Pick<Condition, 'name' | 'short' | 'icon' | 'drawn' | 'description' | 'ends' | 'rounds' | 'at' | 'modifiers' | 'applied' | 'resistances' | 'number' | 'stops'>> & { critical?: 'melee' | 'any' | null } & { on?: boolean; only_with?: string | null; each_turn?: EachTurn[] };
+export type ConditionPatch = Partial<Pick<Condition, 'name' | 'short' | 'icon' | 'drawn' | 'description' | 'ends' | 'rounds' | 'at' | 'modifiers' | 'applied' | 'resistances' | 'number' | 'stops' | 'critical_from' | 'turns_on' | 'on_them'>> & { critical?: 'melee' | 'any' | null } & { on?: boolean; only_with?: string | null; each_turn?: EachTurn[] };
 
 /** The standard set every system starts with, as the server has it. */
 export const STANDARD: Omit<Condition, 'ends' | 'modifiers' | 'standard'>[] = [
@@ -135,7 +141,9 @@ const whole = (base: { id: string; name: string; short?: string; icon?: string; 
       .map((m) => ({ target: m.target, amount: m.amount, ...(m.way && m.way !== 'add' && WAYS.includes(m.way) ? { way: m.way } : {}) })) : [],
     ...(c.applied === true ? { applied: true } : {}),
     ...(eachTurnOf(c).length ? { each_turn: eachTurnOf(c) } : {}),
-    ...(c.critical === 'melee' || c.critical === 'any' ? { critical: c.critical } : {}),
+    ...(c.critical === 'melee' || c.critical === 'any' ? { critical: c.critical, ...(Array.isArray(c.critical_from) && c.critical_from.length ? { critical_from: c.critical_from as string[] } : {}) } : {}),
+    ...(Array.isArray(c.turns_on) && c.turns_on.length ? { turns_on: c.turns_on.filter(isObject) as unknown as TurnsOn[] } : {}),
+    ...(Array.isArray(c.on_them) && c.on_them.length ? { on_them: c.on_them.filter(isObject) as unknown as OnThem[] } : {}),
     ...(resistancesIn(c.resistances).length ? { resistances: resistancesIn(c.resistances) } : {}),
     ...(ends === 'number' && isObject(c.number) ? { number: c.number as unknown as NumberRule } : {}),
     // As the server's: its own where it says, else a standard one's as it starts; [] none.
@@ -244,6 +252,15 @@ export const withCondition = (def: Definition, id: string, patch: ConditionPatch
   if (Array.isArray(entry.each_turn) && entry.each_turn.length === 0) delete entry.each_turn;
   if (Array.isArray(entry.resistances) && entry.resistances.length === 0) delete entry.resistances;
   if (entry.critical !== 'melee' && entry.critical !== 'any') delete entry.critical;
+  // ONLY FROM nobody is anyone's, and says nothing with no critical.
+  if (!entry.critical || (Array.isArray(entry.critical_from) && !entry.critical_from.length)) delete entry.critical_from;
+  for (const key of ['turns_on', 'on_them'] as const) {
+    const rows = entry[key];
+    if (!Array.isArray(rows)) continue;
+    if (!rows.length) delete entry[key];
+    // A step to start at goes with its number.
+    else if (entry.ends !== 'number') entry[key] = rows.map((t) => { const next = { ...t }; delete next.from; return next; });
+  }
   // STOPS as it starts is nothing to store; [] kept only where it starts with some, to say none.
   if (patch.stops !== undefined && JSON.stringify(patch.stops) === JSON.stringify(base?.stops ?? [])) delete entry.stops;
   // A reminder, as every condition was before 8a5e: nothing to store.

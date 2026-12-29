@@ -36,6 +36,8 @@ export interface Roll {
   zero?: { count: number; read: 'highest' | 'lowest' };
   changes?: RollChange[];
   by?: string[];
+  /** ROLLED BY HIT (2026-12-29): its changes are offered beside every weapon's and spell's HIT. One roll's at most. */
+  hits?: true;
 }
 
 type Obj = Record<string, unknown>;
@@ -152,6 +154,10 @@ export const withRolledBy = (def: Definition, id: string, target: string, on: bo
     if (!next.by?.length) delete next.by;
     return next;
   });
+
+/** HIT, on every weapon and spell, ticked for a roll or off it: one roll's at a time, so taken off any other. */
+export const withRollHits = (def: Definition, id: string, on: boolean): Definition =>
+  withRolls(def, rollList(def).map((r) => { const next: Roll = { ...r }; delete next.hits; return r.id === id && on ? { ...next, hits: true } : next; }));
 
 /** A roll removed. */
 export const withoutRoll = (def: Definition, id: string): Definition => withRolls(def, rollList(def).filter((r) => r.id !== id));

@@ -10,6 +10,7 @@ const { canReadNpcSheets, redactTokenCard } = require('../sheets/npcPrivacy');
 const bankAccounts = require('../bank/accounts');
 const { ownToken } = require('../sheets/ownToken');
 const { npcTokenOf } = require('../tokens/thisTurn');
+const { wornBySheet } = require('../sheets/npcConditions');
 const { publicTokenConditions } = require('../tokens/conditions');
 const tokenVitals = require('../tokens/vitals');
 const customSystems = require('../systemBuilder/runtime');
@@ -515,8 +516,11 @@ module.exports = (db, io) => {
     const conditions = token ? publicTokenConditions(token.conditions) : null;
     const data = JSON.parse(row.data || '{}');
     const linked = getLinkedFields(row.system);
-    if (token && Object.values(linked).some(s => TOKEN_SOURCES.has(s))) fillTokenFields(linked, token, data);
-    res.json({ ...row, data, conditions });
+    // Its numbers as that token's conditions leave them, never stored (sheets/npcConditions.js).
+    const worn = await wornBySheet(db, { runtime: customSystems, system: row.system, sheetId: row.id, locationId });
+    const seen = worn.wear(data);
+    if (token && Object.values(linked).some(s => TOKEN_SOURCES.has(s))) fillTokenFields(linked, token, seen);
+    res.json({ ...row, data: seen, conditions });
   };
 
   router.get('/npcs/:id', authenticate, requireAdmin, (req, res) => {

@@ -47,6 +47,8 @@ const { xpFrom, withImportedPicks } = require('../systemBuilder/sheetImport');
 const { inventoryAdded } = require('../sheets/inventoryImport');
 const tableRolls = require('../systemBuilder/tableRolls');
 const { emitRoll, historyFor } = require('../utils/rollSeen');
+const { onThem } = require('../systemBuilder/conditionChanges');
+const { wornOn, NOTHING } = require('../sheets/npcConditions');
 const { hitOnTarget, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
 const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
 const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
@@ -193,7 +195,11 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   // Attack system: one pending attack per window (socket). Cleared on roll, cancel, or disconnect; a sheet in its own tab rolls for
   // the one its person picked on the map (2026-12-23, tokens/attackAs.js).
   // { targetId, attackType: 'melee' | 'ranged', ac }
-  const pendingAttacks = createAttacksWaiting();
+  // Their sheets are told what it is aimed at does to a HIT (2026-12-29), each time their attacks change.
+  const tellAims = (userName) => userSockets.forEach((who, id) => {
+    if (who && who.userName === userName) io.to(id).emit('attackAims', pendingAttacks.aims(id, userName));
+  });
+  const pendingAttacks = createAttacksWaiting((userName) => tellAims(userName));
   // A HIT in a game made in the builder, waiting a minute for its attacker's DAMAGE from a line of gear (8b5c), one per
   // character (8b6a, tokens/attackAs.js): account -> 'self' or 'npc:<token>' -> { targetId, until }. Taken by that
   // character's damage, from any window of theirs, or let go by its next attack, a MISS, CANCEL or their last window closing.
@@ -916,11 +922,11 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const aimedAt = ` → ${String(attack.targetName || 'THE TARGET').toUpperCase()}`;
       return { hit, critical, gmTail: `${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}${because}`, playersTail: `${aimedAt} · ${verdict}${heard}`, board: boardOf('TO HIT', verdict) };
     };
-    /** The condition on an attack's target that makes a hit made `way` critical, or null; asked only in a game with one that does. */
-    const criticalOnTarget = (definition, attack, way, cb) => {
+    /** The condition on an attack's target that makes a hit made `way` by a character with sheet `data` critical, or null; asked only in a game with one that does. */
+    const criticalOnTarget = (definition, attack, way, data, cb) => {
       if (!conditionsSay(definition)) return cb(null);
       return db.get('SELECT conditions FROM locations WHERE id = ?', [attack.targetId], (err, row) => {
-        cb(err || !row ? null : criticalOn(definition, parseTokenConditions(row.conditions).map((c) => c.id), way));
+        cb(err || !row ? null : criticalOn(definition, parseTokenConditions(row.conditions).map((c) => c.id), way, data));
       });
     };
     /**
@@ -931,12 +937,15 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const definition = err ? null : customSystems.definitionOf(system);
       if (!criticalOf(definition)) return cb(null);
       const [sql, params] = attack.as != null
-        ? ['SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id WHERE l.location_id = ? AND cs.is_npc = 1 AND cs.system = ?', [attack.as, system]]
+        ? ['SELECT cs.data, loc.conditions FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id JOIN locations loc ON loc.id = l.location_id WHERE l.location_id = ? AND cs.is_npc = 1 AND cs.system = ?', [attack.as, system]]
         : ['SELECT data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [attack.userName, system]];
       return db.get(sql, params, (e, row) => {
         let data = {};
         try { data = JSON.parse((!e && row && row.data) || '{}'); } catch { /* read on none */ }
-        criticalOnTarget(definition, attack, attack.attackType, (on) => cb(criticalFor(definition, data), on));
+        wornOn(db, { runtime: customSystems, system, conditions: attack.as != null && row ? row.conditions : null }).then((worn) => {
+          const seen = worn.wear(data);
+          criticalOnTarget(definition, attack, attack.attackType, seen, (on) => cb(criticalFor(definition, seen), on));
+        });
       });
     });
     /** The attack's animation for everyone: from the attacker's token on the target's map to the target, HIT (CRITICAL) or MISS. */
@@ -1862,7 +1871,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
      * `forName` names the NPC in the log ("Ash rolled Shoot for Rex"); `updated` is what tells open
      * windows the sheet changed (LUCK spent, a jack locked); `tokenId` is the NPC's token, where an
      * attack from it starts (null for the roller's own token); `conditions` the token's, as stored
-     * (none without a token).
+     * (none without a token). An NPC's `row` is its sheet as those conditions leave it (sheets/npcConditions.js), never written so:
+     * `worn` puts them on the sheet as it is stored, and takes them off again.
      */
     const rollSheetOf = (info, payload, system, cb) => {
       const noToken = payload.location_id === undefined || payload.location_id === null;
@@ -1902,7 +1912,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           if (e2 || !row) return;
           let name = loc.name;
           try { name = JSON.parse(row.data || '{}').name || loc.name; } catch { /* the token's name */ }
-          cb({ row, hp: loc.hp_current, forName: name || 'an NPC', updated: { npc_id: row.id, system }, tokenId: loc.id, conditions: parseTokenConditions(loc.conditions) });
+          wornOn(db, { runtime: customSystems, system, conditions: loc.conditions }).then((worn) => {
+            const seen = worn.any ? { ...row, data: JSON.stringify(worn.wear(JSON.parse(row.data || '{}'))) } : row;
+            cb({ row: seen, hp: loc.hp_current, forName: name || 'an NPC', updated: { npc_id: row.id, system }, tokenId: loc.id, conditions: parseTokenConditions(loc.conditions), worn });
+          });
         });
       });
     };
@@ -1971,7 +1984,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         const custom0 = customSystems.definitionOf(system);
         if (gear) {
           if (!custom0) return;
-          rollSheetOf(info, payload, system, ({ row, forName, tokenId }) => {
+          rollSheetOf(info, payload, system, ({ row, forName, tokenId, updated }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
             // A spell's DAMAGE rolled after a cast higher (9d6a2): how many levels above, as CAST answered it.
@@ -1984,8 +1997,12 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
             const plays = linePlays(custom0, data, gear.line);
             const struck = rule && !(gear.aim === true && waitingAttack) && hitsWaiting.isCritical(roller, characterKey(tokenId)) ? struckBy(rule, plays.attackType) : {};
-            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above, ...struck });
+            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above, ...struck,
+              // What was picked beside its HIT (2026-12-29): ADVANTAGE, or whatever this game offers.
+              changes: gear.changes });
             if (!made.ok) return answer({ ok: false, error: made.error });
+            // What the changes picked cost, off the sheet as it is now, as a field's roll takes it.
+            if (made.spends && made.spends.length) patchSheet(db, row.id, (d) => costsPaid(d, made.spends), () => io.emit('sheetUpdated', updated));
             // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
             // would, with nothing rolled to hit, so it reaches the target; the attack ends there, the animation drawn.
             const castAt = gear.aim === true && made.kind === 'damage' ? waitingAttack : null;
@@ -2047,7 +2064,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // Only the hit of the character this sheet is (8b6a): one's own, or the NPC's it is rolled for.
             const waiting = made.kind === 'damage' ? hitsWaiting.take(roller, characterKey(tokenId)) : null;
             if (aimed) {
-              return criticalOnTarget(custom0, aimed, plays.attackType, (on) => {
+              return criticalOnTarget(custom0, aimed, plays.attackType, data, (on) => {
                 settled = settleAttack(aimed, made.value, rule, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }, on);
                 send(null);
               });
@@ -2069,7 +2086,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         // on the stored sheet with the server's secure dice, into the same log and tray.
         const custom = customSystems.definitionOf(system);
         if (custom) {
-          rollSheetOf(info, payload, system, ({ row, forName, updated, conditions, tokenId }) => {
+          rollSheetOf(info, payload, system, ({ row, forName, updated, conditions, tokenId, worn = NOTHING }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
             // The roll said to everyone and kept in the log; `sends`, what a feature's roll leaves to send to who they pick.
@@ -2104,14 +2121,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // A roll a feature gives (2026-12-28, givenRoll.js): paid for in the same write, off the sheet as it is now.
             if (payload.given && typeof payload.given === 'object') {
               let given = null;
-              mutateSheet(db, row.id, (d) => {
+              mutateSheet(db, row.id, (stored) => {
+                const d = worn.wear(stored);
                 given = givenRoll(custom, d, payload.given, {
                   fieldId: payload.fieldId, rollId: payload.rollId, changes: payload.changes, luck: payload.luck,
                   rng: cryptoRng, who: identity.displayName(info.userName), forName, conditions: onTokenWhole(customSystems.conditionsIn(system), conditions),
                 });
                 if (!given.ok || given.data === d) return undefined;
-                sheetTemplates.applyDerived(system, given.data);
-                return given.data;
+                const kept = worn.bare(given.data);
+                sheetTemplates.applyDerived(system, kept);
+                return kept;
               }, async (e6, stored) => {
                 if (e6 || !given) return;
                 if (!given.ok) { socket.emit('choicesRefused', { error: given.error }); return; }
@@ -3258,7 +3277,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     /** What a to-hit is against, in the game's word (the sheets' tokenDefense label): DV, ARMOR, or AC. */
     const DEFENSE_WORDS = { cyberpunk_red: 'DV', shadowrun_6e: 'ARMOR' };
     const startAttack = (data, system) => {
-      db.get('SELECT id, name, x, z, melee_ac, ranged_ac, shape, battle_map_id, floor_index, vehicle_state FROM locations WHERE id = ?', [data.targetId], (err, target) => {
+      db.get('SELECT id, name, x, z, melee_ac, ranged_ac, shape, battle_map_id, floor_index, vehicle_state, conditions FROM locations WHERE id = ?', [data.targetId], (err, target) => {
         if (err || !target) return;
         const isRhombus = ['rhombus', 'enemy_rhombus', 'friendly_rhombus'].includes(target.shape);
         if (!isRhombus) return;
@@ -3271,12 +3290,17 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         const ac = vehicle ? vehicle.ac : (data.attackType === 'ranged' ? rangedAc : meleeAc);
         const by = userSockets.get(socket.id);
         if (!by) return;
-        pendingAttacks.set(socket.id, by.userName, { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, defense: (vehicle ? null : DEFENSE_WORDS[system]) || 'AC', as: null, asName: null, targetX: target.x, targetZ: target.z, targetBattleMapId: target.battle_map_id, targetFloorIndex: target.floor_index });
+        pendingAttacks.set(socket.id, by.userName, { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, defense: (vehicle ? null : DEFENSE_WORDS[system]) || 'AC', as: null, asName: null,
+          // What the target's conditions pick on an attack against them (2026-12-29).
+          onThem: onThem(onTokenWhole(customSystems.conditionsIn(system), parseTokenConditions(target.conditions))), targetX: target.x, targetZ: target.z, targetBattleMapId: target.battle_map_id, targetFloorIndex: target.floor_index });
         socket.emit('attackPending', { targetId: data.targetId, targetName: target.name, attackType: data.attackType, ac, vehicle });
         // Their sheet turns to ACTIONS, in this window and any other they have open (2026-12-17; approved mockup actions-tab, Q6 A).
         emitToUser(by.userName, 'attackAimed', { targetId: data.targetId });
       });
     };
+
+    // A sheet just opened asks what its HIT is aimed at, being told only when that changes.
+    socket.on('attackAimsAsk', () => { const who = userSockets.get(socket.id); if (who) socket.emit('attackAims', pendingAttacks.aims(socket.id, who.userName)); });
 
     socket.on('cancelAttack', () => {
       const info = userSockets.get(socket.id);
@@ -3626,7 +3650,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         if (h.owner) io.emit('sheetUpdated', { username: h.owner });
         sayDone(info, { words: h.words, players: h.players || null });
       }
-      if (done.healed.some((h) => h.putOn)) await tellPutOn(db, { io, runtime: customSystems }, done.healed.filter((h) => h.putOn && h.owner).map((h) => h.owner));
+      if (done.healed.some((h) => h.putOn)) await tellPutOn(db, { io, runtime: customSystems }, done.healed.filter((h) => h.putOn && h.owner).map((h) => h.owner), done.healed.filter((h) => h.putOn && !h.owner).map((h) => h.token));
       emitUpdate({ isRhombusOnly: true });
       // Every tray showing the line: who it healed, and what is left.
       emitToGm('rollHealed', done.shown);
@@ -3643,7 +3667,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const attack = pendingAttacks.get(socket.id);
       if (!info || !info.userName || !attack || !data || typeof data !== 'object') return;
       const id = data.locationId;
-      if (id === null || id === undefined) { attack.as = null; attack.asName = null; return; }
+      if (id === null || id === undefined) { pendingAttacks.madeAs(socket.id); return; }
       getGameSystem((sysErr, system) => {
         if (sysErr) return;
         db.all('SELECT id, name, shape, owner, controllers, battle_map_id, floor_index FROM locations WHERE id IN (?, ?)', [id, Number(attack.targetId)], (err, rows) => {
@@ -3651,13 +3675,12 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           const token = rows.find((r) => r.id === id);
           const target = rows.find((r) => r.id === Number(attack.targetId));
           if (attackAsProblem({ token, target, isGm: isAdminSocket(socket), controls: !!token && tokenAccess.controls(token, info.userName) })) return;
-          db.get(`SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id
+          db.get(`SELECT cs.id, cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id
                   WHERE l.location_id = ? AND cs.is_npc = 1 AND cs.system = ?`, [id, system], (e2, sheet) => {
             if (e2 || !sheet || pendingAttacks.get(socket.id) !== attack) return;
             let name = token.name;
             try { name = JSON.parse(sheet.data || '{}').name || token.name; } catch { /* the token's name */ }
-            attack.as = id;
-            attack.asName = name || 'an NPC';
+            pendingAttacks.madeAs(socket.id, { as: id, sheet: sheet.id, name: name || 'an NPC' });
           });
         });
       });

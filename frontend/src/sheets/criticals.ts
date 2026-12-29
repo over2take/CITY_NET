@@ -66,9 +66,9 @@ const DOES_SAID: Record<CriticalDoes, string> = {
   highest: 'its dice are rolled, and the most they could show is added on top',
   say: 'the log says CRITICAL, and the damage is as rolled',
 };
-/** The conditions that make a hit on whoever has one critical, by name, and by which attacks. */
-export const criticalConditions = (def: Definition): { id: string; name: string; critical: ByCondition }[] => conditionList(def)
-  .flatMap((c) => (c.on && c.critical ? [{ id: c.id, name: c.name || c.id, critical: c.critical }] : []));
+/** The conditions that make a hit on whoever has one critical, by name, by which attacks, and ONLY FROM whom. */
+export const criticalConditions = (def: Definition): { id: string; name: string; critical: ByCondition; from?: string[] }[] => conditionList(def)
+  .flatMap((c) => (c.on && c.critical ? [{ id: c.id, name: c.name || c.id, critical: c.critical, ...(c.critical_from ? { from: c.critical_from } : {}) }] : []));
 
 /** What the panel says it all comes to. */
 export const criticalWords = (def: Definition): string => {
@@ -77,7 +77,7 @@ export const criticalWords = (def: Definition): string => {
   const n = /^\d+$/.test(typed) ? typed : 'what the formula comes to on the attacker\'s sheet';
   const said = !c.is ? 'No criticals.' : `${c.is === 'face' ? `A hit whose die shows ${n} or higher` : `A hit that beats the defense by ${n} or more`} is critical: ${DOES_SAID[c.does]}.`;
   const by = c.is ? criticalConditions(def) : [];
-  const on = (way: ByCondition) => by.filter((x) => x.critical === way).map((x) => x.name.toUpperCase()).join(' or ');
+  const on = (way: ByCondition) => by.filter((x) => x.critical === way).map((x) => `${x.name.toUpperCase()}${x.from ? ' (only from some)' : ''}`).join(' or ');
   return [said,
     ...(c.is && c.more.trim() ? [`${c.moreMelee ? 'A melee one' : 'It'} adds ${/^\d+$/.test(c.more.trim()) ? c.more.trim() : 'as many as the formula comes to'} more of its first die.`] : []),
     ...(on('melee') ? [`A melee hit on somebody ${on('melee')} is critical too.`] : []), ...(on('any') ? [`Any hit on somebody ${on('any')} is critical too.`] : []),

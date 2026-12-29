@@ -77,6 +77,23 @@ describe('the rules (tokens/attackAs.js)', () => {
     expect(w.answeredBy('tab', 'kes', 'self').targetId).toBe(2);
     expect(w.answeredBy('tab', 'sam', 'self')).toBeNull();
   });
+  it('what each sheet is told (2026-12-29): one attack for each character of that person\'s, the one its window would answer; told as they come and go', () => {
+    const told = [];
+    const w = createAttacksWaiting((who) => told.push(who));
+    w.set('map', 'kes', { targetId: 1, targetName: 'RAT', attackType: 'melee', as: null, onThem: [{ change: 'edge', because: ['PRONE'] }] });
+    w.set('other', 'mira', { targetId: 4, targetName: 'OWL', attackType: 'ranged', as: null });
+    w.set('mira2', 'mira', { targetId: 5, targetName: 'BAT', attackType: 'ranged', as: null });
+    w.madeAs('mira2', { as: 9, sheet: 3, name: 'Orc' });
+    expect(w.aims('map', 'kes')).toEqual([{ as: null, sheet: null, target: 'RAT', way: 'melee', changes: [{ change: 'edge', because: ['PRONE'] }] }]);
+    expect(w.aims('x', 'mira').map((a) => [a.as, a.sheet, a.target])).toEqual([[null, null, 'OWL'], [9, 3, 'BAT']]);
+    expect(w.aims('map', 'sam')).toEqual([]);
+    w.delete('map'); w.delete('map'); w.madeAs('map', { as: 1 });
+    expect(told).toEqual(['kes', 'mira', 'mira', 'mira', 'kes']);
+  });
+  it('a HIT with two d20s kept is still a to-hit roll, where it is written with one', () => {
+    const made = { ok: true, kind: 'dice', dice: [{ count: 2, sides: 20, rolls: [3, 4] }] };
+    expect([isToHit(made), isToHit({ ...made, toHit: true })]).toEqual([false, true]);
+  });
   it('the hits waiting: one per character, taken once, a late one given back as none, a person dropped whole', () => {
     const w = createHitsWaiting();
     w.set('s', 'npc:1', { targetId: 10, until: 100 });
