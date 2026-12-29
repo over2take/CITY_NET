@@ -221,7 +221,7 @@ describe('TAKES in the ITEMS file', () => {
     const own = row('a while', GAME({ type: { columns: [{ id: 'time', label: 'Takes', kind: 'text' }] } }));
     expect(sword(own)).toMatchObject({ values: { time: 'a while' } });
     expect(sword(own)).not.toHaveProperty('takes');
-    expect(read('[features]\nitem, feature, takes\nSword, Flare, action', GAME({ kinds: null })).notes[0].message).toBe('The takes column isn\'t read in [features]: only item, feature, words, uses, refill');
+    expect(read('[features]\nitem, feature, takes\nSword, Flare, action', GAME({ kinds: null })).notes[0].message).toBe('The takes column isn\'t read in [features]: only item, feature, words, uses, refill, back');
   });
 });
 
@@ -241,6 +241,6 @@ describe('TAKES in the CHOICES file', () => {
 
   it('a kind it hasn\'t got skips the row; a game without kinds says the column isn\'t read', () => {
     expect(read('Fighter, Parry, 2, swift')).toMatchObject({ changes: 0, skipped: [{ line: 3, message: 'Parry: takes is ACTION, BONUS ACTION, REACTION, NONE, not swift' }] });
-    expect(read('Fighter, Second Wind, 1, action', GAME({ kinds: null })).notes[0].message).toBe('The takes column isn\'t read: only option, feature, level, words, uses, refill');
+    expect(read('Fighter, Second Wind, 1, action', GAME({ kinds: null })).notes[0].message).toBe('The takes column isn\'t read: only option, feature, level, words, uses, refill, back');
   });
 });
