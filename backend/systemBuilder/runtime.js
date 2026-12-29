@@ -16,7 +16,7 @@
 const { compileSystem } = require('./derived');
 const { derivedOf, carryingOf, encumbranceOf, namesCondition, BAND_KEY } = require('./encumbrance');
 const { parse: parseFormula } = require('./expression');
-const { rankedOf, withRankFields } = require('./ranks');
+const { ranksAmountsRead, rankedOf, withRankFields } = require('./ranks');
 const { wordsWorked } = require('./wordFormulas');
 const { overlayOf, choicesOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, WORKED_KEY, CONDITIONS_KEY } = require('./choices');
 const { withWholeLists, oneOfEachSpell } = require('./learning');
@@ -80,6 +80,15 @@ const metaOf = (definition) => {
     if (f.source) linkedFields[f.id] = f.source;
     if (f.maxField) maxPairs[f.maxField] = f.id;
   }
+  // The ranked stats a bonus's amount reads, worked out before it: from the ranks alone, then with the bonuses on them, never from what
+  // was last saved, so one save settles it and a stat whose bonus reads itself can't grow at every save.
+  const readRanks = [...ranksAmountsRead(definition)];
+  const withRanksWorked = (data) => {
+    if (!readRanks.length) return data;
+    const worked = { ...data, ...Object.fromEntries(readRanks.map((id) => [id, 0])) };
+    for (let i = 0; i < 2; i += 1) compiled.system.apply(worked, overlayOf(definition, worked));
+    return { ...data, ...Object.fromEntries(readRanks.map((id) => [id, worked[id]])) };
+  };
   return {
     name: definition.name,
     custom: true,
@@ -104,13 +113,13 @@ const metaOf = (definition) => {
         // spell one line of one (2026-12-12).
         const booked = oneOfEachSpell(definition, withWholeLists(definition, data));
         if (booked !== data) data.inventory = booked.inventory;
-        let overlay = overlayOf(definition, data);
+        let overlay = overlayOf(definition, withRanksWorked(data));
         const changed = compiled.system.apply(data, overlay);
         // Stress, sanity and the like (2026-12-23): each most from the formulas just worked out, then the formulas that read one
         // again. No most reads one (gauges.js), so twice settles it.
         const gauges = gaugesOnto(definition, data);
         if (gauges && gauges.moved.length) {
-          overlay = overlayOf(definition, data);
+          overlay = overlayOf(definition, withRanksWorked(data));
           changed.push(...gauges.moved, ...compiled.system.apply(data, overlay));
         }
         if (booked !== data) changed.push('inventory');

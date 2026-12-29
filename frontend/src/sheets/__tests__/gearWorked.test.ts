@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { partShown, cellShown, textsToRead, type WorkedPart } from '../gearWorked';
-import type { GearDiceRead } from '../gearDice';
+import { diceWords, namesSaid, type GearDiceRead } from '../gearDice';
 
 // A line's numbers worked out on the character (8e1; approved mockup docs/mockups/gear-table.html, answered 2026-11-25:
 // a lone d20 its bonus, other dice with their sum, the formula behind a "?").
@@ -52,6 +52,15 @@ describe('what a cell shows, from what the server read', () => {
     expect(cellShown('1d4', read([part([[1, 4]], 0)], 1, 4))).toMatchObject({ hint: '1d4 = 1d4 (1 to 4)' });
     expect(cellShown('-2', read([part([], -2)], -2, -2))).toMatchObject({ hint: '-2 = −2 (-2)' });
   });
+  it('a name that begins with another is said whole', () => {
+    const read = { ok: true, low: 4, high: 23, names: [], used: [{ token: '@aim', label: 'Aim', value: 2 }, { token: '@aim_more', label: 'Aim, more', value: 1 }],
+      worked: [{ dice: [{ count: 1, sides: 20 }], add: 3, type: null }] } as unknown as GearDiceRead;
+    const shown = cellShown('1d20 + @aim + @aim_more', read);
+    expect(shown.kind === 'roll' && shown.hint).toBe('1d20 + @aim + @aim_more · on this character 1d20 + Aim (2) + Aim, more (1) = 1d20 + 3 (4 to 23)');
+    expect(diceWords('1d20 + @aim + @aim_more', read, 'HIT').words).toBe('ON THIS CHARACTER: 1d20 + Aim (2) + Aim, more (1): 4 to 23');
+    expect(namesSaid(' @aim + @other ', read.ok && 'used' in read ? read.used : [])).toBe('Aim (2) + @other');
+  });
+
   it('no plain sum: as typed, the "?" the range; won\'t roll: the "?" saying why', () => {
     expect(cellShown('10 - 1d4', read(null, 6, 9))).toEqual({ kind: 'as typed', hint: '10 - 1d4: 6 to 9' });
     expect(cellShown('10 - 1d4', read([], 6, 9))).toMatchObject({ kind: 'as typed' });

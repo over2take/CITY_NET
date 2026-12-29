@@ -520,7 +520,7 @@ describe('SheetRenderer death save banner', () => {
       />
     );
     expect(screen.getByText(/MORTALLY WOUNDED/)).toBeInTheDocument();
-    expect(screen.getByText(/vs BODY 6/)).toBeInTheDocument();
+    expect(screen.getByText(/1d10 under BODY 6/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'DEATH SAVE' }));
     expect(onDeathSave).toHaveBeenCalled();
   });
@@ -534,7 +534,7 @@ describe('SheetRenderer death save banner', () => {
         onDeathSave={vi.fn()}
       />
     );
-    expect(screen.getByText(/1d10 \+2 vs BODY 6/)).toBeInTheDocument();
+    expect(screen.getByText(/1d10 \+2 under BODY 6/)).toBeInTheDocument();
   });
 
   it('does not appear on the generic template', () => {
@@ -558,7 +558,7 @@ describe('CharacterSheetWindow death save re-roll', () => {
     // Server escalates the penalty and pushes sheetUpdated → refetch
     act(() => onSheetUpdated({ username: 'GHOST' }));
     act(() => onSheetData({ ...dying, data: { name: 'GHOST', hp: 0, hp_max: 20, body: 6, death_save_penalty: 1 } }));
-    expect(screen.getByText(/1d10 \+1 vs BODY 6/)).toBeInTheDocument();
+    expect(screen.getByText(/1d10 \+1 under BODY 6/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'DEATH SAVE' }));
     expect(socket.emit.mock.calls.filter((c: any) => c[0] === 'requestDeathSave')).toHaveLength(2);

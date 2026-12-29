@@ -90,10 +90,10 @@ describe('who sees whose', () => {
     const signedIn = new Map([['s1', { userName: 'kes' }]]);
     registerTurnPipHandlers(socket, { db, userSockets: signedIn, isAdminSocket: () => gm, getGameSystem: (cb) => cb(null, ID) });
     handlers.requestTurnPips({ sceneKey: 'main' });
-    await new Promise((r) => setTimeout(r, 50));
+    await expect.poll(() => answers.length).toBe(1);
     gm = true;
     handlers.requestTurnPips({ sceneKey: 'main' });
-    await new Promise((r) => setTimeout(r, 50));
+    await expect.poll(() => answers.length).toBe(2);
     expect(answers.map((a) => [a.e, Object.keys(a.data.rows).length])).toEqual([['turnPips', 1], ['turnPips', 2]]);
     // Not signed in: nothing.
     signedIn.clear();

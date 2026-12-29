@@ -11,6 +11,12 @@ export type GearDiceRead =
   | { ok: false; error: string; names?: DiceName[] };
 export interface DiceName { token: string; label: string }
 
+/** The text with each name it reads said by its label and what it is on this character: "@might_mod" as "Might mod (2)". A whole name at a time: @shoot is no part of @shoot_hit. */
+export const namesSaid = (text: string, used: { token: string; label: string; value: number }[]): string => {
+  const by = new Map(used.map((u) => [u.token, `${u.label} (${u.value})`]));
+  return text.trim().replace(/@[a-z][a-z0-9_]*/g, (token) => by.get(token) ?? token);
+};
+
 /** The box's line under it: what it reads on this character, or what is wrong; blank, what an empty box means. */
 export const diceWords = (text: string, read: GearDiceRead | null, column: string): { words: string; bad: boolean } => {
   if (!text.trim()) return { words: `NONE: THIS LINE HAS NO ${column.toUpperCase()}`, bad: false };
@@ -18,9 +24,7 @@ export const diceWords = (text: string, read: GearDiceRead | null, column: strin
   if (!read.ok) return { words: `${read.error.toUpperCase()}: IT WON'T ROLL`, bad: true };
   if ('blank' in read && read.blank) return { words: `NONE: THIS LINE HAS NO ${column.toUpperCase()}`, bad: false };
   const r = read as Extract<GearDiceRead, { low: number }>;
-  // Each name said by its label, with what it is on this character: "@might_mod" as "Might mod (2)".
-  let named = text.trim();
-  for (const u of r.used) named = named.split(u.token).join(`${u.label} (${u.value})`);
+  const named = namesSaid(text, r.used);
   const range = r.low === r.high ? `${r.low}` : `${r.low} to ${r.high}`;
   return { words: `ON THIS CHARACTER: ${named}: ${range}`, bad: false };
 };
