@@ -13,7 +13,7 @@ import path from 'path';
 // developer's machine it runs only when asked (cd e2e && npm test), with the Chrome already
 // installed there, so nothing large is downloaded.
 
-const BACKEND_PORT = 5055;
+export const BACKEND_PORT = 5055;
 const FRONTEND_PORT = 5174;
 
 // The frontend built once and served whole (E2E_BUILT=1; CI sets it), rather than by the dev server: the dev server
