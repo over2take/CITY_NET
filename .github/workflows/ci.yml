@@ -24,6 +24,10 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Its token only reads: no job here writes to the repo.
+permissions:
+  contents: read
+
 jobs:
   validate-docker-config:
     name: Docker Config Validation

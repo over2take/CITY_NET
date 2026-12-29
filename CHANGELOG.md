@@ -1544,6 +1544,8 @@ New METROPOLIS cities with MIXED zoning group industry near a freight hub and fa
 
 ### Under the hood
 
+- **Ready for outside contributors.** A contributing guide, a security page and a code of conduct. Changes go into `dev`, and every package names the project's license, AGPL-3.0.
+- **A release starts only from the project's own `main`.** A pull request from a fork's `main` could start one once its tests passed. The workflows' tokens now only read.
 - **The browser journeys wait for their GM.** The test server answers before a new database is ready, so the first sign-in of a run could come back "Invalid credentials". The run now starts once the GM can sign in.
 - **A building remembers which kind it is.** CORPO, MARKETS and the other PREMADE STRUCTURES are now saved with a building when it is placed or generated, and stay when it is renamed. Nothing shows it yet: it is for the traffic, which will be busier near some kinds than others.
 - **Bridges can hold what buildings hold (server half).** A bridge now has room for a name, a description,
