@@ -151,4 +151,24 @@ const rankNameAt = (ranks, step) => {
   return names[Math.min(names.length - 1, Math.max(0, n))];
 };
 
-module.exports = { LIMITS, STEP_SUFFIX, stepFieldOf, rankListsOf, rankedStatsOf, rankedOf, sampleSheetOf, tierSheetOf, stepFieldsOf, checkRanks, rankNameAt, withRankFields };
+/**
+ * The ranked stats some modifier's amount reads ("2 + @athletics", on a feature, an item or a condition), by id: what an amount reads is
+ * worked out after the picks, so these are worked out first (runtime.js recompute), or a bonus would be a save behind the rank it reads.
+ */
+const ranksAmountsRead = (definition) => {
+  const ranked = new Set(rankedStatsOf(definition).map(({ stat }) => stat.id));
+  const read = new Set();
+  if (!ranked.size) return read;
+  const walk = (v) => {
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (!isPlainObject(v)) return;
+    for (const m of list(v.modifiers)) {
+      if (isPlainObject(m) && typeof m.amount === 'string') for (const [, id] of m.amount.matchAll(/@([a-z][a-z0-9_]*)/g)) if (ranked.has(id)) read.add(id);
+    }
+    Object.values(v).forEach(walk);
+  };
+  [definition.choices, definition.items, definition.conditions].forEach(walk);
+  return read;
+};
+
+module.exports = { ranksAmountsRead, LIMITS, STEP_SUFFIX, stepFieldOf, rankListsOf, rankedStatsOf, rankedOf, sampleSheetOf, tierSheetOf, stepFieldsOf, checkRanks, rankNameAt, withRankFields };

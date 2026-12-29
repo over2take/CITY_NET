@@ -645,7 +645,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, portraitCrop
                 ⚠ MORTALLY WOUNDED
               </span>
               <span style={{ color: 'var(--danger)', fontSize: '0.6rem', opacity: 0.85, letterSpacing: '1px' }}>
-                1d10{penalty > 0 ? ` +${penalty}` : ''} vs BODY {body} — roll every turn until stabilized
+                1d10{penalty > 0 ? ` +${penalty}` : ''} under BODY {body} — roll every turn until stabilized
               </span>
               <button
                 onClick={onDeathSave}

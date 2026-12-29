@@ -5,7 +5,7 @@
 // gearRolls.js readGearLines). Pure; GearTypeTables draws it.
 
 import { rollsFrom } from './gearTypes';
-import type { GearDiceRead } from './gearDice';
+import { namesSaid, type GearDiceRead } from './gearDice';
 
 /** A part's dice kept and all else summed (the server's `worked`): "1d8 + @str_mod + 3" as 1d8 and 7. */
 export interface WorkedPart { dice: { count: number; sides: number }[]; add: number; type: string | null }
@@ -45,8 +45,7 @@ export const cellShown = (text: string, read: GearDiceRead | null | undefined): 
   if (!read.ok) return { kind: 'wont', hint: `${text.trim()}: ${read.error}. It won't roll.` };
   if ('blank' in read && read.blank) return { kind: 'reading' };
   const r = read as Extract<GearDiceRead, { low: number }>;
-  let named = text.trim();
-  for (const u of r.used) named = named.split(u.token).join(`${u.label} (${u.value})`);
+  const named = namesSaid(text, r.used);
   const range = r.low === r.high ? `${r.low}` : `${r.low} to ${r.high}`;
   // What each name is on this character, said only where there are names to say.
   const said = named === text.trim() ? text.trim() : `${text.trim()} · on this character ${named}`;

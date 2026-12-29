@@ -4449,7 +4449,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 const save = sheetAttack.rollDeathSave(body, data.death_save_penalty);
                 const penTag = save.penalty > 0 ? `+${save.penalty} ` : '';
                 const historyString =
-                  `${identity.displayName(info.userName)} DEATH SAVE [${save.die} ${penTag}= ${save.total} vs BODY ${body}] — ` +
+                  `${identity.displayName(info.userName)} DEATH SAVE [${save.die} ${penTag}= ${save.total}, UNDER BODY ${body} TO LIVE] — ` +
                   (save.success ? 'STABILIZED THIS ROUND' : save.die === 10 ? 'NATURAL 10 — DEAD' : 'DEAD');
                 // Roll broadcasts first; the penalty write + banner refresh land
                 // after the client's 5s dice animation so the sheet doesn't

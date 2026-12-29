@@ -13,6 +13,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   hit points on MY_CHARACTERS' cards. A token's conditions still show, as they are its harm.
 - **A new player is asked to make a character in every game.** In a game made in the System Builder, NEW_CHARACTER.EXE never opened by itself, and its buttons didn't blink, when a worked-out number wasn't on the sheet: a formula the GM took off it, what a character can
   carry, or a rank worth something from the start. The player got a blank sheet instead. Those numbers no longer count as something written on it.
+- **A Cyberpunk RED death save that equals BODY is death.** The built-in sheet let you live on a total equal to your BODY. You have to roll under it, and the sheet now says so.
+- **A bonus that reads a skill's rank keeps up with it.** In a game made in the System Builder, a feature, item or condition whose amount reads a skill picked by rank ("2 more damage at LEVEL 2") was one change behind: the rank went up, and the bonus only at the next change. Now both change together.
+- **The ? beside a weapon's numbers says its names whole.** Where one name begins with another, like Aim and Aim, more, the ? ran them together.
 - **ADVANTAGE on a roll with a second kind of die.** In a game made in the System Builder, a change that keeps the highest or lowest die chose among all the dice, so 1d20 + 1d4 with ADVANTAGE could leave the d4 out. Now it chooses among the first kind of
   dice, and the rest are added.
 - **High health is no longer cut off on the sheet.** Three digits a side, like 162/162, ran past the edge of the window beside the health bar.

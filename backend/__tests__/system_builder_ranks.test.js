@@ -36,6 +36,51 @@ const RANKED = {
 };
 const problemsOf = (over) => checkDefinition({ ...RANKED, ...over }).problems.map((p) => `${p.where}: ${p.message}`);
 
+describe('a bonus whose amount reads a ranked stat', () => {
+  // CLIMBER adds what Athletics is worth to Climb; SKILLED puts Athletics up a rank.
+  const reads = (extra, over = {}) => ({ ...RANKED, ...over, choices: [{ ...RANKED.choices[0], options: [...RANKED.choices[0].options,
+    { id: 'climber', label: 'Climber', features: [{ id: 'climber_f', label: 'Climber', modifiers: extra }] }] }] });
+  const climber = reads([{ target: 'climb', amount: '@athletics' }]);
+  const saved = (d, data) => { runtime.metaOf(d).recompute(data); return data; };
+  const picked = (...options) => ({ level: 3, athletics_rank: 1, _choices: { feats: options } });
+
+  it('has the rank as it is now, at the same save', () => {
+    expect(checkDefinition(climber).problems).toEqual([]);
+    const data = saved(climber, picked('climber'));
+    expect(data).toMatchObject({ athletics: 5, climb: 11 });
+    data.athletics_rank = 2;
+    expect(saved(climber, data)).toMatchObject({ athletics: 7, climb: 15 });
+    // With what raises the rank counted, whichever is first; and a second save changes nothing.
+    const both = saved(climber, picked('climber', 'skilled'));
+    expect(both).toMatchObject({ athletics: 7, climb: 15 });
+    expect(saved(climber, { ...both })).toEqual(both);
+  });
+
+  it('never grows at every save where the stat reads itself', () => {
+    const self = reads([{ target: 'athletics', amount: '@athletics > 0' }]);
+    const once = saved(self, picked('climber'));
+    expect(once.athletics).toBe(7);
+    expect(saved(self, { ...once }).athletics).toBe(7);
+    // Read from the rank it is on, not from what was last saved: put down a rank, it comes down.
+    const past = reads([{ target: 'athletics', amount: '@athletics > 5' }]);
+    expect(saved(past, { ...picked('climber'), athletics: 7 }).athletics).toBe(5);
+  });
+
+  it('through another rank\'s own bonus', () => {
+    const chain = reads([{ target: 'stealth', amount: '@athletics > 0' }, { target: 'climb', amount: '@stealth' }]);
+    expect(saved(chain, picked('climber'))).toMatchObject({ athletics: 5, stealth: 5, climb: 11 });
+  });
+
+  it('on an item and a condition too; a game where none does works out nothing twice', () => {
+    const { ranksAmountsRead } = require_('../systemBuilder/ranks');
+    expect([...ranksAmountsRead(climber)]).toEqual(['athletics']);
+    expect([...ranksAmountsRead(RANKED)]).toEqual([]);
+    expect([...ranksAmountsRead({ ...RANKED, items: { list: [{ id: 'rope', features: [{ id: 'f', modifiers: [{ target: 'climb', amount: '1 + @stealth' }] }] }] } })]).toEqual(['stealth']);
+    expect([...ranksAmountsRead({ ...RANKED, conditions: [{ id: 'wet', modifiers: [{ target: 'climb', amount: '-@athletics' }, { target: 'climb', amount: -1 }, { target: 'climb', amount: '@climb' }] }] })]).toEqual(['athletics']);
+    expect([...ranksAmountsRead({ ...climber, stats: [], ranks: [] })]).toEqual([]);
+  });
+});
+
 describe('an NPC tier\'s ranks', () => {
   const tier = (values) => ({ ...RANKED, npc: { tiers: [{ id: 'guard', label: 'GUARD', values: { level: 3, ...values } }] } });
   const made = (values) => { const d = tier(values); return runtime.tiersFor(d, runtime.metaOf(d).recompute).build('guard', 1, () => 0.5).data; };
