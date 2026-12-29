@@ -159,8 +159,9 @@ describe('at the table', () => {
     handlers.generateNpcSheet({ location_id: 2, tier: 'troll', level: 1 });
     const made = () => get(db, 'SELECT data FROM character_sheets WHERE is_npc = 1');
     await until(async () => !!(await made()), { label: 'the sheet made' });
-    const loc = await get(db, 'SELECT * FROM locations WHERE id = 2');
-    expect([loc.hp_max, loc.melee_ac, loc.ranged_ac]).toEqual([84, 19, null]);
+    // The tier's own numbers are on the token first, both 19. Its sheet's follow just after the sheet is made: none for ranged, as it is melee's.
+    const token = async () => { const loc = await get(db, 'SELECT * FROM locations WHERE id = 2'); return [loc.hp_max, loc.melee_ac, loc.ranged_ac]; };
+    await expect.poll(token, { timeout: 5000 }).toEqual([84, 19, null]);
     const data = JSON.parse((await made()).data);
     expect(linesOf(data).map((l) => l.name)).toEqual(['Bite', 'Mail']);
   });

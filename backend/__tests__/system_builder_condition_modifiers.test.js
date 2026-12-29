@@ -177,7 +177,11 @@ describe('the token\'s conditions on the sheet', () => {
     app.use('/api/locations', locationsRouteFactory(db, io, { emitUpdate: () => {}, recordAction: () => {} }));
     app.use('/api/admin', adminRouteFactory(db, io, { emitUpdate: () => {}, recordAction: () => {} }));
   });
-  afterEach(() => { if (was === undefined) delete process.env.SECURE_MODE; else process.env.SECURE_MODE = was; });
+  afterEach(async () => {
+    // What a test set going ends with it: the browsers are told just after a sheet is written, which was heard in the next test.
+    await drain(db);
+    if (was === undefined) delete process.env.SECURE_MODE; else process.env.SECURE_MODE = was;
+  });
   const tokenId = async () => (await get(db, "SELECT id FROM locations WHERE owner = 'vex'")).id;
 
   it('SLOWED put on the token: kept on the sheet, Speed worked out at once, the sheet told; off again, back', async () => {
