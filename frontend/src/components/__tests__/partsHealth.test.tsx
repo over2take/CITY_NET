@@ -27,12 +27,15 @@ const BUILT_INS = ['cities_without_number', 'cyberpunk_red', 'shadowrun_6e', 'ge
 const NOHEALTH = 'sys_aaaaaaaaaaaaaaaa';
 const KEPT = 'sys_bbbbbbbbbbbbbbbb';
 const BARE = 'sys_cccccccccccccccc';
+/** SETUP: NO HEALTH, with the part on: harm is its conditions (the user, 2026-12-29). */
+const NO_MODEL = 'sys_dddddddddddddddd';
 const WITH_HEALTH = [...BUILT_INS, KEPT];
 
 beforeEach(() => {
   clearCustomTemplates();
   registerCustomTemplate({ id: NOHEALTH, name: 'Hearth', parts: { token_health: { on: false } }, derived: [], sheet: { sections: [] }, words: {} });
   registerCustomTemplate({ id: KEPT, name: 'Kept', parts: {}, derived: [], sheet: { sections: [] }, words: {} });
+  registerCustomTemplate({ id: NO_MODEL, name: 'Talk', parts: {}, no_health: true, derived: [], sheet: { sections: [] }, words: {} });
   // Neither health nor combat: nothing left to set in the character controls.
   registerCustomTemplate({ id: BARE, name: 'Bare', parts: { token_health: { on: false }, combat: { on: false } }, derived: [], sheet: { sections: [] }, words: {} });
 });
@@ -59,6 +62,10 @@ describe('the health bars on the map', () => {
     for (const system of WITH_HEALTH) expect(bars(system), system).toBe(3);
     expect(bars(NOHEALTH)).toBe(0);
   });
+
+  it('show on none where SETUP says NO HEALTH', () => {
+    expect(bars(NO_MODEL)).toBe(0);
+  });
 });
 
 describe('the token window', () => {
@@ -81,6 +88,10 @@ describe('the token window', () => {
     }
   });
 
+  it('keeps it where SETUP says NO HEALTH: it says so, and conditions are set there', () => {
+    expect(read(NO_MODEL)).toEqual({ folder: true, panel: true });
+  });
+
   it('keeps the folder without the panel only for what the GM keeps there', () => {
     expect(read(NOHEALTH)).toEqual({ folder: false, panel: false });
     expect(read(NOHEALTH, gm)).toEqual({ folder: true, panel: false });
@@ -101,5 +112,9 @@ describe('the stream overlay', () => {
   it('shows the heart monitor as today wherever the game has token health, and not where it does not', () => {
     for (const system of WITH_HEALTH) expect(monitor(system), system).toBe(true);
     expect(monitor(NOHEALTH)).toBe(false);
+  });
+
+  it('has no monitor where SETUP says NO HEALTH', () => {
+    expect(monitor(NO_MODEL)).toBe(false);
   });
 });

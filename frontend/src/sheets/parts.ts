@@ -41,3 +41,13 @@ export function useParts(system: string | null | undefined) {
   useCustomTemplate(system);
   return ((part) => partOn(system, part)) as PartLookup;
 }
+
+/** Whether tokens have health to draw while `system` runs: the part is on, and its SETUP isn't NO HEALTH. */
+export const tokenHealthOn = (system: string | null | undefined): boolean =>
+  partOn(system, 'token_health') && !(isCustomSystem(system) && customTemplate(system)?.noHealth);
+
+/** The same, redrawing when a custom system's definition arrives. */
+export function useTokenHealth(system: string | null | undefined): boolean {
+  useCustomTemplate(system);
+  return tokenHealthOn(system);
+}

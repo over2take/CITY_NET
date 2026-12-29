@@ -281,6 +281,8 @@ export interface SheetTemplate {
   /** The parts of the app a custom system set on or off (sheets/parts.ts reads them); a part
    *  not listed is on. Absent on the built-in systems. */
   parts?: Record<string, { on: boolean }>;
+  /** A custom system whose SETUP says NO HEALTH (sheets/parts.ts tokenHealthOn reads it). */
+  noHealth?: boolean;
   /** The building types and shop catalogues a custom system renamed or turned off
    *  (data/buildingTypes.ts reads them). Absent on the built-in systems. */
   buildings?: import('./customTemplates').CustomBuildings;

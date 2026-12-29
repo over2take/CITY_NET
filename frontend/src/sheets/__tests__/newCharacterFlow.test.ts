@@ -49,6 +49,14 @@ describe('who is asked', () => {
     expect(isBlankSheet(TEMPLATE, { grit_mod: -1, hp: 30, _worked: { picks: [] }, name: '  ', grit: 0, cash: null })).toBe(true);
   });
 
+  it('a number worked out that the GM took off the sheet does not count either, and the player is asked', () => {
+    const game = { ...TEMPLATE, creation: { ...TEMPLATE.creation!, worked: ['most_health'] } } as SheetTemplate;
+    expect(isBlankSheet(game, { most_health: 3, grit_mod: -1 })).toBe(true);
+    expect(flowState(game, { most_health: 3 })).toBe('new');
+    expect(isBlankSheet(game, { most_health: 3, grit: 12 })).toBe(false);
+    expect(flowState(game, { most_health: 3, notes_old: 'still here' })).toBe('none');
+  });
+
   it('anything typed, a pick, or a roll waiting makes it a sheet already', () => {
     for (const data of [{ name: 'Wren' }, { grit: 12 }, { notes_old: 'still here' }, { _choices: { classes: [{ option: 'a' }] } }, { _rolled: { omens: { option: 'x', roll: 3 } } }, { gear: [{ name: 'Rope' }] }, { flag: true }]) {
       expect(isBlankSheet(TEMPLATE, data), JSON.stringify(data)).toBe(false);

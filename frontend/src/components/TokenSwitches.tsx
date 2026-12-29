@@ -1,4 +1,4 @@
-import { useParts } from '../sheets/parts';
+import { useTokenHealth } from '../sheets/parts';
 import { SHOW_HEALTH_BARS, SHOW_TOKEN_CONDITIONS, TOKEN_STYLE, healthBarsShown, photoTokens, tokenConditionsShown } from '../sheets/tableSwitches';
 import type { GlobalSettings } from '../types';
 
@@ -9,7 +9,7 @@ import type { GlobalSettings } from '../types';
 export function TokenSwitches({ token, globalSettings, fetchGlobalSettings }: {
   token: string; globalSettings: GlobalSettings; fetchGlobalSettings: () => void;
 }) {
-  const healthOn = useParts(globalSettings?.game_system)('token_health');
+  const healthOn = useTokenHealth(globalSettings?.game_system);
   const set = async (key: string, value: string) => {
     await fetch('/api/settings', {
       method: 'POST',

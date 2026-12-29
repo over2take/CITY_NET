@@ -53,6 +53,8 @@ export interface CustomRender {
   /** Every term in every form, resolved by the server (the system's word or the neutral default). */
   words: Record<string, { singular: string; plural: string; short: string }>;
   parts: Record<string, { on: boolean }>;
+  /** SETUP: NO HEALTH (backend runtime.js): its tokens have none to draw. */
+  no_health?: boolean;
   /** The building types and shop catalogues it renamed or turned off (backend systemBuilder/buildings.js). */
   buildings?: CustomBuildings;
   /** Its own money, the first the main one (sheets/currencies.ts); empty when it has the app's. */
@@ -170,6 +172,7 @@ export const templateFromRender = (render: CustomRender): SheetTemplate => {
     ...layoutTemplate(render.id, render.name, render.sheet, derived, rolls),
     ...(render.words ? { words: render.words } : {}),
     ...(render.parts ? { parts: render.parts } : {}),
+    ...(render.no_health ? { noHealth: true } : {}),
     ...(render.buildings ? { buildings: render.buildings } : {}),
     ...(render.currencies ? { currencies: render.currencies } : {}),
     ...(render.bank ? { bank: render.bank } : {}),

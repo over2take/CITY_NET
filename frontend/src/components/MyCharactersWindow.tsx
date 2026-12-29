@@ -5,6 +5,7 @@ import { SheetExportButton } from './SheetExportButton';
 import { SheetImportButton } from './SheetImportButton';
 import { getTemplate } from '../sheets';
 import { askCharacter } from '../sheets/characterFile';
+import { useTokenHealth } from '../sheets/parts';
 import { healthOn, nameOn, setBackdrop, stateOn, wordsOn, type MyCharacter } from '../sheets/myCharacters';
 import { useMyCharacters } from '../hooks/useMyCharacters';
 
@@ -31,6 +32,7 @@ const MOST_MB = 8;
 
 export function MyCharactersWindow({ socket, system, authToken, pos, setPos, onClose, onOpenSheet, onView, onBegun }: Props) {
   const { mine, error, load } = useMyCharacters(socket);
+  const tokenHealth = useTokenHealth(system);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   /** What was done, for as long as the one it made the played one is. */
@@ -106,7 +108,7 @@ export function MyCharactersWindow({ socket, system, authToken, pos, setPos, onC
           </div>
           <div className="my-card-who"><b>{name}</b><span>{wordsOn(c)}</span></div>
         </div>
-        <div className="my-card-state"><span>{stateOn(c)}</span><span>{healthOn(c, mine?.hp ?? 'HP')}</span></div>
+        <div className="my-card-state"><span>{stateOn(c)}</span><span>{tokenHealth ? healthOn(c, mine?.hp ?? 'HP') : ''}</span></div>
         {deleting?.id === c.id && !c.playing ? asking(c, deleting.typed) : <div className="my-card-does">
           {c.playing ? <button type="button" onClick={onOpenSheet}>OPEN SHEET</button> : (
             <>

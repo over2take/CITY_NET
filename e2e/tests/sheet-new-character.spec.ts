@@ -15,6 +15,8 @@ const definition = (name: string) => ({
   choices: [{ id: 'classes', one: 'Class', many: 'Classes', again: true, options: [
     { id: 'soldier', label: 'Soldier' }, { id: 'mage', label: 'Mage', requires: '@grit >= 13' }, { id: 'warden', label: 'Warden', requires: '@grit >= 20' },
   ] }],
+  // CAN CARRY is worked out for a blank sheet too, and is no reason not to be asked (fix, 2026-12-29).
+  items: { types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] }], list: [], encumbrance: { column: 'weight', capacity: '8 + @grit' } },
   creation: { on: true },
 });
 

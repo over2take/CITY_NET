@@ -214,6 +214,8 @@ const renderOf = (id, definition, on = new Set()) => ({
   // each place keeps the text it shows today.
   words: ownWords(definition),
   parts: definition.parts || {},
+  // SETUP: NO HEALTH. Its tokens have none to draw, though the part is on (their conditions still show in HEALTH).
+  ...(definition.core?.health?.model === 'none' ? { no_health: true } : {}),
   // The building types and catalogues it renamed or turned off (buildings.js).
   buildings: ownBuildings(definition),
   // Its own money (currencies.js): empty for a system with the app's single money.

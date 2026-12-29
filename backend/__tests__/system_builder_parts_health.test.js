@@ -117,6 +117,12 @@ describe('the running game', () => {
     for (const system of BUILT_INS) expect(runtime.health(system), system).toBeNull();
   });
 
+  it('tells the browser when SETUP says NO HEALTH, and only then', () => {
+    const like = (core) => runtime.renderOf('sys_x', { format: 1, name: 'X', ...(core ? { core } : {}) });
+    expect(like({ health: { model: 'none' } }).no_health).toBe(true);
+    for (const core of [undefined, {}, { health: { model: 'pool' } }, { health: { model: 'wounds', count: 3 } }]) expect(like(core), JSON.stringify(core)).not.toHaveProperty('no_health');
+  });
+
   it('sends the browser NPC layouts and rules without the parts turned off', () => {
     expect(runtime.render(NOHEALTH).npc.sheet.sections[0].fields.map((f) => f.id)).toEqual(['name', 'menace']);
     expect(runtime.render(NOHEALTH).sheet.header.hpField).toBeUndefined();
