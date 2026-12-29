@@ -330,7 +330,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
             <Takes kinds={kinds} takes={f.takes} of={f.label} stopped={isStopped(f.takes)} />
             {f.putsOn && <span style={{ ...small, color: 'var(--cyan)' }}>PUTS ON {f.putsOn.name.toUpperCase()}</span>}
             {f.spends && <span style={{ ...small, color: 'var(--cyan)' }}>SPENDS {spendsWords(f.spends)}</span>}
-            {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
+            {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} back={f.uses?.back} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '6px' }}>
               {/* HEAL spends its own; anything else with uses, that spends another's or puts a condition on, has USE. */}
               <FeatureUse f={f} worked={worked} pools={pools} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />

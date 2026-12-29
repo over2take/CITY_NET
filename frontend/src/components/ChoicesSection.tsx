@@ -124,7 +124,7 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         {/* What it does, in words, not boxes: boxed, they read as buttons that can't be pressed (the user, 2026-12-09). */}
         {does.map((d) => <span key={d} style={{ ...small, color: 'var(--cyan)', opacity: 0.8, textAlign: 'left' }}><span aria-hidden="true">· </span>{d}</span>)}
         {f.uses && use && (
-          <UseBoxes label={f.label} use={use} refill={f.uses.refill} can={ctx.canUse} onSpent={(spent) => ctx.ask({ kind: 'use', feature: f.id, spent })} />
+          <UseBoxes label={f.label} use={use} refill={f.uses.refill} back={f.uses.back} can={ctx.canUse} onSpent={(spent) => ctx.ask({ kind: 'use', feature: f.id, spent })} />
         )}
         <FeatureHeal f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} ask={ctx.ask} />
         <FeatureUse f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} ask={ctx.ask} />

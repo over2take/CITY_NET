@@ -7,7 +7,7 @@
 //   Ranger, "At home past the last road.", @dex >= 13, d10
 //
 //   [features]
-//   option, feature, level, words, uses, refill
+//   option, feature, level, words, uses, refill, back
 //   Ranger, Favored Foe, 1, "Mark a quarry.", @wis, Long rest
 //
 // Matched by name, capitals and spaces at the ends aside: a name already in the list is updated, a
@@ -35,6 +35,7 @@ const { effectiveSheet, fieldsOf } = require('./sheet');
 const { tablesOf } = require('./derived');
 const { partOn } = require('./parts');
 const { checkItems, parseItems, giftMoneyText, giftMoneyFrom, kitWords } = require('./creation');
+const { backFrom, usesMade } = require('./usesBack');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
 const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
 const { classImprovementsOf, improvementsText, improvementsFrom } = require('./improvements');
@@ -44,7 +45,7 @@ const MAX_BYTES = 200_000;
 /** The columns each part reads; the first ones named are required. */
 const COLUMNS = {
   options: { required: ['name'], read: ['name', 'description', 'requires', 'die', 'roll', 'gives', 'money', 'improvements'] },
-  features: { required: ['option', 'feature'], read: ['option', 'feature', 'level', 'words', 'uses', 'refill'] },
+  features: { required: ['option', 'feature'], read: ['option', 'feature', 'level', 'words', 'uses', 'refill', 'back'] },
 };
 /** What a cell says to clear its part. */
 const CLEAR = '-';
@@ -195,6 +196,7 @@ const readChoicesFile = (definition, listId, input) => {
   const isTable = (name) => Object.prototype.hasOwnProperty.call(tables, name);
   const rests = refillsOf(definition);
   /** Every name a formula may read, with the list as it is becoming (a new option's level too). */
+  const backNames = { known: (n) => known().has(n), refused: (n) => `@${n}: no stat or formula is called that` };
   const known = () => {
     const withNext = { ...definition, choices: choicesOf(definition).map((c) => (c.id === listId ? next : c)) };
     return new Set([...namesOf(withNext).keys(), ...levelNamesOf(withNext), ...sheetNames]);
@@ -339,6 +341,7 @@ const readChoicesFile = (definition, listId, input) => {
     const words = row.get('words');
     const uses = row.get('uses');
     const refill = row.get('refill');
+    const backCell = row.get('back');
     const levelText = levelled ? row.get('level') : '';
     if (!optionName || !name || clearing(name)) { skip(row.line, 'Needs an option and a feature'); continue; }
     const options = next.options.filter((o) => same(o.label ?? '', optionName));
@@ -374,11 +377,13 @@ const readChoicesFile = (definition, listId, input) => {
       if (option.features.length >= LIMITS.features) { skip(row.line, `${name}: ${option.label} has ${LIMITS.features} features, the most an option holds`); continue; }
       const count = uses && !clearing(uses) ? uses : null;
       if (rest && !count) { skip(row.line, `${name}: a refill needs uses`); continue; }
+      const gives = backFrom(backCell, null, rest, { clear: CLEAR, names: backNames });
+      if (gives.problem) { skip(row.line, `${name}: ${gives.problem}`); continue; }
       const made = { id: idFrom(name, taken), label: name };
       // Level 1 is stored as no level, as the builder writes it.
       if (levelled && level > 1) made.at = level;
       if (words && !clearing(words)) made.text = words;
-      if (count) made.uses = { count, ...(rest ? { refill: rest } : {}) };
+      if (count) made.uses = usesMade(count, rest, gives.back);
       writeTakes(definition, made, taking.takes);
       option.features.push(made);
       if (levelled) option.features.sort((a, b) => atOf(a) - atOf(b));
@@ -400,9 +405,13 @@ const readChoicesFile = (definition, listId, input) => {
     // Uses cleared take their refill with them, unless the row names one.
     const refillTo = !refill ? (count && had && typeof had.refill === 'string' ? had.refill : null) : clearing(refill) ? null : rest;
     if (refillTo && !count) { skip(row.line, `${name}: a refill needs uses`); continue; }
+    const hadBack = had && typeof had.back === 'string' ? had.back : '';
+    const gives = backFrom(backCell, hadBack || null, refillTo, { clear: CLEAR, names: backNames });
+    if (gives.problem) { skip(row.line, `${name}: ${gives.problem}`); continue; }
     if (uses) set('uses', had ? String(had.count) : '', count ?? '', () => {});
     if (refill) set('refill', had && typeof had.refill === 'string' ? had.refill : '', count ? refillTo ?? '' : '', () => {});
-    if (count) feature.uses = { count, ...(refillTo ? { refill: refillTo } : {}) };
+    set('back', hadBack, gives.back ?? '', () => {});
+    if (count) feature.uses = usesMade(count, refillTo, gives.back);
     else delete feature.uses;
     const took = writeTakes(definition, feature, taking.takes);
     if (took) parts.push(took);

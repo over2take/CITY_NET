@@ -14,7 +14,9 @@ import { OnlyWith } from './OnlyWith';
 import { FormulaWords } from './FormulaWords';
 import { isMistake, type FormulaRead } from '../sheets/formulaBox';
 import { HINTS } from '../sheets/builderHelp';
-import { ColumnHead, FieldName } from './HelpHint';
+import { showsRolls, withShowsRolls } from '../sheets/rollTotals';
+import { ToggleSwitch } from './ToggleSwitch';
+import { ColumnHead, FieldName, HelpHint } from './HelpHint';
 import { small, why, btn, field, th, td, box, head } from './statsRulesStyles';
 
 // STATS & RULES' editing controls (5a3b1), one copy for both views: FORMS lays them out as its
@@ -41,6 +43,8 @@ export function GroupSection({ definition, edit, group: g }: Edits & { group: St
           onChange={(e) => edit(withGroupLabel(definition, g.id, e.target.value))} />
         <span style={{ ...why, fontSize: 11 }}>{g.stats.length} stat{g.stats.length === 1 ? '' : 's'}</span>
         <span style={{ flex: 1 }} />
+        <ToggleSwitch label="SHOW WHAT EACH ROLLS" name={`Show what each of ${g.label || g.id} rolls`} on={showsRolls(g)} onChange={(on) => edit(withShowsRolls(definition, g.id, on))} />
+        <HelpHint text={HINTS['rules.showRolls']} />
         <button type="button" className="utility-btn" style={btn} aria-label={`Remove the ${g.label || g.id} group`}
           onClick={() => edit(withoutGroup(definition, g.id))}>REMOVE GROUP</button>
       </div>

@@ -8,7 +8,7 @@
 //   Pistol, 2d6 + @grace_mod, 30 m, 6, 2, 200, LIGHT, worn, , "A snub revolver."
 //
 //   [features]
-//   item, feature, words, uses, refill
+//   item, feature, words, uses, refill, back
 //   Boots of Quiet, Quiet Step, "Move without a sound.", 1, Long rest
 //
 // A section is a type by its id or its name; a column is one of its columns by name or id. COST is read only where the
@@ -46,13 +46,14 @@ const { HOWS, canHeal } = require('./healing');
 const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
 const { attacksHeads, playsFrom, writePlays } = require('./attackWays');
 const { CRITICAL, criticalHeads, writeCritical } = require('./criticals');
+const { backFrom, usesMade } = require('./usesBack');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
 const { tablesOf } = require('./derived');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
-const FEATURE_COLUMNS = ['item', 'feature', 'words', 'uses', 'refill'];
+const FEATURE_COLUMNS = ['item', 'feature', 'words', 'uses', 'refill', 'back'];
 
 /** Whether a type has a column called price, by name or id: then it holds the price, and no own PRICE is read (8a7a3b2). */
 const pricedByColumn = (type) => type.columns.some((c) => same(c.id, 'price') || same(c.label || '', 'price'));
@@ -475,12 +476,14 @@ const readItemsFile = (definition, input) => {
   const isTable = (n) => Object.prototype.hasOwnProperty.call(tables, n);
   const known = new Set(namesOf(definition).keys());
   const rests = refillsOf(definition);
+  const backNames = { known: (n) => known.has(n), refused: (n) => `@${n}: no stat or formula is called that` };
   for (const row of features) {
     const itemName = row.get('item');
     const name = row.get('feature');
     const words = row.get('words');
     const uses = row.get('uses');
     const refill = row.get('refill');
+    const backCell = row.get('back');
     if (!itemName || !name || clearing(name)) { skip(row.line, 'Needs an item and a feature'); continue; }
     const items = part.list.filter((i) => same(i.label ?? '', itemName));
     if (!items.length) { skip(row.line, `${itemName}: no item of that name here or in the file`); continue; }
@@ -505,9 +508,11 @@ const readItemsFile = (definition, input) => {
       if (item.features.length >= LIMITS.features) { skip(row.line, `${name}: ${item.label} has ${LIMITS.features} features, the most an item holds`); continue; }
       const count = uses && !clearing(uses) ? uses : null;
       if (rest && !count) { skip(row.line, `${name}: a refill needs uses`); continue; }
+      const gives = backFrom(backCell, null, rest, { clear: CLEAR, names: backNames });
+      if (gives.problem) { skip(row.line, `${name}: ${gives.problem}`); continue; }
       const made = { id: idFrom(name, taken), label: name };
       if (words && !clearing(words)) made.text = words;
-      if (count) made.uses = { count, ...(rest ? { refill: rest } : {}) };
+      if (count) made.uses = usesMade(count, rest, gives.back);
       writeTakes(definition, made, taking.takes);
       item.features.push(made);
       added.features.push({ line: row.line, item: item.label, feature: name });
@@ -524,9 +529,13 @@ const readItemsFile = (definition, input) => {
     const count = !uses ? (had ? had.count : null) : clearing(uses) ? null : uses;
     const refillTo = !refill ? (count && had && typeof had.refill === 'string' ? had.refill : null) : clearing(refill) ? null : rest;
     if (refillTo && !count) { skip(row.line, `${name}: a refill needs uses`); continue; }
+    const hadBack = had && typeof had.back === 'string' ? had.back : '';
+    const gives = backFrom(backCell, hadBack || null, refillTo, { clear: CLEAR, names: backNames });
+    if (gives.problem) { skip(row.line, `${name}: ${gives.problem}`); continue; }
     if (uses && (had ? String(had.count) : '') !== (count ?? '')) parts.push({ part: 'uses', from: had ? String(had.count) : '', to: count ?? '' });
     if (refill && (had && typeof had.refill === 'string' ? had.refill : '') !== (count ? refillTo ?? '' : '')) parts.push({ part: 'refill', from: had && typeof had.refill === 'string' ? had.refill : '', to: count ? refillTo ?? '' : '' });
-    if (count) feature.uses = { count, ...(refillTo ? { refill: refillTo } : {}) };
+    if (hadBack !== (gives.back ?? '')) parts.push({ part: 'back', from: hadBack, to: gives.back ?? '' });
+    if (count) feature.uses = usesMade(count, refillTo, gives.back);
     else delete feature.uses;
     const took = writeTakes(definition, feature, taking.takes);
     if (took) parts.push(took);

@@ -23,7 +23,7 @@ import type { SheetTemplate } from './types';
 export interface IncreaseShown { points: number; most: number; /** A stat held as a rank (7f1c2) with its ranks by name. */ stats: { id: string; label: string; ranks?: string[] }[]; cap?: number; /** OR A FEAT INSTEAD (7d6c): the list offered. */ instead?: string }
 export interface FeatureShown {
   id: string; label: string; text?: string; at?: number;
-  modifies?: string[]; uses?: { refill: string | null }; rolls?: string[]; changes?: string[]; opens?: string;
+  modifies?: string[]; uses?: { refill: string | null; /** How many that rest gives back, where not all. */ back?: string }; rolls?: string[]; changes?: string[]; opens?: string;
   /** The rolls it gives, by id in the same order, and whether rolling one spends nothing (2026-12-28; featureRolls.ts). */
   rollIds?: string[]; rollFree?: true;
   /** How many picks it opens (7a5a): 1 when it says nothing. */

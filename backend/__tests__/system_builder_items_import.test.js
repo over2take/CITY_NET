@@ -227,7 +227,7 @@ describe('[features]', () => {
     expect(r.skipped[3].message).toBe('Burn: uses: @nope isn\'t one of this system\'s names');
     expect(r.notes).toEqual([{ line: 12, message: 'Ring of Might · Mighty keeps its modifiers, set in the builder' }]);
     sound(r);
-    expect(read(FILE('[features]', 'feature', 'Glow')).skipped).toEqual([{ line: 2, message: '[features] needs a item column: its first line names the columns (item, feature, words, uses, refill)' }]);
+    expect(read(FILE('[features]', 'feature', 'Glow')).skipped).toEqual([{ line: 2, message: '[features] needs a item column: its first line names the columns (item, feature, words, uses, refill, back)' }]);
   });
 });
 

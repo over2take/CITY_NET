@@ -171,6 +171,12 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
     definition, api, kind: 'uses', value: feature.uses?.count ?? '', onChange: (text) => { if (feature.uses) set({ uses: { ...feature.uses, count: text } }); },
     label: 'How many uses', placeholder: '1 · @level', inputStyle: input,
   });
+  // GIVES BACK SOME: made whether or not it does, as the one above.
+  const backBox = useFormulaBox({
+    definition, api, kind: 'refill', value: feature.uses?.back ?? '', onChange: (text) => { if (feature.uses) set({ uses: { ...feature.uses, back: text } }); },
+    label: 'How many come back', placeholder: '1d6 + 1', inputStyle: input,
+  });
+  const some = !!feature.uses?.refill && feature.uses.back !== undefined;
   const healing = feature.healing;
   const healBox = useFormulaBox({
     definition, api, kind: 'refill', value: healing?.dice ?? '', onChange: (text) => { if (healing && !healing.points) set({ healing: { ...healing, dice: text } }); },
@@ -246,13 +252,22 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
               <span style={{ width: 170 }}>{usesBox.field}</span>
               <span style={small}>REFILLED BY</span>
               <select aria-label="Refilled by" value={feature.uses.refill ?? ''} style={input}
-                onChange={(e) => set({ uses: { count: feature.uses!.count, refill: e.target.value } })}>
+                onChange={(e) => set({ uses: { ...feature.uses!, refill: e.target.value } })}>
                 <option value="">NOTHING: THE GM REFILLS</option>
                 {rests.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
               </select>
             </span>
           )}
           {feature.uses && usesBox.help}
+          {feature.uses?.refill && (
+            <span role="group" aria-label="Gives back" style={row}>
+              <FieldName hint={HINTS['choices.usesBack']} style={small}>GIVES BACK</FieldName>
+              <button type="button" aria-pressed={!some} style={choice(!some)} onClick={() => set({ uses: { ...feature.uses!, back: undefined } })}>ALL</button>
+              <button type="button" aria-pressed={some} style={choice(some)} onClick={() => { if (!some) set({ uses: { ...feature.uses!, back: '1' } }); }}>SOME</button>
+              {some && <span style={{ width: 170 }}>{backBox.field}</span>}
+            </span>
+          )}
+          {some && backBox.help}
           <SpendsPicker definition={definition} feature={feature} input={input} onChange={(spends) => set({ spends })} />
         </div>
 

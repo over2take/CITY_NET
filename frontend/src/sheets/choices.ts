@@ -57,7 +57,7 @@ export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | '
  * that STOPS AT `cap` ("+2 Con, no higher than 20").
  */
 export interface Modifier { target: string; amount: string; how?: 'least'; cap?: number }
-export interface Uses { count: string; refill?: string }
+export interface Uses { count: string; refill?: string; /** GIVES BACK SOME (backend usesBack.js): how many that rest gives back, dice too; all of them when it doesn't say. */ back?: string }
 /** A lowest number on a roll (2026-12-28; backend rollFloor.js), always on: each die, or the total, counts as at least so much, `if` it says when. */
 export interface RollFloor { roll: string; least: string; of?: 'total'; if?: string }
 /** One of CHANGES A ROLL: a change the roll has, for its player to pick, or a lowest number. */
@@ -417,6 +417,7 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     if (!next.roll_free || !next.rolls?.length || !(next.uses || next.spends)) delete next.roll_free;
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
+    else if (next.uses.back === undefined) { next.uses = { ...next.uses }; delete next.uses.back; }
     // ONLY names options of the list it opens: gone with it, or for another; none named is all of it.
     if (!next.choice || next.choice !== f.choice || !next.only?.length) delete next.only;
     if (!next.first) delete next.first;

@@ -178,6 +178,30 @@ describe('a feature open', () => {
     expect(within(rows.getByRole('combobox', { name: 'Resistance 1: type' })).queryByRole('option', { name: 'LAVA (NOT A TYPE)' })).toBeNull();
   });
 
+  it('GIVES BACK (2026-12-29): all of them, or some, where a rest refills them', async () => {
+    const { features } = open();
+    await userEvent.click(row(/RALLY/));
+    const f = form('Rally');
+    const back = () => within(f.getByRole('group', { name: 'Gives back' }));
+    fireEvent.change(f.getByRole('combobox', { name: 'Refilled by' }), { target: { value: 'vigil' } });
+    const count = features()[1].uses!.count;
+    expect(screen.getByRole('note', { name: HINTS['choices.usesBack'] })).toBeTruthy();
+    expect([back().getByRole('button', { name: 'ALL' }).getAttribute('aria-pressed'), back().queryByRole('textbox')]).toEqual(['true', null]);
+    await userEvent.click(back().getByRole('button', { name: 'SOME' }));
+    expect(features()[1].uses).toEqual({ count, refill: 'vigil', back: '1' });
+    fireEvent.change(back().getByRole('textbox', { name: 'How many come back' }), { target: { value: '1d6 + 1' } });
+    // SOME again changes nothing; another rest keeps it, and ALL takes it away.
+    await userEvent.click(back().getByRole('button', { name: 'SOME' }));
+    fireEvent.change(f.getByRole('combobox', { name: 'Refilled by' }), { target: { value: 'short_rest' } });
+    expect(features()[1].uses).toEqual({ count, refill: 'short_rest', back: '1d6 + 1' });
+    fireEvent.change(f.getByRole('textbox', { name: 'How many uses' }), { target: { value: '3' } });
+    expect(features()[1].uses).toEqual({ count: '3', refill: 'short_rest', back: '1d6 + 1' });
+    await userEvent.click(back().getByRole('button', { name: 'ALL' }));
+    expect(features()[1].uses).toEqual({ count: '3', refill: 'short_rest' });
+    fireEvent.change(f.getByRole('combobox', { name: 'Refilled by' }), { target: { value: '' } });
+    expect(f.queryByRole('group', { name: 'Gives back' })).toBeNull();
+  });
+
   it('uses: switched on with a count and a rest, the GM\'s to refill with none, switched off', async () => {
     const { features } = open();
     await userEvent.click(row(/RALLY/));

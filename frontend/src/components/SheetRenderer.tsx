@@ -37,6 +37,7 @@ import { LevelUpReady } from './LevelUpReady';
 import { RestSection } from './RestSection';
 import { SpendSection } from './SpendSection';
 import { ImproveMark } from './ImproveMark';
+import { rollTotal } from '../sheets/rollTotals';
 import { markStates } from '../sheets/improveShown';
 import { withTempHp } from '../sheets/tempHp';
 import { VitalsStrip } from './VitalsStrip';
@@ -1241,6 +1242,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${visible.some((f) => f.worthField) ? 112 : 82}px, 1fr))`, gap: '6px' }}>
       {visible.map((field) => {
         const maxField = field.maxField ? allFields.find(f => f.id === field.maxField) : undefined;
+        const adds = rollTotal(data, field.id);
         // A list of chips is a row of prose, not a stat box. Rendered by the shared
         // full-width field so it matches the same list in the weapons table rather than
         // being boxed and centred like the numbers around it.
@@ -1287,7 +1289,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
                 onClick={onRoll ? () => onRoll(field.id) : undefined}
                 disabled={!onRoll}
                 aria-label={`Roll ${field.roll.label}`}
-                title={onRoll ? `Roll ${field.roll.label}` : 'Roll'}
+                title={onRoll ? `Roll ${field.roll.label}${adds ? `, ${adds}` : ''}` : 'Roll'}
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px',
                   width: '100%', marginTop: 'auto',
@@ -1296,7 +1298,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
                   opacity: onRoll ? 0.9 : 0.5, cursor: onRoll ? 'pointer' : 'default', fontFamily: 'inherit',
                 }}
               >
-                <DiceIcon size={12} /> ROLL
+                <DiceIcon size={12} /> ROLL{adds && <span style={{ color: 'var(--cyan)' }}>{adds}</span>}
               </button>
             )}
             {field.refillFrom && (
@@ -1446,6 +1448,7 @@ function SkillsSection({ section, data, readOnly, onFieldChange, onRoll, effects
         const lvl = plugged === null ? chromed : Math.max(chromed, plugged);
         const base = lvl + (field.stat ? effectiveValue(effects, field.stat, data[field.stat]) : 0);
         const boost = effects.fields[field.id];
+        const adds = rollTotal(data, field.id);
         return (
           <div key={field.id} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '1px 4px', background: lvl > 0 ? 'color-mix(in srgb, var(--black) 45%, transparent)' : 'transparent' }}>
             <span style={{ flex: 1, fontSize: '0.68rem', opacity: lvl > 0 ? 1 : 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -1478,7 +1481,7 @@ function SkillsSection({ section, data, readOnly, onFieldChange, onRoll, effects
                 display: 'flex', alignItems: 'center', gap: '2px',
               }}
             >
-              {base >= 0 ? `+${base}` : base} <DiceIcon size={13} />
+              {adds ?? (base >= 0 ? `+${base}` : base)} <DiceIcon size={13} />
             </button>
           </div>
         );

@@ -317,6 +317,10 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **What each skill rolls, on the sheet.** On STATS & RULES a group of stats can SHOW WHAT EACH ROLLS: all that a stat adds to its roll, worked out, is said by its ROLL, `+7`, and follows what is worn, picked and leveled. Only where a stat has one roll, and one
+  that adds a number to its dice. Off to start, in every game.
+- **Uses that come back a few at a time.** A feature's uses, or an item's charges, can come back only in part at the rest that refills them: GIVES BACK SOME, a number, a formula or a roll like `1d6 + 1`. The sheet says so beside the boxes, the rest's line in the
+  log says what was rolled and what came back, and the files a list and ITEMS download have a `back` column for it. ALL of them is still how it starts.
 - **More for critical hits.** In the System Builder, a critical can add more of its damage's first die past what it does, by a number or a formula on the attacker's sheet, for melee attacks or any: `(DICE TWICE, 2 MORE)`. A condition can make a hit on
   whoever has it critical, a melee one or any, and the log names it. Criticals, the extra dice and that can each wait on a house rule, so a table that doesn't like them switches them off on the GAME tab. TRY IT tries all of it.
 - **A lowest number on a roll.** In the System Builder, a feature's CHANGES A ROLL has COUNTS AT LEAST: EACH DIE counts as at least 10, or THE TOTAL never comes to less than 15, by a number or a formula. ONLY IF says when, such as only on a skill the

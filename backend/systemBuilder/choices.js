@@ -121,6 +121,7 @@ const { ruleValue } = require('./rules');
 const { tablesOf, lookupIn } = require('./derived');
 const { statIdsOf } = require('./stats');
 const { LEAST, STOP_LIMIT, applyBonuses, stopOf } = require('./bonuses');
+const { checkBack } = require('./usesBack');
 const { POOLS_KEY, SHAPES, checkPool, poolWorked } = require('./castingPools');
 const { sharedRuleOf, joinPools } = require('./sharedSlots');
 const { takesProblem, takesShown } = require('./actionKinds');
@@ -421,7 +422,8 @@ const checkChoices = (definition, problems) => {
     if (f.uses !== undefined) {
       if (!isPlainObject(f.uses)) problems.push({ where: `${where}, uses`, message: 'Must say how many, and what refills them' });
       else {
-        keys(f.uses, new Set(['count', 'refill']), `${where}, uses`, 'uses');
+        keys(f.uses, new Set(['count', 'refill', 'back']), `${where}, uses`, 'uses');
+        checkBack(f.uses, `${where}, uses, gives back`, problems, boxNames);
         formula(f.uses.count, `${where}, uses, count`);
         if (f.uses.refill !== undefined && (typeof f.uses.refill !== 'string' || !rests.has(f.uses.refill))) {
           problems.push({ where: `${where}, uses, refill`, message: 'Not one of this system\'s rests' });
@@ -1175,7 +1177,7 @@ const usesOf = (definition, data) => {
     const max = Math.max(0, Math.floor(read(feature.uses.count) ?? 0));
     const had = Object.prototype.hasOwnProperty.call(stored, feature.id) ? Number(stored[feature.id]) : 0;
     const spent = Math.max(0, Math.min(max, Number.isInteger(had) ? had : 0));
-    return { feature, max, spent, refill: typeof feature.uses.refill === 'string' ? feature.uses.refill : null };
+    return { feature, max, spent, refill: typeof feature.uses.refill === 'string' ? feature.uses.refill : null, ...(typeof feature.uses.back === 'string' && feature.uses.back.trim() ? { back: feature.uses.back } : {}) };
   });
 };
 
@@ -1348,7 +1350,7 @@ const featuresShownBy = (definition) => {
     // An improvement's time (8L3, improvements.js): which one, for the sheet's · LV 8 and LEVEL UP's 3 OF 7.
     ...(typeof f.improvement === 'string' ? { improvement: f.improvement } : {}),
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
-    ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null } } : {}),
+    ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null, ...(typeof f.uses.back === 'string' ? { back: needsText(definition, f.uses.back) } : {}) } } : {}),
     ...spendsShown(f, useName),
     ...putsOnShown(definition, f),
     ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing), ...(f.healing.temp === true ? { temp: true } : {}) } } : {}),

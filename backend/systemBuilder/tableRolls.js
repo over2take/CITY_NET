@@ -87,6 +87,14 @@ const valueOf = (def, field, data) => {
   return (text) => evaluate(parse(text, has), { field, rule: (name) => ruleValue(name, data), table });
 };
 
+/** What a roll adds to its dice for a stat, on this character, as rolling it would: (roll, field) => a number, or null where it can't be worked out. */
+const addsOf = (definition, data) => {
+  const reads = effectiveData(definition, data);
+  return (roll, fieldId) => {
+    try { return valueOf(definition, fieldsFor(definition, reads, fieldId), reads)(roll.add); } catch { return null; }
+  };
+};
+
 const signed = (n) => (n < 0 ? `- ${-n}` : `+ ${n}`);
 const faceText = (f, sides) => (sides === FATE ? (f.value > 0 ? '+' : f.value < 0 ? '-' : '0') : String(f.value));
 
@@ -361,4 +369,4 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
   };
 };
 
-module.exports = { rollsFor, fieldsRolledBy, modifierOf, fieldsFor, termsOf, rollField, describe, menuDiceOf, rollMenuDice, seenOf, HIDDEN };
+module.exports = { addsOf, rollsFor, fieldsRolledBy, modifierOf, fieldsFor, termsOf, rollField, describe, menuDiceOf, rollMenuDice, seenOf, HIDDEN };
