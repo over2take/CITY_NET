@@ -194,6 +194,23 @@ describe('each roll in the record once (the user found a gear roll twice, 2026-1
   const roll = (line: string, more = {}) => ({ total: 10, results: {}, color: '#0f0', historyString: line, ...more });
   const lines = () => [...screen.getByTestId('dice-history').children].map((c) => c.textContent).filter((t) => t);
 
+  it('what a last roll is offered (2026-12-29) comes with the history as with the roll, once its dice have landed; gone with the next', () => {
+    vi.useFakeTimers();
+    try {
+      const t = opened();
+      const offer = { id: 3, offers: [{ feature: 'stubborn', label: 'Stubborn', does: 'again', left: 1 }] };
+      const button = () => screen.queryByRole('button', { name: 'STUBBORN: ROLL AGAIN · 1 LEFT' });
+      t.hear(roll('kes rolled Save [7]', { account: 'kes', offer }));
+      t.history([roll('kes rolled Save [7]', { account: 'kes', offer })]);
+      expect(button()).toBeNull();
+      act(() => { vi.advanceTimersByTime(6000); });
+      expect(button()).toBeTruthy();
+      t.hear(roll('kes rolled Check [9]', { account: 'kes' }));
+      act(() => { vi.advanceTimersByTime(6000); });
+      expect(button()).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a roll heard before the history asked for on opening is in it: shown once, landed or not', () => {
     vi.useFakeTimers();
     try {

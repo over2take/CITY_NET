@@ -39,7 +39,7 @@ export function LevelUpSpells({ learns, labelOf, items, kept, gm, confirmed, onT
         const rows = learnRows({ ...learn, learned: [...new Set([...learn.learned, ...ticked])] }, items);
         return (
           <div key={learn.feature} role="group" aria-label={`${label}: spells`} style={{ border: '1px solid var(--dark-green)', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '0.75rem' }}>{label.toUpperCase()} <span style={{ ...small, opacity: 0.7 }}>· {learn.count} SPELLS{learn.fresh ? ' · NEW WITH THIS LEVEL' : learn.change === 'none' ? ' · KEPT AS LEARNED' : swapped ? ` · ${swapped.out} OF ${swapped.of} SWAPPED` : typeof learn.change === 'number' ? ` · MAY CHANGE UP TO ${learn.change}` : ' · MAY CHANGE ANY'}</span></span>
+            <span style={{ fontSize: '0.75rem' }}>{label.toUpperCase()} <span style={{ ...small, opacity: 0.7 }}>· {learn.count} SPELLS{learn.fresh ? ' · NEW WITH THIS LEVEL' : learn.change === 'none' ? ` · KEPT AS ${learn.known ? 'PICKED' : 'LEARNED'}` : swapped ? ` · ${swapped.out} OF ${swapped.of} SWAPPED` : typeof learn.change === 'number' ? ` · MAY CHANGE UP TO ${learn.change}` : ' · MAY CHANGE ANY'}</span></span>
             <span role="status" aria-label={`${label}: known`} style={{ ...small, color: state.full ? 'var(--green)' : 'var(--cyan)' }}>{state.line}</span>
             {rows.map((r) => {
               const on = ticked.includes(r.id);
@@ -52,7 +52,7 @@ export function LevelUpSpells({ learns, labelOf, items, kept, gm, confirmed, onT
                   {later ? <span style={{ ...small, opacity: 0.8 }}>{notYetWords(label, learn)}</span> : (
                     <button type="button" className="utility-btn" role="checkbox" aria-checked={on} aria-label={`${r.label}: known`} disabled={done || !may.ok}
                       title={done ? 'Confirmed: UNDO to change' : may.why} onClick={() => onTicked(learn.feature, withToggled(ticked, r.id))} style={box(on)}>
-                      {on ? '☑ KNOWN' : '☐ LEARN'}
+                      {on ? `☑ ${learn.known ? 'PICKED' : 'KNOWN'}` : `☐ ${learn.known ? 'PICK' : 'LEARN'}`}
                     </button>
                   )}
                 </div>

@@ -8,6 +8,7 @@ import type { PublishPreview } from './versionPreview';
 import type { ImportPreview } from './choicesImport';
 import type { ItemsImportPreview } from './itemsImport';
 import type { FormulaKind, FormulaRead } from './formulaBox';
+import type { Offer } from './rollOffers';
 import type { CustomRenderSheet } from './customTemplates';
 import type { GameCondition } from './tokenConditions';
 import type { TableEntry } from './tableConditions';
@@ -72,7 +73,7 @@ export interface TestedRoll {
 
 /** A tier worked out for a level (tierRolls.js rollTier). */
 /** What TRY IT's sheet asks the server (backend systemBuilder/trySheet.js ACTS): `act` and what its socket would get. */
-export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' | 'turn' | 'dying' | 'strike' | 'hitBack' | 'cast' | 'refill' } & Record<string, unknown>;
+export type TrySheetAction = { act: 'choices' | 'level' | 'item' | 'count' | 'spend' | 'improve' | 'roll' | 'gear' | 'typed' | 'give' | 'xp' | 'resistances' | 'taken' | 'turn' | 'dying' | 'strike' | 'hitBack' | 'cast' | 'refill' | 'offer' } & Record<string, unknown>;
 /** What a typed hit comes to on TRY IT's character (8t3b): as rolled, as taken, and the log's words. */
 export interface TriedHit { rolled: number; taken: number; words: string }
 /** What a turn left on TRY IT's character (8t4a): its pretend token, its conditions as a token keeps them, the log's lines. */
@@ -86,7 +87,8 @@ export interface TriedTurn {
 /** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
 export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'heal' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[];
   /** A to-hit made against a defense, as the game's criticals judge it (backend systemBuilder/criticals.js). */ verdict?: { hit: boolean; critical: boolean; because: string | null; /** The target's condition that made it critical. */ by?: string };
-  /** A spell's DAMAGE with no HIT before it (2026-12-16): ATTACK IT, waiting, takes it as it is. */ aimed?: boolean }
+  /** A spell's DAMAGE with no HIT before it (2026-12-16): ATTACK IT, waiting, takes it as it is. */ aimed?: boolean;
+  /** One rolled again or added to (2026-12-29): the to-hit it made is judged anew. */ again?: boolean }
 /** APPLY DAMAGE (8t5b): AUTO taken off, CONFIRM kept waiting for APPLY or DISMISS, OFF only said. */
 export type ApplyDamage = 'auto' | 'confirm' | 'off';
 /** ATTACK IT's DAMAGE on the NPC (8t5a), under APPLY DAMAGE (8t5b): what it takes and the log's words. */
@@ -103,7 +105,8 @@ export type TryRoll = { historyString: string; total: number } & Record<string, 
 export interface TriedPoints { lines: string[]; conditions?: { id: string; value?: number; left?: number }[] }
 /** TRY IT's sheet after an action: the sheet worked out and its rolls, a count's left and most; or a RELOAD asking which. */
 export type TriedSheet =
-  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; /** A point of stress or the like crossed (2026-12-23): what the player and the GM are told, and the conditions as it left them. */ points?: TriedPoints; now?: number; most?: number; /** How many levels above its own a spell was cast. */ above?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedStruck; back?: TriedBack }
+  | { ok: true; sheet: Record<string, unknown>; rolls: TryRoll[]; /** A point of stress or the like crossed (2026-12-23): what the player and the GM are told, and the conditions as it left them. */ points?: TriedPoints; now?: number; most?: number; /** How many levels above its own a spell was cast. */ above?: number; hit?: TriedHit; turn?: TriedTurn; down?: TriedDown; made?: TriedMade; struck?: TriedStruck; back?: TriedBack;
+    /** What the roll may be done with after it is seen (2026-12-29), and how it was made, handed back as it is to take one. */ offer?: { offers: Offer[]; redo: Record<string, unknown> } }
   | { ok: false; ask: { line: number; name: string; qty: number }[] };
 
 export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }

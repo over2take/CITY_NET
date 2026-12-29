@@ -21,8 +21,12 @@
 //   learns: { these: ['light', 'spark'] }     // THESE SPELLS: known, always ready, whoever's list they are on; nothing to pick
 //   learns: { more: ['spirit_hammer'] }       // MORE TO PICK FROM: teaches none itself, but its class's other features offer these too
 //
+// Or, on a count (2026-12-29): `known: true`, PICK FROM SPELLS THEY KNOW: it teaches none, but marks some already in their book, on its lists and
+// between its levels, for what it lets them do: cast with no slot, or always prepared. Never one of a class's swaps.
+//
 // And what a spell it gives may be cast with besides a slot (approved mockup docs/mockups/spells-attacks-rerolls.html, part 4, 2026-12-29), on THESE
-// SPELLS and on a count: `paid: 'uses'`, one of the feature's own uses, or `paid: 'free'`, nothing (castFree.js). Unsaid, only a slot.
+// SPELLS and on a count: `paid: 'uses'`, one of the feature's own uses, or `paid: 'free'`, nothing; or `paid: 'both'`, a slot AND one of its
+// uses, each time (castFree.js). Unsaid, only a slot.
 //
 // `classes` may name a subclass too (9d4b3): an option of a list set ITS OPTIONS HAVE SPELL LISTS (`spell_lists`, itemTypes.js
 // classesOf), as a spell's CLASSES may.
@@ -34,7 +38,7 @@
 
 const { boxProblem } = require('./tierRolls');
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const LEARNS_KEYS = new Set(['count', 'classes', 'least', 'most', 'change', 'all', 'always', 'these', 'more', 'with', 'paid']);
+const LEARNS_KEYS = new Set(['count', 'classes', 'least', 'most', 'change', 'all', 'always', 'these', 'more', 'with', 'paid', 'known']);
 const WITH_KEYS = new Set(['hit', 'dc', 'mod']);
 /** The ways that name their spells. */
 const NAMED = { these: 'THESE SPELLS', more: 'MORE TO PICK FROM' };
@@ -42,7 +46,7 @@ const ANY_NAME = { known: () => true, refused: () => '' };
 /** CHANGE AT LEVEL UP's words (9d4b2; the user, 2026-12-09: different for every class, the GM judging under ANY). */
 const CHANGES = ['any', 'none'];
 /** What a spell it gives may be cast with, besides a slot. */
-const PAID = ['uses', 'free'];
+const PAID = ['uses', 'free', 'both'];
 const LIMITS = { count: 20, level: 20, classes: 50, named: 40, formula: 200 };
 
 /**
@@ -70,9 +74,9 @@ const checkNamed = (learns, way, where, { isSpell, problems }) => {
 };
 const checkPaid = (learns, where, { uses, problems }) => {
   if (learns.paid === undefined || learns.more !== undefined) return;
-  if (!PAID.includes(learns.paid)) problems.push({ where: `${where}, paid`, message: 'uses (its own), free, or nothing for a slot' });
+  if (!PAID.includes(learns.paid)) problems.push({ where: `${where}, paid`, message: 'uses (its own), free, both (a slot and a use), or nothing for a slot' });
   else if (learns.all === true) problems.push({ where: `${where}, paid`, message: 'Not with THE WHOLE LIST' });
-  else if (learns.paid === 'uses' && !uses) problems.push({ where: `${where}, paid`, message: 'ITS OWN USES needs USES on the feature' });
+  else if (learns.paid !== 'free' && !uses) problems.push({ where: `${where}, paid`, message: `${learns.paid === 'both' ? 'A SLOT AND A USE' : 'ITS OWN USES'} needs USES on the feature` });
 };
 const checkLearns = (learns, where, { uses = false, formula, classIds, spells, isSpell = () => true, names = ANY_NAME, problems }) => {
   if (!isPlainObject(learns)) { problems.push({ where, message: 'Must say how many spells it teaches' }); return; }
@@ -82,9 +86,9 @@ const checkLearns = (learns, where, { uses = false, formula, classIds, spells, i
   if (learns.with !== undefined && way !== 'more') checkWith(learns.with, `${where}, with`, { formula, names, problems });
   checkPaid(learns, where, { uses, problems });
   if (way) { checkNamed(learns, way, where, { isSpell, problems }); return; }
-  for (const k of ['all', 'always']) if (learns[k] !== undefined && learns[k] !== true) problems.push({ where: `${where}, ${k}`, message: 'true, or nothing' });
+  for (const k of ['all', 'always', 'known']) if (learns[k] !== undefined && learns[k] !== true) problems.push({ where: `${where}, ${k}`, message: 'true, or nothing' });
   if (learns.all === true) {
-    for (const k of ['count', 'change']) if (learns[k] !== undefined) problems.push({ where: `${where}, ${k}`, message: 'Not with THE WHOLE LIST: there is nothing to pick' });
+    for (const k of ['count', 'change', 'known']) if (learns[k] !== undefined) problems.push({ where: `${where}, ${k}`, message: 'Not with THE WHOLE LIST: there is nothing to pick' });
   } else if (!Number.isInteger(learns.count) || learns.count < 1 || learns.count > LIMITS.count) problems.push({ where: `${where}, count`, message: `A number from 1 to ${LIMITS.count}` });
   if (learns.classes !== undefined) {
     if (!Array.isArray(learns.classes) || !learns.classes.length || learns.classes.length > LIMITS.classes) problems.push({ where: `${where}, classes`, message: 'One or more of this game\'s classes' });
@@ -109,7 +113,8 @@ const checkLearns = (learns, where, { uses = false, formula, classIds, spells, i
 /**
  * A feature's LEARNS SPELLS as it reads, or null without one: { count, classes (none said: []), least, most (null: any), change
  * ('any' unsaid, 'none', or a number), all (THE WHOLE LIST, or THESE SPELLS: a count of none), always (ALWAYS PREPARED) }, with, only where
- * they are said, these or more (the ids named), own (ITS OWN hit, dc and mod) and paid.
+ * they are said, these or more (the ids named), own (ITS OWN hit, dc and mod), paid and
+ * known (PICK FROM SPELLS THEY KNOW).
  */
 const learnsOf = (feature) => {
   const l = isPlainObject(feature) ? feature.learns : null;
@@ -129,6 +134,7 @@ const learnsOf = (feature) => {
     change: l.change === 'none' ? 'none' : Number.isInteger(l.change) && l.change >= 1 ? Math.min(l.change, LIMITS.count) : 'any',
     all,
     always: l.always === true,
+    ...(l.known === true && !all ? { known: true } : {}),
     ...own,
   };
 };

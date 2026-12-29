@@ -19,7 +19,7 @@
 
 const { lineColumns, typesOf, linesOf, isSave, typeNamed, LIMITS: { dice: DICE_LENGTH } } = require('./itemTypes');
 const { rollAmount } = require('./tierRolls');
-const { namesOf, effectiveData, poolsOf, valueOn } = require('./choices');
+const { namesOf, effectiveData, poolsOf, valueOn, featuresHad } = require('./choices');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { damageParts, rollDamage, typed } = require('./damageText');
 const { healsOfLine } = require('./healing');
@@ -28,10 +28,11 @@ const { castersOf } = require('./sharedSlots');
 const { itemAttacks, itemAnimation, playsOfLine } = require('./attackWays');
 const { criticalFor, doesSaid } = require('./criticals');
 const { hitRollOf } = require('./conditionChanges');
+const { damageAgain } = require('./rollAgain');
 const { everyOf, tempOf } = require('./castHigher');
 const { CAST_MOD, CAST_MOD_LABEL, castModsIn, diceKnown } = require('./castMod');
 const { castAsOf } = require('./learning');
-const { freeWaysOf, freeLearnings } = require('./castFree');
+const { freeWaysOf, freeLearnings, alsoSpends } = require('./castFree');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
 const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
@@ -124,7 +125,7 @@ const valuesFor = (definition, data, item) => {
 
 /**
  * What the sheet shows a spell will roll (9d6e3a): for an item, `hit` where it is its caster's class's ({ text, of, mod, over }),
- * `free`, what lets it be cast with no slot (castFree.js), `dc`, its SAVE's number, where one is worked out, and `mod`, its caster's MODIFIER, in a game that has them; nothing for a thing, or a spell that says neither. The character's pools
+ * `free`, what lets it be cast with no slot, and `also`, whose use CAST takes besides one (castFree.js), `dc`, its SAVE's number, where one is worked out, and `mod`, its caster's MODIFIER, in a game that has them; nothing for a thing, or a spell that says neither. The character's pools
  * and values are read once for them all.
  */
 const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
@@ -141,7 +142,8 @@ const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
     const { text, of, mod, over } = hitFromOf(definition, item) === 'class' ? classHitOf(definition, data, item, names, { pools, values, as }) : {};
     const dc = dcOf(definition, data, item, pools, heldLine(data, item, lines), as);
     const free = freeWaysOf(definition, data, item.id, taught);
-    return { ...(free.length ? { free } : {}), ...(mods ? { mod: castModOf(definition, data, item, pools, as) } : {}), ...(text ? { hit: { text, of, mod, over } } : {}), ...(dc !== null ? { dc } : {}) };
+    const also = alsoSpends(definition, data, item.id, taught);
+    return { ...(free.length ? { free } : {}), ...(also ? { also } : {}), ...(mods ? { mod: castModOf(definition, data, item, pools, as) } : {}), ...(text ? { hit: { text, of, mod, over } } : {}), ...(dc !== null ? { dc } : {}) };
   };
 };
 
@@ -211,8 +213,8 @@ const criticalLabel = (label, critical, more = 0) => (critical ? `CRITICAL ${lab
 /** How many dice more a critical rolled. */
 const moreIn = (dice) => dice.reduce((n, d) => n + (d.extra ? d.count : 0), 0);
 
-/** The dice of one roll as the log shows them: "(4, 5)" for several, "5" for one, "0" for none. */
-const diceShown = (dice) => dice.map((d) => (d.rolls.length > 1 ? `(${d.rolls.join(', ')})` : String(d.rolls[0] ?? 0))).join(' + ') || '0';
+/** The dice of one roll as the log shows them: "(4, 5)" for several, "5" for one, "0" for none; one rolled again with both numbers (rollAgain.js). */
+const diceShown = (dice) => dice.map((d) => { const said = d.said || d.rolls; return said.length > 1 ? `(${said.join(', ')})` : String(said[0] ?? 0); }).join(' + ') || '0';
 
 /**
  * A roll's working as the log shows it, without its brackets: its dice, then what is added. A critical's own (criticals.js): the highest
@@ -231,8 +233,8 @@ const workingOf = (dice, value, critical = null) => {
 };
 
 /** A DAMAGE that names its types, rolled part by part (8b2a): as rollGear answers, with `parts`. `values` the sheet, worked out. */
-const rollTyped = (definition, values, text, names, rng, { who, forName, line, type, col, save = null, critical = null, more = 0 }) => {
-  const rolled = rollDamage(text, values, names, rng, damageTypesOf(definition), critical, more);
+const rollTyped = (definition, values, text, names, rng, { who, forName, line, type, col, save = null, critical = null, more = 0, again = null }) => {
+  const rolled = rollDamage(text, values, names, rng, damageTypesOf(definition), critical, more, again);
   if ('error' in rolled) return { ok: false, error: rolled.error };
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
   const label = (col.label || col.id).toUpperCase();
@@ -252,20 +254,21 @@ const rollTyped = (definition, values, text, names, rng, { who, forName, line, t
 const nameOf = (line, type) => (typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id));
 
 /** A HIT rolled with changes picked: its own dice and what it adds, through the roll ROLLED BY HIT. */
-const rollHit = (definition, data, roll, picks, { text, values, names, rng, who, forName, named, label, kind }) => {
+const rollHit = (definition, data, roll, picks, { text, values, names, rng, who, forName, named, label, kind, terms, verb }) => {
   const plain = workedOf(text, values, names);
   if (!plain || !plain.dice.length) {
     const read = rollAmount(text, values, names, () => 0);
     return { ok: false, error: read.error || ('blank' in read ? 'Nothing to roll' : `${label} isn't dice and a number, so nothing changes how it rolls`) };
   }
-  const made = require('./tableRolls').rollChanged({ definition, data, roll, dice: plain.dice, add: plain.add, chosen: picks, rng });
+  const made = require('./tableRolls').rollChanged({ definition, data, roll, dice: plain.dice, add: plain.add, chosen: picks, rng, terms });
   if (!made.ok) return made;
   const { result } = made;
-  const facesOf = (keep) => result.groups.map((g) => { const rolls = g.faces.filter(keep).map((f) => f.value); return { count: rolls.length, sides: g.sides, rolls }; }).filter((g) => g.count);
+  const facesOf = (keep, face = (f) => f.value) => result.groups.map((g) => { const rolls = g.faces.filter(keep).map(face); return { count: rolls.length, sides: g.sides, rolls }; }).filter((g) => g.count);
   return {
-    ok: true, line: named, label, kind, text: String(text).trim(), value: result.total, dice: facesOf((f) => f.kept), thrown: facesOf(() => true), add: result.add,
-    history: `${who} rolled ${named} ${label}${made.said}${forName ? ` for ${forName}` : ''} ${shortOf(text, values, names)} [${made.working}]`,
+    ok: true, line: named, label, kind, text: String(text).trim(), value: result.total, dice: facesOf((f) => f.kept), thrown: facesOf(() => true, (f) => f.was ?? f.value), add: result.add + (result.terms ?? []).reduce((n, t) => n + t.amount, 0),
+    history: `${who} ${verb} ${named} ${label}${made.said}${forName ? ` for ${forName}` : ''} ${shortOf(text, values, names)} [${made.working}]`,
     spends: made.spends,
+    offers: made.offers,
     // One d20 of its own answers a waiting attack however many were thrown for it.
     ...(plain.dice.length === 1 && plain.dice[0].count === 1 && plain.dice[0].sides === 20 ? { toHit: true } : {}),
   };
@@ -279,9 +282,10 @@ const rollHit = (definition, data, roll, picks, { text, values, names, rng, who,
  * same, with `heals`: whether it goes to one, each or is split (healing.js), as the line says, or its item. `critical`: a DAMAGE after a
  * critical hit, what the game says it does (criticals.js DOES), and `more` dice past that (struckBy). `changes` (2026-12-29): a HIT's, of the
  * roll ROLLED BY HIT (conditionChanges.js), as they are picked on a check: `dice` is then what was kept, `thrown` all that was rolled,
- * `spends` what they cost. None picked, or in a game with no such roll, it is rolled as it is.
+ * `spends` what they cost. None picked, or in a game with no such roll, it is rolled as it is, but for what their features make of that roll
+ * (rollAgain.js, rollFloor.js). `terms` and `verb`: a HIT rolled again or added to (rollOffers.js), what is added by name and the log's word for it.
  */
-const rollGear = (definition, data, index, column, { rng, who, forName = null, above = 0, critical: struck = null, more: extra = 0, changes = [] }) => {
+const rollGear = (definition, data, index, column, { rng, who, forName = null, above = 0, critical: struck = null, more: extra = 0, changes = [], terms = [], verb = 'rolled' }) => {
   const line = linesOf(data)[index];
   if (!Number.isInteger(index) || !isPlainObject(line)) return { ok: false, error: 'No such line' };
   const items = list(isPlainObject(definition.items) ? definition.items.list : undefined).filter(isPlainObject);
@@ -316,11 +320,15 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const dc = spell && typeof saveWords === 'string' && saveWords.trim() ? dcOf(definition, data, spell, undefined, line) : null;
   const save = dc !== null ? saveSays(saveWords, dc) : saveWords;
   // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
-  if (typeof text === 'string' && typed(text)) return rollTyped(definition, valuesFor(definition, data, spell), text, names, rng, { who, forName, line, type, col, save, critical, more });
+  const again = col.kind === 'damage' ? damageAgain(featuresHad(definition, data), { way: linePlays(definition, data, index).attackType, type: type.id, column: col.id }, (t) => valueOn(definition, data, t)) : null;
+  if (typeof text === 'string' && typed(text)) return rollTyped(definition, valuesFor(definition, data, spell), text, names, rng, { who, forName, line, type, col, save, critical, more, again });
   const values = valuesFor(definition, data, spell);
   const picks = isHit(col) ? list(changes) : [];
-  if (picks.length && hitRollOf(definition)) return rollHit(definition, data, hitRollOf(definition), picks, { text, values, names, rng, who, forName, named: nameOf(line, type), label: fromClass ? fromClass.label : (col.label || col.id).toUpperCase(), kind: col.kind });
-  const rolled = rollAmount(text, values, names, rng, critical, more);
+  const hitRoll = isHit(col) ? hitRollOf(definition) : null;
+  // Dice that aren't a plain sum have nothing a feature's rule could read, so they roll as they are; a change picked says so instead.
+  const ruled = hitRoll && require('./tableRolls').saysAnything(definition, data, hitRoll) && !!workedOf(text, values, names)?.dice.length;
+  if (hitRoll && (picks.length || ruled)) return rollHit(definition, data, hitRoll, picks, { text, values, names, rng, who, forName, terms, verb, named: nameOf(line, type), label: fromClass ? fromClass.label : (col.label || col.id).toUpperCase(), kind: col.kind });
+  const rolled = rollAmount(text, values, names, rng, critical, more, again);
   if ('error' in rolled || 'blank' in rolled) return { ok: false, error: rolled.error || 'Nothing to roll' };
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
   const add = rolled.value - sum;
@@ -444,7 +452,7 @@ const linePlays = (definition, data, index) => {
   const said = (label) => String(label).trim().toUpperCase().replace(/\s+/g, ' ');
   const words = type.columns.filter((c) => c.kind === 'damage' && typeof cols.values[c.id] === 'string').flatMap((c) => damageParts(cols.values[c.id])).find((p) => p.label);
   const damage = words && types.find((t) => said(t.name) === said(words.label));
-  return { attackType: itemAttacks(type, own), animation: itemAnimation(type, own), damageType: damage ? damage.id : null };
+  return { ...(type.cast === 'pools' ? { spell: true } : {}), attackType: itemAttacks(type, own), animation: itemAnimation(type, own), damageType: damage ? damage.id : null };
 };
 
 /** The game's criticals as a line of a sheet's gear makes them (criticals.js), its item's own THIS OR HIGHER over the game's; null with none. */

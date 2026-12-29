@@ -5,6 +5,8 @@ import { useFormulaBox } from '../hooks/useFormulaBox';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { OnlyWith } from './OnlyWith';
+import { ToggleSwitch } from './ToggleSwitch';
+import { hasSpells } from '../sheets/learnsSpells';
 
 // CRITICAL HITS, under IN THIS GAME on the DAMAGE TYPES page (approved mockup docs/mockups/hits-and-defense.html, section 1, all A,
 // 2026-12-28): what makes a hit critical (NONE to start, a FACE of the die, or BEATEN BY how much), what it does to the damage, and
@@ -56,7 +58,7 @@ export function CriticalHits({ definition, edit, api }: Props) {
       <div style={{ display: 'grid', gridTemplateColumns: '130px minmax(0, 1fr)', gap: '8px 12px', alignItems: 'center' }}>
         <FieldName beside hint={HINTS['damage.criticalIs']} style={small}>A CRITICAL IS</FieldName>
         <Choices name="A critical is" options={IS_WORDS} value={c.is} onPick={(is) => {
-          const kept = { ...held, ...(c.is ? { does: c.does } : {}), ...(c.at ? { at: c.at } : {}), ...(c.by ? { by: c.by } : {}), ...(c.is ? { more: c.more, moreMelee: c.moreMelee, with: c.with, moreWith: c.moreWith, conditionsWith: c.conditionsWith } : {}) };
+          const kept = { ...held, ...(c.is ? { does: c.does } : {}), ...(c.at ? { at: c.at } : {}), ...(c.by ? { by: c.by } : {}), ...(c.is ? { more: c.more, moreMelee: c.moreMelee, moreNotSpells: c.moreNotSpells, with: c.with, moreWith: c.moreWith, conditionsWith: c.conditionsWith } : {}) };
           setHeld(kept);
           put({ ...kept, is });
         }} />
@@ -73,6 +75,7 @@ export function CriticalHits({ definition, edit, api }: Props) {
             <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
               <span style={{ ...why, fontSize: 11 }}>more of its first die</span>
               {c.more.trim() && <Choices name="More dice for" options={[[true, 'MELEE'], [false, 'ANY']]} value={c.moreMelee} onPick={(moreMelee) => put({ moreMelee })} />}
+              {c.more.trim() && (hasSpells(definition) || c.moreNotSpells) && <ToggleSwitch label="NOT SPELLS" on={c.moreNotSpells} onChange={(moreNotSpells) => put({ moreNotSpells })} />}
             </span>
           </div>
           {c.more.trim() && waits('THOSE ONLY WITH', HINTS['damage.criticalMoreWith'], c.moreWith, (rule) => ({ moreWith: rule }))}

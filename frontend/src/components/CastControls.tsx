@@ -14,9 +14,11 @@ const button: React.CSSProperties = { fontSize: '0.55rem', padding: '1px 6px', w
 /** CAST on a spell's line. */
 export function CastButton({ item, casting }: { item: ItemShown; casting: Casting | null }) {
   if (!casting) return null;
+  // A slot and one of a feature's uses (2026-12-29): how many of those are left, and with none it can't be cast.
+  const also = item.also;
   return (
-    <button type="button" className="utility-btn" aria-label={`CAST ${item.label}`} aria-expanded={casting.free ? undefined : casting.paying}
-      title={[casting.free ? 'A cantrip: nothing spent' : 'Pick what pays for it', targetsSaid(item.targets).toLowerCase()].filter(Boolean).join(' · ')} onClick={casting.press} style={button}>CAST{item.targets ? ` · ${targetsSaid(item.targets)}` : ''}</button>
+    <button type="button" className="utility-btn" disabled={also?.left === 0} aria-label={`CAST ${item.label}`} aria-expanded={casting.free ? undefined : casting.paying}
+      title={[casting.free ? 'A cantrip: nothing spent' : also ? (also.left === 0 ? `No ${also.name} left` : `A slot, and one use of ${also.name}`) : 'Pick what pays for it', targetsSaid(item.targets).toLowerCase()].filter(Boolean).join(' · ')} onClick={casting.press} style={button}>CAST{also ? ` · ${also.left} LEFT` : ''}{item.targets ? ` · ${targetsSaid(item.targets)}` : ''}</button>
   );
 }
 

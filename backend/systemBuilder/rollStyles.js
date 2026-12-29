@@ -54,6 +54,7 @@
 // utils/random.js, at the table): nothing here picks a number of its own.
 
 const { parse, NAME } = require('./expression');
+const { thrownAgain } = require('./rollAgain');
 
 const LIMITS = {
   /** Kinds of dice in one roll. */
@@ -319,7 +320,7 @@ const tallyOf = (faces, symbols) => {
  * `value(text)` works formula text out for the character rolling, `rng` gives [0, 1), `chosen`
  * names the changes the player picked (any it doesn't have are left out). `terms` are amounts from
  * outside the roll, each with its label, added to the total before it is judged: a condition's
- * modifier on all rolls, HURT -1 (6b3b). `own.floors` (rollFloor.js) is what each die, and the total, counts as at least: one raised keeps
+ * modifier on all rolls, HURT -1 (6b3b). `own.again` (rollAgain.js): which dice roll again. `own.floors` (rollFloor.js) is what each die, and the total, counts as at least: one raised keeps
  * what it was as `was`, and everything after reads it raised.
  */
 const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
@@ -347,13 +348,15 @@ const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
   // A die of the system's own (6c1b) lands on one of its faces: its number (0 when it has none) is
   // what every rule reads, and its symbols are counted.
   const dieOf = kinds.map((g) => (g.die !== undefined ? (own.dice ?? []).find((d) => d.id === g.die) : undefined));
-  const throwOf = (k) => {
+  const plainThrow = (k) => {
     const die = dieOf[k];
     if (!die) return { value: rollDie(kinds[k].sides, rng) };
     const i = Math.floor(rng() * die.faces.length);
     const f = die.faces[i];
     return { value: f.n ?? 0, face: i, ...(f.n === null ? { blank: true } : {}), ...(f.s.length ? { symbols: [...f.s] } : {}) };
   };
+  // Each die once more where it shows so little (rollAgain.js); one taken away stays as it fell.
+  const throwOf = (k) => thrownAgain(own.again, () => plainThrow(k), !!roll.under);
   const topOf = (k) => (dieOf[k] ? Math.max(...dieOf[k].faces.map((f) => f.n ?? 0)) : highestFace(kinds[k].sides));
 
   let extra = LIMITS.explosions;
@@ -375,7 +378,7 @@ const makeRoll = (roll, value, rng, chosen = [], terms = [], own = {}) => {
       const on = x.on ?? topOf(k);
       if (x.low !== undefined && v === x.low && v !== on && extra > 0) {
         extra -= 1;
-        faces.push({ ...throwOf(k), kept: true, extra: true, minus: true });
+        faces.push({ ...plainThrow(k), kept: true, extra: true, minus: true });
         continue;
       }
       while (v === on && extra > 0) {

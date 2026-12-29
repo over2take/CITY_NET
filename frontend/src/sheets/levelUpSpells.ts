@@ -44,7 +44,7 @@ export const tickState = (learn: LearnWorked, ticked: string[], names: (id: stri
   const out = learn.learned.filter((id) => !ticked.includes(id));
   const inn = ticked.filter((id) => !learn.learned.includes(id));
   const say = (ids: string[]) => ids.map((id) => names(id).toUpperCase()).join(', ');
-  const line = `KNOWN ${ticked.length} OF ${learn.count}${out.length ? ` · OUT: ${say(out)}` : ''}${inn.length ? ` · IN: ${say(inn)}` : ''}`;
+  const line = `${learn.known ? 'PICKED' : 'KNOWN'} ${ticked.length} OF ${learn.count}${out.length ? ` · OUT: ${say(out)}` : ''}${inn.length ? ` · IN: ${say(inn)}` : ''}`;
   return { out, inn, full: ticked.length >= wantedOf(learn), changed: out.length > 0 || inn.length > 0, line };
 };
 
@@ -60,7 +60,7 @@ export const canToggle = (learn: LearnWorked, ticked: string[], id: string, gm: 
     return { ok: true };
   }
   if (!learn.offers.includes(id) && !learn.learned.includes(id)) return { ok: false };
-  if (ticked.length >= learn.count) return { ok: false, why: `${learn.count} known: untick one first` };
+  if (ticked.length >= learn.count) return { ok: false, why: `${learn.count} ${learn.known ? 'picked' : 'known'}: untick one first` };
   return { ok: true };
 };
 

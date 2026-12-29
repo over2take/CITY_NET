@@ -79,7 +79,7 @@ describe('by clicks', () => {
     await open(GAME([CHECK], { changes: [{ roll: 'check', change: 'gone' }, { roll: 'lost', least: '10' }] }));
     expect(row(1).getByRole('combobox', { name: 'Change 1: which' })).toHaveProperty('value', 'gone');
     expect(row(2).getByRole('combobox', { name: 'Change 2: roll' })).toHaveProperty('value', 'lost');
-    expect(row(2).getByRole('combobox', { name: 'Change 2: which' }).textContent).toBe('COUNTS AT LEAST');
+    expect(row(2).getByRole('combobox', { name: 'Change 2: which' }).textContent).toBe('COUNTS AT LEASTROLLS AGAINOFFERS A REROLLADDS A DIE');
   });
 });
 

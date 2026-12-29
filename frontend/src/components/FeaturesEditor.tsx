@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
-  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, onlyNamed, optionsToName, pickedOf, unlocksByLevel, increaseGroups, levelNames, LIMITS, NEW_INCREASE,
+  featureList, levelOf, kindsOf, withNewFeature, withFeature, withoutFeature, modifierTargets, tokenMaxTarget, withHow, withCap, refillRests, rollChoices, choiceLists, onlyNamed, optionsToName, pickedOf, unlocksByLevel, hasLevels, increaseGroups, levelNames, LIMITS, NEW_INCREASE,
   type ChoiceList, type ChoiceOption, type Feature, type FeatureKind, type FeaturePatch,
 } from '../sheets/choices';
 import { HINTS } from '../sheets/builderHelp';
@@ -140,6 +140,18 @@ function ModifierRow({ definition, api, i, m, targets, onChange, onRemove }: {
   );
 }
 
+/** FROM LEVEL: the character's level a feature waits for, set when the box is left; blank, or 1, from the start. */
+function FromLevel({ id, value, input: box, onChange }: { id: string; value?: number; input: React.CSSProperties; onChange: (n: number | null) => void }) {
+  const [text, setText] = useState(value === undefined ? '' : String(value));
+  const commit = () => {
+    const n = Math.trunc(Number(text));
+    const to = text.trim() && Number.isFinite(n) && n > 1 ? n : null;
+    if (to === null) setText('');
+    if (to !== (value ?? null)) onChange(to);
+  };
+  return <input id={id} type="number" min={1} max={LIMITS.level} step={1} placeholder="1" value={text} style={{ ...box, width: 64 }} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />;
+}
+
 function FeatureForm({ definition, edit, place, feature, api }: { definition: Definition; edit: (next: Definition) => void; place: FeaturePlace; feature: Feature; api?: Props['api'] }) {
   const [asking, setAsking] = useState(false);
   const set = (patch: FeaturePatch) => edit(place.patch(definition, feature.id, patch));
@@ -197,7 +209,14 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
         </>}
         {place.classOf && <>
           <FieldName beside hint={HINTS['choices.first']} style={small}>GIVEN</FieldName>
-          <ToggleSwitch label={`ONLY FOR THEIR FIRST ${place.classOf.toUpperCase()}`} on={feature.first === true} style={{ justifySelf: 'start' }} onChange={(on) => set({ first: on ? true : null })} />
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px' }}>
+            <ToggleSwitch label={`ONLY FOR THEIR FIRST ${place.classOf.toUpperCase()}`} on={feature.first === true} onChange={(on) => set({ first: on ? true : null })} />
+            <ToggleSwitch label={`ONLY FOR A LATER ${place.classOf.toUpperCase()}`} on={feature.later === true} onChange={(on) => set({ later: on ? true : null })} />
+          </span>
+        </>}
+        {!place.item && !place.levelled && (hasLevels(definition) || feature.from_level !== undefined) && <>
+          <FieldName beside htmlFor={id('from-level')} hint={HINTS['choices.fromLevel']} style={small}>FROM LEVEL</FieldName>
+          <FromLevel key={feature.from_level ?? 0} id={id('from-level')} value={feature.from_level} input={input} onChange={(n) => set({ from_level: n })} />
         </>}
         <FieldName beside htmlFor={id('text')} hint={HINTS['choices.text']} style={small}>WORDS</FieldName>
         <WordsBox definition={definition} api={api} id={id('text')} label={`${feature.label.trim() || feature.id} words`} maxLength={LIMITS.description} value={feature.text ?? ''} inputStyle={input}
@@ -354,10 +373,10 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
         <FieldName beside hint={HINTS['choices.changes']} style={small}>CHANGES A ROLL</FieldName>
         <div role="group" aria-label="Changes a roll" style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           {changes.map((ch, i) => (
-            <RollChangeRow key={i} definition={definition} api={api} i={i} change={ch} rolls={rolls} input={input} button={choice} xBtn={xBtn} small={small}
+            <RollChangeRow key={i} definition={definition} api={api} i={i} change={ch} rolls={rolls} spends={!!(feature.uses || feature.spends)} input={input} button={choice} xBtn={xBtn} small={small}
               onChange={(next) => set({ changes: changes.map((x, j) => (j === i ? next : x)) })} onRemove={() => set({ changes: changes.filter((_, j) => j !== i) })} />
           ))}
-          <div><button type="button" className="utility-btn" style={btn} disabled={!rolls.length || changes.length >= LIMITS.rolls}
+          <div><button type="button" className="utility-btn" style={btn} disabled={!rolls.length || changes.length >= LIMITS.changes}
             onClick={() => set({ changes: [...changes, withChanges.length ? { roll: withChanges[0].id, change: withChanges[0].changes[0].id } : { roll: rolls[0].id, least: '' }] })}>+ CHANGE</button></div>
           {!rolls.length && <span style={{ ...why, fontSize: 11 }}>No rolls yet: make them on STATS &amp; RULES&apos; ROLLS tab.</span>}
         </div>

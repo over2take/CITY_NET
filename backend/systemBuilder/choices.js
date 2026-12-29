@@ -145,6 +145,8 @@ const { diceKnown } = require('./castMod');
 const { damageTypesOf } = require('./damageTypes');
 const { checkCritical, checkNumber } = require('./criticals');
 const { isFloor, checkFloor } = require('./rollFloor');
+const { isAgain, isOffer, isDamage, checkAgain, damageColumns } = require('./rollAgain');
+const { againShown } = require('./rollAgainShown');
 const { checkSheetDefense } = require('./sheetDefense');
 const { fieldsOf } = require('./sheet');
 const { checkEncumbrance, encumbranceOf, carriedOf, capacityText, CARRIED, CAPACITY } = require('./encumbrance');
@@ -184,6 +186,7 @@ const LIMITS = {
   features: 40,
   modifiers: 10,
   rolls: 10,
+  changes: 20,
   /** The highest level a feature unlocks at, and how many of a list a character may pick. */
   level: 30,
   picks: 100,
@@ -206,7 +209,7 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'spell_lists', 'options']);
 const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements', 'swaps']);
-const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'roll_free', 'changes', 'choice', 'choice_count', 'only', 'first', 'increase', 'resistances', 'learns', 'healing', 'takes', 'spends', 'puts_on']);
+const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'roll_free', 'changes', 'choice', 'choice_count', 'only', 'first', 'later', 'from_level', 'increase', 'resistances', 'learns', 'healing', 'takes', 'spends', 'puts_on']);
 const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'not', 'cap', 'trains', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -378,11 +381,11 @@ const checkChoices = (definition, problems) => {
   const checkFeature = (feature, where, levelled, ownList, item = false, classed = false) => {
     keys(feature, FEATURE_KEYS, where, 'a feature');
     if (item) {
-      for (const k of ['at', 'choice', 'choice_count', 'only', 'first', 'increase', 'learns']) {
+      for (const k of ['at', 'choice', 'choice_count', 'only', 'first', 'later', 'from_level', 'increase', 'learns']) {
         if (feature[k] !== undefined) problems.push({ where: `${where}, ${k}`, message: 'An item\'s feature counts while it is worn: no level, list or increase' });
       }
     }
-    const f = item ? { ...feature, at: undefined, choice: undefined, choice_count: undefined, only: undefined, first: undefined, increase: undefined } : feature;
+    const f = item ? { ...feature, at: undefined, choice: undefined, choice_count: undefined, only: undefined, first: undefined, later: undefined, from_level: undefined, increase: undefined } : feature;
     id(f.id, where, named, 'Another option or feature');
     text(f.label, `${where}, label`, LIMITS.label, { required: true });
     text(f.text, `${where}, text`, LIMITS.description);
@@ -459,12 +462,13 @@ const checkChoices = (definition, problems) => {
     if (f.changes !== undefined) {
       if (!Array.isArray(f.changes)) problems.push({ where: `${where}, changes`, message: 'Must be a list of a roll and its change' });
       else {
-        if (f.changes.length > LIMITS.rolls) problems.push({ where: `${where}, changes`, message: `At most ${LIMITS.rolls}` });
-        f.changes.slice(0, LIMITS.rolls).forEach((c, i) => {
+        if (f.changes.length > LIMITS.changes) problems.push({ where: `${where}, changes`, message: `At most ${LIMITS.changes}` });
+        f.changes.slice(0, LIMITS.changes).forEach((c, i) => {
           const at = `${where}, change ${i + 1}`;
           if (!isPlainObject(c)) { problems.push({ where: at, message: 'Must name a roll and one of its changes' }); return; }
-          if (typeof c.roll !== 'string' || !rolls.has(c.roll)) problems.push({ where: `${at}, roll`, message: 'Not one of this system\'s rolls' });
+          if (!(isDamage(c) && c.roll === undefined) && (typeof c.roll !== 'string' || !rolls.has(c.roll))) problems.push({ where: `${at}, roll`, message: 'Not one of this system\'s rolls' });
           if (isFloor(c)) { checkFloor(c, at, problems, formula); return; }
+          if (isAgain(c) || isOffer(c)) { checkAgain(c, at, problems, { formula, names: boxNames, feature: f, columns: () => damageColumns(definition) }); return; }
           keys(c, new Set(['roll', 'change']), at, 'a change');
           if (rolls.has(c.roll) && (typeof c.change !== 'string' || !rolls.get(c.roll).has(c.change))) problems.push({ where: `${at}, change`, message: 'Not one of that roll\'s changes' });
         });
@@ -518,6 +522,17 @@ const checkChoices = (definition, problems) => {
     if (f.first !== undefined) {
       if (f.first !== true) problems.push({ where: `${where}, first`, message: 'true, or nothing' });
       else if (!classed) problems.push({ where: `${where}, first`, message: 'Only a feature of a class, an option of a levelled list, is for their first one only' });
+    }
+    // NOT FOR THEIR FIRST CLASS (2026-12-29): the few things a second one gives in place of all the first does.
+    if (f.later !== undefined) {
+      if (f.later !== true) problems.push({ where: `${where}, later`, message: 'true, or nothing' });
+      else if (!classed) problems.push({ where: `${where}, later`, message: 'Only a feature of a class, an option of a levelled list, is for a later one only' });
+      else if (f.first === true) problems.push({ where: `${where}, later`, message: 'For their first one only, or for a later one: not both' });
+    }
+    // FROM CHARACTER LEVEL (2026-12-29): not there at all until the character, whatever gives it, has that many levels.
+    if (f.from_level !== undefined) {
+      if (!Number.isInteger(f.from_level) || f.from_level < 2 || f.from_level > LIMITS.level) problems.push({ where: `${where}, from_level`, message: `A level of the character's from 2 to ${LIMITS.level}, or nothing` });
+      else if (!levelledOf(definition).length && !targetsOf(definition).has('level')) problems.push({ where: `${where}, from_level`, message: 'A character has no level in this game' });
     }
   };
 
@@ -819,6 +834,8 @@ const heldOf = (definition, data) => {
     changed = false;
     const total = totalLevel();
     for (const p of everyone) p.level = total;
+    // What a feature waiting for the character's level reads.
+    for (const p of held) if (p.whole !== total) { p.whole = total; changed = true; }
     // 7a5d: a pick under a feature, in a list without levels, at the level of the pick that opened it.
     for (const p of held) {
       if (!p.from || p.list.levelled === true) continue;
@@ -844,7 +861,7 @@ const heldOf = (definition, data) => {
  * numbers, uses, rests and rolls read.
  */
 const picksOf = (definition, data) => heldOf(definition, data).filter((p) => p.active)
-  .map(({ list: c, option, level, from, later }) => ({ list: c, option, level, from, ...(later ? { later } : {}) }));
+  .map(({ list: c, option, level, from, later, whole }) => ({ list: c, option, level, from, whole, ...(later ? { later } : {}) }));
 
 /**
  * A feature's INCREASE as it reads (7d6b): its points, the most on one stat (all of them when unsaid), the ids of the
@@ -890,9 +907,11 @@ const levelsOf = (definition, picks) => {
   return levels;
 };
 
+/** Whether a pick's feature waits for the character's own level. */
+const waitsFor = (f, p) => Number.isInteger(f.from_level) && Number.isFinite(p.whole) && p.whole < f.from_level;
 /** The features `picks` have unlocked: [{ feature, option, list }], each pick's in its order. */
 const unlockedOf = (picks) => picks.flatMap((p) => list(p.option.features)
-  .filter((f) => isPlainObject(f) && typeof f.id === 'string' && !(f.first === true && p.later) && (p.level === null || (Number.isInteger(f.at) ? f.at : 1) <= p.level))
+  .filter((f) => isPlainObject(f) && typeof f.id === 'string' && !(f.first === true && p.later) && !(f.later === true && !p.later) && !waitsFor(f, p) && (p.level === null || (Number.isInteger(f.at) ? f.at : 1) <= p.level))
   .map((feature) => ({ feature, option: p.option, list: p.list })));
 
 /** The pick a pick came by: the one whose feature opened its list, up to one picked on its own. A subclass's is its class. */
@@ -922,7 +941,7 @@ const ownableOf = (definition) => new Map([...choicesOf(definition).flatMap((c) 
 ]).concat(improvementsOf(definition).map((i) => [i.id, i.label || i.id])));
 
 /** The keys of a definition that hold formula text, wherever they sit. */
-const FORMULA_KEYS = new Set(['formula', 'when', 'then', 'else', 'requires', 'amount', 'count', 'add', 'against', 'plus', 'least', 'if']);
+const FORMULA_KEYS = new Set(['formula', 'when', 'then', 'else', 'requires', 'amount', 'count', 'add', 'against', 'plus', 'least', 'if', 'again']);
 /** How a problem names what it is in, as the other checks do: "list classes, option mage, requires". */
 const IN_WORDS = { derived: 'derived', choices: 'list', options: 'option', features: 'feature', rolls: 'roll', changes: 'change' };
 
@@ -1260,7 +1279,7 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
   return {
     ...(kits.length ? { kitsUnmet: kits.filter((k) => !meets(definition, data, k, read)).map((k) => k.id) } : {}),
     picks: held.map((p) => ({ list: p.list.id, option: p.option.id, ...(p.level === null ? {} : { level: p.level }),
-      ...(p.from ? { from: p.from } : {}), ...(p.later ? { later: true } : {}), ...(p.active ? {} : { waiting: true }), ...(p.locked ? { locked: true } : {}), ...(p.roll === undefined ? {} : { roll: p.roll }),
+      ...(p.from ? { from: p.from } : {}), ...(p.later ? { later: true } : {}), ...(list(p.option.features).some((f) => isPlainObject(f) && waitsFor(f, p)) ? { early: list(p.option.features).filter((f) => isPlainObject(f) && waitsFor(f, p)).map((f) => f.id) } : {}), ...(p.active ? {} : { waiting: true }), ...(p.locked ? { locked: true } : {}), ...(p.roll === undefined ? {} : { roll: p.roll }),
       ...(p.bought === undefined ? {} : { bought: p.bought }) })),
     // 7a5a: each unlocked feature opening a list picked through features, and how many it gives and has.
     opens: openingsOf(definition, picks, data).map((o) => ({ feature: o.feature.id, list: o.list.id, count: o.count, used: o.used, ...(o.instead ? { instead: true } : {}) })),
@@ -1381,11 +1400,14 @@ const featuresShownBy = (definition) => {
       const roll = rolls.get(ch.roll);
       // A lowest number (rollFloor.js), always on.
       if (isFloor(ch)) return `${ch.of === 'total' ? 'At least' : 'Each die at least'} ${needsText(definition, ch.least)} on ${(roll && roll.label) || ch.roll}${typeof ch.if === 'string' ? ` if ${needsText(definition, ch.if)}` : ''}`;
+      if (isAgain(ch) || isOffer(ch)) return againShown(definition, ch, roll);
       const change = roll ? list(roll.changes).find((x) => x.id === ch.change) : null;
       return `${(change && change.label) || ch.change} on ${(roll && roll.label) || ch.roll}`;
     }) } : {}),
     ...(typeof f.choice === 'string' && lists.some((l) => l.id === f.choice) ? { opens: f.choice, opensCount: openCountOf(f), ...(list(f.only).length ? { opensOnly: f.only } : {}) } : {}),
     ...(f.first === true && one ? { first: one } : {}),
+    ...(f.later === true && one ? { later: one } : {}),
+    ...(Number.isInteger(f.from_level) ? { fromLevel: f.from_level } : {}),
     // An INCREASE (7d6b): its points, the most on one, the stats it may raise by name, and where they stop.
     ...(increaseOf(definition, f) ? { increase: increaseShown(increaseOf(definition, f), names, new Map(rankedStatsOf(definition).map(({ stat, ranks }) => [stat.id, ranks]))) } : {}),
   }));

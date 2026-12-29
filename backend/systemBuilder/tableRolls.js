@@ -22,6 +22,7 @@ const { ALL_ROLLS } = require('./conditions');
 const { diceOf, symbolsOf } = require('./diceFaces');
 const { effectiveData, featuresHad } = require('./choices');
 const { floorsOn } = require('./rollFloor');
+const { againOn, offersOn, saidAgain } = require('./rollAgain');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const groupsOf = (def) => (Array.isArray(def.stats) ? def.stats.filter((g) => isPlainObject(g) && Array.isArray(g.stats)) : []);
@@ -102,7 +103,7 @@ const faceText = (f, sides) => (sides === FATE ? (f.value > 0 ? '+' : f.value < 
  * A roll's sum as the log says it (the user's form, 2026-11-11): one die that is its own value, then what is
  * added, `3 + 13 = 16` (`20` alone); several, each said in a group, then their value and what is added,
  * `(4, 2) | 6 + 13 = 19` (`(4, 2) = 6` with nothing added); a die not kept `5 dropped`, or, counting
- * successes, one that isn't `2 miss`; one taken away `-3`. A lowest number (rollFloor.js) says both, `4 → 10 + 7 = 17`, or `4 + 7 = 11 → 15` on the total.
+ * successes, one that isn't `2 miss`; one taken away `-3`; one rolled again `1 → 14` (rollAgain.js). A lowest number (rollFloor.js) says both, `4 → 10 + 7 = 17`, or `4 + 7 = 11 → 15` on the total.
  */
 const totalText = (result) => (result.was === undefined ? `${result.total}` : `${result.was} → ${result.total}`);
 const sumWords = (faces, result, added) => {
@@ -133,7 +134,9 @@ const describe = (result, symbols = [], hide = {}) => {
   const mixed = result.groups.filter((g) => g.faces.length).length > 1;
   const faces = result.groups.flatMap((g) => g.faces.map((f) => {
     const said = (x) => (g.die ? ownFaceText(g, x, marks) : faceText(x, g.sides));
-    const t = f.was === undefined ? said(f) : `${said({ ...f, value: f.was })} → ${said(f)}`;
+    // Rolled again, both its numbers; counted as more, both of those.
+    const fell = f.was === undefined ? f : { ...f, value: f.was };
+    const t = `${saidAgain(fell, said)}${f.was === undefined ? '' : ` → ${said(f)}`}`;
     const alone = `${f.minus ? '-' : ''}${f.kept ? said(f) : `(${said(f)})`}${g.name && mixed ? ` ${g.name}` : ''}`;
     return { alone, text: `${f.minus ? '-' : ''}${f.kept ? t : `(${t})`}${g.name && mixed ? ` ${g.name}` : ''}`, kept: f.kept };
   }));
@@ -330,20 +333,28 @@ const changesSaid = (result, spends) => {
   return result.changes.length ? ` (${result.changes.map((l) => costWords.get(l) ?? l).join(', ')})` : '';
 };
 
+/** What the features a character has make of a roll's dice: { floors, again } (rollFloor.js, rollAgain.js). */
+const ruledBy = (definition, data, roll, value) => {
+  const had = featuresHad(definition, data);
+  return { floors: floorsOn(had, roll.id, value), again: againOn(had, roll.id, value) };
+};
+/** Whether any of those say anything of a roll: a HIT with none, no change picked and nothing offered is rolled as it always was. */
+const saysAnything = (definition, data, roll) => featuresHad(definition, data).some((f) => (Array.isArray(f.changes) ? f.changes : []).some((c) => isPlainObject(c) && c.roll === roll.id && c.change === undefined));
+
 /**
  * A HIT's own dice (`dice` [{ count, sides }]) and `add` rolled with `chosen` of `roll`'s changes (2026-12-29, the roll ROLLED BY HIT):
  * { ok: true, result, working, said, spends }, `said` the changes in words, or { ok: false, error } where one can't be paid.
  */
-const rollChanged = ({ definition, data, roll, dice, add, chosen, rng }) => {
+const rollChanged = ({ definition, data, roll, dice, add, chosen, rng, terms = [] }) => {
   const costs = costsOf(definition, data, roll, chosen);
   if (costs.error) return { ok: false, error: costs.error };
   const reads = effectiveData(definition, data);
   const value = valueOf(definition, fieldsFor(definition, reads, undefined), reads);
-  const result = makeRoll({ dice: dice.map((d) => ({ count: String(d.count), sides: d.sides })), add: String(add), changes: roll.changes }, value, rng, chosen);
-  return { ok: true, result, working: describe({ ...result, read: 'sum' }).working, said: changesSaid(result, costs.spends), spends: costs.spends.map(({ from, by }) => ({ from, by })) };
+  const result = makeRoll({ dice: dice.map((d) => ({ count: String(d.count), sides: d.sides })), add: String(add), changes: roll.changes }, value, rng, chosen, terms, ruledBy(definition, data, roll, value));
+  return { ok: true, result, offers: offersOn(featuresHad(definition, data), roll, value), working: describe({ ...result, read: 'sum' }).working, said: changesSaid(result, costs.spends), spends: costs.spends.map(({ from, by }) => ({ from, by })) };
 };
 
-const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [], terms: more = [], slot, spent }) => {
+const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [], terms: more = [], slot, spent, verb = 'rolled' }) => {
   if (!isPlainObject(definition) || (!given && typeof fieldId !== 'string')) return { ok: false, error: 'Nothing to roll' };
   const options = given ? [given] : rollsFor(definition, fieldId);
   const roll = given ?? (rollId === undefined || rollId === null ? options[0] : options.find((r) => r.id === rollId));
@@ -356,8 +367,7 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
   const symbols = symbolsOf(definition);
   const reads = effectiveData(definition, data);
   const value = valueOf(definition, fieldsFor(definition, reads, fieldId, slot, spent), reads);
-  const floors = floorsOn(featuresHad(definition, data), roll.id, value);
-  const result = makeRoll(roll, value, rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols, floors });
+  const result = makeRoll(roll, value, rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols, ...ruledBy(definition, data, roll, value) });
   const label = roll.label || roll.id;
   const what = typeof fieldId === 'string' ? (statOf(definition, fieldId)?.label || formulaOf(definition, fieldId)?.label || fieldId) : null;
   const read = { ...result, read: roll.read ?? 'sum' };
@@ -367,7 +377,7 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
   const changes = changesSaid(result, spends);
   const tray = trayOf(result, symbols, diceOf(definition));
   const named = String(what || label).toUpperCase();
-  const line = (said) => `${who} rolled ${label}${what ? ` (${what})` : ''}${forName ? ` for ${forName}` : ''}${changes} [${working}]${said}`;
+  const line = (said) => `${who} ${verb} ${label}${what ? ` (${what})` : ''}${forName ? ` for ${forName}` : ''}${changes} [${working}]${said}`;
   // Players' own version where the target is kept from them (6c4h); with no target, nothing to keep.
   const hide = result.target === null ? null : hiddenAt(seenOf(definition, roll), roll);
   const theirs = hide ? describe(read, symbols, hide) : null;
@@ -393,7 +403,8 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
     glitch: !!result.glitch,
     criticalGlitch: !!result.glitch && result.critical === 'failure',
     spends: spends.map(({ from, by }) => ({ from, by })),
+    offers: offersOn(featuresHad(definition, data), roll, value),
   };
 };
 
-module.exports = { rollChanged, addsOf, rollsFor, fieldsRolledBy, modifierOf, fieldsFor, termsOf, rollField, describe, menuDiceOf, rollMenuDice, seenOf, HIDDEN };
+module.exports = { saysAnything, rollChanged, addsOf, rollsFor, fieldsRolledBy, modifierOf, fieldsFor, termsOf, rollField, describe, menuDiceOf, rollMenuDice, seenOf, HIDDEN };

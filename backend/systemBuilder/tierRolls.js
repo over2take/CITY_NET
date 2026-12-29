@@ -89,18 +89,24 @@ const rollBox = (text, level, rng = cryptoRng) => rollAmount(text, { level: leve
  * log showed both with the one not taken added and taken away.
  * `critical` (criticals.js), a critical's damage: 'twice', every die rolled twice; 'highest', the most the dice could show added, each
  * said with its `top`; 'total', what it comes to doubled. `more`, so many more of its first die, rolled once after that, `extra`.
+ * `again` (rollAgain.js): which dice roll again, each said with both its numbers in `said`.
  */
-const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng, critical = null, more = 0) => {
+const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng, critical = null, more = 0, again = null) => {
   const times = critical === 'total' ? 2 : 1;
   if (text === undefined || text === null || (typeof text === 'string' && !text.trim())) return { blank: true };
   if (typeof text === 'number') return Number.isFinite(text) ? { value: Math.round(text) * times, dice: [] } : { error: 'Not a number' };
   let prepared;
   try { prepared = prepare(text, names); } catch (err) { return { error: err instanceof ExpressionError ? err.message : 'Not a number, formula or dice' }; }
   const valueOf = (name) => { const n = Number(values && values[name]); return Number.isFinite(n) ? n : 0; };
+  // Asked for here: rollAgain.js checks its dice with this file.
+  const { thrownAgain, saidAgain } = require('./rollAgain');
+  const thrown = (count, sides) => {
+    const faces = Array.from({ length: count }, () => thrownAgain(again, () => ({ value: Math.floor(rng() * sides) + 1 })));
+    return { count, sides, rolls: faces.map((f) => f.value), ...(faces.some((f) => f.first || f.over) ? { said: faces.map((f) => saidAgain(f, (x) => String(x.value))) } : {}) };
+  };
   const rolled = prepared.dice.map((d) => {
     const count = Math.max(0, Math.min(LIMITS.dice, typeof d.count === 'object' ? Math.round(valueOf(d.count.name)) : d.count)) * (critical === 'twice' ? 2 : 1);
-    const rolls = Array.from({ length: count }, () => Math.floor(rng() * d.sides) + 1);
-    return { count, sides: d.sides, rolls, ...(critical === 'highest' && count ? { top: count * d.sides } : {}) };
+    return { ...thrown(count, d.sides), ...(critical === 'highest' && count ? { top: count * d.sides } : {}) };
   });
   const counted = new Set();
   const dieRolled = (i) => { counted.add(i); return rolled[i].rolls.reduce((a, b) => a + b, rolled[i].top || 0); };
@@ -110,7 +116,7 @@ const rollAmount = (text, values, names = TIER_NAMES, rng = cryptoRng, critical 
   });
   const dice = rolled.filter((_, i) => counted.has(i));
   const first = more > 0 ? dice.find((d) => d.count > 0) : null;
-  if (first) dice.push({ count: more, sides: first.sides, rolls: Array.from({ length: more }, () => Math.floor(rng() * first.sides) + 1), extra: true });
+  if (first) dice.push({ ...thrown(more, first.sides), extra: true });
   return { value: Math.round(value) * times + dice.filter((d) => d.extra).reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0), dice };
 };
 

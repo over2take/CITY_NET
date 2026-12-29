@@ -23,6 +23,8 @@ export interface LearnWorked {
   all?: true; always?: true;
   /** THESE SPELLS (2026-12-28): given by name, `all` too. */
   these?: true;
+  /** PICK FROM SPELLS THEY KNOW (2026-12-29): it offers what is in their book, and one picked is only marked. */
+  known?: true;
 }
 /** What a picker's row is: learned (take it back), on offer (LEARN), or not yet. */
 export type LearnRowState = 'learned' | 'offer' | 'later';
@@ -41,7 +43,7 @@ export const learnedLine = (learn: LearnWorked, items: ItemShown[]): string => {
   if (learn.these) return `GIVES ${names.join(', ') || 'NO SPELLS'} · ALWAYS PREPARED`;
   // Every spell of a whole list could be dozens: how many, all of them in the book.
   if (learn.all) return `KNOWS THE WHOLE LIST · ${learn.learned.length} ${learn.learned.length === 1 ? 'SPELL' : 'SPELLS'} IN THE BOOK${learn.always ? ' · ALWAYS PREPARED' : ''}`;
-  return `LEARNED ${learn.learned.length} OF ${learn.count}${names.length ? ` · ${names.join(', ')}` : ''}`;
+  return `${learn.known ? 'PICKED' : 'LEARNED'} ${learn.learned.length} OF ${learn.count}${names.length ? ` · ${names.join(', ')}` : ''}`;
 };
 
 /** Every row of a picker, by level then as the game lists them: what it taught, what it offers, and what is coming. */

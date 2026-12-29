@@ -34,12 +34,14 @@ export type FormulaKind = 'amount' | 'least' | 'requires' | 'uses' | 'add' | 'ag
   // A class's SAVE DC (9d6e2a): a formula, said as written with its names, its sample a DC.
   | 'dc'
   // A roll's COUNTS AT LEAST and its ONLY IF (2026-12-28): read as the roll's ADD is, @this and all.
-  | 'floor' | 'only_if';
+  | 'floor' | 'only_if'
+  // Dice that ROLL AGAIN showing this or less (2026-12-29; sheets/rollAgain.ts): a number, as a lowest one is; `again_damage`, of no roll, so with no @this.
+  | 'again' | 'again_damage';
 /** The ways a condition's modifier counts, each a kind of box (8a5e2): ADD is `plus` (9d6e2a). */
 const WAY_KINDS = new Set<FormulaKind>(['times', 'set', 'most', 'plus']);
 
 /** The kind the server reads a box as: an AT LEAST is an amount, and an option's price (7f2b) or a SAVE DC (9d6e2a) a formula. */
-export const serverKind = (kind: FormulaKind): FormulaKind => (kind === 'least' ? 'amount' : kind === 'floor' || kind === 'only_if' ? 'add' : kind === 'price' || kind === 'dc' || WAY_KINDS.has(kind) ? 'formula' : kind);
+export const serverKind = (kind: FormulaKind): FormulaKind => (kind === 'least' ? 'amount' : kind === 'floor' || kind === 'only_if' || kind === 'again' ? 'add' : kind === 'price' || kind === 'again_damage' || kind === 'dc' || WAY_KINDS.has(kind) ? 'formula' : kind);
 
 /** One name a formula reads, as the server worked it out for the sample. */
 export interface FormulaReads { id: string; label: string; value: number }
@@ -63,7 +65,7 @@ const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 /** The boxes that read dice and the sheet's own numbers, said as written: a rest's amount, IMPROVE BY USE's, an item's DAMAGE. */
 const DICE_KINDS = new Set<FormulaKind>(['refill', 'improve', 'damage']);
 /** The boxes that read the stat being rolled. */
-const ROLL_KINDS = new Set<FormulaKind>(['add', 'against', 'floor', 'only_if']);
+const ROLL_KINDS = new Set<FormulaKind>(['add', 'against', 'floor', 'only_if', 'again']);
 const word = (id: string, reads: FormulaReads[]) => reads.find((r) => r.id === id)?.label ?? id;
 
 /**
@@ -83,6 +85,7 @@ export const wordsOf = (kind: FormulaKind, text: string, reads: FormulaReads[] =
   };
   // AT LEAST (7e1b): as a value is said, unsigned: at least 19, at least your Con.
   if (kind === 'least' || kind === 'floor') return /^-?\d+$/.test(t) ? `at least ${t}` : `at least ${wordsOf('formula', t, reads)}`;
+  if (kind === 'again' || kind === 'again_damage') return /^-?\d+$/.test(t) ? `a die showing ${t} or less` : `a die showing as much as ${wordsOf('formula', t, reads)}, or less`;
   // A rest's amount, dice and all, said with names in place of the @ids: 1d8 + CON modifier. A SAVE DC so too: 8 + Wits + 2.
   if (DICE_KINDS.has(kind) || kind === 'dc') return t.replace(/@([a-z][a-z0-9_]*)/g, (_, id: string) => word(id, reads)).replace(/\s+/g, ' ');
   if (kind === 'against') {
@@ -129,6 +132,7 @@ export const sampleLine = (kind: FormulaKind, read: FormulaRead & { ok: true }):
       // Each part of a DAMAGE that names its types (8b2a): 1 to 8 SLASHING + 2 to 12 FIRE.
       + (read.parts ? ` · ${read.parts.map((p) => `${p.most !== p.value ? `${round(p.value)} to ${round(p.most)}` : round(p.value)}${p.label ? ` ${p.label}` : ''}`).join(' + ')}` : '')
     : kind === 'least' || kind === 'floor' ? `at least ${v}`
+    : kind === 'again' || kind === 'again_damage' ? `${v} or less`
     : kind === 'cost' || kind === 'price' ? `costs ${v}`
     : kind === 'times' ? `×${v}` : kind === 'set' ? `to ${v}` : kind === 'most' ? `at most ${v}`
     : kind === 'dc' ? `DC ${v}`
@@ -244,6 +248,7 @@ export const shapesOf = (def: Definition, kind: FormulaKind): Shape[] => {
       ] : []),
     ];
   }
+  if (kind === 'again' || kind === 'again_damage') return [{ id: 'number', label: 'A NUMBER', asks: 'number' }];
   if (DICE_KINDS.has(kind)) {
     return [
       { id: 'number', label: 'A NUMBER', asks: 'number' },

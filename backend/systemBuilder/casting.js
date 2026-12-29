@@ -29,7 +29,7 @@ const { itemsOf, spellOf, heldItem, heldLine, itemsHeld, alwaysReady, stateOf, c
 const { typeNamed, valueProblem, isSave, typesOf, linesOf, lineColumns, lineIsItem } = require('./itemTypes');
 const { spellSaysOf, saveSays } = require('./gearRolls');
 const { everyOf, targetsOf, targetsSaid } = require('./castHigher');
-const { freeWaysOf, spentFree } = require('./castFree');
+const { freeWaysOf, alsoSpends, spentFree } = require('./castFree');
 const { qtyOf, carried, written } = require('./gearCounts');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -165,6 +165,9 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
     if (freely.left === 0) return fail(`No ${freely.name} left: rest, or ask your GM`);
     return done(spentFree(sheet, freely), { name, words: `${freely.name.toUpperCase()}, NO SLOT${freely.left === null ? '' : ` · ${freely.left - 1} LEFT`}`, above: 0 });
   }
+  // A SLOT AND A USE (2026-12-29): both paid, or neither.
+  const also = alsoSpends(definition, sheet, item.id);
+  if (also && also.left === 0) return fail(`No ${also.name} left: rest, or ask your GM`);
   const pool = poolBy(poolsOf(definition, sheet), action.feature);
   if (!pool) return fail(typeof action.feature === 'string' ? 'This character has no such casting pool' : 'Which pool pays for it?');
   const at = ordinal(spell.level);
@@ -202,7 +205,7 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
     paid = spend({ spent: pool.spent + cost });
     words = `${cost} ${pool.name}`;
   }
-  return done(paid, { name, words, above });
+  return done(also ? spentFree(paid, also) : paid, { name, words: also ? `${words} · ${also.name.toUpperCase()} · ${also.left - 1} LEFT` : words, above });
 };
 
 /**

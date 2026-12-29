@@ -18,6 +18,8 @@ import { makeWaiting } from '../utils/trayWaiting';
 import { totalIn } from '../sheets/rollTotal';
 import { SendTo } from './SendTo';
 import { HealTo } from './HealTo';
+import { RollOffers } from './RollOffers';
+import { offerNow } from '../sheets/rollOffers';
 import { WaitingApply } from './WaitingApply';
 import { useWaitingLines } from '../hooks/useWaitingLines';
 import { rollIdOf, rollIdsOf } from '../sheets/waitingLines';
@@ -454,6 +456,7 @@ export function DiceTrayWindow({ pos, setPos, onClose, socketRef, authToken, bel
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, background: 'var(--black)' }}>
         <div style={{ padding: '20px', background: 'var(--black)', borderBottom: '2px solid var(--dark-green)', textAlign: 'center', overflow: 'hidden' }}>
           <CharacterBoard rolls={shown?.rolls ?? null} rolling={isRolling} landedAt={shown?.at ?? 0} />
+          <RollOffers offer={isRolling ? null : offerNow(history)} socketRef={socketRef} />
           {glitchState !== 'none' && (
             <div style={{
               marginTop: '10px',
