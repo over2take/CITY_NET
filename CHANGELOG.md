@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **No health bars in a game with no health.** In a game made in the System Builder with NO HEALTH picked in SETUP, every token still had a full health bar over it, and the stream overlay a heart monitor. Neither shows there now, nor TOKEN_HEALTH_BARS on the GAME tab, nor
+  hit points on MY_CHARACTERS' cards. A token's conditions still show, as they are its harm.
+- **A new player is asked to make a character in every game.** In a game made in the System Builder, NEW_CHARACTER.EXE never opened by itself, and its buttons didn't blink, when a worked-out number wasn't on the sheet: a formula the GM took off it, what a character can
+  carry, or a rank worth something from the start. The player got a blank sheet instead. Those numbers no longer count as something written on it.
 - **ADVANTAGE on a roll with a second kind of die.** In a game made in the System Builder, a change that keeps the highest or lowest die chose among all the dice, so 1d20 + 1d4 with ADVANTAGE could leave the d4 out. Now it chooses among the first kind of
   dice, and the rest are added.
 - **High health is no longer cut off on the sheet.** Three digits a side, like 162/162, ran past the edge of the window beside the health bar.

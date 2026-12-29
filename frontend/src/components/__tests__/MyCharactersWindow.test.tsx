@@ -61,6 +61,12 @@ describe('the cards', () => {
     expect(screen.getByText(/Healing them above 0 WOUNDS brings them back/)).toBeTruthy();
   });
 
+  it('say no hit points in a game with NO HEALTH', async () => {
+    registerCustomTemplate({ ...RENDER, no_health: true });
+    await open(fake({ listCharacters: LIST }));
+    expect(screen.getByRole('article', { name: 'Moss' }).querySelector('.my-card-state')!.textContent).toBe('PLAYING NOW');
+  });
+
   it('the one played, dead or being made, says so', async () => {
     const strip = () => screen.getByRole('article').querySelector('.my-card-state')!.textContent;
     const show = async (c: Partial<MyCharacter>) => { cleanup(); render(<MyCharactersWindow socket={fake({ listCharacters: { ...LIST, characters: [one({ ...MOSS, ...c })] } })} system={HEARTH} authToken="tok" pos={{ x: 0, y: 0 }} setPos={vi.fn()} {...does} />); await screen.findByRole('article'); return strip(); };

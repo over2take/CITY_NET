@@ -4,7 +4,7 @@ import type { Bridge } from '../utils/bridges';
 import { HeartMonitor, PersonSVG } from './HitPoints';
 import { INJURY_ZONES } from './injuryZones';
 import { bandOf } from './healthBands';
-import { useParts } from '../sheets/parts';
+import { useParts, useTokenHealth } from '../sheets/parts';
 import { useConditionList } from '../hooks/useConditionList';
 import { parseOnToken, shownConditions } from '../sheets/tokenConditions';
 import { ConditionIcon } from './ConditionIcon';
@@ -26,6 +26,8 @@ type OverlaySocket = { on(event: string, fn: (...args: unknown[]) => void): unkn
 export function StreamerOverlay({ socket, directorState, selectedLocation: picked, bridge, battleMapLabel, gameSystem }: { socket: OverlaySocket; directorState: DirectorState; selectedLocation: Location | null; bridge?: Bridge; battleMapLabel?: string | null; gameSystem?: string }) {
   // No heart monitor or injury map where the game has token health off (3b6d).
   const healthOn = useParts(gameSystem)('token_health');
+  // NO HEALTH: no monitor, but the conditions that stand for harm still show.
+  const monitorOn = useTokenHealth(gameSystem);
   // The running game's conditions, for the names and icons of a token's (4e2b1).
   const gameConditions = useConditionList(gameSystem);
   const [diceEvents, setDiceEvents] = useState<DiceEvent[]>([]);
@@ -144,9 +146,11 @@ export function StreamerOverlay({ socket, directorState, selectedLocation: picke
                 const shown = shownConditions(parseOnToken((selectedLocation as Location & { conditions?: string }).conditions), gameConditions);
                 return (
                   <>
-                    <div style={{ borderTop: '1px solid #0a2a0a', paddingTop: '8px' }}>
-                      <HeartMonitor band={bandOf(hpCurrent, hpMax)} />
-                    </div>
+                    {monitorOn && (
+                      <div style={{ borderTop: '1px solid #0a2a0a', paddingTop: '8px' }}>
+                        <HeartMonitor band={bandOf(hpCurrent, hpMax)} />
+                      </div>
+                    )}
                     {/* Conditions by name, never rounds or modifiers (4e2b1; BLIND and BLEED among them now). */}
                     {shown.length > 0 && (
                       <div data-testid="overlay-conditions" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', justifyContent: 'center' }}>

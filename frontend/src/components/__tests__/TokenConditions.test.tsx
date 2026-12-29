@@ -6,6 +6,7 @@ import { createRequire } from 'module';
 
 import { TokenConditions } from '../TokenConditions';
 import { StreamerOverlay } from '../StreamerOverlay';
+import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
 import { HealthReviewPanel } from '../HitPoints';
 import { CONDITIONS_CHANGED_EVENT, forgetConditionLists } from '../../hooks/useConditionList';
 import type { Location } from '../../types';
@@ -284,6 +285,15 @@ describe('on the stream overlay', () => {
     expect(shown.textContent).toBe('BLINDGLITCH');
     expect(shown.querySelectorAll('svg')).toHaveLength(2);
     expect(listAsked[0].auth).toBeNull();
+  });
+
+  it('shows them in a game with NO HEALTH too, where they stand for harm', async () => {
+    const ID = 'sys_dddddddddddddddd';
+    registerCustomTemplate({ id: ID, name: 'Talk', parts: {}, no_health: true, derived: [], sheet: { sections: [] }, words: {} });
+    const selected = { id: 7, x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, name: 'GANGER', color: '#00ff00', shape: 'enemy_rhombus', hp_current: 6, hp_max: 10, hp_temp: 0, owner: 'gm', conditions: '[{"id":"blinded"}]' } as unknown as Location;
+    render(<StreamerOverlay socket={{ emit: vi.fn(), on: vi.fn(), off: vi.fn() } as never} directorState={{} as never} selectedLocation={selected} gameSystem={ID} />);
+    expect((await screen.findByTestId('overlay-conditions')).textContent).toBe('BLIND');
+    clearCustomTemplates();
   });
 });
 

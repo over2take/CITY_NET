@@ -12,7 +12,7 @@ import { useStreamerVisibility } from '../context/StreamerVisibilityContext';
 import { IS_SPECTATOR } from '../streamerMode';
 import { parseVehicleState } from '../types';
 import { canMoveToken } from '../utils/tokenControl';
-import { useParts } from '../sheets/parts';
+import { useTokenHealth } from '../sheets/parts';
 import { useConditionList } from '../hooks/useConditionList';
 import { onSaid, saidOver } from '../utils/tokenSays';
 import { parseOnToken, shownConditions, mapIcons } from '../sheets/tokenConditions';
@@ -187,7 +187,7 @@ function showToken(group: THREE.Group | null, id: number, position: THREE.Vector
 
 export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
-  const healthOn = useParts(gameSystem)('token_health');
+  const healthOn = useTokenHealth(gameSystem);
   const body = useTokenBody('enemy', location, look.photo, isBattleMap);
   const parts = useRef(body.parts);
   const lightRef = useRef<THREE.PointLight>(null);
@@ -397,7 +397,7 @@ export const EnemyRhombus = React.memo(({ gameSystem, location, onClick, isSelec
 
 export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, roads, isBattleMap, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
-  const healthOn = useParts(gameSystem)('token_health');
+  const healthOn = useTokenHealth(gameSystem);
   const groupRef = useRef<THREE.Group>(null);
   /** What is around the token, its health bar, names and icons: it grows with it as the camera goes further out, or the token swallows it (2026-12-22). */
   const aroundRef = useRef<THREE.Group>(null);
@@ -604,7 +604,7 @@ export const FriendlyRhombus = React.memo(({ gameSystem, location, onClick, isSe
 
 export const PlayerRhombus = React.memo(({ gameSystem, location, onClick, isSelected, setTargetObject, token, userName, refreshLocations, setIsDragging, socket, activeUsers, roads, isBattleMap, battleMapPos, measureMode, waitingHit, onWaitingHit, healthBars = true, conditionsOn = true, decks = null, look = RHOMBUS_LOOK }: any) => {
   // No health bar where the game has token health off (3b6d).
-  const healthOn = useParts(gameSystem)('token_health');
+  const healthOn = useTokenHealth(gameSystem);
   const body = useTokenBody('player', location, look.photo, isBattleMap);
   const parts = useRef(body.parts);
   const lightRef = useRef<THREE.PointLight>(null);

@@ -75,6 +75,7 @@ const { currenciesOf, formatAmount, parseAmount } = require('./currencies');
 const { POOLS_KEY } = require('./castingPools');
 const { PICKS_KEY, USES_KEY, ROLLED_KEY, choicesOf, pickedOf, meets, needsText, heldOf, MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf } = require('./choices');
 const { rankedStatsOf, stepFieldOf } = require('./ranks');
+const { derivedOf } = require('./encumbrance');
 const { fieldsOf } = require('./sheet');
 const { parse } = require('./expression');
 const { cryptoRng } = require('../utils/random');
@@ -347,9 +348,16 @@ const waysShown = (definition) => {
   return ways;
 };
 
+/**
+ * Every number the server works out: the formulas, CAN CARRY, what a rank is worth. They come with a sheet whether it draws them or
+ * not, so the browser is told which they are: a sheet with only these on it is still blank.
+ */
+const workedNumbers = (definition) => [...derivedOf(definition).filter(isPlainObject).map((d) => d.id), ...rankedStatsOf(definition).map(({ stat }) => stat.id)];
+
 /** What the browser needs to draw the flow: the steps and the stats to set, or null while it is off. */
 const creationShown = (definition) => (creationOf(definition).on ? ((ranksOf) => ({
   steps: stepsAsked(definition),
+  ...(workedNumbers(definition).length ? { worked: workedNumbers(definition) } : {}),
   ...(Object.keys(waysShown(definition)).length ? { ways: waysShown(definition) } : {}),
   ...(moneyOf(definition).length ? {
     money: moneyOf(definition).map(({ id, name, how, amount, each }) => ({ id, name, how, ...(how === 'number' ? { amount } : {}), ...(how === 'roll' ? { each } : {}) })),

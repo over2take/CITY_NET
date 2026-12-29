@@ -1447,3 +1447,36 @@ describe('a stat the GM typed in while the character is made (9d2a fix)', () => 
     expect(creationAction(BUY, set, { kind: 'at', step: 'stats' }).data.might).toBe(18);
   });
 });
+
+describe('what is worked out and not on the sheet (2026-12-29)', () => {
+  const { metaOf, renderOf } = require_('../systemBuilder/runtime');
+  const { effectiveSheet } = require_('../systemBuilder/sheet');
+  const GAME = {
+    format: 1, name: 'Wrenfall',
+    ranks: [{ id: 'training', label: 'Training', list: [{ name: 'None', worth: '-2' }, { name: 'Some', worth: '1' }] }],
+    stats: [{ id: 'traits', label: 'TRAITS', stats: [{ id: 'might', label: 'Might' }, { id: 'climb', label: 'Climb', rank: 'training' }] }],
+    derived: [{ id: 'toughness', label: 'Toughness', formula: '5 + @might' }, { id: 'most_health', label: 'Most health', formula: '10' }],
+    items: { types: [{ id: 'gear', label: 'GEAR', one: 'Gear', columns: [{ id: 'weight', label: 'WEIGHT', kind: 'number' }] }], list: [], encumbrance: { column: 'weight', capacity: '8 + @might' } },
+    creation: { on: true },
+  };
+  // The GM took MOST HEALTH off the sheet.
+  const sheet = structuredClone(effectiveSheet(GAME));
+  sheet.sections = sheet.sections.map((s) => ({ ...s, fields: (s.fields || []).filter((f) => f.id !== 'most_health') }));
+  const OFF = { ...GAME, sheet };
+
+  it('is told to the browser: each formula, one the GM took off the sheet too, CAN CARRY, and what a rank is worth', () => {
+    expect(checkDefinition(OFF).problems).toEqual([]);
+    expect(creationShown(OFF).worked).toEqual(['toughness', 'most_health', 'capacity', 'climb']);
+    expect(renderOf('sys_w', OFF).creation.worked).toEqual(['toughness', 'most_health', 'capacity', 'climb']);
+    expect(creationShown(HEARTH)).toBeNull();
+    expect(creationShown({ ...HEARTH, creation: { on: true } }).worked).toBeUndefined();
+  });
+
+  it('covers every number a new character\'s blank sheet comes with', () => {
+    const data = {};
+    metaOf(OFF).recompute(data);
+    expect(data).toMatchObject({ toughness: 5, most_health: 10, capacity: 8, climb: -2 });
+    const known = new Set(creationShown(OFF).worked);
+    expect(Object.keys(data).filter((k) => !k.startsWith('_') && !known.has(k) && data[k] !== 0)).toEqual([]);
+  });
+});

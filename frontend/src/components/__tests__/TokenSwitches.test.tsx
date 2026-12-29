@@ -55,4 +55,11 @@ describe('a game whose tokens have no health', () => {
     expect(screen.queryByLabelText('TOKEN_HEALTH_BARS')).toBeNull();
     expect(screen.getByLabelText('TOKEN_CONDITIONS')).toBeChecked();
   });
+
+  it('nor one whose SETUP says NO HEALTH', () => {
+    registerCustomTemplate({ id: 'sys_dddddddddddddddd', name: 'Talk', parts: {}, no_health: true, derived: [], sheet: { sections: [] }, words: {} });
+    render(<TokenSwitches token="tok" globalSettings={{ game_system: 'sys_dddddddddddddddd' }} fetchGlobalSettings={vi.fn()} />);
+    expect(screen.queryByLabelText('TOKEN_HEALTH_BARS')).toBeNull();
+    expect(screen.getByLabelText('TOKEN_CONDITIONS')).toBeChecked();
+  });
 });

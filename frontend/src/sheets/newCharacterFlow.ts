@@ -28,6 +28,8 @@ export type StatWay = { way: 'typed' } | { way: 'array'; numbers: number[] } | {
 export interface CreationShown {
   /** The steps asked, in the GM's order: who, stats or stats:<group>, list:<id>. */
   steps: string[];
+  /** Every number the server works out, on the sheet or not: they say nothing of whether it is blank. */
+  worked?: string[];
   /** How the stats steps not typed in are set, by step. */
   ways?: Record<string, StatWay>;
   /** The kits a player sees. */
@@ -68,13 +70,13 @@ const says = (v: unknown): boolean => {
 };
 
 /**
- * Whether a sheet has nothing on it yet. Worked-out values and those linked from elsewhere (the token's
+ * Whether a sheet has nothing on it yet. Worked-out values, on the sheet or not, and those linked from elsewhere (the token's
  * health, the bank) don't count, being there before anyone types; of a sheet's own bookkeeping, only
  * picks and a roll waiting to be taken do. A value for a field no longer on the sheet counts, so a
  * character is never asked by mistake.
  */
 export const isBlankSheet = (template: SheetTemplate, data: Obj | null | undefined): boolean => {
-  const notTyped = new Set(fieldsOf(template).filter((f) => f.derived || f.source).map((f) => f.id));
+  const notTyped = new Set([...fieldsOf(template).filter((f) => f.derived || f.source).map((f) => f.id), ...(template.creation?.worked ?? [])]);
   return !Object.entries(data ?? {}).some(([k, v]) => {
     if (k.startsWith('_')) return (k === '_choices' || k === '_rolled') && says(v);
     return !notTyped.has(k) && says(v);
