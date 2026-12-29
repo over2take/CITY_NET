@@ -29,7 +29,7 @@ Built with React + Three.js · Node.js + SQLite · Socket.IO · Docker
 
 ---
 
-[CITY_NET Trailer](https://youtu.be/3DfL-aB5MKU)
+[![Watch the video](https://youtube.com)](https://youtu.be/-ceskeg7VJA)
 
 ---
 
