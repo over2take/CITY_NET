@@ -63,6 +63,8 @@ export interface FlowWindowProps {
   act: (action: Record<string, unknown>) => void;
   /** A pick, for the server. */
   choose: (action: ChoicesAction) => void;
+  /** An increase's points spent or taken back, for the server (a levelAction). */
+  onLevel: (action: Record<string, unknown>) => void;
   refused: string | null;
   upload?: (file: File) => Promise<unknown> | void;
   onLeave: () => void;
@@ -106,6 +108,7 @@ export function NewCharacterWindow({ pos, setPos, socket, userName, authToken, o
     <FlowWindow pos={pos} setPos={setPos} sheet={sheet} template={template} onField={handleFieldChange} refused={refused} raiseOn={raiseOn}
       act={(action) => socket?.emit('creationAction', action)}
       choose={(action) => socket?.emit('choicesAction', action)}
+      onLevel={(action) => socket?.emit('levelAction', action)}
       upload={authToken ? (file) => uploadSheetPortrait(authToken, file) : undefined}
       onImport={(fields, opts) => { socket?.emit('importSheetFields', { fields, replace: opts?.replace, cyberware: opts?.cyberware, picks: opts?.picks }); }}
       character={{ socket }}
@@ -136,7 +139,7 @@ function RankPicks({ groups, data, gm, onPick }: { groups: CreationShown['stats'
   );
 }
 
-export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose, refused, upload, onLeave, onDone, raiseOn, forPlayer, onImport, character }: FlowWindowProps) {
+export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose, onLevel, refused, upload, onLeave, onDone, raiseOn, forPlayer, onImport, character }: FlowWindowProps) {
   const gm = !!forPlayer;
   // The folder shown, ahead of the server's answer so NEXT doesn't wait on it. Null: as the sheet says.
   const [moved, setMoved] = useState<string | null>(null);
@@ -345,7 +348,7 @@ export function FlowWindow({ pos, setPos, sheet, template, onField, act, choose,
         <div style={page}>
           <p style={why}>{pickWords((template.choices ?? []).find((l) => l.id === listId), gm)}</p>
           <ChoicesSection lists={template.choices ?? []} data={data ?? {}} readOnly={false} only={listId} takeBack gm={gm} levelsFixed={!!template.levels} creation="going" spells={template.items?.list}
-            onChoices={choose} refused={refused}
+            onChoices={choose} onLevel={template.levels ? onLevel : undefined} refused={refused}
             gifts={{
               system: sheet.system,
               onRoll: (option, id) => act({ kind: 'giftRoll', option, id }),

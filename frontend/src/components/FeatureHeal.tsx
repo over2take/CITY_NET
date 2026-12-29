@@ -3,7 +3,7 @@ import type { ChoicesAction, FeatureShown, Worked } from '../sheets/choicesShown
 import type { PoolWorked } from '../sheets/casting';
 import { costOn } from '../sheets/featureCost';
 import { useFeaturePay } from '../hooks/useFeaturePay';
-import { PaySlots } from './FeatureUse';
+import { PayCount, PaySlots } from './FeatureUse';
 import { featureHeals } from '../sheets/healTo';
 
 const small: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.75, border: '1px solid currentColor', padding: '0 4px', lineHeight: 1.5 };
@@ -29,6 +29,7 @@ export function FeatureHeal({ f, worked, pools = [], can, ask }: { f: FeatureSho
   const send = () => { ask({ kind: 'heal', feature: f.id, points: n }); setPoints(null); };
   return (
     <span role="group" aria-label={`${f.label} healing`} style={{ display: 'inline-flex', gap: '5px', alignItems: 'center', flexWrap: 'wrap' }}>
+      <PayCount of={f.label} pay={pay} can={can} />
       {points === null || off ? (
         <button type="button" aria-label={`Heal with ${f.label}`} disabled={off} style={{ ...btn, ...(off ? { opacity: 0.4, cursor: 'default' } : {}) }}
           title={left === 0 ? 'None left' : cost?.short ? cost.short : f.healing.how === 'self' ? (heals.points ? 'Say how much, for themselves' : 'Roll it, for themselves') : heals.points ? 'Say how much, then pick who from the dice tray' : 'Roll it, then pick who from the dice tray'}

@@ -11,6 +11,8 @@ export const useCasting = (item: string, pay: { free: boolean; ways: PayWay[] } 
   return {
     free: pay.free, ways: pay.ways, paying,
     press: () => { if (pay.free) onCast({ item }); else setPaying((o) => !o); },
+    /** CAST FREE: by a feature, no slot. */
+    freely: (feature: string) => { setPaying(false); onCast({ item, free: feature }); },
     payWith: (way: PayWay) => { setPaying(false); onCast(way.action); },
     close: () => setPaying(false),
   };

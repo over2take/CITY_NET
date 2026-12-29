@@ -325,7 +325,8 @@ const pickTarget = (definition, data, action) => {
  * { kind: 'give' }: the GM's LEVEL_UP, a level for the player to take. { kind: 'down', option }: the GM's LEVEL_DOWN; a class
  * held at level 1 goes (7d7d), unless it is their only one.
  * The record (7d7b): { kind: 'rollLevel', level } a cleared level rolled again, and { kind: 'spendIncrease', feature, spread },
- * the player's or the GM's; { kind: 'clearLevel', level }, { kind: 'setLevel', level, took } and { kind: 'clearIncrease', feature }, the GM's.
+ * the player's or the GM's; { kind: 'clearLevel', level }, { kind: 'setLevel', level, took } and { kind: 'clearIncrease', feature }, the GM's
+ * (the last a player's too, while making the character).
  * { kind: 'clearBase' } (7d7c): the GM's, an uploaded maximum gone, each level counted as here.
  * Gives { ok: true, data, level, owed } or { ok: false, error }.
  */
@@ -438,7 +439,8 @@ const levelAction = (definition, data, action, { gm = false, rng = cryptoRng } =
     if (problem) return { ok: false, error: problem };
     return said(withSpread(sheet, feature, spread));
   }
-  if (!gm) return { ok: false, error: 'That is the GM\'s to do' };
+  // Points spent are the GM's to clear, and a player's own while they are still making the character (2026-12-29).
+  if (!gm && !(kind === 'clearIncrease' && creatingNow(definition, sheet))) return { ok: false, error: 'That is the GM\'s to do' };
   if (kind === 'clearLevel') {
     const at = recordLevel(definition, sheet, action);
     if (at.error) return { ok: false, error: at.error };

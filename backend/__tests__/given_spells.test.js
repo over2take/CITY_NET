@@ -188,7 +188,7 @@ describe('@cast_mod in dice', () => {
   const data = who(STORM, [line('Spark'), line('Mend'), line('Rod', 'gear')]);
   it('rolled with its caster\'s; a thing no class casts, with their highest; none, 0', () => {
     expect(roll(data, 0, 'damage')).toMatchObject({ ok: true, value: 4 });
-    expect(roll(data, 0, 'damage').history).toContain('1d8 + @cast_mod [1 + 3 = 4]\nSAVE: MIGHT · DC 11');
+    expect(roll(data, 0, 'damage').history).toContain('1d8 + 3 [1 + 3 = 4]\nSAVE: MIGHT · DC 11');
     expect(roll(data, 1, 'healing')).toMatchObject({ ok: true, value: 4 });
     expect(roll(data, 2, 'damage')).toMatchObject({ ok: true, value: 4 });
     // A Mage who is a Priest too heals as the Priest: the spell is on no other list.

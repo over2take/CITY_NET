@@ -182,7 +182,7 @@ export interface Left { name: string; at: number; why: string }
 const ALSO: Partial<Record<FeatureKind, string>> = { modifier: 'modifiers', resistance: 'resistances', uses: 'uses', spends: 'what it spends', putsOn: 'the condition it puts on', healing: 'healing', pool: 'a casting pool', roll: 'rolls', change: 'roll changes', choice: 'a list it opens' };
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** An increase as it counts, what it says nothing about filled in, to compare two. */
-const increaseKey = (inc: Increase | undefined) => (inc ? JSON.stringify([inc.points, inc.most ?? inc.points, inc.stats ?? '', inc.cap ?? null, inc.instead ?? '']) : '');
+const increaseKey = (inc: Increase | undefined) => (inc ? JSON.stringify([inc.points, inc.most ?? inc.points, inc.stats ?? '', [...(inc.not ?? [])].sort(), inc.trains?.group ?? '', inc.trains?.step ?? 0, inc.cap ?? null, inc.instead ?? '']) : '');
 
 /** The copies a feature has across the classes: those turned, and those left with why. Null for a feature that is no class's increase. */
 export const copiesOf = (def: Definition, featureId: string): { feature: Feature; turned: Copy[]; left: Left[] } | null => {

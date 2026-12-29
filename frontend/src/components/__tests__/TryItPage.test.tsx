@@ -529,7 +529,7 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     expect(target.queryByTestId('try-attack-at')).toBeNull();
     // The next is a plain one again.
     fireEvent.click(character().getByRole('button', { name: /^Roll .*DAMAGE/ }));
-    await waitFor(() => expect(screen.getAllByText(/rolled Sword DAMAGE 1d8\+2/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/rolled Sword DAMAGE 1d8 \+ 2/).length).toBeGreaterThan(0));
   });
 
   it('IT IS, a condition that makes a hit on it critical (2026-12-29); and how IT HITS BACK, where that matters', async () => {

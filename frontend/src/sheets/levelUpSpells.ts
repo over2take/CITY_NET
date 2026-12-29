@@ -11,7 +11,16 @@ import type { LearnWorked } from './learning';
 export type SpellsTicked = Record<string, string[]>;
 
 /** How many of what it taught a feature may give up at this level: none, a number, or any. */
-export const mayGiveUp = (learn: LearnWorked, gm: boolean): number => (gm || learn.change === undefined || learn.change === 'any' ? Infinity : learn.change === 'none' ? 0 : learn.change);
+export const mayGiveUp = (learn: LearnWorked, gm: boolean): number => (gm ? Infinity : learn.change === 'none' ? 0 : learn.swaps ? learn.swaps.count
+  : learn.change === undefined || learn.change === 'any' ? Infinity : learn.change);
+
+/** What a class that MAY SWAP so many has swapped in all, at these ticks: 1 OF 1; null for a feature that says for itself. */
+export const swappedIn = (learns: LearnWorked[], kept: SpellsTicked | undefined, learn: LearnWorked): { out: number; of: number; label: string } | null => {
+  const by = learn.swaps;
+  if (!by) return null;
+  const out = learns.filter((l) => l.swaps?.option === by.option).reduce((n, l) => { const t = tickedOf(l, kept); return n + l.learned.filter((id) => !t.includes(id)).length; }, 0);
+  return { out, of: by.count, label: by.label };
+};
 
 /** Whether a feature asks anything at this level: something new to learn, or what it taught may change. */
 export const asksAtLevelUp = (learn: LearnWorked, gm = false): boolean => {
@@ -40,14 +49,14 @@ export const tickState = (learn: LearnWorked, ticked: string[], names: (id: stri
 };
 
 /** Whether a row's box may be clicked, and if not why: unticking what it taught within its change, ticking to its count. */
-export const canToggle = (learn: LearnWorked, ticked: string[], id: string, gm: boolean): { ok: boolean; why?: string } => {
+export const canToggle = (learn: LearnWorked, ticked: string[], id: string, gm: boolean, swapped: ReturnType<typeof swappedIn> = null): { ok: boolean; why?: string } => {
   if (ticked.includes(id)) {
     // A new one ticked can always go back.
     if (!learn.learned.includes(id)) return { ok: true };
     const allowed = mayGiveUp(learn, gm);
-    const out = learn.learned.filter((x) => !ticked.includes(x)).length;
+    const out = swapped ? swapped.out : learn.learned.filter((x) => !ticked.includes(x)).length;
     if (allowed === 0) return { ok: false, why: 'This class keeps what it learned' };
-    if (out >= allowed) return { ok: false, why: `${allowed} may change at a level up: put one back first` };
+    if (out >= allowed) return { ok: false, why: swapped ? `${swapped.label} may swap ${allowed} at a level up, from all it taught: put one back first` : `${allowed} may change at a level up: put one back first` };
     return { ok: true };
   }
   if (!learn.offers.includes(id) && !learn.learned.includes(id)) return { ok: false };

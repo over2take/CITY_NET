@@ -51,14 +51,14 @@ describe('so many more dice', () => {
   });
   it('after the dice rolled twice, of the first die, said', () => {
     const made = hurt({ more: '@fury' }, 0, [9, 12], [4, 12], [11, 12], [6, 12]);
-    expect(made.history).toBe('Bram rolled Great Axe CRITICAL DAMAGE (DICE TWICE, 2 MORE) 1d12 + @might [(9, 4) + (11, 6) + 4 = 34]');
+    expect(made.history).toBe('Bram rolled Great Axe CRITICAL DAMAGE (DICE TWICE, 2 MORE) 1d12 + 4 [(9, 4) + (11, 6) + 4 = 34]');
     expect([made.value, made.add]).toEqual([34, 4]);
     expect(made.dice.reduce((n, d) => n + d.count, 0)).toBe(4);
   });
   it('past whatever a critical does: doubled, the highest added, or only said', () => {
-    expect(hurt({ does: 'total', more: '1' }, 0, [9, 12], [5, 12]).history).toContain('CRITICAL DAMAGE (DOUBLED, 1 MORE) 1d12 + @might [(9 + 4) × 2 + 5 = 31]');
-    expect(hurt({ does: 'highest', more: '1' }, 0, [9, 12], [5, 12]).history).toContain('(HIGHEST ADDED, 1 MORE) 1d12 + @might [9 + 5 + 12 + 4 = 30]');
-    expect(hurt({ does: 'say', more: '1' }, 0, [9, 12], [5, 12]).history).toContain('CRITICAL DAMAGE (1 MORE) 1d12 + @might [9 + 5 + 4 = 18]');
+    expect(hurt({ does: 'total', more: '1' }, 0, [9, 12], [5, 12]).history).toContain('CRITICAL DAMAGE (DOUBLED, 1 MORE) 1d12 + 4 [(9 + 4) × 2 + 5 = 31]');
+    expect(hurt({ does: 'highest', more: '1' }, 0, [9, 12], [5, 12]).history).toContain('(HIGHEST ADDED, 1 MORE) 1d12 + 4 [9 + 5 + 12 + 4 = 30]');
+    expect(hurt({ does: 'say', more: '1' }, 0, [9, 12], [5, 12]).history).toContain('CRITICAL DAMAGE (1 MORE) 1d12 + 4 [9 + 5 + 4 = 18]');
     expect([doesSaid('twice'), doesSaid('say')]).toEqual([' (DICE TWICE)', '']);
   });
   it('a melee attack\'s alone where it says so', () => {

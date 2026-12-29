@@ -29,11 +29,17 @@ export interface ItemShown {
   cast_mod?: number;
   /** Who a HEALING one heals (2026-12-15): one, each in full, or split between them. */
   heals?: 'one' | 'each' | 'split';
+  /** Its HEALING gives temporary health, and a spell's TARGETS (2026-12-29, sheets/castHigher.ts). */
+  temp?: true; higher_every?: number; targets?: import('./castHigher').Targets;
+  /** What lets this character cast it with no slot (2026-12-29, backend castFree.js). */
+  free?: FreeWay[];
   /** What using it TAKES of a turn (2026-12-16), its own or its type's, while the game has kinds of action on. */
   takes?: import('./actionsTab').TakesShown;
   /** MELEE or RANGED, where it says its own (2026-12-22). */
   attacks?: import('./attackWays').Way;
 }
+/** A feature that casts a spell free: its name, and the uses it has left (null where it costs nothing). */
+export interface FreeWay { feature: string; name: string; left: number | null }
 /** A spell's HIT from its caster's class as it will roll (backend gearRolls.js spellSaysOf): its dice, the class's name (null for none), its MODIFIER, and the classes' it was higher than. */
 export interface SpellHitSaid { text: string; of: string | null; mod: number; over: string[] }
 /** An install as the render copy says it (7e4c): its name, what it costs against by name, which way. */
@@ -49,7 +55,7 @@ export interface ItemsShown { /** The game's kinds of action (2026-12-17, withKi
  * prepared; `high` (9d3d) where no pool the character has could pay for it; `granted` (9d4b3) the feature that gives it ALWAYS
  * PREPARED, by name.
  */
-export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true; granted?: string; hit?: SpellHitSaid; dc?: number; mod?: number }
+export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true; granted?: string; hit?: SpellHitSaid; dc?: number; mod?: number; free?: FreeWay[] }
 /** What the server worked out of one install (7e4c): its costs all told, the value it costs against now, and its limit. */
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
 /** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
@@ -63,13 +69,13 @@ export const withKinds = <T extends ItemsShown | undefined>(shown: T, kinds: imp
  * last save worked them out. Every line of it, in GEAR, FIND and the book, then reads them as it does any value (gearTypes.ts).
  */
 export const withSpellsSaid = <T extends ItemsShown | undefined>(shown: T, worked: { items: ItemWorked[] }): T => {
-  const says = new Map(worked.items.filter((w) => w.spell && (isHitSaid(w.hit) || typeof w.dc === 'number' || typeof w.mod === 'number')).map((w) => [w.id, w]));
+  const says = new Map(worked.items.filter((w) => w.spell && (isHitSaid(w.hit) || typeof w.dc === 'number' || typeof w.mod === 'number' || Array.isArray(w.free))).map((w) => [w.id, w]));
   if (!shown || !says.size) return shown;
   const own = [...says].filter(([id, w]) => id.startsWith('own:') && typeof w.dc === 'number').map(([id, w]) => [id, w.dc!] as const);
   const ownMods = [...says].filter(([id, w]) => id.startsWith('own:') && typeof w.mod === 'number').map(([id, w]) => [id, w.mod!] as const);
   return { ...shown, ...(own.length ? { own_dc: Object.fromEntries(own) } : {}), ...(ownMods.length ? { own_mod: Object.fromEntries(ownMods) } : {}), list: shown.list.map((i) => {
     const w = says.get(i.id);
-    return w ? { ...i, ...(isHitSaid(w.hit) ? { hit: w.hit } : {}), ...(typeof w.dc === 'number' ? { dc: w.dc } : {}), ...(typeof w.mod === 'number' ? { cast_mod: w.mod } : {}) } : i;
+    return w ? { ...i, ...(isHitSaid(w.hit) ? { hit: w.hit } : {}), ...(typeof w.dc === 'number' ? { dc: w.dc } : {}), ...(typeof w.mod === 'number' ? { cast_mod: w.mod } : {}), ...(Array.isArray(w.free) ? { free: w.free } : {}) } : i;
   }) };
 };
 const isHitSaid = (h: unknown): h is SpellHitSaid => !!h && typeof h === 'object' && typeof (h as SpellHitSaid).text === 'string' && Array.isArray((h as SpellHitSaid).over);

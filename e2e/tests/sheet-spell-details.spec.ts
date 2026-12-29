@@ -60,7 +60,7 @@ test('a spell\'s CONCENTRATION, SAVE and AT HIGHER LEVELS on ACTIONS; cast highe
   await expect(history.filter({ hasText: 'cast EMBER FAN · SPELL SLOTS at 2nd level (1 level higher: +1d6 each) · CONCENTRATION' }))
     .toHaveCount(1, { timeout: 15_000 });
   // Its SAVE on its DAMAGE's line, with what a made save leaves (2026-12-12).
-  const fanDamage = history.filter({ hasText: /rolled Ember Fan DAMAGE 3d6 \+ 1d6 FIRE .* FIRE DMG → \d+ FIRE DMG on a save/ });
+  const fanDamage = history.filter({ hasText: /rolled Ember Fan DAMAGE 4d6 FIRE .* FIRE DMG → \d+ FIRE DMG on a save/ });
   await expect(fanDamage).toHaveCount(1, { timeout: 15_000 });
   // The SAVE's words on a line of their own, under the damage, HALF left out (the number says it).
   await expect(fanDamage).toContainText('SAVE: DEX · DC 8 + PROF + WIS');

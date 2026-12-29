@@ -516,6 +516,9 @@ CITY_NET/
 │   │   ├── attackWays.js  # MELEE or RANGED (2026-12-22): how an item type attacks and one item over it, how a type starts (RANGED for spells and ammunition), and the ANIMATION a hit plays, one of twelve; both checked, and their columns in an ITEMS file
 │   │   ├── criticals.js  # Critical hits (2026-12-28; approved mockup hits-and-defense): what makes one (a face, or beaten by, a number or a formula on the attacker's sheet, an item's own over the game's), what its damage does, the highest and lowest faces, how many more dice, and what its target has on (2026-12-29); checked, a to-hit judged, and the ITEMS file's column. Off until a game says so
 │   │   ├── usesBack.js   # GIVES BACK on a feature's uses (2026-12-29): all of them at the rest that refills them, or an amount with dice; checked, read from the files' back column, and how many are left after
+│   │   ├── castHigher.js        # A spell cast higher (2026-12-29): PER LEVEL ABOVE every N levels, how many TARGETS it reaches, and a HEALING that is TEMPORARY HEALTH; checked, read from the files, and worked out for a cast
+│   │   ├── castFree.js          # A spell a feature teaches, cast with no slot (2026-12-29): PAID WITH a slot, the feature's own uses or nothing; who may, how many are left, and what the log says
+│   │   ├── increaseTrains.js    # An INCREASE's BUT NOT and ALSO TRAINS (2026-12-29): stats left out, and the ranks of a group tied to the stat raised
 │   │   ├── rollTotals.js # SHOW WHAT EACH ROLLS on a group of stats (2026-12-29): what each adds to its one roll, worked out as the roll would, on every save
 │   │   ├── sheetDefense.js  # What an attack must beat, FROM THE SHEET (2026-12-28; approved mockup hits-and-defense): which stat or formula it is, another against ranged, and how far the GM's own is from it
 │   │   ├── actionKinds.js      # KINDS OF ACTION (2026-12-16): the GM's own (ACTION, BONUS ACTION, REACTION), how many a turn and when each comes back; what an item type, an item or a feature TAKES, one or several, checked; TAKES in the ITEMS and CHOICES files
@@ -822,6 +825,9 @@ CITY_NET/
 │       ├── given_rolls.test.js # A feature's own roll: checked, paid or free, changes and luck, on TRY IT, a player's and an NPC's at the table
 │       ├── critical_more.test.js # More of a critical: its extra dice, a hit critical for a condition, and each only with a house rule
 │       ├── uses_back.test.js # GIVES BACK: what a game may say, a rest and its preview, what the sheet is told, and the files' back column
+│       ├── cast_higher.test.js  # EVERY n LEVELS, TARGETS and TEMPORARY HEALTH: checked, cast, healed and through the files
+│       ├── cast_free.test.js    # PAID WITH its own uses or nothing: what a game may say, CAST FREE, what is left, and a slot as before
+│       ├── increase_trains.test.js # BUT NOT and ALSO TRAINS: checked, spent, and the ranks they raise
 │       ├── roll_totals.test.js # SHOW WHAT EACH ROLLS: what each stat adds, as its roll adds it; which stats it is for; written with every save
 │       ├── system_limits.test.js # How much a game may hold: a game at every limit, one past each, 1 MB in all, and a whole one checked and worked out in time
 │       ├── roll_floor.test.js # COUNTS AT LEAST: checked, each die and the total, who has it and when, and the log saying both numbers
@@ -1216,6 +1222,10 @@ CITY_NET/
 │   │   │   ├── HealTo.tsx               # HEAL ▾ under a healing's line in the dice tray (2026-12-15): who, with their health, and how much each of a split gets
 │   │   │   ├── FeatureHeal.tsx          # HEAL on a feature that heals, beside its uses (2026-12-15): what it rolls here, or how many of its uses to give
 │   │   │   ├── SpendsPicker.tsx         # SPENDS under a feature's USES in the builder: its own, another's, or a spell slot
+│   │   │   ├── AlsoAt.tsx              # ALSO AT under a feature's USES in the builder: another rest that gives them back, all or some
+│   │   │   ├── CastHigherFields.tsx    # An item's TEMPORARY HEALTH, EVERY n LEVELS and TARGETS in the builder
+│   │   │   ├── IncreaseMore.tsx        # An INCREASE's BUT NOT and ALSO TRAINS in the builder
+│   │   │   ├── IncreaseSpend.tsx       # Points an INCREASE gives, put on stats and spent: in WHAT EACH LEVEL GAINED, and under the pick while a character is made
 │   │   │   ├── FeatureRolls.tsx         # A button for each roll a feature gives (2026-12-28), on ACTIONS and beside the feature
 │   │   │   ├── FeatureUse.tsx           # USE on a feature that spends another's uses or a slot (2026-12-28), and the slots to pay with
 │   │   │   ├── PutsOnPicker.tsx         # PUTS ON in a feature's editor (2026-12-28): which condition, and on whom
@@ -1606,6 +1616,7 @@ CITY_NET/
 │   │   │       ├── FeatureRolls.test.tsx    # Rolls a feature gives: the buttons, grayed out with why, asked first; ROLLING IT in the builder
 │   │   │       ├── RollChangeRow.test.tsx   # CHANGES A ROLL by clicks: a change the roll has, COUNTS AT LEAST and its two boxes
 │   │   │       ├── FeatureUse.test.tsx      # SPENDS on the sheet, USE and HEAL paying, grayed out with why; and picked in the builder
+│   │   │       ├── SpellsAndUses.test.tsx   # ALSO AT, THEY PICK, PAID WITH, BUT NOT, ALSO TRAINS, MAY SWAP and an item's TARGETS in the builder; and each on the sheet and in creation
 │   │   │       ├── PutsOn.test.tsx          # PUTS ON and temporary health on the sheet, sent from the tray, and picked in the builder
 │   │   │       ├── GivenSpells.test.tsx     # Spells given by name, CAST WITH ITS OWN, and @cast_mod on the sheet
 │   │   │       ├── FirstAndOnly.test.tsx    # Only for their first class, ONLY some of a list, AT LEAST: the builder and the sheet
@@ -1923,6 +1934,8 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │   │   ├── attackWays.ts  # MELEE or RANGED and the ANIMATION as logic (2026-12-22), as the server has it, and which a line of ACTIONS says
 │   │   │   ├── criticals.ts  # Critical hits as logic (2026-12-28), as the server has them: read, changed storing only what is said, said in words, and the ITEMS files' column
 │   │   │   ├── usesBack.ts   # GIVES BACK's column and note in a list's and the items' files, only where something has it
+│   │   │   ├── castHigher.ts        # TEMPORARY HEALTH, EVERY n LEVELS and TARGETS: which types have them, setting them, their words and the items' files
+│   │   │   ├── increaseTrains.ts    # BUT NOT and ALSO TRAINS: which stats and groups may be named, and their words
 │   │   │   ├── rollTotals.ts # What a stat adds to its roll as the sheet says it, +7, and a group's SHOW WHAT EACH ROLLS switch
 │   │   │   ├── sheetDefense.ts  # A defense from the sheet as logic (2026-12-28), as the server has it: the rule read and changed, a sheet's own beside its token's, and the words
 │   │   │   ├── actionKinds.ts     # The RULE LIBRARY's KINDS OF ACTION card and what a thing TAKES as logic (2026-12-16): a kind made, changed or gone from everything that took it; TAKES in words and in a file
@@ -2051,6 +2064,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │   │       ├── attackWays.test.ts  # MELEE or RANGED held to the server's, the ITEMS files read back, and a line's tag
 │   │   │       ├── criticals.test.ts  # Critical hits held to the server's reading and checks, what is kept, the words, and an item's own through the ITEMS files and back
 │   │   │       ├── usesBack.test.ts  # The files with a back column, read back by the server unchanged, and none in a game without; what is kept
+│   │   │       ├── castHigher.test.ts  # TEMPORARY HEALTH, EVERY n LEVELS, TARGETS and MAY SWAP as logic, and their files there and back
 │   │   │       ├── sheetDefense.test.ts  # A defense from the sheet held to the server's: the rule, what a token has, what is typed over it, and the words
 │   │   │       ├── actionKinds.test.ts          # KINDS OF ACTION and TAKES as logic held to the server's (2026-12-16), and the ITEMS and CHOICES files read back unchanged
 │   │   │       ├── actionsTab.test.ts           # The ACTIONS tab as logic (2026-12-16): which sheets have it, what is on it and in what order, what each line takes
@@ -2386,6 +2400,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │       ├── attack-as.spec.ts      # ATTACK AS (8b6a): the GM's Ogre and Goblin each MELEE a target, picked in the attack box; each NPC's DAMAGE from its own sheet reaching its own target, the log naming who swung
 │       ├── criticals.spec.ts  # Critical hits (2026-12-28): set by clicks, a weapon's own too; at the table a d20 said CRITICAL and its DAMAGE doubled, once; and one critical for a condition, off with its house rule
 │       ├── sheet-uses-back.spec.ts  # GIVES BACK (2026-12-29): SOME, by clicks; at the table a rest gives two of seven back
+│       ├── sheet-cast-free.spec.ts  # PAID WITH, ALSO AT and THEY PICK by clicks; at the table CAST FREE, TARGETS and a cost picked; points spent in NEW_CHARACTER.EXE
 │       ├── sheet-roll-totals.spec.ts  # SHOW WHAT EACH ROLLS (2026-12-29): switched on by clicks; at the table ROLL +7 follows the stat, and the roll adds it
 │       ├── npc-tier-find.spec.ts  # FIND on GENERATE_SHEET's tiers, past ten (2026-12-29): one found by name, and the sheet made from it
 │       ├── sheet-defense.spec.ts  # A defense from the sheet (2026-12-28): set by clicks; at the table a player's token follows their stat, and the GM types over an NPC's and goes back

@@ -121,7 +121,7 @@ const { ruleValue } = require('./rules');
 const { tablesOf, lookupIn } = require('./derived');
 const { statIdsOf } = require('./stats');
 const { LEAST, STOP_LIMIT, applyBonuses, stopOf } = require('./bonuses');
-const { checkBack } = require('./usesBack');
+const { checkBack, checkAlso } = require('./usesBack');
 const { POOLS_KEY, SHAPES, checkPool, poolWorked } = require('./castingPools');
 const { sharedRuleOf, joinPools } = require('./sharedSlots');
 const { takesProblem, takesShown } = require('./actionKinds');
@@ -136,9 +136,11 @@ const { stepFieldsOf, stepFieldOf, rankedStatsOf } = require('./ranks');
 const { ownTypes, typeNamed, itemValues, typesShown, classesOf, typesOf, CASTS } = require('./itemTypes');
 const { canHeal, healsOf, howOf, checkFeatureHealing } = require('./healing');
 const { putsOnOf, checkPutsOn, putsOnShown } = require('./putsOn');
-const { SLOT, checkSpends, slotOf, spendsOf, spendsShown } = require('./featureCost');
+const { SLOT, SPENT, checkSpends, slotOf, spendsOf, spendsShown, uptoOf, spendsMost } = require('./featureCost');
+const { higherShown } = require('./castHigher');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
-const { checkLearns } = require('./learns');
+const { checkLearns, LIMITS: LEARN_LIMITS } = require('./learns');
+const { checkNot, checkTrains, trainsOf } = require('./increaseTrains');
 const { diceKnown } = require('./castMod');
 const { damageTypesOf } = require('./damageTypes');
 const { checkCritical, checkNumber } = require('./criticals');
@@ -203,9 +205,9 @@ const PICKED = ['own', 'features', 'both', 'everyone'];
 /** How players pick from a list with a table (7a5b): by hand only, by hand or rolled, or rolled only. */
 const PLAYERS = ['hand', 'either', 'roll'];
 const LIST_KEYS = new Set(['id', 'one', 'many', 'picks', 'at_start', 'levelled', 'again', 'picked', 'table', 'players', 'spell_lists', 'options']);
-const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements']);
+const OPTION_KEYS = new Set(['id', 'label', 'description', 'requires', 'die', 'roll', 'gives', 'features', 'improvements', 'swaps']);
 const FEATURE_KEYS = new Set(['id', 'label', 'text', 'at', 'modifiers', 'uses', 'pool', 'rolls', 'roll_free', 'changes', 'choice', 'choice_count', 'only', 'first', 'increase', 'resistances', 'learns', 'healing', 'takes', 'spends', 'puts_on']);
-const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'cap', 'instead']);
+const INCREASE_KEYS = new Set(['points', 'most', 'stats', 'not', 'cap', 'trains', 'instead']);
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -422,8 +424,9 @@ const checkChoices = (definition, problems) => {
     if (f.uses !== undefined) {
       if (!isPlainObject(f.uses)) problems.push({ where: `${where}, uses`, message: 'Must say how many, and what refills them' });
       else {
-        keys(f.uses, new Set(['count', 'refill', 'back']), `${where}, uses`, 'uses');
+        keys(f.uses, new Set(['count', 'refill', 'back', 'also']), `${where}, uses`, 'uses');
         checkBack(f.uses, `${where}, uses, gives back`, problems, boxNames);
+        checkAlso(f.uses, `${where}, uses, also at`, problems, boxNames, rests, keys);
         formula(f.uses.count, `${where}, uses, count`);
         if (f.uses.refill !== undefined && (typeof f.uses.refill !== 'string' || !rests.has(f.uses.refill))) {
           problems.push({ where: `${where}, uses, refill`, message: 'Not one of this system\'s rests' });
@@ -431,17 +434,17 @@ const checkChoices = (definition, problems) => {
       }
     }
     // What using it SPENDS, where that isn't its own uses (featureCost.js).
-    if (f.spends !== undefined) checkSpends(f, `${where}, spends`, problems, { keys, withUses });
+    if (f.spends !== undefined) checkSpends(f, `${where}, spends`, problems, { keys, withUses, formula });
     // What doing it TAKES of a turn (actionKinds.js).
     const taking = takesProblem(definition, f.takes);
     if (taking) problems.push({ where: `${where}, takes`, message: taking });
     // What it PUTS ON (putsOn.js), then HEALING (2026-12-15, featureHealing.js): its dice, or its uses as points, and who it heals.
     if (f.puts_on !== undefined) checkPutsOn(f.puts_on, `${where}, puts on`, problems, { keys, conditions: new Set(conditionsOf(definition).map((c) => c.id)) });
-    if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), temp: takesTemp(isPlainObject(definition.core) ? definition.core.health : null), names: { known: (n) => namesOf(definition).has(n) || (n === SLOT && slotOf(f) !== null), refused: (n) => `@${n}: no stat or formula is called that` } });
+    if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), temp: takesTemp(isPlainObject(definition.core) ? definition.core.health : null), names: { known: (n) => namesOf(definition).has(n) || (n === SLOT && slotOf(f) !== null) || (n === SPENT && uptoOf(f) !== null), refused: (n) => `@${n}: no stat or formula is called that` } });
     // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
     if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems, names: boxNames });
     // LEARNS SPELLS (9d4a, learns.js): how many, from whose lists, between which levels.
-    if (f.learns !== undefined) checkLearns(f.learns, `${where}, learns`, { formula, classIds, spells: hasSpells, isSpell: spellNamed, names: boxNames, problems });
+    if (f.learns !== undefined) checkLearns(f.learns, `${where}, learns`, { uses: isPlainObject(f.uses), formula, classIds, spells: hasSpells, isSpell: spellNamed, names: boxNames, problems });
     if (f.rolls !== undefined) {
       if (!Array.isArray(f.rolls)) problems.push({ where: `${where}, rolls`, message: 'Must be a list of rolls' });
       else {
@@ -479,6 +482,9 @@ const checkChoices = (definition, problems) => {
         if (inc.most !== undefined && (!Number.isInteger(inc.most) || inc.most < 1 || (points && inc.most > inc.points))) problems.push({ where: `${at}, most`, message: 'From 1 to the points it gives' });
         if (inc.stats !== undefined && !statGroups.has(inc.stats)) problems.push({ where: `${at}, stats`, message: 'Not one of this system\'s groups of stats' });
         if (inc.cap !== undefined && (!Number.isInteger(inc.cap) || Math.abs(inc.cap) > LIMITS.cap)) problems.push({ where: `${at}, cap`, message: `A whole number from -${LIMITS.cap} to ${LIMITS.cap}` });
+        // BUT NOT, and ALSO TRAINS (increaseTrains.js).
+        checkNot(definition, inc, at, problems);
+        checkTrains(definition, inc, at, problems, keys);
         // OR A FEAT INSTEAD (7d6c): a list picked through features, never its own.
         if (inc.instead !== undefined) {
           const other = choicesOf(definition).find((c) => c.id === inc.instead);
@@ -566,6 +572,8 @@ const checkChoices = (definition, problems) => {
       text(o.label, `${at}, label`, LIMITS.label, { required: true });
       text(o.description, `${at}, description`, LIMITS.description);
       if (o.requires !== undefined) formula(o.requires, `${at}, requires`);
+      // MAY SWAP at a level up, from all its features taught (learning.js).
+      if (o.swaps !== undefined && (!Number.isInteger(o.swaps) || o.swaps < 1 || o.swaps > LEARN_LIMITS.count)) problems.push({ where: `${at}, swaps`, message: `Up to 1 to ${LEARN_LIMITS.count} of its spells at a level up, or nothing` });
       if (o.roll !== undefined && c.table === undefined) problems.push({ where: `${at}, roll`, message: 'Only an option of a list with a table to roll on has a roll' });
       if (o.die !== undefined) {
         if (c.levelled !== true) problems.push({ where: `${at}, die`, message: 'Only an option of a levelled list has a die' });
@@ -846,12 +854,13 @@ const increaseOf = (definition, feature) => {
   const inc = isPlainObject(feature) ? feature.increase : null;
   if (!isPlainObject(inc) || !Number.isInteger(inc.points) || inc.points < 1) return null;
   const stats = list(definition.stats).filter((g) => isPlainObject(g) && (inc.stats === undefined || g.id === inc.stats))
-    .flatMap((g) => list(g.stats)).filter((s) => isPlainObject(s) && typeof s.id === 'string').map((s) => s.id);
+    .flatMap((g) => list(g.stats)).filter((s) => isPlainObject(s) && typeof s.id === 'string' && !list(inc.not).includes(s.id)).map((s) => s.id);
+  const trains = trainsOf(definition, inc);
   const most = Number.isInteger(inc.most) && inc.most >= 1 ? Math.min(inc.most, inc.points) : inc.points;
   const other = choicesOf(definition).find((c) => c.id === inc.instead) || null;
   // A list picked on its own has no pick to give here (7d6c).
   const instead = other && ['features', 'both'].includes(pickedOf(other)) ? other.id : null;
-  return { points: inc.points, most, stats, cap: Number.isInteger(inc.cap) ? inc.cap : null, instead };
+  return { points: inc.points, most, stats, cap: Number.isInteger(inc.cap) ? inc.cap : null, instead, ...(trains ? { trains } : {}) };
 };
 
 /** How an increase was spent, while it holds: { stat: points } on stats it may raise, whole from 1, within its most and its points. */
@@ -990,7 +999,11 @@ const overlayOf = (definition, data, { lasting = false } = {}) => {
     // A pick taken instead (7d6c): the points don't count.
     const instead = inc && inc.instead && picks.some((p) => p.from === feature.id && p.list.id === inc.instead);
     const spent = inc && !instead ? spentOf(inc, increases[feature.id]) : null;
-    for (const [stat, n] of Object.entries(spent || {})) added(stat, n, feature);
+    for (const [stat, n] of Object.entries(spent || {})) {
+      added(stat, n, feature);
+      // ALSO TRAINS: what goes with it, up to that rank where it is lower.
+      if (inc.trains) for (const id of list(inc.trains.by[stat])) added(id, inc.trains.step, feature, true);
+    }
     for (const m of list(feature.modifiers).slice(0, LIMITS.modifiers)) {
       if (!isPlainObject(m) || typeof m.target !== 'string' || !targets.has(m.target) || typeof m.amount !== 'string') continue;
       let amount;
@@ -1177,7 +1190,8 @@ const usesOf = (definition, data) => {
     const max = Math.max(0, Math.floor(read(feature.uses.count) ?? 0));
     const had = Object.prototype.hasOwnProperty.call(stored, feature.id) ? Number(stored[feature.id]) : 0;
     const spent = Math.max(0, Math.min(max, Number.isInteger(had) ? had : 0));
-    return { feature, max, spent, refill: typeof feature.uses.refill === 'string' ? feature.uses.refill : null, ...(typeof feature.uses.back === 'string' && feature.uses.back.trim() ? { back: feature.uses.back } : {}) };
+    return { feature, max, spent, refill: typeof feature.uses.refill === 'string' ? feature.uses.refill : null, ...(typeof feature.uses.back === 'string' && feature.uses.back.trim() ? { back: feature.uses.back } : {}),
+      ...(isPlainObject(feature.uses.also) && typeof feature.uses.also.rest === 'string' ? { also: feature.uses.also } : {}) };
   });
 };
 
@@ -1263,6 +1277,8 @@ const workedOf = (definition, data, overlay = overlayOf(definition, data)) => {
     uses: Object.fromEntries(usesOf(definition, data).map((u) => [u.feature.id, { max: u.max, spent: u.spent }])),
     // THIS TURN (2026-12-17): how many of each kind of action they have a turn, those they have any of (thisTurn.js; loaded here, as it loads this).
     ...(() => { const turn = require('./thisTurn').turnMaxes(definition, data); return Object.keys(turn).length ? { turn } : {}; })(),
+    // Of each feature that spends as many as they pick, the most this character may (featureCost.js).
+    ...(() => { const most = spendsMost(definition, data, [...unlockedOf(picks), ...workingFeatures(definition, data)].map((u) => u.feature)); return Object.keys(most).length ? { spendsMost: most } : {}; })(),
     // What each feature that heals would roll (2026-12-15; loaded here, as it loads this).
     ...(() => { const heals = require('./featureHealing').healsWorked(definition, data); return heals ? { heals } : {}; })(),
     // Each feature they have that TAKES a kind of action, with uses or not, spends another's, puts a condition on or gives a roll, for the ACTIONS tab.
@@ -1328,6 +1344,7 @@ const increaseShown = (inc, names, ranks = new Map()) => ({
   points: inc.points, most: inc.most,
   // A stat held as a rank (7f1c2) with its ranks by name: raised a step a point, up to the top.
   stats: inc.stats.map((id) => ({ id, label: String(names.get(id) || id), ...(ranks.has(id) ? { ranks: ranks.get(id).list.map((k) => k.name) } : {}) })), ...(inc.cap === null ? {} : { cap: inc.cap }),
+  ...(inc.trains ? { trains: { group: inc.trains.group, rank: inc.trains.rank } } : {}),
   ...(inc.instead ? { instead: inc.instead } : {}),
 });
 
@@ -1340,6 +1357,7 @@ const featuresShownBy = (definition) => {
   const rolls = new Map(list(definition.rolls).filter((r) => typeof r.id === 'string').map((r) => [r.id, r]));
   const restName = new Map(list(Object.entries(isPlainObject(definition.rests) ? definition.rests : {}).map(([id, r]) => ({ id, ...r }))).map((r) => [r.id, r.name]));
   const STANDARD_REST = { short_rest: 'Short rest', long_rest: 'Long rest', end_of_scene: 'End of scene', end_of_session: 'End of session' };
+  const nameOfRest = (id) => restName.get(id) || STANDARD_REST[id] || id;
   const lists = choicesOf(definition);
   const withUses = usesByIdOf(definition);
   const useName = (id) => { const f = withUses.get(id); return f ? f.label || f.id : null; };
@@ -1350,7 +1368,8 @@ const featuresShownBy = (definition) => {
     // An improvement's time (8L3, improvements.js): which one, for the sheet's · LV 8 and LEVEL UP's 3 OF 7.
     ...(typeof f.improvement === 'string' ? { improvement: f.improvement } : {}),
     ...(list(f.modifiers).length ? { modifies: [...new Set(list(f.modifiers).map((m) => String(names.get(m.target) || m.target)))] } : {}),
-    ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? (restName.get(f.uses.refill) || STANDARD_REST[f.uses.refill] || f.uses.refill) : null, ...(typeof f.uses.back === 'string' ? { back: needsText(definition, f.uses.back) } : {}) } } : {}),
+    ...(isPlainObject(f.uses) ? { uses: { refill: typeof f.uses.refill === 'string' ? nameOfRest(f.uses.refill) : null, ...(typeof f.uses.back === 'string' ? { back: needsText(definition, f.uses.back) } : {}),
+      ...(isPlainObject(f.uses.also) ? { also: { rest: nameOfRest(f.uses.also.rest), ...(typeof f.uses.also.back === 'string' ? { back: needsText(definition, f.uses.also.back) } : {}) } } : {}) } } : {}),
     ...spendsShown(f, useName),
     ...putsOnShown(definition, f),
     ...(isPlainObject(f.healing) ? { healing: { how: howOf(f.healing), ...(f.healing.temp === true ? { temp: true } : {}) } } : {}),
@@ -1430,7 +1449,7 @@ const itemsRenderedOf = (definition) => {
       // Its type and its columns' values (8a1).
       type: typeNamed(definition, i.type).id, values: valuesShown(i),
       // Who a HEALING one heals (2026-12-15): one, each or split between them.
-      ...(canHeal(definition, i) ? { heals: healsOf(i) } : {}),
+      ...(canHeal(definition, i) ? { heals: healsOf(i) } : {}), ...higherShown(definition, i),
       // What using it TAKES of a turn: its own, else its type's.
       ...takesShown(definition, i.takes, typeNamed(definition, i.type).takes),
       // MELEE or RANGED, only its own (attackWays.js).

@@ -110,7 +110,7 @@ describe('the DAMAGE rolled after a cast higher', () => {
     expect(r.text).toBe('2d8 + 2d8 LIGHTNING');
     expect(r.dice.map((d) => d.rolls.length)).toEqual([2, 2]);
     expect(r.parts).toEqual([{ value: 4, label: 'LIGHTNING', type: 'lightning' }]);
-    expect(r.history).toBe('Vesna rolled Thunder Lance DAMAGE 2d8 + 2d8 LIGHTNING [(1, 1) + (1, 1)] = 4 LIGHTNING DMG');
+    expect(r.history).toBe('Vesna rolled Thunder Lance DAMAGE 4d8 LIGHTNING [(1, 1) + (1, 1)] = 4 LIGHTNING DMG');
   });
 
   it('anything else, each in brackets: 1d6 + 1 twice', () => {
@@ -160,7 +160,7 @@ describe('through the sockets', () => {
     expect(await lines()).toEqual(['Vesna cast THUNDER LANCE · SPELL SLOTS at 3rd level (2 levels higher: +1d8 each) · CONCENTRATION']);
     handlers.requestSheetRoll({ gear: { line: 0, column: 'damage', above: 2 } });
     await until(async () => (await lines()).length === 2, { label: 'the damage logged' });
-    expect((await lines())[1]).toMatch(/^Vesna rolled Thunder Lance DAMAGE 2d8 \+ 2d8 LIGHTNING \[/);
+    expect((await lines())[1]).toMatch(/^Vesna rolled Thunder Lance DAMAGE 4d8 LIGHTNING \[/);
 
     // A level that isn't whole adds nothing.
     handlers.requestSheetRoll({ gear: { line: 0, column: 'damage', above: '2' } });

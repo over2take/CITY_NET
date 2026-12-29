@@ -48,6 +48,7 @@
 const { lineIsItem, clears, checkTypes, checkItemType, isPrice, itemPrice, MOST_PRICE, typeNamed, CASTS, typesOf, valueProblem, linesOf } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
 const { checkHeals } = require('./healing');
+const { checkHigher } = require('./castHigher');
 const { takesProblem } = require('./actionKinds');
 const { attacksProblem, animationProblem } = require('./attackWays');
 const { inReach, costOf } = require('./castingPools');
@@ -63,7 +64,7 @@ const SLOT_KEYS = new Set(['id', 'label', 'count']);
 const INSTALL_KEYS = new Set(['id', 'label', 'against', 'way', 'limit', 'weighs']);
 // And (9d6e1b) a spell's hit and DC: from its caster's class, its own, or none (spellHit.js). And (2026-12-15) who a healing one heals
 // (healing.js).
-const ITEM_KEYS = new Set(['id', 'label', 'description', 'needs', 'cost', 'features', 'type', 'values', 'price', 'in_shops', 'spell_hit', 'spell_dc', 'heals', 'buy_back', 'takes', 'attacks', 'animation', 'critical']);
+const ITEM_KEYS = new Set(['id', 'label', 'description', 'needs', 'cost', 'features', 'type', 'values', 'price', 'in_shops', 'spell_hit', 'spell_dc', 'heals', 'temp', 'higher_every', 'targets', 'buy_back', 'takes', 'attacks', 'animation', 'critical']);
 /** How an install's cost counts against what it costs (7e4): adding to it up to its limit, or taking from it down to it. */
 const WAYS = ['adds', 'takes'];
 /** What an item's features need, other than a slot. */
@@ -166,6 +167,8 @@ const checkItems = (definition, problems, { id, text, keys, named, checkFeature,
     // A spell's hit and DC (9d6e1b): from its caster's class, with a modifier, or its own.
     checkSpellCasting(definition, item, where, problems, { formula, keys });
     checkHeals(definition, item, where, problems);
+    // Temporary health, PER LEVEL ABOVE every so many, and TARGETS (castHigher.js).
+    checkHigher(definition, item, where, problems, { keys });
     // Its price and whether the shops sell it (8a7a3a; decided 2026-11-21): one IN SHOPS needs a price, its own or its type's
     // PRICE column's; off, it is only given.
     if (item.price !== undefined && !isPrice(item.price)) problems.push({ where: `${where}, price`, message: `What it costs: 0 to ${MOST_PRICE}` });

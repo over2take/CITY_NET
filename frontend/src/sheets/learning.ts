@@ -15,6 +15,8 @@ export interface LearnWorked {
   offers: string[]; past: string[];
   /** CHANGE AT LEVEL UP (9d4b2): how many it taught may be traded at a level up; any where unsaid. */
   change?: 'any' | 'none' | number;
+  /** MAY SWAP (2026-12-29): how many its class may give up at a level up, over all it taught, in place of `change`. */
+  swaps?: { option: string; label: string; count: number };
   /** At LEVEL UP (9d4b2): the class it is a feature of, and whether it comes new with the level. */
   option?: string; fresh?: true;
   /** THE WHOLE LIST (9d4b3): every spell on its lists within its levels known (`learned`), nothing to pick; and ALWAYS PREPARED. */

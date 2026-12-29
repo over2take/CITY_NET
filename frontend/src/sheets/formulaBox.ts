@@ -189,11 +189,12 @@ export const COST_TOKENS = [{ token: '@old', label: 'THE RATING NOW' }, { token:
  * an amount, which reads the sheet as typed and levels), tables and the workings. A rest's amount
  * reads no tables. Empty groups left out.
  */
-export const insertGroups = (def: Definition, kind: FormulaKind, number = false, slot = false, cast = false): InsertGroup[] => [
+export const insertGroups = (def: Definition, kind: FormulaKind, number = false, slot = false, cast = false, spent = false): InsertGroup[] => [
   // An item's dice (2026-12-28), in a game whose classes say their MODIFIER.
   { title: 'WHO CASTS IT', items: (cast || kind === 'damage') && hasCastMod(def) ? [{ token: CAST_MOD_TOKEN, label: 'THEIR CLASS\'S MODIFIER' }] : [] },
   // A feature that spends a slot (2026-12-28): its level, as @slot.
   { title: 'THE SLOT SPENT', items: slot ? [{ token: '@slot', label: 'ITS LEVEL' }] : [] },
+  { title: 'WHAT THEY SPEND', items: spent ? [{ token: '@spent', label: 'HOW MANY THEY PICK' }] : [] },
   // A condition with a number's modifier (8d2a): its number, as @value.
   { title: 'ITS NUMBER', items: number ? [{ token: '@value', label: 'ITS NUMBER' }] : [] },
   { title: 'THIS ROLL', items: ROLL_KINDS.has(kind) ? ROLL_TOKENS : [] },

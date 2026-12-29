@@ -115,23 +115,23 @@ describe('a critical\'s damage', () => {
 
   it('its dice twice, what is added once', () => {
     const made = roll('twice', 0, dice([5, 8], [2, 8]));
-    expect([made.value, made.history]).toEqual([10, 'Wren rolled Sword CRITICAL DAMAGE (DICE TWICE) 1d8 + @str [(5, 2) + 3 = 10]']);
+    expect([made.value, made.history]).toEqual([10, 'Wren rolled Sword CRITICAL DAMAGE (DICE TWICE) 1d8 + 3 [(5, 2) + 3 = 10]']);
     const typed = roll('twice', 1, dice([5, 8], [2, 8], [1, 6], [2, 6], [3, 6], [4, 6]));
     expect(typed.parts.map((p) => p.value)).toEqual([9, 10]);
     expect(typed.history).toBe('Wren rolled Flame Blade CRITICAL DAMAGE (DICE TWICE) 1d8 + 2 SLASHING + 2d6 FIRE [(5, 2) + 2] + [(1, 2, 3, 4)] = 9 SLASHING + 10 FIRE DMG (19)');
   });
 
   it('doubled whole; the dice\'s highest added; or only said', () => {
-    expect(roll('total', 0, dice([5, 8])).history).toBe('Wren rolled Sword CRITICAL DAMAGE (DOUBLED) 1d8 + @str [(5 + 3) × 2 = 16]');
-    expect(roll('highest', 0, dice([5, 8])).history).toBe('Wren rolled Sword CRITICAL DAMAGE (HIGHEST ADDED) 1d8 + @str [5 + 8 + 3 = 16]');
-    expect(roll('say', 0, dice([5, 8])).history).toBe('Wren rolled Sword CRITICAL DAMAGE 1d8 + @str [5 + 3 = 8]');
+    expect(roll('total', 0, dice([5, 8])).history).toBe('Wren rolled Sword CRITICAL DAMAGE (DOUBLED) 1d8 + 3 [(5 + 3) × 2 = 16]');
+    expect(roll('highest', 0, dice([5, 8])).history).toBe('Wren rolled Sword CRITICAL DAMAGE (HIGHEST ADDED) 1d8 + 3 [5 + 8 + 3 = 16]');
+    expect(roll('say', 0, dice([5, 8])).history).toBe('Wren rolled Sword CRITICAL DAMAGE 1d8 + 3 [5 + 3 = 8]');
     expect(roll('total', 1, dice([5, 8], [1, 6], [2, 6])).parts.map((p) => p.value)).toEqual([14, 6]);
     expect(roll('highest', 1, dice([5, 8], [1, 6], [2, 6])).parts.map((p) => p.value)).toEqual([15, 15]);
   });
 
   it('none, as ever; and never a HIT', () => {
-    expect(roll(null, 0, dice([5, 8])).history).toBe('Wren rolled Sword DAMAGE 1d8 + @str [5 + 3 = 8]');
-    expect(roll('twice', 0, dice([5, 20]), 'hit')).toMatchObject({ value: 8, history: 'Wren rolled Sword HIT 1d20 + @str [5 + 3 = 8]' });
+    expect(roll(null, 0, dice([5, 8])).history).toBe('Wren rolled Sword DAMAGE 1d8 + 3 [5 + 3 = 8]');
+    expect(roll('twice', 0, dice([5, 20]), 'hit')).toMatchObject({ value: 8, history: 'Wren rolled Sword HIT 1d20 + 3 [5 + 3 = 8]' });
   });
 
   it('a plain number doubles, and only the dice that count add their highest', () => {

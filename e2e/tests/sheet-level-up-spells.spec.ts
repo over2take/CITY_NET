@@ -72,3 +72,32 @@ test('changing spells at LEVEL UP: the ticked list, the confirm FINISH waits for
   await expect(page.getByRole('button', { name: 'CAST Glass Ward' })).toHaveCount(0);
   await context.close();
 });
+
+test('a class that MAY SWAP one at a level up, over all it taught: one given up holds the rest', async ({ page, request }, info) => {
+  test.setTimeout(60_000);
+  const again = info.retry ? `_${info.retry + 1}` : '';
+  const player = { username: `e2e_spellswap${again}`, password: 'e2e-player-password' };
+  const gm = await gmToken(request);
+  const game = definition(`Spellswap${again}`);
+  Object.assign(game.choices[0].options[0], { swaps: 1, features: [{ id: 'grimoire', label: 'Grimoire', learns: { count: 1 } }, { id: 'rites', label: 'Rites', learns: { count: 1 } }] });
+  await runningSystem(request, gm, game);
+  await approvedPlayer(request, gm, player);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsPlayer(page, player);
+  await page.getByRole('button', { name: 'CHARACTER_CONTROLS', exact: true }).click();
+  await page.getByRole('button', { name: 'CHARACTER_SHEET', exact: true }).click();
+  await page.getByLabel('Wits', { exact: true }).fill('12');
+  await expect.poll(async () => (await asGm(request, gm, 'get', `/api/sheets/user/${player.username}`)).data?.wits, { timeout: 15_000 }).toBe(12);
+  await asGm(request, gm, 'put', `/api/sheets/user/${player.username}`, { fields: {
+    _choices: { classes: [{ option: 'mage', level: 2 }] }, _learned: { grimoire: ['bolt'], rites: ['ward'] },
+    inventory: JSON.stringify([line('Arc Bolt'), line('Glass Ward')]), _xp: 300,
+  } });
+  await page.getByRole('button', { name: 'LEVEL UP READY' }).click({ timeout: 15_000 });
+  await page.getByRole('tab', { name: 'SPELLS' }).click();
+  const card = (name: string) => page.getByRole('group', { name: `${name}: spells` });
+  await expect(card('Rites').getByText('0 OF 1 SWAPPED')).toBeVisible({ timeout: 15_000 });
+  await card('Grimoire').getByRole('checkbox', { name: 'Arc Bolt: known' }).click();
+  await card('Grimoire').getByRole('checkbox', { name: 'Blink Step: known' }).click();
+  await expect(card('Rites').getByText('1 OF 1 SWAPPED')).toBeVisible({ timeout: 15_000 });
+  await expect(card('Rites').getByRole('checkbox', { name: 'Glass Ward: known' })).toBeDisabled();
+});

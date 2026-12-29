@@ -36,8 +36,8 @@ const { effectiveSheet, fieldsOf } = require('./sheet');
 const { improvingStats } = require('./improveByUse');
 const { derivedOf } = require('./encumbrance');
 const { rankedOf, sampleSheetOf } = require('./ranks');
-const { SLOT, LIMITS: COST_LIMITS } = require('./featureCost');
-const { slotForRoll } = require('./givenRoll');
+const { SLOT, SPENT, LIMITS: COST_LIMITS } = require('./featureCost');
+const { slotForRoll, spentForRoll } = require('./givenRoll');
 
 /** What every level name reads for the sample character. */
 const SAMPLE_LEVEL = 3;
@@ -166,10 +166,12 @@ const previewDamage = (definition, text, sample, reach, own) => {
  * A roll's box (`kind` add or against) names its roll in `roll`; it says the stat it samples in
  * `rolling`.
  */
-const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false, slot = null, cast = false) => {
+const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false, slot = null, cast = false, spent = null) => {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, problem: 'Empty' };
   // A feature that spends a slot (featureCost.js): @slot its level, the sample's the least it takes.
   if (kind === 'refill' && slot !== null) return previewRefill(definition, text, { ...sample, [SLOT]: slot }, { names: new Set([...namesOf(definition).keys(), SLOT]) }, new Map([[SLOT, 'the slot\'s level']]));
+  // One that spends as many as they pick: @spent, the sample's the fewest.
+  if (kind === 'refill' && spent !== null) return previewRefill(definition, text, { ...sample, [SPENT]: spent }, { names: new Set([...namesOf(definition).keys(), SPENT]) }, new Map([[SPENT, 'how many they spend']]));
   // An item's dice (castMod.js): @cast_mod, the sample's the first class's that says one.
   if (kind === 'damage' || (kind === 'refill' && cast)) {
     const mods = castModsIn(definition);
@@ -194,8 +196,9 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   const costs = kind === 'cost';
   // A roll given by a feature that spends a slot (givenRoll.js): @slot, the sample's the least level one takes.
   const least = rolled && !namesOf(definition).has(SLOT) ? slotForRoll(definition, roll) : null;
+  const fewest = rolled && !namesOf(definition).has(SPENT) ? spentForRoll(definition, roll) : null;
   // A condition with a number's modifier (8d2a): @value its number, the sample's at NUMBER_SAMPLE.
-  const names = new Map([...namesOf(definition), ...(rolled ? ROLL_OWN : []), ...(least === null ? [] : [[SLOT, 'the slot\'s level']]), ...(costs ? COST_OWN : []), ...(number ? [['value', 'its number']] : [])]);
+  const names = new Map([...namesOf(definition), ...(rolled ? ROLL_OWN : []), ...(least === null ? [] : [[SLOT, 'the slot\'s level']]), ...(fewest === null ? [] : [[SPENT, 'how many they spend']]), ...(costs ? COST_OWN : []), ...(number ? [['value', 'its number']] : [])]);
   const fields = [...references(tree).fields];
   const unknown = fields.find((n) => !names.has(n));
   if (unknown) return unknownName(unknown, names.keys());
@@ -214,7 +217,7 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   // A roll's box reads the first stat it is ROLLED BY as @this, as the table would.
   const found = rolled && Array.isArray(definition.rolls) ? definition.rolls.find((r) => isPlainObject(r) && r.id === roll) : null;
   const stat = found ? fieldsRolledBy(definition, found)[0] : undefined;
-  const field = rolled ? fieldsFor(definition, sample, stat, least ?? undefined)
+  const field = rolled ? fieldsFor(definition, sample, stat, least ?? undefined, fewest ?? undefined)
     : costs ? (name) => (own(COST_SAMPLE, name) ? COST_SAMPLE[name] : num(sample[name]))
       : number ? (name) => (name === 'value' ? NUMBER_SAMPLE : num(sample[name])) : (name) => num(sample[name]);
   const value = evaluate(tree, {
@@ -231,7 +234,7 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   };
 };
 
-/** Up to MOST formulas, `{ text, kind, roll?, number?, slot?, cast? }` each, read against one sample: the box's request. */
+/** Up to MOST formulas, `{ text, kind, roll?, number?, slot?, cast?, spent? }` each, read against one sample: the box's request. */
 const previewFormulas = (definition, formulas) => {
   const sample = sampleOf(definition);
   return (Array.isArray(formulas) ? formulas : []).slice(0, MOST).map((f) => previewFormula(
@@ -239,6 +242,7 @@ const previewFormulas = (definition, formulas) => {
     isPlainObject(f) && typeof f.roll === 'string' ? f.roll : null, isPlainObject(f) && f.number === true,
     isPlainObject(f) && Number.isInteger(f.slot) && f.slot >= 1 && f.slot <= COST_LIMITS.slot ? f.slot : null,
     isPlainObject(f) && f.cast === true,
+    isPlainObject(f) && Number.isInteger(f.spent) && f.spent >= 1 && f.spent <= COST_LIMITS.count ? f.spent : null,
   ));
 };
 

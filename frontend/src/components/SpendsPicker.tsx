@@ -1,9 +1,10 @@
 import React from 'react';
-import type { Definition } from '../sheets/systemsApi';
+import type { Definition, systemsApi } from '../sheets/systemsApi';
 import { featuresWithUses, givesSlots, type Feature, type Spends } from '../sheets/choices';
 import { levelWord } from '../sheets/casting';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
+import { useFormulaBox } from '../hooks/useFormulaBox';
 
 const small: React.CSSProperties = { fontSize: 10, letterSpacing: 2, opacity: 0.75 };
 const row: React.CSSProperties = { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' };
@@ -18,12 +19,14 @@ const LEVELS = Array.from({ length: 10 }, (_, i) => i + 1);
 
 /**
  * SPENDS, under a feature's USES (2026-12-28; approved mockup docs/mockups/features-and-dice.html, part 2): its own, as always, another
- * feature's, so many of them, or a casting pool's slot of a level or higher.
+ * feature's, so many of them or as many as they pick (2026-12-29; approved mockup docs/mockups/spells-attacks-rerolls.html, part 7), or a casting pool's slot of a level or higher.
  */
-export function SpendsPicker({ definition, feature, input, onChange }: { definition: Definition; feature: Feature; input: React.CSSProperties; onChange: (spends: Spends | null) => void }) {
+export function SpendsPicker({ definition, api, feature, input, onChange }: { definition: Definition; api?: Pick<ReturnType<typeof systemsApi>, 'previewFormulas'>; feature: Feature; input: React.CSSProperties; onChange: (spends: Spends | null) => void }) {
   const others = featuresWithUses(definition, feature.id);
   const slots = givesSlots(definition);
   const s = feature.spends;
+  const upto = useFormulaBox({ definition, api, kind: 'uses', value: s && 'feature' in s ? s.upto ?? '' : '', onChange: (text) => { if (s && 'feature' in s) onChange({ ...s, upto: text }); },
+    label: 'The most it spends', placeholder: '@level', inputStyle: input });
   const now = !s ? 'own' : 'slot' in s ? 'slot' : 'other';
   const ways: [string, string, boolean, () => void][] = [
     ['own', 'ITS OWN USES', true, () => onChange(null)],
@@ -47,10 +50,17 @@ export function SpendsPicker({ definition, feature, input, onChange }: { definit
             {others.map((o) => <option key={o.id} value={o.id}>{o.label.toUpperCase()} ({o.of.toUpperCase()})</option>)}
           </select>
           <span style={small}>HOW MANY</span>
+          <span role="group" aria-label="Set, or they pick" style={{ display: 'inline-flex' }}>
+            <button type="button" aria-pressed={s.upto === undefined} style={choice(s.upto === undefined, false)} onClick={() => { const { upto, ...set } = s; void upto; onChange(set); }}>SET</button>
+            <button type="button" aria-pressed={s.upto !== undefined} style={choice(s.upto !== undefined, false)} onClick={() => { if (s.upto === undefined) onChange({ ...s, upto: '@level' }); }}>THEY PICK</button>
+          </span>
+          {s.upto !== undefined && <span style={small}>FROM</span>}
           <input type="number" min={1} max={MOST} aria-label="How many it spends" value={s.count ?? 1} style={{ ...input, width: 60 }}
-            onChange={(e) => { const n = Math.min(MOST, Math.max(1, Math.trunc(Number(e.target.value)) || 1)); onChange(n === 1 ? { feature: s.feature } : { feature: s.feature, count: n }); }} />
+            onChange={(e) => { const n = Math.min(MOST, Math.max(1, Math.trunc(Number(e.target.value)) || 1)); const { count, ...rest } = s; void count; onChange(n === 1 ? rest : { ...rest, count: n }); }} />
+          {s.upto !== undefined && <><span style={small}>TO</span><span style={{ width: 150 }}>{upto.field}</span></>}
         </span>
       )}
+      {s && 'feature' in s && s.upto !== undefined && <>{upto.help}<span style={why}>They say how many when they press it, never past what is left. Its HEALING and the rolls it gives read @spent, how many.</span></>}
       {s && 'slot' in s && (
         <span style={row}>
           <span style={small}>OF</span>

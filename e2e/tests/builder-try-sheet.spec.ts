@@ -162,7 +162,7 @@ test('TRY IT plays the players\' sheet on the draft: a ROLL, a class and its lev
   await pistol.getByRole('button', { name: 'FIRE Pistol AMMO' }).click();
   await expect(pistol.getByRole('note', { name: 'Pistol AMMO: 5 / 6' })).toBeVisible();
   await pistol.getByRole('button', { name: /^Roll .*DAMAGE/ }).click();
-  await expect((await trayLines(page)).last()).toContainText(/Sample character: rolled Pistol DAMAGE 1d6\+1 \[\d \+ 1 = \d+\]/, { timeout: TRAY_WAIT });
+  await expect((await trayLines(page)).last()).toContainText(/Sample character: rolled Pistol DAMAGE 1d6 \+ 1 \[\d \+ 1 = \d+\]/, { timeout: TRAY_WAIT });
   await expect(await trayLines(page)).toHaveCount(2, { timeout: TRAY_WAIT });
   await sheet.getByRole('button', { name: 'GEAR', exact: true }).click();
   await expect(sheet.getByTestId('gear-line-1')).toBeVisible();

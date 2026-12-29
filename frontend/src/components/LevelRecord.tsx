@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import type { SheetTemplate } from '../sheets/types';
 import { baseLevels, levelRecord, levelTools, recordHead, type RecordIncrease, type RecordLevel } from '../sheets/levelRecord';
-import { canRaise, pointsLeft, raisedTo, withRaised, type Unlocked } from '../sheets/levelUpFlow';
-import type { LevelUpIncreases } from '../sheets/xpMeter';
+import { IncreaseSpend } from './IncreaseSpend';
 
 // WHAT EACH LEVEL GAINED (7d7b2; approved mockup docs/mockups/level-record.html, 2026-11-09): on CHARACTER, under
 // the class picks, folded shut to start. Each level's health and how it was kept, and each INCREASE unlocked. The
@@ -32,7 +31,6 @@ const line: React.CSSProperties = { display: 'flex', gap: '6px', flexWrap: 'wrap
 // The GM's tools: a line of their own under what the level says.
 const tools: React.CSSProperties = { ...line, gridColumn: 2, paddingLeft: '7px', borderLeft: '2px solid var(--dark-green)' };
 const field: React.CSSProperties = { background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--dark-green)', fontFamily: 'inherit', fontSize: '0.65rem', padding: '1px 4px', width: 46 };
-const statBox: React.CSSProperties = { border: '1px solid var(--dark-green)', padding: '3px 6px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', minWidth: 60 };
 
 function Level({ l, gm, ask }: { l: RecordLevel; gm: boolean; ask?: (action: Record<string, unknown>) => void }) {
   const [to, setTo] = useState('');
@@ -81,10 +79,6 @@ function Level({ l, gm, ask }: { l: RecordLevel; gm: boolean; ask?: (action: Rec
 }
 
 function Increase({ inc, gm, data, ask }: { inc: RecordIncrease; gm: boolean; data: Record<string, unknown>; ask?: (action: Record<string, unknown>) => void }) {
-  const [spreads, setSpreads] = useState<LevelUpIncreases>({});
-  const u: Unlocked = { id: inc.feature, label: inc.label, from: inc.from, increase: inc.increase };
-  const spread = spreads[inc.feature] ?? {};
-  const left = pointsLeft(data, u, spread);
   return (
     <div role="group" aria-label={inc.label} style={row}>
       <span />
@@ -101,27 +95,7 @@ function Increase({ inc, gm, data, ask }: { inc: RecordIncrease; gm: boolean; da
         </span>
       )}
       {ask && inc.kept === 'open' && (
-        <span style={{ ...line, gridColumn: 2 }}>
-          {inc.increase.stats.map((s) => {
-            const on = spread[s.id] ?? 0;
-            return (
-              <span key={s.id} style={statBox}>
-                <span style={{ fontSize: '0.55rem', letterSpacing: '1px', opacity: 0.8 }}>{s.label.toUpperCase()}</span>
-                <b aria-label={`${s.label} with the points`} style={{ fontSize: '0.8rem', color: on ? 'var(--cyan)' : 'var(--green)' }}>{raisedTo(data, s, on)}</b>
-                <span style={{ display: 'flex', gap: '3px' }}>
-                  <button type="button" style={btn} aria-label={`Less ${s.label}`} disabled={!on} onClick={() => setSpreads(withRaised(spreads, inc.feature, s.id, -1))}>−</button>
-                  <button type="button" style={btn} aria-label={`More ${s.label}`} disabled={!canRaise(data, u, spread, s.id)} onClick={() => setSpreads(withRaised(spreads, inc.feature, s.id, 1))}>+</button>
-                </span>
-              </span>
-            );
-          })}
-          <span style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-            <span style={{ ...small, color: left ? 'var(--cyan)' : 'var(--green)', opacity: 1 }}>
-              {left} {left === 1 ? 'POINT' : 'POINTS'} LEFT{inc.increase.points > 1 ? ` · AT MOST ${inc.increase.most} ON ONE` : ''}{inc.increase.cap !== undefined ? ` · STOPS AT ${inc.increase.cap}` : ''}
-            </span>
-            <span><button type="button" style={btn} disabled={left !== 0} onClick={() => ask({ kind: 'spendIncrease', feature: inc.feature, spread })}>SPEND</button></span>
-          </span>
-        </span>
+        <span style={{ gridColumn: 2, minWidth: 0 }}><IncreaseSpend feature={inc.feature} label={inc.label} from={inc.from} increase={inc.increase} data={data} ask={ask} /></span>
       )}
     </div>
   );

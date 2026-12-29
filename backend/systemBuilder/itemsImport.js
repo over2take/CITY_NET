@@ -8,7 +8,7 @@
 //   Pistol, 2d6 + @grace_mod, 30 m, 6, 2, 200, LIGHT, worn, , "A snub revolver."
 //
 //   [features]
-//   item, feature, words, uses, refill, back
+//   item, feature, words, uses, refill, back, also, also back
 //   Boots of Quiet, Quiet Step, "Move without a sound.", 1, Long rest
 //
 // A section is a type by its id or its name; a column is one of its columns by name or id. COST is read only where the
@@ -28,7 +28,8 @@
 // A spell (9d6e1b; approved mockup class-spell-hit) also reads ROLLS TO HIT (class, own or no), HIT MODIFIER, DC (class or
 // own), DC MODIFIER and OWN DC; - clears one, and a spell said nothing is as it was before.
 //
-// An item of a type with a HEALING column (2026-12-15) also reads HEALS: one, each or split; - and unsaid, one.
+// An item of a type with a HEALING column (2026-12-15) also reads HEALS: one, each or split; - and unsaid, one. And (2026-12-29, castHigher.js)
+// `temporary` (yes or no), `every` where it has PER LEVEL ABOVE, and `targets` and `targets more` on a spell.
 //
 // In a game with KINDS OF ACTION (actionKinds.js), each item and feature also reads TAKES: a kind by its name; NONE, whatever the item's
 // type takes; - for its type's.
@@ -46,14 +47,15 @@ const { HOWS, canHeal } = require('./healing');
 const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
 const { attacksHeads, playsFrom, writePlays } = require('./attackWays');
 const { CRITICAL, criticalHeads, writeCritical } = require('./criticals');
-const { backFrom, usesMade } = require('./usesBack');
+const { higherHeads, higherFrom, writeHigher } = require('./castHigher');
+const { backFrom, alsoFrom, alsoParts, usesMade } = require('./usesBack');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
 const { tablesOf } = require('./derived');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
-const FEATURE_COLUMNS = ['item', 'feature', 'words', 'uses', 'refill', 'back'];
+const FEATURE_COLUMNS = ['item', 'feature', 'words', 'uses', 'refill', 'back', 'also', 'also back'];
 
 /** Whether a type has a column called price, by name or id: then it holds the price, and no own PRICE is read (8a7a3b2). */
 const pricedByColumn = (type) => type.columns.some((c) => same(c.id, 'price') || same(c.label || '', 'price'));
@@ -74,7 +76,7 @@ const spellColumnsOf = (type) => (CASTS.includes(type.cast) ? SPELL_HEADS : []);
 const HEALS = 'heals';
 const healHeads = (type) => (type.columns.some((c) => c.kind === 'heal') && !type.columns.some((c) => same(c.label || c.id, HEALS)) ? [HEALS] : []);
 const takesColumnsOf = (definition, type) => takesHeads(definition, type.columns.map((c) => c.label || c.id));
-const itemColumnsOf = (definition, type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), ...takesColumnsOf(definition, type), ...attacksHeads(type), ...criticalHeads(definition, type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
+const itemColumnsOf = (definition, type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), ...higherHeads(definition, type), ...takesColumnsOf(definition, type), ...attacksHeads(type), ...criticalHeads(definition, type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
 
 /** A spell's hit and DC as a file says them (9d6e1b): "class +8", "own", "no"; "class", "own"; blank for unsaid. */
 const sign = (n) => (n >= 0 ? `+${n}` : String(n));
@@ -356,6 +358,9 @@ const readItemsFile = (definition, input) => {
       const healsText = healHeads(type).length ? (row.get(HEALS) || '').toLowerCase() : '';
       if (healsText && !clearing(healsText) && !HOWS.includes(healsText)) { skip(row.line, `${name}: heals is one, each or split, not ${healsText}`); continue; }
       const heals = !healsText ? undefined : clearing(healsText) ? null : healsText;
+      // Temporary health, every so many levels, and targets (castHigher.js).
+      const higher = higherFrom(definition, type, row, clearing, matches[0]);
+      if (higher.problem) { skip(row.line, `${name}: ${higher.problem}`); continue; }
       // What using it TAKES.
       const taking = takesFrom(definition, takesColumnsOf(definition, type).length ? row.get(TAKES) : '', matches[0] && matches[0].takes, { none: true });
       if (taking.problem) { skip(row.line, `${name}: ${taking.problem}`); continue; }
@@ -387,6 +392,7 @@ const readItemsFile = (definition, input) => {
         if (spell && spell.hit) item.spell_hit = spell.hit;
         if (spell && spell.dc) item.spell_dc = spell.dc;
         if (heals && heals !== 'one') item.heals = heals;
+        writeHigher(definition, item, higher);
         writeTakes(definition, item, taking.takes);
         writePlays(item, attacking);
         writeCritical(item, critical);
@@ -461,6 +467,7 @@ const readItemsFile = (definition, input) => {
         parts.push({ part: HEALS, from: healed, to: healsTo });
         if (healsTo === 'one') delete item.heals; else item.heals = healsTo;
       }
+      parts.push(...writeHigher(definition, item, higher));
       const took = writeTakes(definition, item, taking.takes);
       if (took) parts.push(took);
       parts.push(...writePlays(item, attacking));
@@ -484,6 +491,7 @@ const readItemsFile = (definition, input) => {
     const uses = row.get('uses');
     const refill = row.get('refill');
     const backCell = row.get('back');
+    const alsoOf = (had, refillTo) => alsoFrom(row.get('also'), row.get('also back'), had, refillTo, { clear: CLEAR, names: backNames, rests });
     if (!itemName || !name || clearing(name)) { skip(row.line, 'Needs an item and a feature'); continue; }
     const items = part.list.filter((i) => same(i.label ?? '', itemName));
     if (!items.length) { skip(row.line, `${itemName}: no item of that name here or in the file`); continue; }
@@ -510,9 +518,11 @@ const readItemsFile = (definition, input) => {
       if (rest && !count) { skip(row.line, `${name}: a refill needs uses`); continue; }
       const gives = backFrom(backCell, null, rest, { clear: CLEAR, names: backNames });
       if (gives.problem) { skip(row.line, `${name}: ${gives.problem}`); continue; }
+      const other = alsoOf(null, rest);
+      if (other.problem) { skip(row.line, `${name}: ${other.problem}`); continue; }
       const made = { id: idFrom(name, taken), label: name };
       if (words && !clearing(words)) made.text = words;
-      if (count) made.uses = usesMade(count, rest, gives.back);
+      if (count) made.uses = usesMade(count, rest, gives.back, other.also);
       writeTakes(definition, made, taking.takes);
       item.features.push(made);
       added.features.push({ line: row.line, item: item.label, feature: name });
@@ -532,10 +542,14 @@ const readItemsFile = (definition, input) => {
     const hadBack = had && typeof had.back === 'string' ? had.back : '';
     const gives = backFrom(backCell, hadBack || null, refillTo, { clear: CLEAR, names: backNames });
     if (gives.problem) { skip(row.line, `${name}: ${gives.problem}`); continue; }
+    const hadAlso = had && isPlainObject(had.also) ? had.also : null;
+    const other = alsoOf(hadAlso, refillTo);
+    if (other.problem) { skip(row.line, `${name}: ${other.problem}`); continue; }
     if (uses && (had ? String(had.count) : '') !== (count ?? '')) parts.push({ part: 'uses', from: had ? String(had.count) : '', to: count ?? '' });
     if (refill && (had && typeof had.refill === 'string' ? had.refill : '') !== (count ? refillTo ?? '' : '')) parts.push({ part: 'refill', from: had && typeof had.refill === 'string' ? had.refill : '', to: count ? refillTo ?? '' : '' });
     if (hadBack !== (gives.back ?? '')) parts.push({ part: 'back', from: hadBack, to: gives.back ?? '' });
-    if (count) feature.uses = usesMade(count, refillTo, gives.back);
+    parts.push(...alsoParts(hadAlso, count ? other.also : null));
+    if (count) feature.uses = usesMade(count, refillTo, gives.back, other.also);
     else delete feature.uses;
     const took = writeTakes(definition, feature, taking.takes);
     if (took) parts.push(took);

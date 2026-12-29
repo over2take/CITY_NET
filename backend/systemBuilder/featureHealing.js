@@ -5,7 +5,7 @@
 //   healing: { dice: '1d10 + @fighter_level' }      // one use spent, the dice rolled
 //   healing: { points: true, how: 'split' }         // any number of its uses, that much healing
 //
-// One that SPENDS another's uses, or a slot, pays that instead (featureCost.js), and its dice may read @slot.
+// One that SPENDS another's uses, or a slot, pays that instead (featureCost.js), and its dice may read @slot, or @spent where they pick how many.
 //
 //   healing: { dice: '1d10 + 5', temp: true, how: 'self' }   // temporary health (2026-12-28), and the one who used it, at once
 //
@@ -13,13 +13,13 @@
 
 const { usesOf, healingFeaturesOf, effectiveData, namesOf, USES_KEY } = require('./choices');
 const { putsOnShown } = require('./putsOn');
-const { SLOT, payFor, spendsOf } = require('./featureCost');
+const { SLOT, SPENT, payFor, spendsOf } = require('./featureCost');
 const { rollAmount } = require('./tierRolls');
 const { HOWS, howOf } = require('./healing');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-/** The names its dice may read: the sheet's, and @slot where it spends one. */
-const namesFor = (definition, slot = false) => ({ known: (n) => namesOf(definition).has(n) || (slot && n === SLOT), refused: (n) => `@${n} isn't one of this system's names` });
+/** The names its dice may read: the sheet's, and @slot where it spends one, or @spent where they pick how many. */
+const namesFor = (definition, paid = {}) => ({ known: (n) => namesOf(definition).has(n) || Object.prototype.hasOwnProperty.call(paid, n), refused: (n) => `@${n} isn't one of this system's names` });
 const nameOf = (f) => (typeof f.label === 'string' && f.label.trim() ? f.label.trim() : f.id);
 
 /**
@@ -42,9 +42,12 @@ const featureHeal = (definition, data, action, rng) => {
   let made;
   if (points) made = { value: action.points, dice: [], add: action.points, text: String(action.points) };
   else {
-    const rolled = rollAmount(feature.healing.dice, { ...effectiveData(definition, sheet), ...(paid.slot ? { [SLOT]: paid.slot } : {}) }, namesFor(definition, !!paid.slot), rng);
+    const own = { ...(paid.slot ? { [SLOT]: paid.slot } : {}), ...(paid.spent ? { [SPENT]: paid.spent } : {}) };
+    const values = { ...effectiveData(definition, sheet), ...own };
+    const names = namesFor(definition, own);
+    const rolled = rollAmount(feature.healing.dice, values, names, rng);
     if ('error' in rolled || 'blank' in rolled) return fail(rolled.error || 'Nothing to roll');
-    made = { value: rolled.value, dice: rolled.dice, add: rolled.value - rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0), text: feature.healing.dice.trim() };
+    made = { value: rolled.value, dice: rolled.dice, add: rolled.value - rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0), text: require('./gearRolls').shortOf(feature.healing.dice, values, names) };
   }
   const spent = points ? { ...sheet, [USES_KEY]: { ...(isPlainObject(sheet[USES_KEY]) ? sheet[USES_KEY] : {}), [feature.id]: uses.spent + action.points } } : paid.data;
   return { ok: true, data: spent, healed: { ok: true, kind: 'heal', line: name, heals: howOf(feature.healing), points, ...(feature.healing.temp === true ? { temp: true } : {}), ...putsOnShown(definition, feature), ...(spendsOf(feature) ? { paid: paid.paid } : {}), ...made } };
@@ -64,7 +67,7 @@ const keptToSend = (made, health) => {
   return heal || puts ? { ...(heal || { what: String(made.line || made.name), total: 0, how: 'each' }), ...puts } : null;
 };
 
-/** Its line in the log: "Kes rolled Second Wind HEALING 1d10 + @fighter_level [7 + 5 = 12]", "Kes used 12 of Lay on Hands: 12 HEALING". */
+/** Its line in the log: "Kes rolled Second Wind HEALING 1d10 + 5 [7 + 5 = 12]", "Kes used 12 of Lay on Hands: 12 HEALING". */
 const healLine = (who, made) => {
   const kind = made.temp ? 'TEMPORARY HEALTH' : 'HEALING';
   const on = made.on ? ` · ${made.on}` : '';

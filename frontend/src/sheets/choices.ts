@@ -13,7 +13,8 @@
 
 import type { Resistance } from './resistances';
 import type { CastingPool } from './castingPools';
-import type { LearnsSpells } from './learnsSpells';
+import { LEARN_LIMITS, withPaid, type LearnsSpells } from './learnsSpells';
+import { leftOutNames, trainsWords } from './increaseTrains';
 import type { Definition } from './systemsApi';
 import type { Takes } from './actionKinds';
 import { idFor } from './setup';
@@ -41,6 +42,8 @@ export interface ChoiceOption {
   id: string; label: string; description?: string; requires?: string; die?: number; roll?: string; gives?: OptionGives; features?: unknown[];
   /** A class's levels for each improvement ON EACH CLASS (8L2a). */
   improvements?: Record<string, LevelsAt>;
+  /** MAY SWAP n spells AT EACH LEVEL UP, from all it taught (2026-12-29, backend learning.js). */
+  swaps?: number;
 }
 /** How a list is picked (backend choices.js PICKED); on its own when it says nothing. */
 export type Picked = 'own' | 'features' | 'both' | 'everyone';
@@ -51,13 +54,13 @@ export interface ChoiceList { id: string; one: string; many: string; picks?: num
 /** A change to a list: `table: null` takes its table away, and its options' rolls with it. */
 export type ListPatch = Partial<Pick<ChoiceList, 'one' | 'many' | 'picks' | 'at_start' | 'levelled' | 'again' | 'picked' | 'players' | 'spell_lists'>> & { table?: string | null };
 /** A change to an option: `die: null` takes its die away; an empty roll takes its roll away. */
-export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | 'requires' | 'roll' | 'gives'>> & { die?: number | null };
+export type OptionPatch = Partial<Pick<ChoiceOption, 'label' | 'description' | 'requires' | 'roll' | 'gives'>> & { die?: number | null; swaps?: number | null };
 /**
  * A feature's modifier: what it changes, by how much; 7e1: AT LEAST that much (`how: 'least'`) instead of adding, or an ADD
  * that STOPS AT `cap` ("+2 Con, no higher than 20").
  */
 export interface Modifier { target: string; amount: string; how?: 'least'; cap?: number }
-export interface Uses { count: string; refill?: string; /** GIVES BACK SOME (backend usesBack.js): how many that rest gives back, dice too; all of them when it doesn't say. */ back?: string }
+export interface Uses { count: string; refill?: string; /** GIVES BACK SOME (backend usesBack.js): how many that rest gives back, dice too; all of them when it doesn't say. */ back?: string; /** ALSO AT (2026-12-29): another rest that gives them back, all or some. */ also?: { rest: string; back?: string } }
 /** A lowest number on a roll (2026-12-28; backend rollFloor.js), always on: each die, or the total, counts as at least so much, `if` it says when. */
 export interface RollFloor { roll: string; least: string; of?: 'total'; if?: string }
 /** One of CHANGES A ROLL: a change the roll has, for its player to pick, or a lowest number. */
@@ -66,7 +69,7 @@ export const isFloor = (c: RollChange): c is RollFloor => 'least' in c;
 /** The most characters of a lowest number's boxes (backend rollFloor.js MOST_TEXT). */
 export const LEAST_TEXT = 200;
 /** What using a feature spends where that isn't its own uses: another feature's, so many (1 when it doesn't say), or a slot of this level or higher. */
-export type Spends = { feature: string; count?: number } | { slot: number };
+export type Spends = { feature: string; count?: number; /** THEY PICK (2026-12-29): as many as they say, up to this, a formula. */ upto?: string } | { slot: number };
 /** What a feature heals with (2026-12-15; backend featureHealing.js): dice, or its uses one for one; and who. */
 export interface Healing { dice?: string; points?: true; how?: 'each' | 'split' | 'self'; /** As temporary health (2026-12-28). */ temp?: true }
 /** A condition a feature puts on (2026-12-28; backend putsOn.js): on themselves, or on who they pick. */
@@ -75,7 +78,10 @@ export interface PutsOn { condition: string; who?: 'picked' }
  * An INCREASE (7d6a; backend choices.js): points the player spreads on stats, at most `most` on one
  * (all the points when absent), from one group of stats (all when absent), none past `cap` (no cap).
  */
-export interface Increase { points: number; most?: number; stats?: string; cap?: number; /** OR A FEAT INSTEAD (7d6c): a list picked through features. */ instead?: string }
+export interface Increase { points: number; most?: number; stats?: string; cap?: number;
+  /** BUT NOT, the stats it leaves out, and ALSO TRAINS, what is tied to the stat raised held at a rank (2026-12-29; sheets/increaseTrains.ts). */
+  not?: string[]; trains?: { group: string; step: number };
+  /** OR A FEAT INSTEAD (7d6c): a list picked through features. */ instead?: string }
 export interface Feature { id: string; label: string; text?: string; at?: number; modifiers?: Modifier[]; uses?: Uses; rolls?: string[]; /** Rolling one spends nothing (2026-12-28, backend givenRoll.js). */ roll_free?: true; changes?: RollChange[]; choice?: string; choice_count?: number; /** ONLY these of the list it opens (2026-12-28); every one when it says nothing. */ only?: string[]; /** ONLY FOR THEIR FIRST CLASS (2026-12-28). */ first?: true; increase?: Increase; /** 8b3b: RESIST, IMMUNE or VULNERABLE to a type or ALL (sheets/resistances.ts). */ resistances?: Resistance[];
   /** 9d2a: a CASTING POOL, what a class's magic is cast from (sheets/castingPools.ts). */ pool?: CastingPool;
   /** 9d4c: LEARNS SPELLS, how it teaches spells (sheets/learnsSpells.ts). */ learns?: LearnsSpells;
@@ -292,8 +298,9 @@ export const withOption = (def: Definition, listId: string, optionId: string, pa
   ...c,
   options: c.options.map((o) => {
     if (o.id !== optionId) return o;
-    const { die, ...rest } = patch;
+    const { die, swaps, ...rest } = patch;
     const next: ChoiceOption = { ...o, ...rest };
+    if (swaps === null) delete next.swaps; else if (swaps !== undefined) next.swaps = Math.max(1, Math.min(LEARN_LIMITS.count, Math.trunc(swaps) || 1));
     if (typeof next.description === 'string' && !next.description.trim()) delete next.description;
     if (typeof next.requires === 'string' && !next.requires.trim()) delete next.requires;
     // What it gives: nothing stored once it says nothing.
@@ -409,6 +416,8 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     for (const k of ['modifiers', 'rolls', 'changes', 'resistances'] as const) if (!next[k]?.length) delete next[k];
     if (!next.pool) delete next.pool;
     if (!next.learns) delete next.learns;
+    // Its spells were cast with its own uses, and it has none now: a slot.
+    else if (next.learns.paid === 'uses' && !next.uses) next.learns = withPaid(next.learns, undefined);
     if (next.takes === undefined) delete next.takes;
     if (!next.healing) delete next.healing;
     // Its uses were the healing, and it has none now: dice again, to write.
@@ -417,7 +426,13 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     if (!next.roll_free || !next.rolls?.length || !(next.uses || next.spends)) delete next.roll_free;
     if (!next.uses) delete next.uses;
     else if (!next.uses.refill) next.uses = { count: next.uses.count };
-    else if (next.uses.back === undefined) { next.uses = { ...next.uses }; delete next.uses.back; }
+    else {
+      next.uses = { ...next.uses };
+      if (next.uses.back === undefined) delete next.uses.back;
+      // Another rest than the one that refills them, or none.
+      if (!next.uses.also || next.uses.also.rest === next.uses.refill) delete next.uses.also;
+      else if (next.uses.also.back === undefined) next.uses.also = { rest: next.uses.also.rest };
+    }
     // ONLY names options of the list it opens: gone with it, or for another; none named is all of it.
     if (!next.choice || next.choice !== f.choice || !next.only?.length) delete next.only;
     if (!next.first) delete next.first;
@@ -439,6 +454,8 @@ const increaseKept = (inc: Increase): Increase => {
     points,
     ...(most < points ? { most } : {}),
     ...(typeof inc.stats === 'string' && inc.stats ? { stats: inc.stats } : {}),
+    ...(inc.not?.length ? { not: inc.not } : {}),
+    ...(inc.trains ? { trains: inc.trains } : {}),
     ...(Number.isFinite(inc.cap) ? { cap: whole(inc.cap, -LIMITS.cap, LIMITS.cap, 0) } : {}),
     ...(typeof inc.instead === 'string' && inc.instead ? { instead: inc.instead } : {}),
   };
@@ -460,8 +477,9 @@ export const increaseWords = (def: Definition, inc: Increase): string => {
   return [
     `${inc.points} ${inc.points === 1 ? 'POINT' : 'POINTS'}`,
     ...(inc.points > 1 ? [most < inc.points ? `AT MOST ${most} ON ONE` : 'ALL ON ONE IF THEY LIKE'] : []),
-    group ? `FROM ${group.label}` : 'ANY STAT',
+    `${group ? `FROM ${group.label}` : 'ANY STAT'}${inc.not?.length ? ` BUT ${leftOutNames(def, inc).map((s) => s.label.toUpperCase()).join(', ')}` : ''}`,
     inc.cap === undefined ? 'NO LIMIT' : `STOPS AT ${inc.cap}`,
+    ...(inc.trains ? [trainsWords(def, inc)] : []),
     ...(inc.instead ? [`OR A ${(other?.one || inc.instead).toUpperCase()} INSTEAD`] : []),
   ].join(' · ');
 };

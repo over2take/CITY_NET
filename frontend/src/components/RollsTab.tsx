@@ -7,7 +7,7 @@ import {
   withRollExplode, withRollList, withRollCancel, withRollGlitch, withRollZero, withRollChange, costables,
   type Roll, type Sides, type ChangePatch,
 } from '../sheets/rolls';
-import { slotOfRoll } from '../sheets/featureRolls';
+import { slotOfRoll, spentOfRoll } from '../sheets/featureRolls';
 import { small, why, btn, field } from './statsRulesStyles';
 import { dieList, symbolList } from '../sheets/dice';
 import { FaceShown } from './DiceLook';
@@ -181,12 +181,14 @@ function CompareStep({ definition, edit, roll, api }: { definition: Definition; 
   const bands = roll.bands ?? [];
   // Given by a feature that spends a slot (2026-12-28): both read @slot.
   const slot = slotOfRoll(definition, roll.id);
+  // And one that spends as many as they pick (2026-12-29): @spent.
+  const spent = spentOfRoll(definition, roll.id);
   const add = useFormulaBox({
-    definition, api, slot, kind: 'add', roll: roll.id, value: roll.add ?? '', onChange: (text) => edit(withRollAdd(definition, roll.id, text)),
+    definition, api, slot, spent, kind: 'add', roll: roll.id, value: roll.add ?? '', onChange: (text) => edit(withRollAdd(definition, roll.id, text)),
     label: 'Add', placeholder: 'NOTHING · @this + @tie_mod', inputStyle: field,
   });
   const against = useFormulaBox({
-    definition, api, slot, kind: 'against', roll: roll.id, value: roll.against ?? '', onChange: (text) => edit(withRollAgainst(definition, roll.id, text)),
+    definition, api, slot, spent, kind: 'against', roll: roll.id, value: roll.against ?? '', onChange: (text) => edit(withRollAgainst(definition, roll.id, text)),
     label: 'Against', placeholder: 'NOTHING · @this, 13', inputStyle: field,
   });
   return (

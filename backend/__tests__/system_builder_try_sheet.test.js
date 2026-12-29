@@ -343,7 +343,7 @@ describe('ROLL and the gear\'s dice (8t1b), as the table rolls them', () => {
     expect(done.ok).toBe(true);
     expect(done.rolls[0]).toMatchObject({
       userName: 'Kes', account: 'try-it', color: TRY_COLOR, results: [4], diceSides: [6], modifiers: [1], total: 5,
-      historyString: 'Kes rolled Pistol DAMAGE 1d6+1 [4 + 1 = 5]',
+      historyString: 'Kes rolled Pistol DAMAGE 1d6 + 1 [4 + 1 = 5]',
     });
     expect(done.rolls[0].throw).toBeTruthy();
     expect(done.sheet.inventory).toBe(KES.inventory);

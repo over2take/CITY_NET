@@ -28,6 +28,8 @@ const { poolsOf } = require('./choices');
 const { itemsOf, spellOf, heldItem, heldLine, itemsHeld, alwaysReady, stateOf, carriedNames, carriedIn, usingMaterials } = require('./items');
 const { typeNamed, valueProblem, isSave, typesOf, linesOf, lineColumns, lineIsItem } = require('./itemTypes');
 const { spellSaysOf, saveSays } = require('./gearRolls');
+const { everyOf, targetsOf, targetsSaid } = require('./castHigher');
+const { freeWaysOf, spentFree } = require('./castFree');
 const { qtyOf, carried, written } = require('./gearCounts');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -52,7 +54,7 @@ const spellDetails = (definition, item) => {
   const higher = type.columns.find((c) => c.kind === 'per_level' && fits(c));
   const save = type.columns.find((c) => isSave(c) && fits(c) && values[c.id].trim());
   return {
-    perLevel: higher ? values[higher.id].trim() : null,
+    perLevel: higher ? values[higher.id].trim() : null, ...(everyOf(item) > 1 ? { every: item.higher_every } : {}),
     marks: type.columns.filter((c) => c.kind === 'mark' && fits(c)).map((c) => String(c.label || c.id).trim().toUpperCase()),
     save: save ? values[save.id].trim() : null,
   };
@@ -115,10 +117,16 @@ const materialNotes = (materials) => (materials || []).map((m) => (m.has < m.cou
     : m.used ? `USES ${m.count} ${m.label.toUpperCase()} (HAS ${m.has})` : null)).filter(Boolean);
 
 /** How a cast higher is said: its extra dice added by the roll after (9d6a2), else by hand, as before. */
-const higherWords = (by, perLevel) => (by <= 0 ? '' : perLevel ? ` (${by} level${by === 1 ? '' : 's'} higher: +${perLevel} each)` : ' (cast higher: extra dice by hand)');
+const higherWords = (by, { perLevel, every = 1 }, targets = null) => {
+  if (by <= 0) return '';
+  // One that only reaches more people as it is cast higher has no dice to add by hand.
+  if (!perLevel) return targets === null ? ' (cast higher: extra dice by hand)' : '';
+  return ` (${by} level${by === 1 ? '' : 's'} higher: +${perLevel} ${every > 1 ? `for every ${every}` : 'each'})`;
+};
 
 /**
- * One CAST: { item, feature, level } (the pool's feature and, BY SPELL LEVEL, the slot's level; neither for a cantrip).
+ * One CAST: { item, feature, level } (the pool's feature and, BY SPELL LEVEL, the slot's level; neither for a cantrip), or { item, free }: the
+ * feature that lets it be cast with no slot (castFree.js), at its own level.
  * Gives { ok: true, data, name, words, above, marks, save, saveLine? } with the sheet's spent counts after, or { ok: false, error } in
  * words. With `say: 'save'` (2026-12-17, the sheet's DC button) nothing is cast or spent: its SAVE is only said, as `said`. `above` is how many levels over the spell's own it was cast (0 for a cantrip, a cost in points, or at its own level).
  */
@@ -137,18 +145,26 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
     const save = saveOf(definition, sheet, item);
     return save ? { ok: true, data: sheet, name, said: save.text, above: 0 } : fail(`${name} has no SAVE to say`);
   }
-  if (!gm && !alwaysReady(definition, sheet, spell) && !stateOf(sheet, item.id).attuned) return fail(`${name} isn't prepared`);
+  const freely = action.free === undefined ? null : freeWaysOf(definition, sheet, item.id).find((w) => w.feature === action.free);
+  if (action.free !== undefined && !freely) return fail(`Nothing lets ${name} be cast free`);
+  if (!gm && !freely && !alwaysReady(definition, sheet, spell) && !stateOf(sheet, item.id).attuned) return fail(`${name} isn't prepared`);
   const details = spellDetails(definition, item);
   const saveLine = saveSaid(definition, sheet, item);
   const told = { marks: details.marks, save: details.save, ...(saveLine ? { saveLine } : {}), materials: materialsOf(definition, item, sheet) };
   // USE ticked (9d6d3a): what it takes comes off with the cast, whatever paid for it.
-  const done = (paid, rest) => {
+  const done = (paid, more) => {
+    const targets = targetsSaid(targetsOf(item, more.above));
+    const rest = { ...more, ...(targets ? { targets } : {}) };
     if (!usingMaterials(sheet, item.id)) return { ok: true, data: paid, ...rest, ...told };
     const taken = takenOff(paid, told.materials);
     return { ok: true, data: taken.data, ...rest, ...told, materials: taken.materials };
   };
   if (spell.level === 0) return done(sheet, { name, words: 'a cantrip, nothing spent', above: 0 });
 
+  if (freely) {
+    if (freely.left === 0) return fail(`No ${freely.name} left: rest, or ask your GM`);
+    return done(spentFree(sheet, freely), { name, words: `${freely.name.toUpperCase()}, NO SLOT${freely.left === null ? '' : ` · ${freely.left - 1} LEFT`}`, above: 0 });
+  }
   const pool = poolBy(poolsOf(definition, sheet), action.feature);
   if (!pool) return fail(typeof action.feature === 'string' ? 'This character has no such casting pool' : 'Which pool pays for it?');
   const at = ordinal(spell.level);
@@ -171,13 +187,13 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
     if (row.spent >= row.max) return fail(`No ${ordinal(level)}-level ${pool.name} left`);
     paid = spend({ level, spent: row.spent + 1 });
     above = level - spell.level;
-    words = `${pool.name} at ${ordinal(level)} level${higherWords(above, details.perLevel)}`;
+    words = `${pool.name} at ${ordinal(level)} level${higherWords(above, details, targetsOf(item))}`;
   } else if (pool.shape === 'one') {
     if (pool.at < spell.level) return fail(`${pool.name} is cast at ${ordinal(pool.at)} level: too low for a ${at}-level spell`);
     if (pool.spent >= pool.max) return fail(`No ${pool.name} left`);
     paid = spend({ spent: pool.spent + 1 });
     above = pool.at - spell.level;
-    words = `${pool.name} at ${ordinal(pool.at)} level${higherWords(above, details.perLevel)}`;
+    words = `${pool.name} at ${ordinal(pool.at)} level${higherWords(above, details, targetsOf(item))}`;
   } else {
     const cost = costOf(item);
     if (cost === null) return fail(`${name} has no COST: a pool of points can't pay for it`);
@@ -190,10 +206,10 @@ const castAction = (definition, data, action, { gm = false } = {}) => {
 };
 
 /**
- * The log's line of a cast: "Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level", who, what, how it was paid, then its MARKs that are
+ * The log's line of a cast: "Wren cast MAGIC MISSILE · SPELL SLOTS at 1st level", who, what, how it was paid, its TARGETS where it says (castHigher.js), then its MARKs that are
  * on (9d6a2). Its SAVE is said on its DAMAGE's line, or (9d6e3b) with no DAMAGE, on a line of its own here.
  */
-const castLine = (who, cast) => (cast.said ? `${who}: ${String(cast.name).toUpperCase()} · ${cast.said}` : `${[`${who} cast ${String(cast.name).toUpperCase()}`, cast.words, ...(cast.marks || [])].join(' · ')}${cast.saveLine ? `\n${cast.saveLine}` : ''}`);
+const castLine = (who, cast) => (cast.said ? `${who}: ${String(cast.name).toUpperCase()} · ${cast.said}` : `${[`${who} cast ${String(cast.name).toUpperCase()}`, cast.words, ...(cast.targets ? [cast.targets] : []), ...(cast.marks || [])].join(' · ')}${cast.saveLine ? `\n${cast.saveLine}` : ''}`);
 /** The GM's line of a cast (9d6d): the log's, then its materials' notes under it; the same line where there are none. */
 const castLineGm = (who, cast) => [castLine(who, cast), ...materialNotes(cast.materials)].join('\n');
 

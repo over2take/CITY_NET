@@ -27,8 +27,10 @@ const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
 const { itemAttacks, itemAnimation, playsOfLine } = require('./attackWays');
 const { criticalFor, doesSaid } = require('./criticals');
+const { everyOf, tempOf } = require('./castHigher');
 const { CAST_MOD, CAST_MOD_LABEL, castModsIn, diceKnown } = require('./castMod');
 const { castAsOf } = require('./learning');
+const { freeWaysOf, freeLearnings } = require('./castFree');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
 const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
@@ -121,7 +123,7 @@ const valuesFor = (definition, data, item) => {
 
 /**
  * What the sheet shows a spell will roll (9d6e3a): for an item, `hit` where it is its caster's class's ({ text, of, mod, over }),
- * `dc`, its SAVE's number, where one is worked out, and `mod`, its caster's MODIFIER, in a game that has them; nothing for a thing, or a spell that says neither. The character's pools
+ * `free`, what lets it be cast with no slot (castFree.js), `dc`, its SAVE's number, where one is worked out, and `mod`, its caster's MODIFIER, in a game that has them; nothing for a thing, or a spell that says neither. The character's pools
  * and values are read once for them all.
  */
 const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
@@ -130,13 +132,15 @@ const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
   const names = { known: (n) => said.has(n), refused: (n) => `@${n}` };
   const lines = linesOf(data);
   const cast = castAsOf(definition, data);
+  const taught = freeLearnings(definition, data);
   const mods = castModsIn(definition).length > 0;
   return (item) => {
     if (!item || !isSpell(definition, item)) return {};
     const as = cast.get(item.id) || AS_LISTED;
     const { text, of, mod, over } = hitFromOf(definition, item) === 'class' ? classHitOf(definition, data, item, names, { pools, values, as }) : {};
     const dc = dcOf(definition, data, item, pools, heldLine(data, item, lines), as);
-    return { ...(mods ? { mod: castModOf(definition, data, item, pools, as) } : {}), ...(text ? { hit: { text, of, mod, over } } : {}), ...(dc !== null ? { dc } : {}) };
+    const free = freeWaysOf(definition, data, item.id, taught);
+    return { ...(free.length ? { free } : {}), ...(mods ? { mod: castModOf(definition, data, item, pools, as) } : {}), ...(text ? { hit: { text, of, mod, over } } : {}), ...(dc !== null ? { dc } : {}) };
   };
 };
 
@@ -173,6 +177,22 @@ const saveTail = (save, value, parts) => {
     : ` → ${Math.floor(Math.max(0, value) / 2)} on a save`;
   return `${half}${rest.length ? `\nSAVE: ${rest.join(' · ')}` : ''}`;
 };
+
+/**
+ * Dice as the log says them (approved mockup docs/mockups/spells-attacks-rerolls.html, part 8, 2026-12-29): only those that counted on this
+ * character and what is added, "1d8 + 3", whatever the formula that picked them; as typed where that has no plain sum.
+ */
+const shortOf = (text, values, names) => {
+  const w = workedOf(text, values, names);
+  if (!w) return String(text).trim();
+  const dice = w.dice.map((d) => `${d.count}d${d.sides}`).join(' + ');
+  return !dice ? String(w.add) : w.add ? `${dice} ${w.add > 0 ? '+' : '-'} ${Math.abs(w.add)}` : dice;
+};
+/** And a DAMAGE that names its types, part by part: "1d8 + 3 BLUDGEONING + 1d6 FIRE"; a DMG typed after it stays. */
+const shortTyped = (text, values, names) => damageParts(text).map((p, i) => {
+  const said = `${shortOf(p.text, values, names)}${p.label ? ` ${p.label}` : ''}`;
+  return i === 0 ? said : said.startsWith('-') ? ` - ${said.slice(1).trim()}` : ` + ${said}`;
+}).join('') + (/\bdmg\s*$/i.test(text) ? ' DMG' : '');
 
 /** A DAMAGE with a spell's extra dice for a cast higher (9d6a2): added to its first part, so they take that part's type. */
 const withHigher = (text, dice, by) => {
@@ -218,7 +238,7 @@ const rollTyped = (definition, values, text, names, rng, { who, forName, line, t
   const shown = rolled.parts.map((p) => `[${workingOf(p.dice, p.value, critical)}]`).join(' + ');
   const each = rolled.parts.map((p) => (p.label ? `${p.value} ${p.label}` : String(p.value))).join(' + ');
   const said = `${each} DMG${rolled.parts.length > 1 ? ` (${rolled.value})` : ''}`;
-  const history = `${who} rolled ${name} ${criticalLabel(label, critical, moreIn(rolled.dice))}${forName ? ` for ${forName}` : ''} ${String(text).trim()} ${shown} = ${said}${save ? saveTail(save, rolled.value, rolled.parts) : ''}`;
+  const history = `${who} rolled ${name} ${criticalLabel(label, critical, moreIn(rolled.dice))}${forName ? ` for ${forName}` : ''} ${shortTyped(text, values, names)} ${shown} = ${said}${save ? saveTail(save, rolled.value, rolled.parts) : ''}`;
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
   return {
     ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add: rolled.value - sum, history,
@@ -259,7 +279,9 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   if (hitFrom === 'none') return { ok: false, error: `${spell.label || spell.id} rolls no attack` };
   const fromClass = hitFrom === 'class' ? classHitOf(definition, data, spell, names) : null;
   const own = fromClass ? fromClass.text : cols.values[column];
-  const text = higher && typeof own === 'string' && own.trim() ? withHigher(own, cols.values[higher.id], by) : own;
+  // At each level above, or once for every so many (castHigher.js).
+  const times = Math.floor(by / everyOf(item));
+  const text = higher && times && typeof own === 'string' && own.trim() ? withHigher(own, cols.values[higher.id], times) : own;
   // A DICE column's value never names a type: its words are refused before it gets here (itemTypes.js valueProblem).
   // A spell's DAMAGE says its SAVE after it (2026-12-12); a DICE column, its HIT, never does.
   const saveColumn = col.kind === 'damage' ? type.columns.find(isSave) : null;
@@ -269,15 +291,18 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const save = dc !== null ? saveSays(saveWords, dc) : saveWords;
   // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
   if (typeof text === 'string' && typed(text)) return rollTyped(definition, valuesFor(definition, data, spell), text, names, rng, { who, forName, line, type, col, save, critical, more });
-  const rolled = rollAmount(text, valuesFor(definition, data, spell), names, rng, critical, more);
+  const values = valuesFor(definition, data, spell);
+  const rolled = rollAmount(text, values, names, rng, critical, more);
   if ('error' in rolled || 'blank' in rolled) return { ok: false, error: rolled.error || 'Nothing to roll' };
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
   const add = rolled.value - sum;
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
-  const label = fromClass ? fromClass.label : (col.label || col.id).toUpperCase();
-  const history = `${who} rolled ${name} ${criticalLabel(label, critical, moreIn(rolled.dice))}${forName ? ` for ${forName}` : ''} ${String(text).trim()} [${workingOf(rolled.dice, rolled.value, critical)} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
+  // An item whose HEALING is temporary health (castHigher.js) says so.
+  const temp = col.kind === 'heal' && tempOf(definition, item);
+  const label = temp ? 'TEMPORARY HEALTH' : fromClass ? fromClass.label : (col.label || col.id).toUpperCase();
+  const history = `${who} rolled ${name} ${criticalLabel(label, critical, moreIn(rolled.dice))}${forName ? ` for ${forName}` : ''} ${shortOf(text, values, names)} [${workingOf(rolled.dice, rolled.value, critical)} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
   return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
-    ...(col.kind === 'heal' ? { heals: healsOfLine(line, item) } : {}),
+    ...(col.kind === 'heal' ? { heals: healsOfLine(line, item), ...(temp ? { temp } : {}) } : {}),
     // Its SAVE's words (9d6c3a), for a hit on a target to wait for the GM's ALL / HALF / NONE.
     ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}) };
 };
@@ -403,4 +428,4 @@ const lineCritical = (definition, data, index) => {
   return criticalFor(definition, data, items.find((i) => i.id === cols.item) || null);
 };
 
-module.exports = { moreIn, workingOf, lineCritical, linePlays, rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, castModOf, poolFor, spellSaysOf, saveSays, poolsShown };
+module.exports = { shortOf, moreIn, workingOf, lineCritical, linePlays, rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, castModOf, poolFor, spellSaysOf, saveSays, poolsShown };

@@ -5,10 +5,10 @@
 //   rolls: ['trick_die'], roll_free: true // pressing it costs nothing; USE still spends
 //
 // The roll reads @this from the stat or formula it is ROLLED BY: the one there is, or the one picked where there are several. One given by a
-// feature that spends a slot reads @slot, the level of the slot it took. Shared by the table's socket (sockets/index.js requestSheetRoll)
+// feature that spends a slot reads @slot, the level of the slot it took, and one that spends as many as they pick @spent, how many. Shared by the table's socket (sockets/index.js requestSheetRoll)
 // and TRY IT (trySheet.js). Pure: the sheet and the dice are handed in, and the sheet to store comes back.
 
-const { payFor, slotOf } = require('./featureCost');
+const { payFor, slotOf, uptoOf } = require('./featureCost');
 const { putsOnShown } = require('./putsOn');
 const { fieldRoll, luckSpent, costsPaid } = require('./sheetRoll');
 const { fieldsRolledBy } = require('./tableRolls');
@@ -17,11 +17,19 @@ const { markedByRoll } = require('./improveByUse');
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
 
+/** The features that give a roll, paid for as they are used. */
+const givingRoll = (definition, rollId) => [...list(definition.choices).flatMap((c) => list(c && c.options)), ...list(definition.items && definition.items.list)].flatMap((o) => list(o && o.features)).filter(isPlainObject)
+  .filter((f) => list(f.rolls).includes(rollId) && f.roll_free !== true);
 /** Whether a roll is given by a feature paid for with a slot, so may read @slot: the least level such a one takes, or null. */
 const slotForRoll = (definition, rollId) => {
-  const features = [...list(definition.choices).flatMap((c) => list(c && c.options)), ...list(definition.items && definition.items.list)].flatMap((o) => list(o && o.features)).filter(isPlainObject);
-  const slots = features.filter((f) => list(f.rolls).includes(rollId) && f.roll_free !== true).map(slotOf).filter((n) => n !== null);
+  const slots = givingRoll(definition, rollId).map(slotOf).filter((n) => n !== null);
   return slots.length ? Math.min(...slots) : null;
+};
+
+/** The same of one that spends as many as they pick, so may read @spent: the fewest, or null. */
+const spentForRoll = (definition, rollId) => {
+  const fewest = givingRoll(definition, rollId).filter((f) => uptoOf(f) !== null).map((f) => (Number.isInteger(f.spends.count) ? f.spends.count : 1));
+  return fewest.length ? Math.min(...fewest) : null;
 };
 
 /** A roll's line with what paid for it, and what it put on them: "WREN rolled Trick die [5 = 5] · 2 LEFT". */
@@ -31,7 +39,7 @@ const saidWith = (made, words) => {
 };
 
 /**
- * A feature's roll made: `asked` { feature, pool?, level? }, `rollId` which of those it gives, and `fieldId` what it is rolled for where that is
+ * A feature's roll made: `asked` { feature, pool?, level?, spent? }, `rollId` which of those it gives, and `fieldId` what it is rolled for where that is
  * one of several; the rest as fieldRoll takes it. Gives { ok: true, made, paid, putsOn?, data }, `data` the sheet after all of it: paid,
  * luck spent, what a change cost. Or { ok: false, error }, nothing rolled.
  */
@@ -45,7 +53,7 @@ const givenRoll = (definition, sheet, asked, { fieldId, rollId, changes, luck, c
   const free = feature.roll_free === true;
   const paid = free ? { ok: true, data: sheet, paid: null } : payFor(definition, sheet, feature, asked);
   if (!paid.ok) return paid;
-  const rolled = fieldRoll(definition, sheet, { fieldId: field, given: roll, slot: paid.slot, changes, luck, conditions, rng, who, forName });
+  const rolled = fieldRoll(definition, sheet, { fieldId: field, given: roll, slot: paid.slot, spent: paid.spent, changes, luck, conditions, rng, who, forName });
   if (!rolled.ok) return rolled;
   const { made } = rolled;
   let data = rolled.luck ? luckSpent(definition, paid.data, rolled.luck) : paid.data;
@@ -54,4 +62,4 @@ const givenRoll = (definition, sheet, asked, { fieldId, rollId, changes, luck, c
   return { ok: true, made, paid: paid.paid, name: feature.label || feature.id, ...(free ? {} : putsOnShown(definition, feature)), data };
 };
 
-module.exports = { givenRoll, saidWith, slotForRoll };
+module.exports = { givenRoll, saidWith, slotForRoll, spentForRoll };

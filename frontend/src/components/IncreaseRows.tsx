@@ -3,6 +3,7 @@ import type { Definition } from '../sheets/systemsApi';
 import { increaseGroups, increaseWords, LIMITS, type Increase } from '../sheets/choices';
 import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
+import { IncreaseMore } from './IncreaseMore';
 
 // An INCREASE's rows (7d6a), shared by a feature's form on CHOICES (FeaturesEditor) and an improvement's on LEVELS (8L2a,
 // ImprovementsSection): POINTS with AT MOST ON ONE, FROM a group of stats, STOPS AT with the increase in words. Each a name
@@ -31,11 +32,12 @@ export function IncreaseRows({ definition, inc, onChange, idOf, input }: {
       </span>
       <FieldName beside htmlFor={idOf('stats')} hint={HINTS['choices.increaseStats']} style={small}>FROM</FieldName>
       <select id={idOf('stats')} value={inc.stats ?? ''} style={{ ...input, justifySelf: 'start' }}
-        onChange={(e) => onChange({ ...inc, stats: e.target.value })}>
+        onChange={(e) => onChange({ ...inc, stats: e.target.value, not: undefined })}>
         <option value="">ANY STAT</option>
         {inc.stats && !groups.some((g) => g.id === inc.stats) && <option value={inc.stats}>{inc.stats}</option>}
         {groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
       </select>
+      <IncreaseMore definition={definition} inc={inc} onChange={onChange} input={input} />
       <FieldName beside htmlFor={idOf('cap')} hint={HINTS['choices.increaseCap']} style={small}>STOPS AT</FieldName>
       <span style={row}>
         <input id={idOf('cap')} type="number" min={-LIMITS.cap} max={LIMITS.cap} step={1} value={inc.cap ?? ''} placeholder="NO LIMIT" style={{ ...input, width: 90 }}

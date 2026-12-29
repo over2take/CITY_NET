@@ -22,6 +22,7 @@ import { newPool } from '../sheets/castingPools';
 import { kindsOffered } from '../sheets/actionKinds';
 import { TakesPicker } from './TakesPicker';
 import { SpendsPicker } from './SpendsPicker';
+import { AlsoAt } from './AlsoAt';
 import { PutsOnPicker } from './PutsOnPicker';
 import { WordsBox } from './WordsBox';
 
@@ -181,6 +182,7 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
   const healBox = useFormulaBox({
     definition, api, kind: 'refill', value: healing?.dice ?? '', onChange: (text) => { if (healing && !healing.points) set({ healing: { ...healing, dice: text } }); },
     label: 'What it heals', placeholder: '1d10 + @level', inputStyle: input, ...(feature.spends && 'slot' in feature.spends ? { slot: feature.spends.slot } : {}),
+    ...(feature.spends && 'upto' in feature.spends && feature.spends.upto !== undefined ? { spent: feature.spends.count ?? 1 } : {}),
   });
   return (
     <div role="group" aria-label={`Feature ${feature.label || feature.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', border: '1px solid var(--green)', background: 'color-mix(in srgb, var(--green) 4%, transparent)' }}>
@@ -268,7 +270,8 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
             </span>
           )}
           {some && backBox.help}
-          <SpendsPicker definition={definition} feature={feature} input={input} onChange={(spends) => set({ spends })} />
+          {feature.uses?.refill && <AlsoAt definition={definition} api={api} uses={feature.uses} rests={rests} small={small} row={row} choice={choice} input={input} onChange={(uses) => set({ uses })} />}
+          <SpendsPicker definition={definition} api={api} feature={feature} input={input} onChange={(spends) => set({ spends })} />
         </div>
 
         {/* TAKES (approved mockup actions-tab, section 2), where the game has KINDS OF ACTION on. */}
@@ -325,7 +328,7 @@ function FeatureForm({ definition, edit, place, feature, api }: { definition: De
           <ToggleSwitch label="TEACHES SPELLS" on={!!feature.learns} disabled={!feature.learns && !spells} style={{ alignSelf: 'start' }}
             onChange={(has) => set({ learns: has ? newLearns(place.level) : null })} />
           {!spells && <span style={{ ...why, fontSize: 11 }}>No spells yet to learn: set a type CAST FROM THE CASTING POOLS on ITEMS.</span>}
-          {feature.learns && <LearnsSpellsEditor definition={definition} api={api} learns={feature.learns} own={place.own} idOf={id} input={input} onChange={(learns) => set({ learns })} />}
+          {feature.learns && <LearnsSpellsEditor definition={definition} api={api} learns={feature.learns} own={place.own} idOf={id} input={input} uses={!!feature.uses} onChange={(learns) => set({ learns })} />}
         </div>
         </>}
 

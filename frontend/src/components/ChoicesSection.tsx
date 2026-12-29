@@ -8,6 +8,7 @@ import { pickLabel,
 } from '../sheets/choicesShown';
 import { RecoveryDice } from './RecoveryDice';
 import { spreadWords } from '../sheets/levelRecord';
+import { IncreaseSpend } from './IncreaseSpend';
 import { GiftsHeld, GiftsOffered } from './OptionGifts';
 import { FeatureHeal } from './FeatureHeal';
 import { FeatureUse } from './FeatureUse';
@@ -67,6 +68,8 @@ interface Props {
   takeBack?: boolean;
   /** Levels go up with LEVEL UP here (7d2b), so a player can't just press + or -. */
   levelsFixed?: boolean;
+  /** Making a character: an increase's points spent under the pick that gives them (2026-12-29), asked with a levelAction. */
+  onLevel?: (action: Record<string, unknown>) => void;
   /** Making a character: what each option gives shows, with its money to roll (7c4e). */
   gifts?: GiftsAt;
   /** Where the character is with NEW CHARACTER (8p): made, a player's own picks are only earned. 'off' unsaid. */
@@ -105,6 +108,7 @@ interface Ctx {
   /** The sheet as stored, for what ROLL FOR IT last rolled (7a5b2). */
   data: Record<string, unknown>;
   takeBack: boolean;
+  onLevel?: Props['onLevel'];
   gifts?: GiftsAt;
   levelsFixed: boolean;
   /** The game's items (9d4b1), for the spells a feature teaches. */
@@ -124,7 +128,7 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         {/* What it does, in words, not boxes: boxed, they read as buttons that can't be pressed (the user, 2026-12-09). */}
         {does.map((d) => <span key={d} style={{ ...small, color: 'var(--cyan)', opacity: 0.8, textAlign: 'left' }}><span aria-hidden="true">· </span>{d}</span>)}
         {f.uses && use && (
-          <UseBoxes label={f.label} use={use} refill={f.uses.refill} back={f.uses.back} can={ctx.canUse} onSpent={(spent) => ctx.ask({ kind: 'use', feature: f.id, spent })} />
+          <UseBoxes label={f.label} use={use} refill={f.uses.refill} back={f.uses.back} also={f.uses.also} can={ctx.canUse} onSpent={(spent) => ctx.ask({ kind: 'use', feature: f.id, spent })} />
         )}
         <FeatureHeal f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} ask={ctx.ask} />
         <FeatureUse f={f} worked={ctx.worked} pools={ctx.pools} can={ctx.canUse} ask={ctx.ask} />
@@ -137,11 +141,13 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         return learn ? <LearnSpells label={f.label} learn={learn} items={ctx.spells} can={ctx.can} takeBack={ctx.can && (ctx.gm || ctx.takeBack)} ask={ctx.ask} /> : null;
       })()}
       {/* An improvement's time (8L3; approved mockup feature-at-levels): what its points were spent on, or that they wait. */}
-      {f.improvement && f.increase && (() => {
+      {f.increase && (f.improvement || ctx.onLevel) && (() => {
         const spent = (ctx.data._increases as Record<string, Record<string, unknown>> | undefined)?.[f.id];
         const words = spent ? spreadWords(f.increase, spent) : '';
-        if (words) return <span style={{ ...small, textAlign: 'left', color: 'var(--cyan)', opacity: 1 }}>SPENT · {words}</span>;
+        const ask = ctx.can ? ctx.onLevel : undefined;
+        if (words) return <span style={{ ...small, textAlign: 'left', color: 'var(--cyan)', opacity: 1 }}>SPENT · {words}{ask && <> <button type="button" style={btn} aria-label={`Take back ${f.label}'s points`} onClick={() => ask({ kind: 'clearIncrease', feature: f.id })}>TAKE BACK</button></>}</span>;
         if (!ctx.worked.increasesOpen.includes(f.id)) return null;
+        if (ask) return <IncreaseSpend feature={f.id} label={f.label} increase={f.increase!} data={ctx.data} ask={ask} counted />;
         return <span style={{ ...small, textAlign: 'left', color: 'var(--warning)', opacity: 1 }}>{f.increase.points} {f.increase.points === 1 ? 'POINT' : 'POINTS'} TO SPEND</span>;
       })()}
     </div>
@@ -289,7 +295,7 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoices, onRollGiven, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
+export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoices, onRollGiven, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, onLevel, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
@@ -301,7 +307,7 @@ export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoic
   const canUse = can || (useOnly && !!onChoices);
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;
-  const ctx: Ctx = { lists, worked, pools: poolsWorkedOn(data), can, canUse, gm, ask: (action) => onChoices?.(action), onRollGiven, dropping, setDropping, data, takeBack, gifts, levelsFixed, spells };
+  const ctx: Ctx = { lists, worked, pools: poolsWorkedOn(data), can, canUse, gm, ask: (action) => onChoices?.(action), onRollGiven, dropping, setDropping, data, takeBack, onLevel, gifts, levelsFixed, spells };
   const aside = keptAside(lists, worked).filter((a) => !only || a.list.id === only);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

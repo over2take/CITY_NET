@@ -344,6 +344,10 @@ const owesPick = (p: PickShown, lists: ChoiceListShown[], worked: Worked): boole
   return under.picks.some((q) => owesPick(q, lists, worked));
 });
 
+/** A pick with an increase's points still to spend (2026-12-29), or one under it, however deep: only where levels go up here, as spending them needs. */
+const owesPoints = (p: PickShown, lists: ChoiceListShown[], worked: Worked): boolean => p.unlocked.some((f) => worked.increasesOpen.includes(f.id)
+  || !!underFeature(f, lists, worked)?.picks.some((q) => owesPoints(q, lists, worked)));
+
 /** A pick whose money is still to be rolled (7c4e), or one under it, however deep. */
 const owesGiftRoll = (p: PickShown, lists: ChoiceListShown[], worked: Worked, data: Obj | null | undefined): boolean => (
   (p.option.gives?.money ?? []).some((m) => m.how === 'roll' && giftRolledOn(data, p.option.id, m.id) === null)
@@ -358,7 +362,7 @@ const listAnswered = (template: SheetTemplate, list: ChoiceListShown, data: Obj 
   const worked = workedOn(data);
   const view = listShown(list, worked);
   if (list.picks !== 'any' && view.picks.length < list.picks && view.open.some((o) => !o.unmet)) return false;
-  return !view.picks.some((p) => owesPick(p, template.choices ?? [], worked) || owesGiftRoll(p, template.choices ?? [], worked, data));
+  return !view.picks.some((p) => owesPick(p, template.choices ?? [], worked) || (!!template.levels && owesPoints(p, template.choices ?? [], worked)) || owesGiftRoll(p, template.choices ?? [], worked, data));
 };
 
 /** Whether NEXT can be pressed. A step this code doesn't know has nothing to answer. */
