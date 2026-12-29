@@ -107,7 +107,7 @@ describe('a line of gear rolled', () => {
     const r = rollGear(ARMED, data, 0, 'damage', { rng: dice(0.5), who: 'Kes' });
     expect(r).toMatchObject({ ok: true, line: 'Flame Tongue', label: 'DAMAGE', kind: 'damage', value: 15, add: 2 });
     expect(r.parts).toEqual([{ value: 7, label: 'SLASHING', type: 'slashing' }, { value: 8, label: 'HELL FIRE', type: 'fire' }]);
-    expect(r.history).toBe('Kes rolled Flame Tongue DAMAGE 1d8 + @might_mod slashing + 2d6 hell fire [5 + 2] + [(4, 4)] = 7 SLASHING + 8 HELL FIRE DMG (15)');
+    expect(r.history).toBe('Kes rolled Flame Tongue DAMAGE 1d8 + 2 slashing + 2d6 hell fire [5 + 2] + [(4, 4)] = 7 SLASHING + 8 HELL FIRE DMG (15)');
   });
 
   it('a part with no type among typed ones: its number alone, the whole after', () => {

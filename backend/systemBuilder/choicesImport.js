@@ -3,11 +3,11 @@
 // and their features against the draft and shows what would change; nothing here saves.
 //
 //   [options]
-//   name, description, requires, die
+//   name, description, requires, die, swaps (its spells it may swap at a level up)
 //   Ranger, "At home past the last road.", @dex >= 13, d10
 //
 //   [features]
-//   option, feature, level, words, uses, refill, back
+//   option, feature, level, words, uses, refill, back, also, also back
 //   Ranger, Favored Foe, 1, "Mark a quarry.", @wis, Long rest
 //
 // Matched by name, capitals and spaces at the ends aside: a name already in the list is updated, a
@@ -35,7 +35,8 @@ const { effectiveSheet, fieldsOf } = require('./sheet');
 const { tablesOf } = require('./derived');
 const { partOn } = require('./parts');
 const { checkItems, parseItems, giftMoneyText, giftMoneyFrom, kitWords } = require('./creation');
-const { backFrom, usesMade } = require('./usesBack');
+const { LIMITS: LEARN_LIMITS } = require('./learns');
+const { backFrom, alsoFrom, alsoParts, usesMade } = require('./usesBack');
 const { splitRow, delimiterOf, stripBom } = require('../shops/catalogueParse');
 const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
 const { classImprovementsOf, improvementsText, improvementsFrom } = require('./improvements');
@@ -44,8 +45,8 @@ const { classImprovementsOf, improvementsText, improvementsFrom } = require('./i
 const MAX_BYTES = 200_000;
 /** The columns each part reads; the first ones named are required. */
 const COLUMNS = {
-  options: { required: ['name'], read: ['name', 'description', 'requires', 'die', 'roll', 'gives', 'money', 'improvements'] },
-  features: { required: ['option', 'feature'], read: ['option', 'feature', 'level', 'words', 'uses', 'refill', 'back'] },
+  options: { required: ['name'], read: ['name', 'description', 'requires', 'die', 'roll', 'gives', 'money', 'improvements', 'swaps'] },
+  features: { required: ['option', 'feature'], read: ['option', 'feature', 'level', 'words', 'uses', 'refill', 'back', 'also', 'also back'] },
 };
 /** What a cell says to clear its part. */
 const CLEAR = '-';
@@ -218,6 +219,10 @@ const readChoicesFile = (definition, listId, input) => {
     const range = rollRangeOf(rollText);
     const roll = range ? (range[0] === range[1] ? `${range[0]}` : `${range[0]}-${range[1]}`) : null;
     if (!name || clearing(name)) { skip(row.line, 'No name'); continue; }
+    const swapsText = row.get('swaps');
+    if (swapsText && !clearing(swapsText) && !(/^\d+$/.test(swapsText) && Number(swapsText) >= 1 && Number(swapsText) <= LEARN_LIMITS.count)) {
+      skip(row.line, `${name}: swaps is a number from 1 to ${LEARN_LIMITS.count}, not ${swapsText}`); continue;
+    }
     if (dieText && !clearing(dieText) && (die === null || die < LIMITS.dieLeast || die > LIMITS.dieMost)) {
       skip(row.line, `${name}: die: a die like d10, ${LIMITS.dieLeast} to ${LIMITS.dieMost} sides`); continue;
     }
@@ -254,6 +259,7 @@ const readChoicesFile = (definition, listId, input) => {
       if (description && !clearing(description)) made.description = description;
       if (requires && !clearing(requires)) made.requires = requires;
       if (die !== null) made.die = die;
+      if (swapsText && !clearing(swapsText)) made.swaps = Number(swapsText);
       if (roll !== null) made.roll = roll;
       if (readImprovements && Object.keys(readImprovements.placed).length) made.improvements = readImprovements.placed;
       if ((items && items.length) || (readMoney && Object.keys(readMoney.money).length)) {
@@ -278,6 +284,14 @@ const readChoicesFile = (definition, listId, input) => {
       if (from !== to) {
         parts.push({ part: 'die', from, to });
         if (to) option.die = die; else delete option.die;
+      }
+    }
+    if (swapsText) {
+      const from = Number.isInteger(option.swaps) ? String(option.swaps) : '';
+      const to = clearing(swapsText) ? '' : String(Number(swapsText));
+      if (from !== to) {
+        parts.push({ part: 'swaps', from, to });
+        if (to) option.swaps = Number(to); else delete option.swaps;
       }
     }
     if (rollText) {
@@ -342,6 +356,7 @@ const readChoicesFile = (definition, listId, input) => {
     const uses = row.get('uses');
     const refill = row.get('refill');
     const backCell = row.get('back');
+    const alsoOf = (had, refillTo) => alsoFrom(row.get('also'), row.get('also back'), had, refillTo, { clear: CLEAR, names: backNames, rests });
     const levelText = levelled ? row.get('level') : '';
     if (!optionName || !name || clearing(name)) { skip(row.line, 'Needs an option and a feature'); continue; }
     const options = next.options.filter((o) => same(o.label ?? '', optionName));
@@ -379,11 +394,13 @@ const readChoicesFile = (definition, listId, input) => {
       if (rest && !count) { skip(row.line, `${name}: a refill needs uses`); continue; }
       const gives = backFrom(backCell, null, rest, { clear: CLEAR, names: backNames });
       if (gives.problem) { skip(row.line, `${name}: ${gives.problem}`); continue; }
+      const other = alsoOf(null, rest);
+      if (other.problem) { skip(row.line, `${name}: ${other.problem}`); continue; }
       const made = { id: idFrom(name, taken), label: name };
       // Level 1 is stored as no level, as the builder writes it.
       if (levelled && level > 1) made.at = level;
       if (words && !clearing(words)) made.text = words;
-      if (count) made.uses = usesMade(count, rest, gives.back);
+      if (count) made.uses = usesMade(count, rest, gives.back, other.also);
       writeTakes(definition, made, taking.takes);
       option.features.push(made);
       if (levelled) option.features.sort((a, b) => atOf(a) - atOf(b));
@@ -408,10 +425,14 @@ const readChoicesFile = (definition, listId, input) => {
     const hadBack = had && typeof had.back === 'string' ? had.back : '';
     const gives = backFrom(backCell, hadBack || null, refillTo, { clear: CLEAR, names: backNames });
     if (gives.problem) { skip(row.line, `${name}: ${gives.problem}`); continue; }
+    const hadAlso = had && isPlainObject(had.also) ? had.also : null;
+    const other = alsoOf(hadAlso, refillTo);
+    if (other.problem) { skip(row.line, `${name}: ${other.problem}`); continue; }
     if (uses) set('uses', had ? String(had.count) : '', count ?? '', () => {});
     if (refill) set('refill', had && typeof had.refill === 'string' ? had.refill : '', count ? refillTo ?? '' : '', () => {});
     set('back', hadBack, gives.back ?? '', () => {});
-    if (count) feature.uses = usesMade(count, refillTo, gives.back);
+    parts.push(...alsoParts(hadAlso, count ? other.also : null));
+    if (count) feature.uses = usesMade(count, refillTo, gives.back, other.also);
     else delete feature.uses;
     const took = writeTakes(definition, feature, taking.takes);
     if (took) parts.push(took);

@@ -3,7 +3,7 @@ import type { FeatureShown, Worked } from '../sheets/choicesShown';
 import type { PoolWorked } from '../sheets/casting';
 import { rollCost, rollsGiven, type RollGiven } from '../sheets/featureRolls';
 import { useFeaturePay } from '../hooks/useFeaturePay';
-import { PaySlots } from './FeatureUse';
+import { PayCount, PaySlots } from './FeatureUse';
 
 interface Props {
   f: FeatureShown;
@@ -21,6 +21,7 @@ function GivenRoll({ f, id, label, worked, pools, can, onRoll, then }: Props & {
   const pay = useFeaturePay(cost, (paid) => onRoll?.(f, id, paid, then));
   return (
     <span style={{ display: 'inline-flex', gap: '5px', alignItems: 'center', flexWrap: 'wrap' }}>
+      <PayCount of={`${label} with ${f.label}`} pay={pay} can={can} />
       <button type="button" className="utility-btn" aria-label={`Roll ${label} with ${f.label}`} disabled={!can || !!short} title={short ?? says} onClick={pay.press}
         style={{ fontSize: '0.6rem', padding: '1px 8px' }}>ROLL {label.toUpperCase()}</button>
       <PaySlots of={`${label} with ${f.label}`} pay={pay} />

@@ -319,6 +319,16 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **More ways to set up spells, uses and level ups.** In the System Builder, each off until you set it:
+  - **Uses back at two rests.** ALSO AT names another rest that gives a feature's uses back, all or some, such as one at a short rest and all of them at a long one.
+  - **A cost picked when pressed.** SPENDS can be THEY PICK, from one number up to another, and its dice can read `@spent`: spend 3, roll `3d6`.
+  - **Temporary health from a spell or item.** An item with a HEALING column can give temporary health instead.
+  - **How a spell grows.** PER LEVEL ABOVE can come once for every 2 levels (or more), and TARGETS says how many a spell reaches and how many more when cast higher. CAST, PAY WITH and the log all say it.
+  - **Cast without a slot.** Spells a feature teaches can be PAID WITH a slot, the feature's own uses, or nothing. The last two add CAST FREE beside CAST, with how many are left.
+  - **A set number of swaps.** A class can say how many spells may be swapped at each level up, out of all it taught. LEVEL_UP.EXE counts them.
+  - **An increase that leaves stats out, or trains.** BUT NOT names stats the points can't go to, and ALSO TRAINS raises the rank tied to the stat raised, such as its save.
+  - All of them are in the files a list and the items download and import.
+- **Points an option gives are spent while making the character.** In games with levels, points from a pick in NEW_CHARACTER.EXE go on right under it, and can be taken back until you finish. NEXT waits for them. They used to wait on the sheet, under WHAT EACH LEVEL GAINED.
 - **SHOW and HIDE on a password.** Every password box when signing in, making an account or setting a new password has a SHOW button. Each box starts hidden and shows on its own.
 - **A tier's own attack says MELEE or RANGED.** An attack you write on an NPC tier has ATTACKS and ANIMATION, as an item has, so a rock a troll throws can be RANGED in a game whose weapons are MELEE. Its line on ACTIONS says which, its hit plays that way on the map, and a condition that makes MELEE hits critical leaves it alone. Both start as its type, so tiers you already have are as they were.
 - **Room for bigger games.** A game made in the System Builder can hold 1,000 items (it was 600), 60 lists (40), 60 NPC tiers (20), 30 resistances on a condition, a feature or a tier (10), dice of 400 characters (200) and 1 MB in all (512 KB), after a game of that size was
@@ -1314,6 +1324,7 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **Shorter damage and roll lines in the log.** A line now shows only the dice that counted, so parts that came to nothing, such as `+ 0` or dice another branch would have rolled, are left out.
 - **More room in a game you make.** A system can hold 600 items instead of 200, and 40 lists of choices instead of 20.
 - **The logo on the sign-in screen rocks from side to side** instead of turning all the way round, so CITY_NET never shows you its back.
 - **QUICK_ACCESS lists no NPCs.** It listed friendlies and left out enemies, so whoever was missing was an enemy. Click an NPC on the map to open it, and the GM has them all in NPC_LIBRARY.EXE.

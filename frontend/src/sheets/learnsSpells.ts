@@ -13,7 +13,9 @@ export interface LearnsSpells { count?: number; classes?: string[]; least?: numb
   /** THESE SPELLS, named and always ready, and MORE TO PICK FROM, added to its class's lists (approved mockup features-and-dice, part 4, 2026-12-28): item ids. */
   these?: string[]; more?: string[];
   /** CAST WITH ITS OWN: what the spells it gives roll to hit, are saved against and add; unsaid, its class's. */
-  with?: OwnCasting }
+  with?: OwnCasting;
+  /** PAID WITH (2026-12-29; approved mockup spells-attacks-rerolls, part 4; backend castFree.js): cast by its own uses, or by nothing, besides a slot. */
+  paid?: 'uses' | 'free' }
 export interface OwnCasting { hit?: string; dc?: string; mod?: string }
 export const LEARN_LIMITS = { count: 20, level: 20, named: 40, formula: 200 };
 export type LearnWay = 'pick' | 'all' | 'these' | 'more';
@@ -30,11 +32,12 @@ const whole = (n: number, least: number, most: number) => Math.max(least, Math.m
 /** How it teaches: a number picked, the whole list (no count, nothing to change at a level up), spells by name, or more on its class's lists. */
 export const wayOf = (l: LearnsSpells): LearnWay => (l.these ? 'these' : l.more ? 'more' : l.all ? 'all' : 'pick');
 export const withWay = (l: LearnsSpells, way: LearnWay): LearnsSpells => {
-  const own = l.with ? { with: l.with } : {};
+  const own = { ...(l.with ? { with: l.with } : {}), ...(l.paid ? { paid: l.paid } : {}) };
   // The spells named carry over between the two that name them; a list's settings mean nothing to either.
   if (way === 'these') return { these: l.these ?? l.more ?? [], ...own };
   if (way === 'more') return { more: l.more ?? l.these ?? [] };
   const { count, change, all, these, more, ...rest } = l;
+  if (way === 'all') delete rest.paid;
   void count; void change; void all; void these; void more;
   return way === 'all' ? { ...rest, all: true } : { ...rest, count: l.count ?? 2, ...(l.change !== undefined ? { change: l.change } : {}) };
 };
@@ -62,6 +65,8 @@ export const withNamed = (l: LearnsSpells, id: string, on: boolean): LearnsSpell
   return { ...l, [key]: on ? (now.includes(id) || now.length >= LEARN_LIMITS.named ? now : [...now, id]) : now.filter((x) => x !== id) };
 };
 
+/** PAID WITH: a slot is not said. */
+export const withPaid = (l: LearnsSpells, paid: LearnsSpells['paid']): LearnsSpells => { const { paid: was, ...rest } = l; void was; return paid ? { ...rest, paid } : rest; };
 /** CAST WITH: ITS OWN keeps what is written; ITS CLASS'S keeps nothing. */
 export const withOwnCasting = (l: LearnsSpells, on: boolean): LearnsSpells => {
   const { with: was, ...rest } = l;
@@ -128,7 +133,8 @@ const ordinal = (n: number) => (n === 0 ? 'cantrips' : `${n}${n % 100 >= 11 && n
  * any may change." `own` what none ticked means here: "its own class's list (MAGE)", "each class's own list" or "every list".
  */
 export const learnsWords = (def: Definition, l: LearnsSpells, own: string): string => {
-  const cast = l.with ? ` Cast with its own ${[l.with.hit && 'HIT', l.with.dc && 'DC', l.with.mod && 'MODIFIER'].filter(Boolean).join(', ') || 'HIT and DC, once you say them'}.` : '';
+  const free = l.paid === 'uses' ? ' Each can be cast with one of its uses, no slot.' : l.paid === 'free' ? ' Each can be cast with no slot, as often as they like.' : '';
+  const cast = free + (l.with ? ` Cast with its own ${[l.with.hit && 'HIT', l.with.dc && 'DC', l.with.mod && 'MODIFIER'].filter(Boolean).join(', ') || 'HIT and DC, once you say them'}.` : '');
   if (l.these || l.more) {
     const said = namedOn(def, l).map((s) => s.label.toUpperCase()).join(', ');
     if (!said) return `No spells named yet.${cast}`;

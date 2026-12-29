@@ -147,17 +147,23 @@ export const typeOf = (def: Definition, id: unknown): ItemType => { const types 
 const storedItems = (def: Definition): Obj[] => list(itemsPart(def).list).filter(isObject);
 
 /** What only a spell says (9d6e2b): where its hit and its DC come from. */
-const withoutSpellSays = (item: Obj): Obj => { const next = { ...item }; delete next.spell_hit; delete next.spell_dc; return next; };
+const withoutSpellSays = (item: Obj): Obj => { const next = { ...item }; delete next.spell_hit; delete next.spell_dc; delete next.targets; return next; };
+/** What an item says of a kind of column its type hasn't got: who it heals and whether it is temporary, and every how many levels its dice come. */
+const withoutColumnSays = (item: Obj, type: ItemType): Obj => {
+  const has = (kind: ColumnKind) => type.columns.some((c) => c.kind === kind);
+  const gone = [...(has('heal') ? [] : ['heals', 'temp']), ...(has('per_level') ? [] : ['higher_every'])].filter((k) => item[k] !== undefined);
+  return gone.length ? Object.fromEntries(Object.entries(item).filter(([k]) => !gone.includes(k))) : item;
+};
 
 /**
  * The definition with these types and items; an empty list stores nothing. An item that is no longer a spell (another type,
- * or its type no longer cast from the pools) says nothing of a hit or a DC, as the server refuses it there (9d6e2b); nor one with no
+ * or its type no longer cast from the pools) says nothing of a hit, a DC or its targets, as the server refuses it there (9d6e2b); nor one with no
  * HEALING column any more of who it heals (2026-12-15).
  */
 const withPart = (def: Definition, types: ItemType[], stored: Obj[] = storedItems(def)): Definition => {
   const typed = { ...def, items: { types } } as Definition;
-  const items = stored.map((i) => ((i.spell_hit !== undefined || i.spell_dc !== undefined) && typeOf(typed, i.type).cast !== 'pools' ? withoutSpellSays(i) : i))
-    .map((i) => { if (i.heals === undefined || typeOf(typed, i.type).columns.some((c) => c.kind === 'heal')) return i; const next = { ...i }; delete next.heals; return next; });
+  const items = stored.map((i) => ((i.spell_hit !== undefined || i.spell_dc !== undefined || i.targets !== undefined) && typeOf(typed, i.type).cast !== 'pools' ? withoutSpellSays(i) : i))
+    .map((i) => withoutColumnSays(i, typeOf(typed, i.type)));
   const rest: Obj = { ...itemsPart(def) };
   delete rest.types; delete rest.list;
   const part = { ...rest, ...(types.length ? { types } : {}), ...(items.length ? { list: items } : {}) };
@@ -334,6 +340,9 @@ export const withSpellSays = (def: Definition, itemId: string, patch: { spell_hi
   }));
 
 /** Who a HEALING item heals (2026-12-15): ONE is unsaid. */
+/** An item with some of its own keys set; one undefined taken off. */
+export const withItemKeys = (def: Definition, itemId: string, patch: Obj): Definition => withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => (i.id !== itemId ? i
+  : Object.fromEntries(Object.entries({ ...i, ...patch }).filter(([, v]) => v !== undefined)))));
 export const withHeals = (def: Definition, itemId: string, heals: 'one' | 'each' | 'split'): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
     if (i.id !== itemId) return i;

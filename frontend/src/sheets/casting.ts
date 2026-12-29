@@ -7,6 +7,7 @@ import { WORKED_KEY } from './choicesShown';
 import type { ItemShown, ItemsShown } from './gearItems';
 import { isHitColumn, lineColumns } from './gearTypes';
 import type { InventoryItem } from './inventory';
+import { targetsSaid } from './castHigher';
 import { partShown, type WorkedPart } from './gearWorked';
 
 /** One level of a pool BY SPELL LEVEL, as worked out on the character. */
@@ -29,7 +30,7 @@ export interface PoolWorked {
 /** What a class's spells roll to hit and their saves are against, on a pool of its own or its part of a shared one. */
 export interface PoolSays { hit?: string; dc?: number | null; hit_worked?: Omit<WorkedPart, 'type'>; class_name?: string }
 /** What CAST asks the server (the castFromPool socket): the spell, and the pool and level paying (none for a cantrip). */
-export interface CastAction { item: string; feature?: string; level?: number; /** Nothing cast: its SAVE and DC only said in the log (2026-12-17). */ say?: 'save' }
+export interface CastAction { item: string; /** The feature casting it with no slot (2026-12-29). */ free?: string; feature?: string; level?: number; /** Nothing cast: its SAVE and DC only said in the log (2026-12-17). */ say?: 'save' }
 /** The server's answer to a CAST: done, or why not. */
 export type CastAnswer = { ok: true; /** How many levels above its own it was cast (9d6a2), for the DAMAGE after. */ above?: number } | { ok: false; error: string };
 
@@ -136,16 +137,18 @@ export const waysToPay = (item: ItemShown, pools: PoolWorked[]): { free: boolean
   const { level, cost } = spellOfItem(item);
   if (level === 0) return { free: true, ways: [] };
   const ways: PayWay[] = [];
+  // How many it is cast on there, for one that reaches more cast higher.
+  const on = (at: number) => (item.targets?.more ? ` · ${targetsSaid(item.targets, at - level)}` : '');
   for (const p of pools) {
     const name = p.name.toUpperCase();
     if (p.shape === 'level') {
       for (const l of p.levels ?? []) {
         const left = l.max - l.spent;
-        if (l.level >= level && left > 0) ways.push({ action: { item: item.id, feature: p.feature, level: l.level }, label: `${name} · ${levelWord(l.level)} (${left} LEFT)` });
+        if (l.level >= level && left > 0) ways.push({ action: { item: item.id, feature: p.feature, level: l.level }, label: `${name} · ${levelWord(l.level)} (${left} LEFT)${on(l.level)}` });
       }
     } else {
       const left = (p.max ?? 0) - (p.spent ?? 0);
-      if (p.shape === 'one' && (p.at ?? 1) >= level && left > 0) ways.push({ action: { item: item.id, feature: p.feature }, label: `${name} · AT ${levelWord(p.at ?? 1)} (${left} LEFT)` });
+      if (p.shape === 'one' && (p.at ?? 1) >= level && left > 0) ways.push({ action: { item: item.id, feature: p.feature }, label: `${name} · AT ${levelWord(p.at ?? 1)} (${left} LEFT)${on(p.at ?? 1)}` });
       if (p.shape === 'points' && cost !== null && cost <= left) ways.push({ action: { item: item.id, feature: p.feature }, label: `${cost} ${name} (${left} LEFT)` });
     }
   }

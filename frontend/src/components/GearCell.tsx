@@ -27,7 +27,7 @@ const workedButton = (bonus: boolean, items: boolean): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center',
 });
 
-export function GearCell({ typeIcons = true, cell, line, index, items, label, withWord, reads, damageTypes = [], heals, onRoll, counts, reloadTag, known = [] }: {
+export function GearCell({ typeIcons = true, cell, line, index, items, label, withWord, reads, damageTypes = [], heals, temp = false, onRoll, counts, reloadTag, known = [] }: {
   cell: Cell;
   line: InventoryItem;
   /** The line's place in the inventory, as the server is told it. */
@@ -44,6 +44,8 @@ export function GearCell({ typeIcons = true, cell, line, index, items, label, wi
   typeIcons?: boolean;
   /** Who a HEALING heals, as its item says. */
   heals?: 'one' | 'each' | 'split';
+  /** Its HEALING gives temporary health (2026-12-29). */
+  temp?: boolean;
   onRoll?: (index: number, column: string) => void;
   /** A COUNT's button and RELOAD; none where the server isn't asked. */
   counts?: GearCounts;
@@ -93,7 +95,7 @@ export function GearCell({ typeIcons = true, cell, line, index, items, label, wi
       {cell.classless && <span style={{ ...small, color: 'var(--warning)' }}>NO CASTING CLASS</span>}
       {shown && shown.kind !== 'reading' && <HelpHint text={cell.why ? `${cell.why}: ${shown.hint}` : shown.hint} />}
       {/* Who it heals (2026-12-15; mockup healing-spells), as the item says; a line made by hand's, one. */}
-      {column.kind === 'heal' && rolls && <span style={{ ...small, border: '1px solid currentColor', padding: '0 4px', lineHeight: 1.5, opacity: 0.75 }}>{healsOf(heals).said}</span>}
+      {column.kind === 'heal' && rolls && <span style={{ ...small, border: '1px solid currentColor', padding: '0 4px', lineHeight: 1.5, opacity: 0.75 }}>{healsOf(heals).said}{temp ? ' · TEMPORARY HEALTH' : ''}</span>}
       {left && (
         <button type="button" className="utility-btn" aria-label={`${button} ${label}`} disabled={counts!.busy || left.now <= 0}
           title={left.now <= 0 ? `No ${word} left` : `Use one of the ${word}`}

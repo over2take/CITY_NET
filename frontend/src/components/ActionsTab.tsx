@@ -216,7 +216,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
             const byId = new Map(shownCells(columns).map((c) => [c.column.id, c]));
             const cell = (c: Cell, withWord: boolean) => (
               <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types} typeIcons={!typeShown}
-                heals={columns.more?.heals?.value} onRoll={rolling} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
+                heals={columns.more?.heals?.value} temp={columns.item?.temp} onRoll={rolling} counts={onGearCount ? counts : undefined} reloadTag={<Takes kinds={kinds} takes={c.column.reload_takes} of={`Reloading ${name}`} />} />
             );
             const folded = plan.folded.map((c) => byId.get(c.id)).filter((c): c is Cell => !!c);
             return (
@@ -297,7 +297,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
                 <ActionSpellLine key={i} spell={s} name={name} types={typed ? <DamageTypeIcons values={shownCells(columns).filter((c) => c.column.kind === 'damage').map((c) => valueText(c.value))} types={shown?.damage_types ?? []} of={name} /> : undefined} stopped={isStopped(takesOfLine(s.row, s.type))} takes={<><WayTag columns={columns} of={name} /><Takes kinds={kinds} takes={takesOfLine(s.row, s.type)} of={name} stopped={isStopped(takesOfLine(s.row, s.type))} /></>}
                   cell={(c, withWord) => (
                     <GearCell key={c.column.id} cell={c} line={line} index={i} items={lines} label={`${name} ${c.column.label}`} withWord={withWord} reads={reads} known={shown?.list} damageTypes={shown?.damage_types} typeIcons={!typed}
-                      heals={columns.more?.heals?.value} onRoll={rolling} counts={onGearCount ? counts : undefined} />
+                      heals={columns.more?.heals?.value} temp={columns.item?.temp} onRoll={rolling} counts={onGearCount ? counts : undefined} />
                   )}
                   pay={s.item && played ? waysToPay(s.item, pools) : null} onCast={onCast && castThenRoll((a) => { tick(`line:${i}`, lineTakes(i)); return onCast(a); }, rolling, shown, line, i)}
                   onSave={onCast && played && s.item ? () => { tick(`line:${i}`, lineTakes(i)); void onCast({ item: s.item!.id, say: 'save' }); } : undefined}
@@ -330,7 +330,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
             <Takes kinds={kinds} takes={f.takes} of={f.label} stopped={isStopped(f.takes)} />
             {f.putsOn && <span style={{ ...small, color: 'var(--cyan)' }}>PUTS ON {f.putsOn.name.toUpperCase()}</span>}
             {f.spends && <span style={{ ...small, color: 'var(--cyan)' }}>SPENDS {spendsWords(f.spends)}</span>}
-            {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} back={f.uses?.back} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
+            {use && use.max > 0 && <UseBoxes label={f.label} use={use} refill={f.uses?.refill ?? null} back={f.uses?.back} also={f.uses?.also} can={canUse} onSpent={(spent) => onChoices!({ kind: 'use', feature: f.id, spent })} />}
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: '6px' }}>
               {/* HEAL spends its own; anything else with uses, that spends another's or puts a condition on, has USE. */}
               <FeatureUse f={f} worked={worked} pools={pools} can={canUse} ask={(action) => { tick(`feature:${f.id}`, f.takes); onChoices?.(action); }} />

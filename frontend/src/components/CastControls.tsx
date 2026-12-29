@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ItemAction, ItemShown } from '../sheets/gearItems';
 import { levelWord, spellOfItem, NOTHING_PAYS, TOO_HIGH } from '../sheets/casting';
+import { targetsSaid } from '../sheets/castHigher';
 import type { UseBox } from '../sheets/materials';
 import type { Casting } from '../hooks/useCasting';
 
@@ -15,8 +16,17 @@ export function CastButton({ item, casting }: { item: ItemShown; casting: Castin
   if (!casting) return null;
   return (
     <button type="button" className="utility-btn" aria-label={`CAST ${item.label}`} aria-expanded={casting.free ? undefined : casting.paying}
-      title={casting.free ? 'A cantrip: nothing spent' : 'Pick what pays for it'} onClick={casting.press} style={button}>CAST</button>
+      title={[casting.free ? 'A cantrip: nothing spent' : 'Pick what pays for it', targetsSaid(item.targets).toLowerCase()].filter(Boolean).join(' · ')} onClick={casting.press} style={button}>CAST{item.targets ? ` · ${targetsSaid(item.targets)}` : ''}</button>
   );
+}
+
+/** CAST FREE, beside CAST (2026-12-29; approved mockup docs/mockups/spells-attacks-rerolls.html, part 4): one for each feature that casts it with no slot. */
+export function CastFree({ item, casting }: { item: ItemShown; casting: Casting | null }) {
+  if (!casting || !item.free?.length) return null;
+  return <>{item.free.map((w) => (
+    <button key={w.feature} type="button" className="utility-btn" aria-label={`CAST ${item.label} FREE with ${w.name}`} disabled={w.left === 0} onClick={() => casting.freely(w.feature)} style={button}
+      title={w.left === 0 ? `No ${w.name} left` : `${w.name}: no slot spent${w.left === null ? '' : ', one of its uses'}`}>CAST FREE{w.left === null ? '' : ` · ${w.left} LEFT`}</button>
+  ))}</>;
 }
 
 /**

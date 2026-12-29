@@ -105,3 +105,43 @@ describe('the files', () => {
     expect(r.skipped.map((s) => s.message)).toEqual(['Dark: back needs a refill', 'Fear: back: @nope: no stat or formula is called that']);
   });
 });
+
+describe('ALSO AT, another rest that gives some back (2026-12-29)', () => {
+  const ALSO = (also, more = {}) => ({ count: '5', refill: 'long_rest', ...more, also });
+  it('another of the game\'s rests, all or an amount', () => {
+    expect(at(ALSO({ rest: 'short_rest' }))).toEqual([]);
+    expect(at(ALSO({ rest: 'short_rest', back: '1' }))).toEqual([]);
+    expect(at({ count: '5', also: { rest: 'short_rest' } })).toEqual([expect.stringMatching(/Only where a rest refills them$/)]);
+    expect(at(ALSO({ rest: 'long_rest' }))).toEqual([expect.stringMatching(/rest: Another rest than the one that refills them$/)]);
+    expect(at(ALSO({ rest: 'nap' }))).toEqual([expect.stringMatching(/rest: Not one of this system's rests$/)]);
+    expect(at(ALSO('short_rest'))).toEqual([expect.stringMatching(/Must say which rest$/)]);
+    expect(at(ALSO({ rest: 'short_rest', back: '@nope' }))).toHaveLength(1);
+  });
+  it('one back at a short rest, all of them at a long one, though that counts as both', () => {
+    const def = GAME(ALSO({ rest: 'short_rest', back: '1' }));
+    const left = (restId, used) => { const r = rest(SHEET({ spark: used }), restId, null, def); return r.sheetPatch._uses?.spark ?? used; };
+    expect(left('short_rest', 4)).toBe(3);
+    expect(left('long_rest', 4)).toBe(0);
+    expect(left('short_rest', 0)).toBe(0);
+  });
+  it('the sheet is told it by the rest\'s name', () => {
+    const feature = (uses) => choicesShown(GAME(uses))[0].options[0].features[0].uses;
+    expect(feature(ALSO({ rest: 'short_rest', back: '1' })).also).toEqual({ rest: 'Short rest', back: '1' });
+    expect(feature(ALSO(undefined))).not.toHaveProperty('also');
+  });
+  it('a list\'s file: set, changed, cleared with -, left alone, and refused', () => {
+    const def = GAME(ALSO({ rest: 'short_rest', back: '1' }));
+    const read = (cells, from = def) => readChoicesFile(from, 'classes', `[features]\noption, feature, level, uses, refill, also, also back\nMage, Spark, 1, 5, Long Rest, ${cells}\n`);
+    const uses = (cells, from) => read(cells, from).list.options[0].features[0].uses;
+    expect(uses(', ').also).toEqual({ rest: 'short_rest', back: '1' });
+    expect(uses('Short Rest, 2').also).toEqual({ rest: 'short_rest', back: '2' });
+    expect(uses('Short Rest, -').also).toEqual({ rest: 'short_rest' });
+    expect(uses('-, ')).not.toHaveProperty('also');
+    expect(uses('Short Rest, 1d4', GAME({ count: '5', refill: 'long_rest' })).also).toEqual({ rest: 'short_rest', back: '1d4' });
+    for (const bad of ['Nap, 1', 'Long Rest, 1', '-, 1', 'Short Rest, @nope']) expect(read(bad).skipped, bad).toHaveLength(1);
+  });
+  it('the items\' file, the same', () => {
+    const r = readItemsFile(DEF, '[features]\nitem, feature, uses, refill, back, also, also back\nWand, Fear, 7, Long Rest, 1d6 + 1, Short Rest, 1\n');
+    expect(r.items.list[0].features[0].uses).toEqual({ count: '7', refill: 'long_rest', back: '1d6 + 1', also: { rest: 'short_rest', back: '1' } });
+  });
+});

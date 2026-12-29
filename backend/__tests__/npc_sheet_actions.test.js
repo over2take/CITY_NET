@@ -158,7 +158,7 @@ describe('CAST on an NPC', () => {
     expect(told.filter((t) => t.event === 'sheetUpdated').map((t) => t.data)).toEqual([{ npc_id: ids.ogre, system: ID }]);
     expect((await of(ids.own))).not.toHaveProperty('_pools_spent');
     await new Promise((ok) => gm.requestSheetRoll({ gear: { line: 1, column: 'hit' }, npc_id: ids.ogre }, ok));
-    expect((await rolls())[1].historyString).toMatch(/ rolled Gale HIT \(MAGE\) for Ogre Mage 1d20 \+ @wits/);
+    expect((await rolls())[1].historyString).toMatch(/ rolled Gale HIT \(MAGE\) for Ogre Mage 1d20 \+ \d+ \[/);
   });
 });
 

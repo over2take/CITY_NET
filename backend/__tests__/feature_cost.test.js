@@ -174,3 +174,41 @@ describe('at the table', () => {
     expect(heard.find((h) => h.event === 'choicesRefused').data.error).toBe('No Focus left: rest, or ask your GM');
   });
 });
+
+describe('THEY PICK how many (2026-12-29; approved mockup docs/mockups/spells-attacks-rerolls.html, part 7)', () => {
+  const PICK = (spends = {}, more = {}) => GAME((fs) => Object.assign(of(fs, 'mend'), { spends: { feature: 'focus', count: 1, upto: '@level', ...spends }, healing: { dice: '@spent d6' } }, more));
+  const heal = (spent, game = PICK(), data = WREN) => pickAction(game, data, { kind: 'heal', feature: 'mend', spent }, { rng: () => 0 });
+  it('up to a formula, never with a slot', () => {
+    expect(checkDefinition(PICK()).problems).toEqual([]);
+    for (const upto of ['1 +', '', 5]) expect(checkDefinition(PICK({ upto })).problems.length, String(upto)).toBeGreaterThan(0);
+    expect(checkDefinition(GAME((fs) => { of(fs, 'smite').spends = { slot: 1, upto: '2' }; })).problems.length).toBeGreaterThan(0);
+    // @spent is only for one that lets them pick.
+    expect(checkDefinition(GAME((fs) => { of(fs, 'mend').healing = { dice: '@spent d6' }; })).problems).toHaveLength(1);
+  });
+  it('spends that many, its dice reading them; the log says so', () => {
+    const r = heal(3);
+    expect(r).toMatchObject({ ok: true, healed: { value: 3 } });
+    expect(r.data._uses).toEqual({ focus: 3 });
+    expect(healLine('WREN', r.healed)).toContain('3d6 [');
+    expect(healLine('WREN', r.healed)).toContain('3 FOCUS · 2 LEFT');
+  });
+  it('from its least to its most, whole, and no more than are left', () => {
+    for (const n of [0, 6, 1.5, '2', undefined]) expect(heal(n), String(n)).toMatchObject({ ok: false, error: 'Mend spends from 1 to 5: pick how many' });
+    expect(heal(5).ok).toBe(true);
+    expect(heal(3, PICK(), { ...WREN, _uses: { focus: 3 } }).ok).toBe(false);
+    expect(heal(1, PICK({ count: 2 })).ok).toBe(false);
+    expect(heal(1, PICK({ upto: '0' }))).toMatchObject({ ok: false, error: 'Mend can\'t be used yet' });
+  });
+  it('the sheet is told they pick, and the most they may', () => {
+    expect(choicesShown(PICK())[0].options[0].features.find((f) => f.id === 'mend').spends).toEqual({ feature: 'focus', label: 'Focus', count: 1, pick: true });
+    expect(workedOf(PICK(), WREN).spendsMost).toEqual({ mend: 5 });
+    expect(workedOf(PICK({ upto: '@level / 2' }), WREN).spendsMost).toEqual({ mend: 2 });
+    expect(workedOf(PICK({ upto: '5000' }), WREN).spendsMost.mend).toBeLessThanOrEqual(999);
+    expect(workedOf(GAME(), WREN).spendsMost).toBeUndefined();
+  });
+  it('a box reads @spent only where it is asked for', () => {
+    const read = (item) => previewFormulas(PICK(), [item])[0];
+    expect(read({ text: '@spent d6', kind: 'refill', spent: 1 }).ok).toBe(true);
+    expect(read({ text: '@spent d6', kind: 'refill' }).ok).toBe(false);
+  });
+});

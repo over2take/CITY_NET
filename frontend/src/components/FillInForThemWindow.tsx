@@ -24,6 +24,7 @@ export function FillInForThemWindow({ token, socket, username, pos, setPos, onCl
     <FlowWindow forPlayer={username} pos={pos} setPos={setPos} sheet={sheet} template={template} onField={onField} refused={refused} upload={upload}
       act={(action) => { void flush().then(() => socket.emit('creationAction', { ...action, username })); }}
       choose={(action) => socket.emit('choicesAction', { ...action, username })}
+      onLevel={(action) => socket.emit('levelAction', { ...action, username })}
       onLeave={onClose} onDone={onClose} />
   );
 }

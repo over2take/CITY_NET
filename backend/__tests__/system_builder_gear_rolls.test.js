@@ -37,7 +37,7 @@ describe('rolling a line\'s dice', () => {
     const r = rollGear(ARMED, data, 0, 'damage', { rng: dice(0.5), who: 'Wren' });
     expect(r).toMatchObject({ ok: true, line: 'Longsword', label: 'DAMAGE', kind: 'damage', text: '1d8 + @might_mod', value: 7, add: 2 });
     expect(r.dice).toEqual([{ count: 1, sides: 8, rolls: [5] }]);
-    expect(r.history).toBe('Wren rolled Longsword DAMAGE 1d8 + @might_mod [5 + 2 = 7]');
+    expect(r.history).toBe('Wren rolled Longsword DAMAGE 1d8 + 2 [5 + 2 = 7]');
   });
 
   it('a line\'s own dice over its item\'s; DICE as well as DAMAGE; several dice and nothing added; for an NPC', () => {
@@ -109,7 +109,7 @@ describe('at the table', () => {
     expect(r.total).toBeLessThanOrEqual(10);
     expect(r.diceSides).toEqual([8]);
     expect(r.modifiers).toEqual([2]);
-    expect(r.historyString).toMatch(/^Kes rolled Longsword DAMAGE 1d8 \+ @might_mod \[\d \+ 2 = \d+\]$/);
+    expect(r.historyString).toMatch(/^Kes rolled Longsword DAMAGE 1d8 \+ 2 \[\d \+ 2 = \d+\]$/);
     await until(async () => (await get(db, 'SELECT COUNT(*) AS n FROM dice_rolls')).n === 1, { label: 'kept' });
     expect((await get(db, 'SELECT historyString FROM dice_rolls')).historyString).toBe(r.historyString);
   });
@@ -182,5 +182,22 @@ describe('reading a line\'s dice as typed, on this character, without rolling (8
     // No reply asked for: nothing done.
     expect(() => kes.readGearDice({ text: '1d4' })).not.toThrow();
     expect(rolls()).toHaveLength(0);
+  });
+});
+
+describe('the log\'s short line (approved mockup docs/mockups/spells-attacks-rerolls.html, part 8, 2026-12-29)', () => {
+  const { shortOf } = createRequire(import.meta.url)('../systemBuilder/gearRolls');
+  const said = (text, values = {}) => shortOf(text, values, { known: () => true, refused: (n) => n });
+  it('only the dice that counted, and what is added', () => {
+    expect(said('if(@fury >= 10, 1d10, if(@fury >= 8, 1d8, 1d6)) + @might + 2', { fury: 8, might: 1 })).toBe('1d8 + 3');
+    expect([said('2d8 + 1d8 - 1'), said('1d6 + 1d4'), said('1d6 + 0'), said('@might', { might: 4 }), said('1d6 - @might', { might: 4 })]).toEqual(['3d8 - 1', '1d6 + 1d4', '1d6', '4', '1d6 - 4']);
+  });
+  it('a DAMAGE part by part, a part taken off joined as it was, and a DMG typed after it kept', () => {
+    const history = (damage) => rollGear(ARMED, lines({ name: 'Club', type: 'weapons', values: { damage } }), 0, 'damage', { rng: dice(0), who: 'Wren' }).history;
+    expect(history('1d6 + 0 FIRE DMG')).toContain('DAMAGE 1d6 FIRE DMG [');
+    expect(history('2d6 FIRE - 1 COLD')).toContain('DAMAGE 2d6 FIRE - 1 COLD [');
+  });
+  it('as typed where that has no plain sum', () => {
+    expect(said('max(1d6, 3)')).toBe('max(1d6, 3)');
   });
 });

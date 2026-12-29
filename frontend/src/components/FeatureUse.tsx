@@ -18,6 +18,19 @@ export function PaySlots({ of, pay }: { of: string; pay: FeaturePay }) {
   );
 }
 
+/** How many uses it spends, where they pick (2026-12-29; approved mockup docs/mockups/spells-attacks-rerolls.html, part 7): − 3 FOCUS +, beside its button. */
+export function PayCount({ of, pay, can }: { of: string; pay: FeaturePay; can: boolean }) {
+  const p = pay.pick;
+  if (!p) return null;
+  return (
+    <span role="group" aria-label={`How many ${p.label} for ${of}`} style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+      <button type="button" className="utility-btn" aria-label={`Fewer ${p.label}`} disabled={!can || p.n <= p.least} onClick={() => p.by(-1)} style={small}>−</button>
+      <span style={{ fontSize: '0.6rem', color: 'var(--cyan)', whiteSpace: 'nowrap' }}>{p.n} {p.label}</span>
+      <button type="button" className="utility-btn" aria-label={`More ${p.label}`} disabled={!can || p.n >= p.most} onClick={() => p.by(1)} style={small}>+</button>
+    </span>
+  );
+}
+
 /**
  * USE on a feature that spends another's uses or a slot, or PUTS a condition ON (then with uses of its own too) (2026-12-28; approved mockup docs/mockups/features-and-dice.html, parts 2 and 3), on ACTIONS and
  * on its card: grayed out, saying why, with too few left. One that heals has HEAL instead (FeatureHeal.tsx), paying the same.
@@ -31,6 +44,7 @@ export function FeatureUse({ f, worked, pools, can, ask }: { f: FeatureShown; wo
   const does = [cost ? `Spends ${cost.words}` : use ? 'Spends one use' : null, f.putsOn ? `puts ${f.putsOn.name.toUpperCase()} on${f.putsOn.picked ? ' who you pick, from the dice tray' : ''}` : null].filter(Boolean).join(', ');
   return (
     <span style={{ display: 'inline-flex', gap: '5px', alignItems: 'center', flexWrap: 'wrap' }}>
+      <PayCount of={f.label} pay={pay} can={can} />
       <button type="button" className="utility-btn" aria-label={`Use ${f.label}`} disabled={!can || !!short} title={short ?? does.charAt(0).toUpperCase() + does.slice(1)} onClick={pay.press} style={small}>USE</button>
       <PaySlots of={f.label} pay={pay} />
     </span>

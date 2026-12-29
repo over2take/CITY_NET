@@ -11,7 +11,7 @@ import { FeaturesEditor } from './FeaturesEditor';
 import { MoneyRow } from './MoneyPanel';
 import { ChoicesImport } from './ChoicesImport';
 import { ToggleSwitch } from './ToggleSwitch';
-import { hasSpells } from '../sheets/learnsSpells';
+import { hasSpells, LEARN_LIMITS } from '../sheets/learnsSpells';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { restingOf, DIE_CHOICES } from '../sheets/recovery';
 import { moneyRows, parseKitItems } from '../sheets/newCharacter';
@@ -335,6 +335,17 @@ function OptionPanel({ list, option, definition, edit, api }: Props & { list: Ch
         {list.levelled && <>
         <FieldName beside hint={HINTS['choices.die']} style={small}>HIT DIE</FieldName>
         <DiePicker die={option.die} onChange={(die) => set({ die })} />
+        </>}
+        {/* MAY SWAP (2026-12-29; approved mockup spells-attacks-rerolls, part 5), on an option whose features teach spells. */}
+        {(option.swaps !== undefined || (option.features ?? []).some((f) => !!(f as { learns?: { count?: number } } | null)?.learns?.count)) && <>
+        <FieldName beside htmlFor={id('swaps')} hint={HINTS['choices.swaps']} style={small}>MAY SWAP</FieldName>
+        <span style={row}>
+          <input id={id('swaps')} type="number" min={1} max={LEARN_LIMITS.count} step={1} placeholder="AS EACH SAYS" value={option.swaps ?? ''} style={{ ...input, width: 110 }}
+            onChange={(e) => set({ swaps: e.target.value.trim() ? Number(e.target.value) : null })} />
+          <span style={small}>{option.swaps === 1 ? 'SPELL' : 'SPELLS'} AT EACH LEVEL UP, FROM ALL IT TAUGHT</span>
+        </span>
+        </>}
+        {list.levelled && <>
         {/* Each improvement ON EACH CLASS (8L2a, made on LEVELS): this class's levels for it. */}
         {improvementsOf(definition).filter((imp) => onOf(imp) === 'class').map((imp) => (
           <React.Fragment key={imp.id}>

@@ -20,10 +20,10 @@ import type { SheetEffects, FieldEffect, ModSource } from './cyberwareEffects';
 import type { SheetTemplate } from './types';
 
 /** An INCREASE as the server shows it (7d6b; backend choices.js increaseShown): its points, the most on one, its stats by name, where they stop. */
-export interface IncreaseShown { points: number; most: number; /** A stat held as a rank (7f1c2) with its ranks by name. */ stats: { id: string; label: string; ranks?: string[] }[]; cap?: number; /** OR A FEAT INSTEAD (7d6c): the list offered. */ instead?: string }
+export interface IncreaseShown { points: number; most: number; /** A stat held as a rank (7f1c2) with its ranks by name. */ stats: { id: string; label: string; ranks?: string[] }[]; cap?: number; /** ALSO TRAINS (2026-12-29): the group and the rank, by name. */ trains?: { group: string; rank: string }; /** OR A FEAT INSTEAD (7d6c): the list offered. */ instead?: string }
 export interface FeatureShown {
   id: string; label: string; text?: string; at?: number;
-  modifies?: string[]; uses?: { refill: string | null; /** How many that rest gives back, where not all. */ back?: string }; rolls?: string[]; changes?: string[]; opens?: string;
+  modifies?: string[]; uses?: { refill: string | null; /** How many that rest gives back, where not all. */ back?: string; /** Another rest, by name, and how many it gives back. */ also?: { rest: string; back?: string } }; rolls?: string[]; changes?: string[]; opens?: string;
   /** The rolls it gives, by id in the same order, and whether rolling one spends nothing (2026-12-28; featureRolls.ts). */
   rollIds?: string[]; rollFree?: true;
   /** How many picks it opens (7a5a): 1 when it says nothing. */
@@ -78,6 +78,8 @@ export interface Worked {
   turn: Record<string, number>;
   /** What each feature that heals rolls on this character (2026-12-15), or that its uses are the healing. */
   heals: Record<string, { text?: string | null; points?: true }>;
+  /** The most of each feature's cost they may pick, where it lets them (2026-12-29, backend featureCost.js spendsMost). */
+  spendsMost: Record<string, number>;
   /** Each feature they have that TAKES a kind of action (2026-12-16), or spends another's uses or a slot, for the ACTIONS tab. */
   acts: string[];
   unmet: string[];
@@ -108,9 +110,9 @@ export type ChoicesAction =
   | { kind: 'use'; feature: string; spent: number }
   // HEAL on a feature that heals (2026-12-15), `points` how many of its uses where those are the healing.
   // One that spends another's uses, or a slot (2026-12-28), says which slot.
-  | { kind: 'heal'; feature: string; points?: number; pool?: string; level?: number }
+  | { kind: 'heal'; feature: string; points?: number; pool?: string; level?: number; spent?: number }
   /** USE on a feature that spends another's uses or a slot, or puts a condition on (2026-12-28, backend featureCost.js). */
-  | { kind: 'useFeature'; feature: string; pool?: string; level?: number }
+  | { kind: 'useFeature'; feature: string; pool?: string; level?: number; spent?: number }
   // A casting pool's spent count set by hand (9d1b's pool action; on the CASTING band 2026-12-09).
   | { kind: 'pool'; feature: string; level?: number; spent: number }
   | { kind: 'recovery'; pool: string; spent: number }
@@ -172,6 +174,7 @@ export const workedOn = (data: Obj | null | undefined): Worked => {
     uses: isObject(w.uses) ? w.uses as Worked['uses'] : {},
     turn: isObject(w.turn) ? Object.fromEntries(Object.entries(w.turn).filter(([, n]) => Number.isInteger(n) && (n as number) > 0)) as Worked['turn'] : {},
     heals: isObject(w.heals) ? w.heals as Worked['heals'] : {},
+    spendsMost: isObject(w.spendsMost) ? w.spendsMost as Worked['spendsMost'] : {},
     acts: Array.isArray(w.acts) ? (w.acts as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     unmet: Array.isArray(w.unmet) ? (w.unmet as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     recovery: recoveryOn(w.recovery),
@@ -197,6 +200,7 @@ const learnsOn = (v: unknown): import('./learning').LearnWorked[] => (Array.isAr
     ...(l.change === 'none' || (Number.isInteger(l.change) && (l.change as number) >= 1) ? { change: l.change as 'none' | number } : {}),
     ...(typeof l.option === 'string' ? { option: l.option } : {}), ...(l.fresh === true ? { fresh: true as const } : {}),
     ...(l.all === true ? { all: true as const } : {}), ...(l.these === true ? { these: true as const } : {}), ...(l.always === true ? { always: true as const } : {}),
+    ...(isObject(l.swaps) && typeof l.swaps.option === 'string' && whole(l.swaps.count, 1) !== null ? { swaps: l.swaps as unknown as { option: string; label: string; count: number } } : {}),
   }];
 });
 

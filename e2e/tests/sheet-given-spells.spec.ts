@@ -35,7 +35,7 @@ test('THESE SPELLS, ITS OWN and a MODIFIER, by clicks, saved as made', async ({ 
   await learns.getByRole('button', { name: '+ SPELL' }).click();
   await learns.getByRole('searchbox', { name: 'Find a spell' }).fill('glim');
   await learns.getByRole('button', { name: 'GLIMMER', exact: true }).click();
-  await learns.getByRole('button', { name: 'ITS OWN' }).click();
+  await learns.getByRole('button', { name: 'ITS OWN', exact: true }).click();
   await learns.getByRole('textbox', { name: 'Its own modifier' }).fill('@charm');
   await expect(learns.getByRole('note', { name: 'What it teaches' })).toHaveText('Gives GLIMMER: always ready, not counted. Cast with its own MODIFIER.');
   await expect(page.getByTestId('save-status')).toHaveText(/· SAVED /, { timeout: 15_000 });
@@ -69,5 +69,5 @@ test('at the table: in the book and ready, each rolling with whose it is', async
   await expect(toggle).toBeVisible({ timeout: 15_000 });
   const log = page.getByTestId('dice-history');
   if (!(await log.isVisible())) await toggle.click();
-  await expect(log.getByText(/rolled Glimmer DAMAGE 1d4 \+ @cast_mod \[\d \+ 15 = 1[6-9]\]/)).toHaveCount(1, { timeout: 15_000 });
+  await expect(log.getByText(/rolled Glimmer DAMAGE 1d4 \+ 15 \[\d \+ 15 = 1[6-9]\]/)).toHaveCount(1, { timeout: 15_000 });
 });

@@ -15,7 +15,8 @@ import { restsOf } from '../sheets/rests';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 import { useFormulaReads } from '../hooks/useFormulaReads';
 import { damageList } from '../sheets/damageTypes';
-import { healsOf } from '../sheets/healTo';
+import { healsOf, takesTemp } from '../sheets/healTo';
+import { EveryLevels, TargetsField, TempPicker } from './CastHigherFields';
 import { dcOf, dcWords, hitOf, hitWords, isHitColumn, isSaveColumn, isSpell, modFrom, withDc, withHit, withSave, SPELL_LIMITS } from '../sheets/spellCasting';
 import { damageParts } from '../sheets/damageRows';
 import { DamageRows } from './DamageRows';
@@ -444,6 +445,7 @@ function HealValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
       {first && <>
         <HealsPicker name={item.label || item.id} heals={heals.id} onPick={(h) => edit(withHeals(definition, item.id, h))} label={<span style={small}>HEALS</span>} style={btn} />
         <span style={{ ...why, fontSize: 11 }}>{heals.why}</span>
+        {(takesTemp(definition) || item.temp) && <TempPicker definition={definition} edit={edit} item={item} />}
       </>}
     </span>
   );
@@ -508,7 +510,10 @@ function ValueField({ definition, edit, api, item, c, id, inline }: Props & { ap
   const set = (v: string | number | undefined) => edit(withItemValue(definition, item.id, c.id, v));
   if (c.kind === 'damage') return <DamageValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'heal') return <HealValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
-  if (c.kind === 'dice' || c.kind === 'per_level') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
+  if (c.kind === 'per_level') {
+    return <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}><DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} /><EveryLevels definition={definition} edit={edit} item={item} input={input} /></span>;
+  }
+  if (c.kind === 'dice') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'items') return <NeedsValue definition={definition} edit={edit} item={item} c={c} id={id} inline={inline} />;
   // A MARK (9d6b): on or off, its name beside it.
   if (c.kind === 'mark') {
@@ -693,6 +698,10 @@ export function ItemValues({ definition, edit, api, item, inline }: Props & { ap
           <FieldName beside htmlFor={id('critical')} hint={HINTS['items.critical']} style={small}>CRITICAL ON</FieldName>
           <ItemCritical key={item.id} definition={definition} edit={edit} api={api} item={item} id={id('critical')} />
         </>}
+      </>}
+      {type.cast === 'pools' && <>
+        <FieldName beside htmlFor={id('targets')} hint={HINTS['items.targets']} style={small}>TARGETS</FieldName>
+        <TargetsField definition={definition} edit={edit} item={item} id={id('targets')} input={input} />
       </>}
       {/* Its type's PRICE column is the PRICE above (8a7a3b1), so it isn't listed again. */}
       {type.columns.filter((c) => !ownTypes(definition) || c.id !== priceColumnOf(definition, item)?.id).map((c) => (

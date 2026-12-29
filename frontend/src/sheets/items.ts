@@ -30,6 +30,8 @@ export interface Item {
   spell_hit?: Record<string, unknown>; spell_dc?: Record<string, unknown>;
   /** Who a HEALING one heals (2026-12-15): each in full, or split between them; unsaid, one. */
   heals?: 'one' | 'each' | 'split';
+  /** Its HEALING gives temporary health; its dice PER LEVEL ABOVE come once every so many levels; and a spell's TARGETS (sheets/castHigher.ts). */
+  temp?: true; higher_every?: number; targets?: import('./castHigher').Targets;
   /** Whether shops buy it back (9d3e); unsaid, as its type. */
   buy_back?: boolean;
   /** What using it TAKES of a turn (sheets/actionKinds.ts); unsaid, as its type. */

@@ -33,10 +33,17 @@ export const rollCost = (f: FeatureShown, worked: Worked, pools: PoolWorked[]): 
 export const rolledFor = (roll: RollShown, named: (id: string) => string | undefined): { id: string; label: string }[] =>
   (roll.fields.length > 1 ? roll.fields.map((id) => ({ id, label: named(id) ?? id })) : []);
 
+/** Every feature that gives a roll and pays for it. */
+const giving = (def: Definition, rollId: string): Feature[] => [...choiceLists(def).flatMap((c) => c.options.flatMap((o) => featureList(o))), ...itemList(def).flatMap((i) => (i.features ?? []) as Feature[])]
+  .filter((f) => f.rolls?.includes(rollId) && !f.roll_free);
+/** The fewest one that spends as many as they pick may (2026-12-29; backend givenRoll.js spentForRoll), for its boxes to offer @spent. */
+export const spentOfRoll = (def: Definition, rollId: string): number | undefined => {
+  const fewest = giving(def, rollId).flatMap((f) => (f.spends && 'feature' in f.spends && f.spends.upto !== undefined ? [f.spends.count ?? 1] : []));
+  return fewest.length ? Math.min(...fewest) : undefined;
+};
 /** The least level of slot a feature giving this roll spends (backend givenRoll.js slotForRoll), for its boxes to offer @slot; nothing where none does. */
 export const slotOfRoll = (def: Definition, rollId: string): number | undefined => {
-  const features = [...choiceLists(def).flatMap((c) => c.options.flatMap((o) => featureList(o))), ...itemList(def).flatMap((i) => (i.features ?? []) as Feature[])];
-  const slots = features.flatMap((f) => (f.rolls?.includes(rollId) && !f.roll_free && f.spends && 'slot' in f.spends ? [f.spends.slot] : []));
+  const slots = giving(def, rollId).flatMap((f) => (f.spends && 'slot' in f.spends ? [f.spends.slot] : []));
   return slots.length ? Math.min(...slots) : undefined;
 };
 

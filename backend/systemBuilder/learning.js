@@ -40,6 +40,15 @@ const linesOf = (data) => {
 const withLines = (data, rows) => ({ ...data, inventory: Array.isArray(data.inventory) ? rows : JSON.stringify(rows) });
 
 /**
+ * MAY SWAP n AT EACH LEVEL UP (approved mockup docs/mockups/spells-attacks-rerolls.html, part 5, 2026-12-29): a class's `swaps`, counted over
+ * everything it taught, its subclass's too, in place of what each feature says. { swaps: { option, label, count } }, or nothing.
+ */
+const swapsBy = (...options) => {
+  const o = options.find((x) => isPlainObject(x) && Number.isInteger(x.swaps) && x.swaps >= 1);
+  return o ? { swaps: { option: o.id, label: o.label || o.id, count: o.swaps } } : {};
+};
+
+/**
  * Each unlocked feature with LEARNS SPELLS on a character: { feature, count, learned (ids), left, classes (the lists it teaches
  * from, worked out: its own; the class it is a feature of; none, any spell), least, most (a number, or null for any) }. A
  * formula for `most` that can't be read on this sheet allows nothing past `least`. `extra`, the spells MORE TO PICK FROM adds to its class's
@@ -49,11 +58,11 @@ const learningsOf = (definition, data) => {
   const kept = learnedOf(data);
   const read = readerOn(definition, data);
   const picks = picksOf(definition, data);
-  const had = picks.flatMap((p) => { const root = rootOf(picks, p); return unlockedOf([p]).map((u) => ({ ...u, learns: learnsOf(u.feature), root: root && root.list.levelled === true ? root.option.id : null })); });
+  const had = picks.flatMap((p) => { const root = rootOf(picks, p); return unlockedOf([p]).map((u) => ({ ...u, learns: learnsOf(u.feature), root: root && root.list.levelled === true ? root.option.id : null, byClass: root ? root.option : null })); });
   // MORE TO PICK FROM (2026-12-28), by the class it adds to; a feature of no class adds to every list.
   const more = had.filter((u) => u.learns && u.learns.more);
   const extraFor = (classes) => new Set(more.filter((u) => u.root === null || classes.includes(u.root) || classes.includes(u.option.id)).flatMap((u) => u.learns.more));
-  return had.flatMap(({ feature, option, list: from, learns, root }) => {
+  return had.flatMap(({ feature, option, list: from, learns, root, byClass }) => {
     if (!learns || learns.more) return [];
     // Its own class, or (9d4b3) subclass with a spell list of its own.
     const classes = learns.classes.length ? learns.classes : (from.levelled === true || from.spell_lists === true ? [option.id] : []);
@@ -64,7 +73,7 @@ const learningsOf = (definition, data) => {
       // It gives a finite number or null. Never below its lowest level: that much it always teaches.
       most = typeof v === 'number' ? Math.max(learns.least, Math.floor(v)) : learns.least;
     }
-    const also = { root, extra: extraFor(classes), ...(learns.own ? { own: learns.own } : {}) };
+    const also = { root, extra: extraFor(classes), ...(learns.own ? { own: learns.own } : {}), ...(learns.paid ? { paid: learns.paid } : {}), ...swapsBy(option, byClass) };
     if (learns.all) {
       // THE WHOLE LIST (9d4b3): every spell on its lists within its levels, known; nothing to pick.
       const it = { feature, option: option.id, count: 0, learned: [], left: 0, classes, least: learns.least, most, grows: typeof learns.most === 'string', change: 'none', all: true, always: learns.always, ...(learns.these ? { these: true } : {}), ...also };
@@ -112,7 +121,7 @@ const learningsShown = (definition, data) => {
   const known = knownOf(definition, data);
   return learningsOf(definition, data).map((l) => ({
     feature: l.feature.id, option: l.option, count: l.count, learned: l.learned, left: l.left, classes: l.classes, least: l.least, most: l.most, change: l.change,
-    ...(l.all ? { all: true } : {}), ...(l.these ? { these: true } : {}), ...(l.always ? { always: true } : {}),
+    ...(l.all ? { all: true } : {}), ...(l.these ? { these: true } : {}), ...(l.always ? { always: true } : {}), ...(l.swaps && l.change !== 'none' && !l.all ? { swaps: l.swaps } : {}),
     ...offersOf(definition, data, l, known),
   }));
 };
@@ -130,6 +139,9 @@ const teachersOf = (definition) => {
   }
   return taughtIn.get(definition);
 };
+
+/** Whether anything in a game teaches spells as `says` it. */
+const teachesAny = (definition, says) => teachersOf(definition).some(says);
 
 /**
  * The sheet with a line in the book for every spell its features' whole lists give (9d4b3), on every save (runtime.js): so
@@ -279,8 +291,8 @@ const takenBack = (sheet, learning, item) => {
   return out;
 };
 
-/** How many a learning may give up at one LEVEL UP: none, a number, or any (Infinity). */
-const mayChange = (learning) => (learning.change === 'none' ? 0 : learning.change === 'any' ? Infinity : learning.change);
+/** How many a learning may give up at one LEVEL UP: none, what its class swaps in all, a number, or any (Infinity). */
+const mayChange = (learning) => (learning.change === 'none' ? 0 : learning.swaps ? learning.swaps.count : learning.change === 'any' ? Infinity : learning.change);
 
 /**
  * LEVEL UP's spells (9d4b2): { feature: [ids] }, each feature's whole list after FINISH (each id once), set on the sheet as it is with the level
@@ -289,6 +301,7 @@ const mayChange = (learning) => (learning.change === 'none' ? 0 : learning.chang
  */
 const withSpellsSet = (definition, data, spells, { gm = false } = {}) => {
   let sheet = data;
+  const swapped = new Map();
   for (const [featureId, ids] of Object.entries(spells)) {
     const learning = learningsOf(definition, sheet).find((l) => l.feature.id === featureId);
     if (!learning) return { error: 'This character has no such feature that teaches spells' };
@@ -300,6 +313,11 @@ const withSpellsSet = (definition, data, spells, { gm = false } = {}) => {
     const out = learning.learned.filter((id) => !wanted.includes(id));
     const allowed = mayChange(learning);
     if (!gm && out.length > allowed) return { error: allowed === 0 ? `${teacher} keeps what it taught` : `${teacher} may change ${allowed} at a level up` };
+    if (!gm && learning.swaps && out.length) {
+      const { option, label, count } = learning.swaps;
+      swapped.set(option, (swapped.get(option) || 0) + out.length);
+      if (swapped.get(option) > count) return { error: `${label} may swap ${count} ${count === 1 ? 'spell' : 'spells'} at a level up, from all it taught` };
+    }
     for (const id of out) {
       const item = itemsOf(definition).find((i) => i.id === id) || { id, label: id };
       sheet = takenBack(sheet, learningsOf(definition, sheet).find((l) => l.feature.id === featureId), item);
@@ -313,4 +331,4 @@ const withSpellsSet = (definition, data, spells, { gm = false } = {}) => {
   return { data: sheet };
 };
 
-module.exports = { learnedOf, LEARNED_KEY, learningsOf, learningsShown, offersOf, knownOf, learnAction, withSpellsSet, withWholeLists, oneOfEachSpell, grantedOf, castAsOf };
+module.exports = { teachesAny, learnedOf, LEARNED_KEY, learningsOf, learningsShown, offersOf, knownOf, learnAction, withSpellsSet, withWholeLists, oneOfEachSpell, grantedOf, castAsOf };

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ItemShown } from '../sheets/gearItems';
 import { learnRows, notYetWords, type LearnWorked } from '../sheets/learning';
-import { canToggle, confirmWords, tickState, tickedOf, withToggled, type SpellsTicked } from '../sheets/levelUpSpells';
+import { canToggle, confirmWords, swappedIn, tickState, tickedOf, withToggled, type SpellsTicked } from '../sheets/levelUpSpells';
 
 // LEVEL_UP.EXE's SPELLS step (9d4b2b; approved mockup docs/mockups/learning-spells.html, section 4): a card for each feature that
 // teaches spells with something to decide at the new level, its whole list ticked with each spell's words, untick old and
@@ -34,16 +34,17 @@ export function LevelUpSpells({ learns, labelOf, items, kept, gm, confirmed, onT
         const ticked = tickedOf(learn, kept);
         const state = tickState(learn, ticked, nameOf);
         const done = confirmed.has(learn.feature);
+        const swapped = swappedIn(learns, kept, learn);
         // Its rows: what it taught, what it offers at the new level, the next level faint.
         const rows = learnRows({ ...learn, learned: [...new Set([...learn.learned, ...ticked])] }, items);
         return (
           <div key={learn.feature} role="group" aria-label={`${label}: spells`} style={{ border: '1px solid var(--dark-green)', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '0.75rem' }}>{label.toUpperCase()} <span style={{ ...small, opacity: 0.7 }}>· {learn.count} SPELLS{learn.fresh ? ' · NEW WITH THIS LEVEL' : learn.change === 'none' ? ' · KEPT AS LEARNED' : typeof learn.change === 'number' ? ` · MAY CHANGE UP TO ${learn.change}` : ' · MAY CHANGE ANY'}</span></span>
+            <span style={{ fontSize: '0.75rem' }}>{label.toUpperCase()} <span style={{ ...small, opacity: 0.7 }}>· {learn.count} SPELLS{learn.fresh ? ' · NEW WITH THIS LEVEL' : learn.change === 'none' ? ' · KEPT AS LEARNED' : swapped ? ` · ${swapped.out} OF ${swapped.of} SWAPPED` : typeof learn.change === 'number' ? ` · MAY CHANGE UP TO ${learn.change}` : ' · MAY CHANGE ANY'}</span></span>
             <span role="status" aria-label={`${label}: known`} style={{ ...small, color: state.full ? 'var(--green)' : 'var(--cyan)' }}>{state.line}</span>
             {rows.map((r) => {
               const on = ticked.includes(r.id);
               const later = r.state === 'later';
-              const may = later ? { ok: false } : canToggle(learn, ticked, r.id, gm);
+              const may = later ? { ok: false } : canToggle(learn, ticked, r.id, gm, swapped);
               const was = learn.learned.includes(r.id);
               return (
                 <div key={r.id} data-testid={`level-spell-${learn.feature}-${r.id}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', alignItems: 'center', flexWrap: 'wrap', borderBottom: '1px solid var(--dark-green)', padding: '2px 0', ...(later ? { opacity: 0.5 } : {}) }}>

@@ -18,14 +18,14 @@ import { formatAmount, type Currency } from './currencies';
 import { kitItemsText } from './newCharacterFlow';
 import { moneyRows } from './newCharacter';
 import { classImprovements, improvementsText } from './improvements';
-import { backHeads, backNote } from './usesBack';
+import { backCells, backHeads, backNote } from './usesBack';
 import { firstKind, takesHeads, takesNote, takesWords } from './actionKinds';
 
 /** backend choicesImport.js MAX_BYTES, held equal by a test. */
 export const MAX_BYTES = 200_000;
 
 /** What changed in one part of an option or feature, as the server says it. */
-export interface ImportPart { part: 'description' | 'requires' | 'die' | 'roll' | 'gives' | 'money' | 'improvements' | 'level' | 'words' | 'uses' | 'refill' | 'back' | 'takes'; from: string | number; to: string | number }
+export interface ImportPart { part: 'description' | 'requires' | 'die' | 'roll' | 'gives' | 'money' | 'improvements' | 'level' | 'words' | 'uses' | 'refill' | 'back' | 'also' | 'also back' | 'takes' | 'swaps'; from: string | number; to: string | number }
 /** A preview: the list as it would be, what is new and what changes, and each line skipped and why. */
 export interface ImportPreview {
   list: ChoiceList;
@@ -102,6 +102,7 @@ const head = (def: Definition, list: ChoiceList, rests: string[], intro: string[
     '# gives is what a new character holding it starts with: "Rope, Lantern, 3x Rations".',
     ...(partIsOn(def, 'bank') ? [`# money is what they start with too, a number or a roll: ${moneyExample(def)}.`] : []),
     ...(improving(def, list) ? [`# improvements is where it gives each improvement made on LEVELS, its levels or every so many from one: "${improvementsExample(def)[0]}".`] : []),
+    ...(swapping(list) ? ['# swaps is how many of the spells it taught may be swapped at a level up, over all its features.'] : []),
     `# refill is one of this system's rests, by name: ${rests.length ? rests.join(', ') : 'none (it has none on)'}. It needs uses.`,
     ...backNote(list.options.flatMap(featureList)),
     unlocksByLevel(def, list)
@@ -116,7 +117,9 @@ const head = (def: Definition, list: ChoiceList, rests: string[], intro: string[
  * The options' columns: a levelled list's have a die (R1a), a list with a table's a roll (7a5b); each what
  * it gives (7c4e), the money only with the bank on, and a class's improvements (8L2b) where LEVELS has one ON EACH CLASS.
  */
-const optionColumns = (def: Definition, list: ChoiceList) => ['name, description, requires', ...(list.levelled ? ['die'] : []), ...(tableOf(list) ? ['roll'] : []), 'gives', ...(partIsOn(def, 'bank') ? ['money'] : []), ...(improving(def, list) ? ['improvements'] : [])].join(', ');
+const optionColumns = (def: Definition, list: ChoiceList) => ['name, description, requires', ...(list.levelled ? ['die'] : []), ...(tableOf(list) ? ['roll'] : []), 'gives', ...(partIsOn(def, 'bank') ? ['money'] : []), ...(improving(def, list) ? ['improvements'] : []), ...(swapping(list) ? ['swaps'] : [])].join(', ');
+/** Whether an option of it says how many spells it MAY SWAP (2026-12-29): a column only then, though a file may always give one. */
+const swapping = (list: ChoiceList) => list.options.some((o) => o.swaps !== undefined);
 
 /** Whether a list's options place improvements: a class, in a system with one ON EACH CLASS (backend choicesImport.js). */
 const improving = (def: Definition, list: ChoiceList) => list.levelled === true && classImprovements(def).length > 0;
@@ -173,8 +176,8 @@ export const exampleFile = (def: Definition, list: ChoiceList): string => {
     '',
     '[options]',
     optionColumns(def, list),
-    row('Veteran', 'Has seen worse, and says so.', stat ? `@${stat} >= 13` : '', ...optionExtras(def, list, 'd10', evenTwo(list)[0], 'Crowbar, 3x Rations', moneyExample(def), improvementsExample(def)[0])),
-    row('Scholar', 'Reads everything twice.', '', ...optionExtras(def, list, 'd6', evenTwo(list)[1], '', '', improvementsExample(def)[1])),
+    row('Veteran', 'Has seen worse, and says so.', stat ? `@${stat} >= 13` : '', ...optionExtras(def, list, 'd10', evenTwo(list)[0], 'Crowbar, 3x Rations', moneyExample(def), improvementsExample(def)[0]), ...(swapping(list) ? [1] : [])),
+    row('Scholar', 'Reads everything twice.', '', ...optionExtras(def, list, 'd6', evenTwo(list)[1], '', '', improvementsExample(def)[1]), ...(swapping(list) ? [''] : [])),
     '',
     '[features]',
     featureColumns(def, list),
@@ -200,19 +203,19 @@ export const listFile = (def: Definition, list: ChoiceList): string => {
     '',
     '[options]',
     optionColumns(def, list),
-    ...list.options.map((o) => row(o.label, o.description ?? '', o.requires ?? '', ...optionExtras(def, list, Number.isInteger(o.die) ? `d${o.die}` : '', o.roll ?? '', kitItemsText(o.gives?.items ?? []), giftMoneyText(def, o.gives?.money), improvementsText(def, o.improvements)))),
+    ...list.options.map((o) => row(o.label, o.description ?? '', o.requires ?? '', ...optionExtras(def, list, Number.isInteger(o.die) ? `d${o.die}` : '', o.roll ?? '', kitItemsText(o.gives?.items ?? []), giftMoneyText(def, o.gives?.money), improvementsText(def, o.improvements)), ...(swapping(list) ? [o.swaps ?? ''] : []))),
     '',
     '[features]',
     featureColumns(def, list),
   ];
-  const backs = backHeads(list.options.flatMap(featureList));
+  const all = list.options.flatMap(featureList);
   for (const o of list.options) {
     for (const f of featureList(o)) {
       const also = kindsOf(f).filter((k) => ALSO[k]).map((k) => ALSO[k]);
       if (also.length) lines.push(`# ${o.label} · ${f.label} also has ${also.join(', ')}, set in the builder`);
       const uses = isObject(f.uses) && f.uses.count !== undefined ? String(f.uses.count) : '';
       const refill = uses && typeof f.uses?.refill === 'string' ? rests.of(f.uses.refill) : '';
-      lines.push(row(o.label, f.label, ...(byLevel ? [levelOf(f)] : []), f.text ?? '', uses, refill, ...backs.map(() => f.uses?.back ?? ''), ...takesHeads(def).map(() => takesWords(def, f.takes))));
+      lines.push(row(o.label, f.label, ...(byLevel ? [levelOf(f)] : []), f.text ?? '', uses, refill, ...backCells(all, f, rests.of), ...takesHeads(def).map(() => takesWords(def, f.takes))));
     }
   }
   return [...lines, ''].join('\n');
@@ -236,7 +239,7 @@ export const lineRange = (text: string, line: number): { from: number; to: numbe
   return { from, to: (end < 0 ? text.length : end) - (text[end - 1] === '\r' ? 1 : 0) };
 };
 
-const PART_NAMES: Record<ImportPart['part'], string> = { description: 'WHAT IT IS', requires: 'REQUIRES', die: 'HIT DIE', roll: 'ROLL', gives: 'GIVES', money: 'STARTING MONEY', improvements: 'IMPROVEMENTS', level: 'LEVEL', words: 'WORDS', uses: 'USES', refill: 'REFILL', back: 'GIVES BACK', takes: 'TAKES' };
+const PART_NAMES: Record<ImportPart['part'], string> = { description: 'WHAT IT IS', requires: 'REQUIRES', die: 'HIT DIE', roll: 'ROLL', gives: 'GIVES', money: 'STARTING MONEY', improvements: 'IMPROVEMENTS', level: 'LEVEL', words: 'WORDS', uses: 'USES', refill: 'REFILL', back: 'GIVES BACK', also: 'ALSO AT', 'also back': 'ALSO GIVES BACK', takes: 'TAKES', swaps: 'MAY SWAP' };
 const short = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
 
 /** One change as the preview says it: WHAT IT IS "Reads the weave." → "Reads it, and bends it.". */

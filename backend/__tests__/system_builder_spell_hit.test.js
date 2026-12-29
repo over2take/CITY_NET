@@ -181,7 +181,7 @@ describe('rolled with the caster\'s class (9d6e1b2; answers: one class\'s list u
   it('a spell on one of the caster\'s lists: that class\'s SPELL HIT, its MODIFIER added, the class named', () => {
     const r = roll(caster('mage'), 0, 'hit');
     expect(r).toMatchObject({ ok: true, label: 'HIT (MAGE)', text: '1d20 + @wits + 2 + 8', value: 1 + 3 + 2 + 8, kind: 'dice' });
-    expect(r.history).toMatch(/^Vesna rolled Frost Dart HIT \(MAGE\) 1d20 \+ @wits \+ 2 \+ 8 \[/);
+    expect(r.history).toMatch(/^Vesna rolled Frost Dart HIT \(MAGE\) 1d20 \+ 13 \[/);
     // One d20 and what is added: a waiting attack takes it as a to-hit, as a weapon's.
     expect(r.dice.map((d) => [d.count, d.sides])).toEqual([[1, 20]]);
   });

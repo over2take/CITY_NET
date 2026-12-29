@@ -136,7 +136,7 @@ describe('a feature that heals', () => {
   });
 
   it('its line, its button\'s words, and what the sheet is told', () => {
-    expect(healLine('Kes', heal({ feature: 'wind' }).healed)).toBe('Kes rolled Second Wind HEALING 1d10 + @warden_level [1 + 4 = 5]');
+    expect(healLine('Kes', heal({ feature: 'wind' }).healed)).toBe('Kes rolled Second Wind HEALING 1d10 + 4 [1 + 4 = 5]');
     expect(healLine('Kes', heal({ feature: 'hands', points: 12 }).healed)).toBe('Kes used 12 of Lay on Hands: 12 HEALING');
     expect(healsWorked(WARDEN(), WARDS)).toEqual({ wind: { text: '1d10 + 4' }, hands: { points: true }, word: { text: '1' } });
     expect(healsWorked(GAME(), SHEET)).toBeNull();
@@ -147,7 +147,7 @@ describe('a feature that heals', () => {
   it('on TRY IT: rolled to the tray, the use spent', () => {
     const tried = trySheet(WARDEN(), { sheet: { ...WARDS, name: 'Kes' }, action: { act: 'choices', kind: 'heal', feature: 'wind' } }, { rng: () => 0 });
     expect(tried.ok).toBe(true);
-    expect(tried.rolls[0].historyString).toBe('Kes rolled Second Wind HEALING 1d10 + @warden_level [1 + 4 = 5]');
+    expect(tried.rolls[0].historyString).toBe('Kes rolled Second Wind HEALING 1d10 + 4 [1 + 4 = 5]');
     expect(tried.sheet._uses).toEqual({ wind: 1 });
   });
 });

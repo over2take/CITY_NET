@@ -6,7 +6,7 @@ import type { CastAction, PayWay } from '../sheets/casting';
 import { materialWords, type Material, type UseBox } from '../sheets/materials';
 import { ROW_LINE, type ActionSpell } from '../sheets/actionsTab';
 import { useCasting } from '../hooks/useCasting';
-import { CastButton, PayWith, UseMaterials } from './CastControls';
+import { CastButton, CastFree, PayWith, UseMaterials } from './CastControls';
 
 // One spell on the ACTIONS tab (approved mockup docs/mockups/actions-tab.html, 2026-12-16), a row of its SPELLS band: its name and
 // tags (its level is the heading it is under); its HIT, and its SAVE as a button that says it in the log, the rest of its words (HALF) beside; what else it rolls; CAST. Under it, PAY WITH, its other words
@@ -70,7 +70,7 @@ export function ActionSpellLine({ types, stopped = false, spell, name, takes, ce
       </div>
       <div style={stack}>{rolls.length ? rolls.map((c) => <div key={c.column.id} style={first}>{cell(c, rolls.length > 1 || c.column.kind === 'dice' || c.column.kind === 'count')}</div>) : <div style={first}>{none}</div>}</div>
       {types !== undefined && <div style={box}><div style={{ ...first, justifyContent: 'center' }}>{types}</div></div>}
-      <div style={{ ...stack, alignItems: 'flex-end' }}>{(item || pencil) && <div style={{ ...first, gap: '5px' }}>{item && <CastButton item={item} casting={casting} />}{pencil}</div>}</div>
+      <div style={{ ...stack, alignItems: 'flex-end' }}>{(item || pencil) && <div style={{ ...first, gap: '5px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>{item && <CastButton item={item} casting={casting} />}{item && <CastFree item={item} casting={casting} />}{pencil}</div>}</div>
       <div style={{ ...full, display: 'flex', flexDirection: 'column', gap: '3px', paddingBottom: '4px', textAlign: 'left', minWidth: 0 }}>
         {item && <PayWith item={item} casting={casting} high={high} />}
         {words.length > 0 && <span style={{ display: 'flex', gap: '2px 12px', flexWrap: 'wrap', fontSize: '0.65rem' }}>{words.map((c) => cell(c, true))}</span>}

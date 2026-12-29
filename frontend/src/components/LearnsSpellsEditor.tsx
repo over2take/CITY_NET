@@ -2,7 +2,7 @@ import React from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import { classesOf } from '../sheets/itemTypes';
 import {
-  LEARN_LIMITS, wayOf, withWay, withCount, withClass, withLeast, withMost, mostText, changeWayOf, withChange, withAlways, learnsWords, withOwnCasting, withOwnSaid,
+  LEARN_LIMITS, wayOf, withWay, withCount, withClass, withLeast, withMost, mostText, changeWayOf, withChange, withAlways, learnsWords, withOwnCasting, withOwnSaid, withPaid,
   type LearnsSpells,
 } from '../sheets/learnsSpells';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -29,6 +29,8 @@ interface Props {
   idOf: (part: string) => string;
   onChange: (learns: LearnsSpells) => void;
   input: React.CSSProperties;
+  /** Whether the feature has USES of its own, to cast them with (2026-12-29); an improvement has none. */
+  uses?: boolean;
 }
 
 const small: React.CSSProperties = { fontSize: 10, letterSpacing: 2, opacity: 0.75 };
@@ -38,7 +40,7 @@ const seg = (on: boolean): React.CSSProperties => ({
   background: on ? 'var(--green)' : 'none', color: on ? 'var(--black)' : 'var(--green)', border: '1px solid var(--dark-green)', fontFamily: 'monospace', fontSize: 11, padding: '2px 8px', cursor: 'pointer',
 });
 
-export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChange, input }: Props) {
+export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChange, input, uses = false }: Props) {
   const way = wayOf(learns);
   const change = changeWayOf(learns);
   const named = way === 'these' || way === 'more';
@@ -132,6 +134,17 @@ export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChang
           <PoolFormula definition={definition} api={api} value={ownSaid.mod ?? ''} label="Its own modifier" placeholder="@cha_mod" maxLength={LEARN_LIMITS.formula} input={input}
             onChange={(mod) => onChange(withOwnSaid(learns, { mod }))} />
         </>}
+      </>}
+
+      {/* PAID WITH (2026-12-29; approved mockup spells-attacks-rerolls, part 4): besides a slot, CAST FREE. */}
+      {(way === 'these' || way === 'pick') && <>
+        <FieldName beside hint={HINTS['choices.learnsPaid']} style={small}>PAID WITH</FieldName>
+        <span role="group" aria-label="Paid with" style={{ display: 'inline-flex', flexWrap: 'wrap', justifySelf: 'start' }}>
+          {([[undefined, 'A SLOT', true], ['uses', 'ITS OWN USES', uses], ['free', 'NOTHING', true]] as const).map(([paid, label, can]) => (
+            <button key={label} type="button" aria-pressed={learns.paid === paid} disabled={!can && learns.paid !== paid} title={can ? undefined : 'Give the feature USES first'} style={{ ...seg(learns.paid === paid), ...(can ? {} : { opacity: 0.45 }) }}
+              onClick={() => onChange(withPaid(learns, paid))}>{label}</button>
+          ))}
+        </span>
       </>}
 
       <span />
