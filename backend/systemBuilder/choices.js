@@ -136,6 +136,7 @@ const { putsOnOf, checkPutsOn, putsOnShown } = require('./putsOn');
 const { SLOT, checkSpends, slotOf, spendsOf, spendsShown } = require('./featureCost');
 const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns } = require('./learns');
+const { diceKnown } = require('./castMod');
 const { damageTypesOf } = require('./damageTypes');
 const { checkCritical, checkNumber } = require('./criticals');
 const { checkSheetDefense } = require('./sheetDefense');
@@ -316,6 +317,8 @@ const checkChoices = (definition, problems) => {
   // For LEARNS SPELLS (9d4a): the game's classes, and whether it has a type of spells.
   const classIds = new Set(classesOf(definition).map((c) => c.id));
   const hasSpells = typesOf(definition).some((t) => CASTS.includes(t.cast));
+  const spellNamed = (id) => itemsOf(definition).some((i) => i.id === id && isSpell(definition, i));
+  const boxNames = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` };
   // The groups an INCREASE may name (7d6a): those with a stat in them.
   const statGroups = new Set(list(definition.stats).filter((g) => isPlainObject(g) && typeof g.id === 'string' && list(g.stats).some((s) => isPlainObject(s) && typeof s.id === 'string')).map((g) => g.id));
   const listSeen = new Set();
@@ -430,9 +433,9 @@ const checkChoices = (definition, problems) => {
     if (f.puts_on !== undefined) checkPutsOn(f.puts_on, `${where}, puts on`, problems, { keys, conditions: new Set(conditionsOf(definition).map((c) => c.id)) });
     if (f.healing !== undefined) checkFeatureHealing(f.healing, `${where}, healing`, problems, { keys, uses: isPlainObject(f.uses), temp: takesTemp(isPlainObject(definition.core) ? definition.core.health : null), names: { known: (n) => namesOf(definition).has(n) || (n === SLOT && slotOf(f) !== null), refused: (n) => `@${n}: no stat or formula is called that` } });
     // A casting pool (9d1a, castingPools.js): what this class's magic is cast from.
-    if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems, names: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` } });
+    if (f.pool !== undefined) checkPool(f.pool, `${where}, pool`, { formula, rests, problems, names: boxNames });
     // LEARNS SPELLS (9d4a, learns.js): how many, from whose lists, between which levels.
-    if (f.learns !== undefined) checkLearns(f.learns, `${where}, learns`, { formula, classIds, spells: hasSpells, problems });
+    if (f.learns !== undefined) checkLearns(f.learns, `${where}, learns`, { formula, classIds, spells: hasSpells, isSpell: spellNamed, names: boxNames, problems });
     if (f.rolls !== undefined) {
       if (!Array.isArray(f.rolls)) problems.push({ where: `${where}, rolls`, message: 'Must be a list of rolls' });
       else {
@@ -626,7 +629,7 @@ const checkChoices = (definition, problems) => {
     // An install's limit, and what it costs against (7e4).
     formula, targets, onToken: tokenMaxFieldOf(definition),
     // An item's dice read the sheet's names, and a COUNT is refilled by a rest (8a1).
-    boxNames: { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}: no stat or formula is called that` }, restIds: new Set(restIdsOf(definition)),
+    boxNames: { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n}: no stat or formula is called that` }, restIds: new Set(restIdsOf(definition)),
   });
   // Encumbrance (8a5a): what it counts, CAN CARRY, its bands, and an install's WEIGHS.
   checkEncumbrance(definition, problems, { text, keys, formula, targets });
@@ -851,6 +854,13 @@ const levelsOf = (definition, picks) => {
 const unlockedOf = (picks) => picks.flatMap((p) => list(p.option.features)
   .filter((f) => isPlainObject(f) && typeof f.id === 'string' && (p.level === null || (Number.isInteger(f.at) ? f.at : 1) <= p.level))
   .map((feature) => ({ feature, option: p.option, list: p.list })));
+
+/** The pick a pick came by: the one whose feature opened its list, up to one picked on its own. A subclass's is its class. */
+const rootOf = (picks, p) => {
+  let at = p;
+  for (let n = 0; at && at.from && n < LIMITS.lists; n += 1) { const { from } = at; at = picks.find((q) => list(q.option.features).some((f) => f && f.id === from)); }
+  return at;
+};
 
 /** What has(name) reads for `picks`: has:<id> for each option held and each feature it has unlocked. */
 function ownedBy(picks) {
@@ -1164,11 +1174,9 @@ const poolsOf = (definition, data) => {
   const read = readerOn(definition, data);
   const worked = ({ feature, option }) => ({ ...poolWorked(feature, stored, read),
     ...(option ? { class: option.id, class_name: typeof option.label === 'string' && option.label.trim() ? option.label.trim() : option.id } : {}) });
-  // A subclass's pool is its class's: the pick whose feature opened it, up to one picked on its own.
-  const rootOf = (p) => { let at = p; for (let n = 0; at && at.from && n < LIMITS.lists; n += 1) { const { from } = at; at = picks.find((q) => list(q.option.features).some((f) => f && f.id === from)); } return at; };
   return joinPools(sharedRuleOf(definition), [
     ...picks.flatMap((p) => unlockedOf([p]).filter(has).map((u) => {
-      const root = rootOf(p);
+      const root = rootOf(picks, p);
       const own = !!root && root.level !== null && root.level !== undefined;
       return { pool: worked(u), root: own ? root.option.id : null, level: own ? root.level : null, shares: u.feature.pool.shares };
     })),
@@ -1366,7 +1374,7 @@ const itemsRenderedOf = (definition) => {
   const installs = installsOf(definition);
   const items = itemsOf(definition);
   if (!slots.length && !items.length && !installs.length && !ownTypes(definition)) return null;
-  const boxNames = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n}` };
+  const boxNames = { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n}` };
   const featuresShown = featuresShownBy(definition);
   const names = namesOf(definition);
   // A HIT kept but not used, its OWN HIT off (9d6e3a), isn't shown as if it were: the class's is worked out on each character.
@@ -1407,6 +1415,6 @@ const itemsRenderedOf = (definition) => {
 module.exports = {
   LIMITS, PICKED, PLAYERS, PICKS_KEY, USES_KEY, INCREASES_KEY, increaseOf, spentOf, WORKED_KEY, ROLLED_KEY, rolledOn, rolledKey, rolledOf, checkChoices, checkHasNames, ownableOf, choicesOf, heldOf, picksOf, pickedOf, unlocksByLevelOf, openingsOf, loopsOf, levelsOf, levelNamesOf, unlockedOf, overlayOf, effectiveData, lastingData, roomOf, resistanceSourcesOf, resistancesOf,
   tableOf, rollRangeOf, playersOf,
-  capOf, valueOn, readerOn, meets, namesOf, needsText, usesOf, featuresHad, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
+  capOf, valueOn, readerOn, rootOf, meets, namesOf, needsText, usesOf, featuresHad, healingFeaturesOf, poolsOf, workedOf, worksOutPicks, choicesShown, itemsRenderedOf, tokenMaxFieldOf,
   MAIN_MONEY, moneyCurrencies, giftItemsOf, giftMoneyOf, openCountOf, targetsOf, CONDITIONS_KEY, CONDITION_VALUES_KEY,
 };

@@ -166,6 +166,8 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | Healing (2026-12-15) | a HEALING column's dice; HEALS: ONE, EACH IN FULL, SPLIT BETWEEN THEM | `healing` | `sheet-healing` (SPLIT, ONE) | **AT THE TABLE** (EACH in `healing.test.js`) |
 | What a feature SPENDS (2026-12-28) | another's uses, how many; a slot of a level or higher | `feature_cost`, `FeatureUse` | `sheet-feature-cost` | **AT THE TABLE** (HEAL paying in `feature_cost.test.js`) |
 | What a feature PUTS ON (2026-12-28) | a condition; themselves, who they pick | `puts_on`, `PutsOn` | `sheet-puts-on` | **AT THE TABLE** |
+| LEARNS SPELLS by name (2026-12-28) | THESE SPELLS; CAST WITH ITS CLASS'S, ITS OWN; a pool's MODIFIER, `@cast_mod` | `given_spells`, `GivenSpells` | `sheet-given-spells` | **AT THE TABLE** |
+| MORE TO PICK FROM (2026-12-28) | spells added to its class's lists | `given_spells`, `GivenSpells` | - | server and page tests |
 | HEALS as temporary health, and themselves (2026-12-28) | AS HEALTH, TEMPORARY HEALTH; THEMSELVES | `puts_on`, `PutsOn` | `sheet-puts-on` | **AT THE TABLE** |
 | A feature that HEALS (2026-12-15) | its dice, spending a use; ITS USES ARE THE HEALING; who it heals | `healing` | `sheet-healing` (its uses) | **AT THE TABLE** (its dice in `healing.test.js`) |
 | BUY BACK (9d3e) | on a type: SHOPS BUY THESE BACK; on an item: AS ITS TYPE, YES, NO | `spell_trade` | `shop-spells` (a type's start, an item's YES) | **AT THE TABLE** |

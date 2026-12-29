@@ -395,7 +395,7 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
 
 /** One part of a DAMAGE (8b2b): its dice in a formula box with eˣ, read as a rest's amount is, its sample under it. */
 function PartBox({ definition, api, dice, onDice, label, id, place }: { definition: Definition; api?: ReturnType<typeof systemsApi>; dice: string; onDice: (dice: string) => void; label: string; id?: string; place: (field: React.ReactNode, help: React.ReactNode) => React.ReactElement }) {
-  const box = useFormulaBox({ definition, api, kind: 'refill', value: dice, id, onChange: onDice, label, placeholder: '1d8 + @might_mod', maxLength: LIMITS.text, inputStyle: { ...input, width: '100%' } });
+  const box = useFormulaBox({ definition, api, kind: 'refill', cast: true, value: dice, id, onChange: onDice, label, placeholder: '1d8 + @might_mod', maxLength: LIMITS.text, inputStyle: { ...input, width: '100%' } });
   return place(box.field, box.help);
 }
 
@@ -423,7 +423,7 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
   const value = itemValues(definition, item)[c.id];
   const box = useFormulaBox({
     // A DAMAGE names its types after its dice (8b2a): read part by part, each with its type.
-    definition, api, kind: c.kind === 'damage' ? 'damage' : 'refill', value: typeof value === 'string' ? value : '', id,
+    definition, api, kind: c.kind === 'damage' ? 'damage' : 'refill', cast: true, value: typeof value === 'string' ? value : '', id,
     onChange: (text) => edit(withItemValue(definition, item.id, c.id, text)),
     label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : c.kind === 'per_level' ? '1d6' : '2d4 + 2', maxLength: LIMITS.text,
     inputStyle: { ...input, width: '100%' },

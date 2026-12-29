@@ -190,7 +190,7 @@ const learnsOn = (v: unknown): import('./learning').LearnWorked[] => (Array.isAr
     most: whole(l.most, 0), offers: ids(l.offers), past: ids(l.past),
     ...(l.change === 'none' || (Number.isInteger(l.change) && (l.change as number) >= 1) ? { change: l.change as 'none' | number } : {}),
     ...(typeof l.option === 'string' ? { option: l.option } : {}), ...(l.fresh === true ? { fresh: true as const } : {}),
-    ...(l.all === true ? { all: true as const } : {}), ...(l.always === true ? { always: true as const } : {}),
+    ...(l.all === true ? { all: true as const } : {}), ...(l.these === true ? { these: true as const } : {}), ...(l.always === true ? { always: true as const } : {}),
   }];
 });
 

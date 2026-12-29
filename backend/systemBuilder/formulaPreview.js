@@ -25,7 +25,8 @@
 const { parse, evaluate, references } = require('./expression');
 const { ruleValue } = require('./rules');
 const { tablesOf, lookupIn, previewDerived } = require('./derived');
-const { namesOf, levelNamesOf, ownableOf } = require('./choices');
+const { namesOf, levelNamesOf, ownableOf, valueOn } = require('./choices');
+const { CAST_MOD, CAST_MOD_LABEL, castModsIn } = require('./castMod');
 const { gaugesWorked } = require('./gauges');
 const { fieldsRolledBy, fieldsFor } = require('./tableRolls');
 const { reachOf } = require('./rests');
@@ -142,12 +143,12 @@ const previewRefill = (definition, text, sample, reach = reachOf(definition), ow
  * An item's DAMAGE (8b2a): read as a rest's amount is, part by part where it names its types ("1d8 SLASHING + 2d6 FIRE"),
  * the least and most summed, each part with its type as written in `parts`. Plain dice read as before.
  */
-const previewDamage = (definition, text, sample) => {
-  if (!typed(text)) return previewRefill(definition, text, sample);
+const previewDamage = (definition, text, sample, reach, own) => {
+  if (!typed(text)) return previewRefill(definition, text, sample, reach, own);
   const parts = [];
   for (const p of damageParts(text)) {
     if (!p.text) return { ok: false, problem: p.label ? `Dice before ${p.label.toUpperCase()}, like 2d6 ${p.label.toUpperCase()}` : 'Dice, like 1d8 + @might_mod' };
-    const read = previewRefill(definition, p.text, sample);
+    const read = previewRefill(definition, p.text, sample, reach, own);
     if (!read.ok) return read;
     parts.push({ label: p.label ? p.label.toUpperCase() : null, value: read.value, most: read.most ?? read.value, reads: read.reads });
   }
@@ -164,12 +165,19 @@ const previewDamage = (definition, text, sample) => {
  * A roll's box (`kind` add or against) names its roll in `roll`; it says the stat it samples in
  * `rolling`.
  */
-const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false, slot = null) => {
+const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false, slot = null, cast = false) => {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, problem: 'Empty' };
   // A feature that spends a slot (featureCost.js): @slot its level, the sample's the least it takes.
   if (kind === 'refill' && slot !== null) return previewRefill(definition, text, { ...sample, [SLOT]: slot }, { names: new Set([...namesOf(definition).keys(), SLOT]) }, new Map([[SLOT, 'the slot\'s level']]));
+  // An item's dice (castMod.js): @cast_mod, the sample's the first class's that says one.
+  if (kind === 'damage' || (kind === 'refill' && cast)) {
+    const mods = castModsIn(definition);
+    const own = mods.length && !namesOf(definition).has(CAST_MOD) ? [CAST_MOD] : [];
+    const given = own.length ? { ...sample, [CAST_MOD]: Math.floor(num(valueOn(definition, sample, mods[0]))) } : sample;
+    const reach = own.length ? { names: new Set([...reachOf(definition).names, CAST_MOD]) } : undefined;
+    return (kind === 'damage' ? previewDamage : previewRefill)(definition, text, given, reach, new Map(own.map((n) => [n, CAST_MOD_LABEL])));
+  }
   if (kind === 'refill') return previewRefill(definition, text, sample);
-  if (kind === 'damage') return previewDamage(definition, text, sample);
   // IMPROVE BY USE's boxes (7f3a2): the sheet's names and @this, the first stat that improves, as the sample has it.
   if (kind === 'improve') {
     const stat = improvingStats(definition)[0];
@@ -220,13 +228,14 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   };
 };
 
-/** Up to MOST formulas, `{ text, kind, roll?, number?, slot? }` each, read against one sample: the box's request. */
+/** Up to MOST formulas, `{ text, kind, roll?, number?, slot?, cast? }` each, read against one sample: the box's request. */
 const previewFormulas = (definition, formulas) => {
   const sample = sampleOf(definition);
   return (Array.isArray(formulas) ? formulas : []).slice(0, MOST).map((f) => previewFormula(
     definition, isPlainObject(f) ? f.text : undefined, isPlainObject(f) && KINDS.has(f.kind) ? f.kind : 'requires', sample,
     isPlainObject(f) && typeof f.roll === 'string' ? f.roll : null, isPlainObject(f) && f.number === true,
     isPlainObject(f) && Number.isInteger(f.slot) && f.slot >= 1 && f.slot <= COST_LIMITS.slot ? f.slot : null,
+    isPlainObject(f) && f.cast === true,
   ));
 };
 

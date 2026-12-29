@@ -102,8 +102,8 @@ const joinPools = (rule, worked, stored) => {
         const max = members.reduce((n, m) => n + m.max, 0);
         pool = { feature, name, shape, refill, max, spent: Math.min(max, spentBy((had) => had)) };
       }
-      joined.set(feature, { ...pool, members: members.map(({ feature: f, name: n, hit, dc, class: c, class_name: cn }) => ({ feature: f, name: n,
-        ...(hit !== undefined ? { hit } : {}), ...(dc !== undefined ? { dc } : {}), ...(c !== undefined ? { class: c, class_name: cn } : {}) })) });
+      joined.set(feature, { ...pool, members: members.map(({ feature: f, name: n, hit, dc, mod, class: c, class_name: cn }) => ({ feature: f, name: n,
+        ...(hit !== undefined ? { hit } : {}), ...(dc !== undefined ? { dc } : {}), ...(mod !== undefined ? { mod } : {}), ...(c !== undefined ? { class: c, class_name: cn } : {}) })) });
     }
   }
   const inside = new Set([...joined.values()].flatMap((p) => p.members.map((m) => m.feature)));

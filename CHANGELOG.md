@@ -317,6 +317,10 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Spells a feature gives.** LEARNS SPELLS has two new ways to teach. THESE SPELLS names them: they are in the book and always ready, whoever's list
+  they are on. MORE TO PICK FROM adds the ones you name to what its class's other features offer.
+  - CAST WITH says whose HIT, DC and MODIFIER they roll with: ITS CLASS'S, or ITS OWN, for a gift that has nothing to do with a class.
+  - A casting pool has a MODIFIER, and a spell's DAMAGE or HEALING can say `@cast_mod`: `1d8 + @cast_mod` is the caster's own, whichever class casts it.
 - **A feature can put a condition on, and give temporary health.** PUTS ON, under a feature's USES, names one of your CONDITIONS, on THEMSELVES or
   on WHO THEY PICK. One press of USE spends the use and puts it on; it ends as CONDITIONS says, or when it is taken off.
   - WHO THEY PICK is sent from the dice tray as healing is: PUT ON ▾ under its line. A player sends it to other players and friendly NPCs, the GM to anyone.

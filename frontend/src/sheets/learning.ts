@@ -19,6 +19,8 @@ export interface LearnWorked {
   option?: string; fresh?: true;
   /** THE WHOLE LIST (9d4b3): every spell on its lists within its levels known (`learned`), nothing to pick; and ALWAYS PREPARED. */
   all?: true; always?: true;
+  /** THESE SPELLS (2026-12-28): given by name, `all` too. */
+  these?: true;
 }
 /** What a picker's row is: learned (take it back), on offer (LEARN), or not yet. */
 export type LearnRowState = 'learned' | 'offer' | 'later';
@@ -33,9 +35,10 @@ const wordsOf = (item: ItemShown, level: number): string => {
 
 /** The picker's line over its rows: LEARNED 2 OF 3 · SPARK, MEND. */
 export const learnedLine = (learn: LearnWorked, items: ItemShown[]): string => {
+  const names = learn.learned.map((id) => (items.find((i) => i.id === id)?.label ?? id).toUpperCase());
+  if (learn.these) return `GIVES ${names.join(', ') || 'NO SPELLS'} · ALWAYS PREPARED`;
   // Every spell of a whole list could be dozens: how many, all of them in the book.
   if (learn.all) return `KNOWS THE WHOLE LIST · ${learn.learned.length} ${learn.learned.length === 1 ? 'SPELL' : 'SPELLS'} IN THE BOOK${learn.always ? ' · ALWAYS PREPARED' : ''}`;
-  const names = learn.learned.map((id) => (items.find((i) => i.id === id)?.label ?? id).toUpperCase());
   return `LEARNED ${learn.learned.length} OF ${learn.count}${names.length ? ` · ${names.join(', ')}` : ''}`;
 };
 

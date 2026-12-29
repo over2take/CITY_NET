@@ -25,6 +25,8 @@ export interface ItemShown {
   id: string; label: string; description?: string; needs: string; cost?: number; features: FeatureShown[]; type?: string; values?: Record<string, string | number>;
   /** A spell's HIT from its caster's class and its SAVE's DC, on this character (9d6e3a, withSpellsSaid). */
   hit?: SpellHitSaid; dc?: number;
+  /** What @cast_mod is in its dice on this character (2026-12-28), as `dc` is. */
+  cast_mod?: number;
   /** Who a HEALING one heals (2026-12-15): one, each in full, or split between them. */
   heals?: 'one' | 'each' | 'split';
   /** What using it TAKES of a turn (2026-12-16), its own or its type's, while the game has kinds of action on. */
@@ -39,7 +41,7 @@ export interface InstallShown { id: string; label: string; against: string; way:
 /** A system's items, slots and installs (backend choices.js itemsRenderedOf). */
 /** One of the game's damage types that is on, as the sheet is told it (8b2c): its id, the name a hit says, and its picture. */
 export interface DamageTypeShown { id: string; name: string; icon?: string; drawn?: string[] }
-export interface ItemsShown { /** The game's kinds of action (2026-12-17, withKinds), for a line's own TAKES. */ kinds?: import('./actionsTab').KindShown[]; slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[]; /** The SAVE DC of each spell they wrote, by its id (withSpellsSaid). */ own_dc?: Record<string, number> }
+export interface ItemsShown { /** The game's kinds of action (2026-12-17, withKinds), for a line's own TAKES. */ kinds?: import('./actionsTab').KindShown[]; slots: SlotShown[]; installs?: InstallShown[]; list: ItemShown[]; types?: import('./gearTypes').TypeShown[]; damage_types?: DamageTypeShown[]; /** The SAVE DC of each spell they wrote, by its id (withSpellsSaid). */ own_dc?: Record<string, number>; own_mod?: Record<string, number> }
 
 /** What the server worked out of one carried item (backend items.js itemsShown). */
 /**
@@ -47,7 +49,7 @@ export interface ItemsShown { /** The game's kinds of action (2026-12-17, withKi
  * prepared; `high` (9d3d) where no pool the character has could pay for it; `granted` (9d4b3) the feature that gives it ALWAYS
  * PREPARED, by name.
  */
-export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true; granted?: string; hit?: SpellHitSaid; dc?: number }
+export interface ItemWorked { id: string; needs: string; worn?: true; attuned?: true; installed?: true; working?: true; spell?: true; ready?: true; high?: true; granted?: string; hit?: SpellHitSaid; dc?: number; mod?: number }
 /** What the server worked out of one install (7e4c): its costs all told, the value it costs against now, and its limit. */
 export interface InstallWorked { id: string; used: number; value: number | null; limit: number | null }
 /** What the server worked out of one slot: this character's count, what the system gives them (9d2b: a formula read), and how many are used. */
@@ -61,12 +63,13 @@ export const withKinds = <T extends ItemsShown | undefined>(shown: T, kinds: imp
  * last save worked them out. Every line of it, in GEAR, FIND and the book, then reads them as it does any value (gearTypes.ts).
  */
 export const withSpellsSaid = <T extends ItemsShown | undefined>(shown: T, worked: { items: ItemWorked[] }): T => {
-  const says = new Map(worked.items.filter((w) => w.spell && (isHitSaid(w.hit) || typeof w.dc === 'number')).map((w) => [w.id, w]));
+  const says = new Map(worked.items.filter((w) => w.spell && (isHitSaid(w.hit) || typeof w.dc === 'number' || typeof w.mod === 'number')).map((w) => [w.id, w]));
   if (!shown || !says.size) return shown;
   const own = [...says].filter(([id, w]) => id.startsWith('own:') && typeof w.dc === 'number').map(([id, w]) => [id, w.dc!] as const);
-  return { ...shown, ...(own.length ? { own_dc: Object.fromEntries(own) } : {}), list: shown.list.map((i) => {
+  const ownMods = [...says].filter(([id, w]) => id.startsWith('own:') && typeof w.mod === 'number').map(([id, w]) => [id, w.mod!] as const);
+  return { ...shown, ...(own.length ? { own_dc: Object.fromEntries(own) } : {}), ...(ownMods.length ? { own_mod: Object.fromEntries(ownMods) } : {}), list: shown.list.map((i) => {
     const w = says.get(i.id);
-    return w ? { ...i, ...(isHitSaid(w.hit) ? { hit: w.hit } : {}), ...(typeof w.dc === 'number' ? { dc: w.dc } : {}) } : i;
+    return w ? { ...i, ...(isHitSaid(w.hit) ? { hit: w.hit } : {}), ...(typeof w.dc === 'number' ? { dc: w.dc } : {}), ...(typeof w.mod === 'number' ? { cast_mod: w.mod } : {}) } : i;
   }) };
 };
 const isHitSaid = (h: unknown): h is SpellHitSaid => !!h && typeof h === 'object' && typeof (h as SpellHitSaid).text === 'string' && Array.isArray((h as SpellHitSaid).over);

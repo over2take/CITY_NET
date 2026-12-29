@@ -13,6 +13,9 @@
 // save's DC comes from its class, or its own formula, says the number on its SAVE's line: "SAVE: MIGHT · DC 13". The sheet is
 // told both for each spell carried (spellSaysOf, 9d6e3a), so its line shows what will roll. A HIT typed on the line itself is
 // the line's own, over the class's, as any column's is.
+//
+// A spell a feature gives by name, or casts with ITS OWN (learning.js castAsOf, 2026-12-28), is its class's too, or rolls the feature's own HIT
+// and DC, the higher where there are two. A class's MODIFIER (castMod.js) is picked the same way, and read in an item's dice as @cast_mod.
 
 const { lineColumns, typesOf, linesOf, isSave, typeNamed } = require('./itemTypes');
 const { rollAmount } = require('./tierRolls');
@@ -24,24 +27,30 @@ const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
 const { itemAttacks, itemAnimation } = require('./attackWays');
 const { criticalFor, DOES_WORDS } = require('./criticals');
+const { CAST_MOD, CAST_MOD_LABEL, castModsIn, diceKnown } = require('./castMod');
+const { castAsOf } = require('./learning');
 
 /** A MODIFIER added to dice, as words: "+ 8", "- 2"; none, nothing. */
 const withMod = (text, mod) => (Number.isInteger(mod) && mod ? `${text} ${mod > 0 ? '+' : '-'} ${Math.abs(mod)}` : text);
 
 /**
  * The caster's pools a spell may roll with (9d6e1b2): of those that say `key` (hit or dc), the ones whose class has the spell
- * on its list, else all of them.
+ * on its list, else all of them. `as` (learning.js castAsOf): the classes it is cast as besides, and what a feature casts it with of ITS OWN.
  */
-const poolsFor = (pools, classes, key) => {
+const poolsFor = (pools, classes, key, as = undefined) => {
   // Each class of a shared pool still rolls with its own (sharedSlots.js).
-  const saying = castersOf(pools).filter((p) => p[key] !== undefined && p[key] !== null);
-  const own = saying.filter((p) => p.class && classes.includes(p.class));
+  const says = (p) => p[key] !== undefined && p[key] !== null;
+  const saying = castersOf(pools).filter(says);
+  const own = [...saying.filter((p) => p.class && (classes.includes(p.class) || (as && as.classes.includes(p.class)))), ...(as ? as.own.filter(says) : [])];
   return own.length ? own : saying;
 };
 
+/** A spell cast as nothing but what its CLASSES say. */
+const AS_LISTED = { classes: [], own: [] };
+
 /** The one of them it rolls with: what comes to most (`rank`), the first where two come to the same. Null with none. */
-const poolFor = (pools, classes, key, rank) => {
-  const from = poolsFor(pools, classes, key);
+const poolFor = (pools, classes, key, rank, as = undefined) => {
+  const from = poolsFor(pools, classes, key, as);
   return from.reduce((best, p) => (best === null || rank(p) > rank(best) ? p : best), null);
 };
 
@@ -58,19 +67,19 @@ const classesOfSpell = (definition, item) => {
  * 1d20 and the modifier, NO CASTING CLASS, where they cast with none. For the sheet (9d6e3a): `of`, the class's name or null;
  * `mod`; and `over`, the others' it was higher than.
  */
-const classHitOf = (definition, data, item, names, { pools = poolsOf(definition, data), values = effectiveData(definition, data) } = {}) => {
+const classHitOf = (definition, data, item, names, { pools = poolsOf(definition, data), values = effectiveData(definition, data), as = castAsOf(definition, data).get(item.id) } = {}) => {
   const mean = (text) => {
     const low = rollAmount(text, values, names, () => 0);
     const high = rollAmount(text, values, names, () => 0.999999);
     return 'value' in low && 'value' in high ? (low.value + high.value) / 2 : -Infinity;
   };
   const classes = classesOfSpell(definition, item);
-  const pool = poolFor(pools, classes, 'hit', (p) => mean(p.hit));
+  const pool = poolFor(pools, classes, 'hit', (p) => mean(p.hit), as);
   const mod = isPlainObject(item.spell_hit) && Number.isInteger(item.spell_hit.mod) ? item.spell_hit.mod : 0;
   const nameOf = (p) => String(p.class_name || p.name).toUpperCase();
   if (!pool) return { text: withMod('1d20', mod), label: 'HIT · NO CASTING CLASS', of: null, mod, over: [] };
   const of = nameOf(pool);
-  return { text: withMod(pool.hit, mod), label: `HIT (${of})`, of, mod, over: [...new Set(poolsFor(pools, classes, 'hit').map(nameOf))].filter((n) => n !== of) };
+  return { text: withMod(pool.hit, mod), label: `HIT (${of})`, of, mod, over: [...new Set(poolsFor(pools, classes, 'hit', as).map(nameOf))].filter((n) => n !== of) };
 };
 
 /** Whether a line's own SAVE says its DC itself (2026-12-17): a DC, a number or a name typed into it is what it is against. */
@@ -84,7 +93,7 @@ const saysItsDc = (definition, item, line) => {
  * A spell's save DC worked out (9d6e1b2): its class's SAVE DC (the caster's pool as its HIT is chosen) and its DC MODIFIER,
  * or its OWN DC's formula, a whole number; null where it says neither, or none can be worked out.
  */
-const dcOf = (definition, data, item, pools = poolsOf(definition, data), line = heldLine(data, item)) => {
+const dcOf = (definition, data, item, pools = poolsOf(definition, data), line = heldLine(data, item), as = undefined) => {
   const d = isPlainObject(item.spell_dc) ? item.spell_dc : null;
   if (!d || saysItsDc(definition, item, line)) return null;
   if (d.from === 'own') {
@@ -92,13 +101,27 @@ const dcOf = (definition, data, item, pools = poolsOf(definition, data), line = 
     return Number.isFinite(v) ? Math.floor(v) : null;
   }
   if (d.from !== 'class') return null;
-  const pool = poolFor(pools, classesOfSpell(definition, item), 'dc', (p) => p.dc);
+  const pool = poolFor(pools, classesOfSpell(definition, item), 'dc', (p) => p.dc, as || castAsOf(definition, data).get(item.id));
   return pool ? pool.dc + (Number.isInteger(d.mod) ? d.mod : 0) : null;
 };
 
 /**
+ * What @cast_mod is in an item's dice on this character: the MODIFIER of the class that casts it, or the feature's own, the highest where
+ * there are two; of a thing no class casts, their highest; 0 with none. `item` null for a line of nothing the game has.
+ */
+const castModOf = (definition, data, item, pools = poolsOf(definition, data), as = undefined) => {
+  const pool = poolFor(pools, item ? classesOfSpell(definition, item) : [], 'mod', (p) => p.mod, as || (item ? castAsOf(definition, data).get(item.id) : undefined));
+  return pool ? pool.mod : 0;
+};
+/** The sheet as an item's dice read it: worked out, with its caster's MODIFIER where the game has one and no stat of its own by that name. */
+const valuesFor = (definition, data, item) => {
+  const values = effectiveData(definition, data);
+  return castModsIn(definition).length && !namesOf(definition).has(CAST_MOD) ? { ...values, [CAST_MOD]: castModOf(definition, data, item) } : values;
+};
+
+/**
  * What the sheet shows a spell will roll (9d6e3a): for an item, `hit` where it is its caster's class's ({ text, of, mod, over }),
- * and `dc`, its SAVE's number, where one is worked out; nothing for a thing, or a spell that says neither. The character's pools
+ * `dc`, its SAVE's number, where one is worked out, and `mod`, its caster's MODIFIER, in a game that has them; nothing for a thing, or a spell that says neither. The character's pools
  * and values are read once for them all.
  */
 const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
@@ -106,11 +129,14 @@ const spellSaysOf = (definition, data, pools = poolsOf(definition, data)) => {
   const said = namesOf(definition);
   const names = { known: (n) => said.has(n), refused: (n) => `@${n}` };
   const lines = linesOf(data);
+  const cast = castAsOf(definition, data);
+  const mods = castModsIn(definition).length > 0;
   return (item) => {
     if (!item || !isSpell(definition, item)) return {};
-    const { text, of, mod, over } = hitFromOf(definition, item) === 'class' ? classHitOf(definition, data, item, names, { pools, values }) : {};
-    const dc = dcOf(definition, data, item, pools, heldLine(data, item, lines));
-    return { ...(text ? { hit: { text, of, mod, over } } : {}), ...(dc !== null ? { dc } : {}) };
+    const as = cast.get(item.id) || AS_LISTED;
+    const { text, of, mod, over } = hitFromOf(definition, item) === 'class' ? classHitOf(definition, data, item, names, { pools, values, as }) : {};
+    const dc = dcOf(definition, data, item, pools, heldLine(data, item, lines), as);
+    return { ...(mods ? { mod: castModOf(definition, data, item, pools, as) } : {}), ...(text ? { hit: { text, of, mod, over } } : {}), ...(dc !== null ? { dc } : {}) };
   };
 };
 
@@ -177,9 +203,9 @@ const workingOf = (dice, value, critical = null) => {
   return critical === 'total' ? `(${said}) × 2` : said;
 };
 
-/** A DAMAGE that names its types, rolled part by part (8b2a): as rollGear answers, with `parts`. */
-const rollTyped = (definition, data, text, names, rng, { who, forName, line, type, col, save = null, critical = null }) => {
-  const rolled = rollDamage(text, effectiveData(definition, data), names, rng, damageTypesOf(definition), critical);
+/** A DAMAGE that names its types, rolled part by part (8b2a): as rollGear answers, with `parts`. `values` the sheet, worked out. */
+const rollTyped = (definition, values, text, names, rng, { who, forName, line, type, col, save = null, critical = null }) => {
+  const rolled = rollDamage(text, values, names, rng, damageTypesOf(definition), critical);
   if ('error' in rolled) return { ok: false, error: rolled.error };
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
   const label = (col.label || col.id).toUpperCase();
@@ -207,7 +233,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const line = linesOf(data)[index];
   if (!Number.isInteger(index) || !isPlainObject(line)) return { ok: false, error: 'No such line' };
   const items = list(isPlainObject(definition.items) ? definition.items.list : undefined).filter(isPlainObject);
-  const names = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n} isn't one of this system's names` };
+  const names = { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n} isn't one of this system's names` };
   const cols = lineColumns(definition, line, items, names);
   const type = typesOf(definition).find((t) => t.id === cols.type);
   const col = type && type.columns.find((c) => c.id === column);
@@ -235,8 +261,8 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const dc = spell && typeof saveWords === 'string' && saveWords.trim() ? dcOf(definition, data, spell, undefined, line) : null;
   const save = dc !== null ? saveSays(saveWords, dc) : saveWords;
   // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
-  if (typeof text === 'string' && typed(text)) return rollTyped(definition, data, text, names, rng, { who, forName, line, type, col, save, critical });
-  const rolled = rollAmount(text, effectiveData(definition, data), names, rng, critical);
+  if (typeof text === 'string' && typed(text)) return rollTyped(definition, valuesFor(definition, data, spell), text, names, rng, { who, forName, line, type, col, save, critical });
+  const rolled = rollAmount(text, valuesFor(definition, data, spell), names, rng, critical);
   if ('error' in rolled || 'blank' in rolled) return { ok: false, error: rolled.error || 'Nothing to roll' };
   const sum = rolled.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
   const add = rolled.value - sum;
@@ -287,12 +313,14 @@ const poolsShown = (definition, data, pools) => {
 
 /** What one reading needs of the sheet, worked out once for every box read (readGearLines). */
 const readingOf = (definition, data) => {
-  const labels = namesOf(definition);
+  const labels = new Map(namesOf(definition));
+  // Read off its spell, the sheet puts the number in itself (`mod`): this is for a line no class casts.
+  if (!labels.has(CAST_MOD) && castModsIn(definition).length) labels.set(CAST_MOD, CAST_MOD_LABEL);
   return {
     labels,
     names: { known: (n) => labels.has(n), refused: (n) => `@${n} isn't one of this system's names` },
     nameList: [...labels].map(([id, label]) => ({ token: `@${id}`, label: String(label).toUpperCase() })),
-    values: effectiveData(definition, data),
+    values: valuesFor(definition, data, null),
   };
 };
 
@@ -367,4 +395,4 @@ const lineCritical = (definition, data, index) => {
   return criticalFor(definition, data, items.find((i) => i.id === cols.item) || null);
 };
 
-module.exports = { workingOf, lineCritical, linePlays, rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, poolFor, spellSaysOf, saveSays, poolsShown };
+module.exports = { workingOf, lineCritical, linePlays, rollGear, readGearDice, readGearLines, workedOf, READ_LINES_LIMIT, classHitOf, dcOf, castModOf, poolFor, spellSaysOf, saveSays, poolsShown };

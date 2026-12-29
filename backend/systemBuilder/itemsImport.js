@@ -38,6 +38,7 @@
 // The rows are read with the catalogue import's own splitter (quotes, tabs, Excel's semicolons), as CHOICES' are.
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
+const { diceKnown } = require('./castMod');
 const { LIMITS, slotsOf, installsOf } = require('./items');
 const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
@@ -277,7 +278,7 @@ const readItemsFile = (definition, input) => {
   const changed = { items: [], features: [] };
   let unchanged = 0;
   const own = ownTypes(definition);
-  const names = { known: (n) => namesOf(definition).has(n), refused: (n) => `@${n} isn't one of this system's names` };
+  const names = { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n} isn't one of this system's names` };
   const skip = (line, message) => skipped.push({ line, message });
   const clearing = (v) => v === CLEAR;
   const isInstall = (needs) => installsOf(definition).some((s) => s.id === needs);

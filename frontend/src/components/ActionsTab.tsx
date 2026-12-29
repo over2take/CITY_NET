@@ -5,7 +5,7 @@ import type { GearDiceRead } from '../sheets/gearDice';
 import { INVENTORY_FIELD, readInventory, writeInventory, type InventoryItem } from '../sheets/inventory';
 import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withKinds, withSpellsSaid, type ItemAction } from '../sheets/gearItems';
 import { workedOn, type ChoicesAction, spentAfterClick } from '../sheets/choicesShown';
-import { shownCells, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
+import { shownCells, diceRead, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
 import { wayOfLine } from '../sheets/attackWays';
 import { textsToRead } from '../sheets/gearWorked';
 import { tablePlan, gridTemplate } from '../sheets/gearTable';
@@ -190,7 +190,7 @@ export function ActionsTab({ conditionsOn, template, data, readOnly, useOnly, ef
   const counts = useGearCounts(spendThenHeal(counting, rolling, shown, lines));
   const [lastAsked, setLastAsked] = useState<number | null>(null);
   const reads = useGearReads(
-    textsToRead([...[...gear.attacks, ...gear.items].flatMap((g) => g.rows), ...spells.map((s) => s.row)].flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: valueText(c.value) })))),
+    textsToRead([...[...gear.attacks, ...gear.items].flatMap((g) => g.rows), ...spells.map((s) => s.row)].flatMap((r) => shownCells(r.columns).map((c) => ({ kind: c.column.kind, text: diceRead(c) })))),
     onGearRoll ? onReadGearLines : undefined, data);
 
   const write = (next: InventoryItem[]) => onFieldChange(INVENTORY_FIELD, writeInventory(next));

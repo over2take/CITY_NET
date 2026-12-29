@@ -1,7 +1,7 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { CARRY_STATES, type InventoryItem } from '../sheets/inventory';
 import type { DamageTypeShown, ItemsShown } from '../sheets/gearItems';
-import { rollsFrom, itemWas, saidWas, withLineName, takesWas, valueText, withLineTakes, withLineValue, type Cell, type LineColumns } from '../sheets/gearTypes';
+import { rollsFrom, itemWas, saidWas, withLineName, takesWas, valueText, withLineTakes, withLineValue, withCastMod, type Cell, type LineColumns } from '../sheets/gearTypes';
 import { diceWords, SHAPES, shapeText, insertName, type GearDiceRead } from '../sheets/gearDice';
 import { takesFrom } from '../sheets/actionKinds';
 import { FormulaIcon } from './FormulaIcon';
@@ -145,11 +145,12 @@ function WholeRead({ text, label, onRead }: { text: string; label: string; onRea
  * dice with its own eˣ and words, its TYPE, + PART, IN ALL under several; its item's faint in the first part while the line
  * has none of its own. A text the rows can't say, and a DICE, the one box.
  */
-function DiceBox({ cell, label, onType, onRead, damageTypes, focus = false, readOnly = false }: {
+function DiceBox({ cell, label, onType, onRead: ask, damageTypes, focus = false, readOnly = false }: {
   cell: Cell; label: string; onType: (typed: string) => void; onRead: (text: string) => Promise<GearDiceRead | null>;
   damageTypes?: DamageTypeShown[]; focus?: boolean; readOnly?: boolean;
 }) {
   const own = valueText(cell.own);
+  const onRead = (text: string) => ask(withCastMod(text, cell.castMod));
   const given = cell.given !== undefined ? valueText(cell.given) : '';
   const one = <DiceInput value={own} placeholder={given || 'none'} text={own || given} column={cell.column.label} label={label} onType={onType} onRead={onRead} focus={focus} readOnly={readOnly} />;
   if (cell.column.kind !== 'damage' || !damageTypes?.length) return one;
