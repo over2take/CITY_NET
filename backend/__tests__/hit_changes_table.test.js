@@ -89,6 +89,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await drain(db);
+  vi.restoreAllMocks();
   setAfterWrite();
   await run(db, 'DELETE FROM custom_systems');
   await new Promise((ok) => runtime.load(db, ok));
@@ -140,6 +141,8 @@ describe('what the one attacked does to it', () => {
   });
   it('a critical ONLY FROM somebody with the feature: Wren\'s hit is, Kes\'s only hits', async () => {
     await put(4, 'surprised');
+    // The dice at 11: a 20 is a critical by itself, and its line then says nothing of SURPRISED.
+    vi.spyOn(require_('crypto'), 'randomInt').mockImplementation((min, max) => min + Math.floor((max - min) / 2));
     for (const who of ['kes', 'wren']) {
       const person = await join(who);
       person.handlers.initiateAttack({ targetId: 4, attackType: 'melee' });
