@@ -69,6 +69,8 @@ export interface Condition {
   number?: NumberRule;
   /** The kinds of action it stops while on (2026-12-17): every one, or some by id; none unsaid. STUNNED and UNCONSCIOUS start with every one. */
   stops?: Stops;
+  /** A hit on whoever has it critical (2026-12-29; sheets/criticals.ts): a melee attack's, or any's; none unsaid. */
+  critical?: 'melee' | 'any';
   standard: boolean;
 }
 /** What a condition STOPS: every kind of action, or some of the game's. */
@@ -77,7 +79,7 @@ export type Stops = 'all' | string[];
 export type Listed = Condition & { on: boolean };
 /** What the page changes on one condition. */
 /** `only_with`: the house rule it waits on (4j), or null for none. */
-export type ConditionPatch = Partial<Pick<Condition, 'name' | 'short' | 'icon' | 'drawn' | 'description' | 'ends' | 'rounds' | 'at' | 'modifiers' | 'applied' | 'resistances' | 'number' | 'stops'>> & { on?: boolean; only_with?: string | null; each_turn?: EachTurn[] };
+export type ConditionPatch = Partial<Pick<Condition, 'name' | 'short' | 'icon' | 'drawn' | 'description' | 'ends' | 'rounds' | 'at' | 'modifiers' | 'applied' | 'resistances' | 'number' | 'stops'>> & { critical?: 'melee' | 'any' | null } & { on?: boolean; only_with?: string | null; each_turn?: EachTurn[] };
 
 /** The standard set every system starts with, as the server has it. */
 export const STANDARD: Omit<Condition, 'ends' | 'modifiers' | 'standard'>[] = [
@@ -133,6 +135,7 @@ const whole = (base: { id: string; name: string; short?: string; icon?: string; 
       .map((m) => ({ target: m.target, amount: m.amount, ...(m.way && m.way !== 'add' && WAYS.includes(m.way) ? { way: m.way } : {}) })) : [],
     ...(c.applied === true ? { applied: true } : {}),
     ...(eachTurnOf(c).length ? { each_turn: eachTurnOf(c) } : {}),
+    ...(c.critical === 'melee' || c.critical === 'any' ? { critical: c.critical } : {}),
     ...(resistancesIn(c.resistances).length ? { resistances: resistancesIn(c.resistances) } : {}),
     ...(ends === 'number' && isObject(c.number) ? { number: c.number as unknown as NumberRule } : {}),
     // As the server's: its own where it says, else a standard one's as it starts; [] none.
@@ -240,6 +243,7 @@ export const withCondition = (def: Definition, id: string, patch: ConditionPatch
   if (Array.isArray(entry.modifiers) && entry.modifiers.length === 0) delete entry.modifiers;
   if (Array.isArray(entry.each_turn) && entry.each_turn.length === 0) delete entry.each_turn;
   if (Array.isArray(entry.resistances) && entry.resistances.length === 0) delete entry.resistances;
+  if (entry.critical !== 'melee' && entry.critical !== 'any') delete entry.critical;
   // STOPS as it starts is nothing to store; [] kept only where it starts with some, to say none.
   if (patch.stops !== undefined && JSON.stringify(patch.stops) === JSON.stringify(base?.stops ?? [])) delete entry.stops;
   // A reminder, as every condition was before 8a5e: nothing to store.

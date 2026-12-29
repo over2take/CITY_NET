@@ -85,7 +85,7 @@ export interface TriedTurn {
 }
 /** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
 export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'heal' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[];
-  /** A to-hit made against a defense, as the game's criticals judge it (backend systemBuilder/criticals.js). */ verdict?: { hit: boolean; critical: boolean; because: string | null };
+  /** A to-hit made against a defense, as the game's criticals judge it (backend systemBuilder/criticals.js). */ verdict?: { hit: boolean; critical: boolean; because: string | null; /** The target's condition that made it critical. */ by?: string };
   /** A spell's DAMAGE with no HIT before it (2026-12-16): ATTACK IT, waiting, takes it as it is. */ aimed?: boolean }
 /** APPLY DAMAGE (8t5b): AUTO taken off, CONFIRM kept waiting for APPLY or DISMISS, OFF only said. */
 export type ApplyDamage = 'auto' | 'confirm' | 'off';

@@ -19,8 +19,8 @@ const { valueOn, poolsOf } = require('./choices');
 const { maySpend } = require('./recovery');
 const { withThrow, boardOf } = require('../utils/diceThrow');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('./sheetRoll');
-const { rollGear, lineCritical } = require('./gearRolls');
-const { criticalFor, judgeHit } = require('./criticals');
+const { rollGear, lineCritical, linePlays } = require('./gearRolls');
+const { criticalFor, criticalOn, judgeHit, struckBy } = require('./criticals');
 const { healLine, keptToSend } = require('./featureHealing');
 const { useLine } = require('./featureCost');
 const { givenRoll, saidWith } = require('./givenRoll');
@@ -114,8 +114,11 @@ const pointsTried = (definition, { who, before, after, by, conditions }) => {
   return pointsDone(definition, { who, had: parseTokenConditions(Array.isArray(conditions) ? conditions : []), offered: conditionsOf(definition), hits, after });
 };
 
-/** A to-hit made while ATTACK IT aims (`action.against`, the NPC's defense): { verdict } as the table judges it (criticals.js); else nothing. */
-const judged = (action, rule, total, die) => (Number.isFinite(action.against) ? { verdict: judgeHit(rule, { total, against: action.against, ...die }) } : {});
+/**
+ * A to-hit made while ATTACK IT aims (`action.against`, the NPC's defense; `against_on`, the conditions it was given), `way` how its line
+ * attacks: { verdict } as the table judges it (criticals.js); else nothing.
+ */
+const judged = (action, rule, total, die, on) => (Number.isFinite(action.against) ? { verdict: judgeHit(rule, { total, against: action.against, ...die, on }) } : {});
 /** The first die of a field's roll that counts: { face, sides }, nothing where it threw none. */
 const firstKept = (result) => {
   const g = result.groups[0];
@@ -137,7 +140,7 @@ const firstKept = (result) => {
  * attack at the character, answered as `back`, 8t5c; 'cast' { item, feature?, level? }, CAST as castFromPool takes it, answered
  * with `above`, and 'refill', THE GM'S HAND's REFILL POOLS, both 2026-12-16). A ROLL or a gear line's roll also answers `made`
  * ({ kind, total, parts? }: 'roll', a field's; 'hit', a gear line's one-d20 HIT, as the table takes a to-hit; 'damage' or 'dice'),
- * for ATTACK IT to take as the map's attack takes its rolls: sent `against` its defense, a to-hit answers its `verdict`, { hit, critical,
+ * for ATTACK IT to take as the map's attack takes its rolls: sent `against` its defense (and `against_on`, its conditions), a to-hit answers its `verdict`, { hit, critical,
  * because }, and the DAMAGE after a critical is sent `critical`; `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
  * its sheet as the table writes them (8t3a), unless `modifiers` is off: THE TABLE's CONDITION MODIFIERS (8t4c), as the table's
@@ -151,6 +154,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   const definition = withImprovements(draft);
   const { recompute } = metaOf(definition);
   const on = conditionsOn(definition, conditions);
+  /** What of ATTACK IT's NPC makes a hit made `way` critical (criticals.js criticalOn); a ROLL has no way, so only ANY. */
+  const givenOn = (way) => criticalOn(definition, Array.isArray(action.against_on) ? action.against_on : [], way);
   const data = Array.isArray(conditions) ? withConditionsOn({ ...(isPlainObject(sheet) ? sheet : {}) }, modifiers ? on : []) : { ...(isPlainObject(sheet) ? sheet : {}) };
   recompute(data);
   const who = (typeof data.name === 'string' && data.name.trim()) || 'Sample';
@@ -209,7 +214,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     if (!given.ok) return { ok: false, error: given.error };
     const heardRoll = fieldHeard(saidWith(given.made, [given.paid, wear(given)]));
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...heardRoll, ...healing(definition, given) }, given.made.own));
-    madeRoll = { kind: 'roll', total: heardRoll.total, ...judged(action, criticalFor(definition, data), heardRoll.total, firstKept(given.made.result)) };
+    madeRoll = { kind: 'roll', total: heardRoll.total, ...judged(action, criticalFor(definition, data), heardRoll.total, firstKept(given.made.result), givenOn(null)) };
     done = { ok: true, data: given.data };
   } else if (action.act === 'roll') {
     const rolled = fieldRoll(definition, data, {
@@ -220,19 +225,20 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const { made } = rolled;
     const heardRoll = fieldHeard(made);
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...heardRoll }, made.own));
-    madeRoll = { kind: 'roll', total: heardRoll.total, ...judged(action, criticalFor(definition, data), heardRoll.total, firstKept(made.result)) };
+    madeRoll = { kind: 'roll', total: heardRoll.total, ...judged(action, criticalFor(definition, data), heardRoll.total, firstKept(made.result), givenOn(null)) };
     // What the roll leaves on the sheet, as the socket writes it after: the luck spent, IMPROVE BY USE's mark, what a change cost.
     let after = rolled.luck ? luckSpent(definition, data, rolled.luck) : data;
     after = markedByRoll(definition, after, action.fieldId, made.result.success) || after;
     done = { ok: true, data: { ...after, ...costsPaid(after, made.spends) } };
   } else if (action.act === 'gear') {
     const rule = lineCritical(definition, data, action.line);
-    const made = rollGear(definition, data, action.line, action.column, { rng, who, above: Number.isInteger(action.above) ? action.above : 0, critical: action.critical === true && rule ? rule.does : null });
+    const way = linePlays(definition, data, action.line).attackType;
+    const made = rollGear(definition, data, action.line, action.column, { rng, who, above: Number.isInteger(action.above) ? action.above : 0, ...(action.critical === true && rule ? struckBy(rule, way) : {}) });
     if (!made.ok) return { ok: false, error: made.error };
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made), ...healing(definition, made) }));
     madeRoll = {
       kind: isToHit(made) ? 'hit' : made.kind, total: made.value, what: made.line,
-      ...(isToHit(made) ? judged(action, rule, made.value, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }) : {}),
+      ...(isToHit(made) ? judged(action, rule, made.value, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }, givenOn(way)) : {}),
       ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type }) => ({ value, ...(type ? { type } : {}) })) : [{ value: made.value }] } : {}),
     };
     done = { ok: true, data };

@@ -22,6 +22,7 @@ import { DiceTrayWindow } from './DiceTray';
 import { useTrySheet } from '../hooks/useTrySheet';
 import { LevelUpFlow } from './LevelUpWindow';
 import { restsOf } from '../sheets/rests';
+import { criticalConditions, criticalOf } from '../sheets/criticals';
 import { houseRuleList, withHouseRules, rulesOnAtStart } from '../sheets/houseRules';
 import { SheetRenderer } from './SheetRenderer';
 import { HeartMonitor } from './HitPoints';
@@ -172,6 +173,11 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [backToHitTyped, setBackToHit] = useState<string | null>(null);
   const [backDamage, setBackDamage] = useState('1d6');
   const [backType, setBackType] = useState('');
+  const [backWay, setBackWay] = useState<'melee' | 'ranged'>('melee');
+  // What of the game makes a hit critical by how it is made or by its target's condition (sheets/criticals.ts): asked only where some does.
+  const criticals = criticalOf(definition);
+  const criticalsBy = criticals.is ? criticalConditions(definition) : [];
+  const byWay = criticalsBy.some((c) => c.critical === 'melee') || criticals.moreMelee;
   const [backError, setBackError] = useState<string | null>(null);
   // ALLIES TO HEAL (2026-12-16), made up, and which NPC made this is, each a new one to heal.
   const [allies, setAllies] = useState<Ally[]>(ALLIES);
@@ -407,7 +413,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       setNpcError(null);
       // A new one to fight (8t5a): full HP, the resistances given the last kept; nothing waiting on the old.
       setNpcAt((n) => n + 1);
-      setTarget({ ...targetOf(tiers.find((t) => t.id === pickedTier)?.label ?? pickedTier, r.value), hand: targetNow.current?.hand ?? [] });
+      setTarget({ ...targetOf(tiers.find((t) => t.id === pickedTier)?.label ?? pickedTier, r.value), hand: targetNow.current?.hand ?? [], on: targetNow.current?.on ?? [] });
       // Its TO HIT from a value it calls Attack (8t5c), as the mockup says, until typed.
       setBackToHit(null);
       // Its hits kept on the old one go with it.
@@ -422,7 +428,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const itHitsBack = async (aimer: TryTarget) => {
     const who = String(played.sheet.name ?? '').trim() || 'SAMPLE';
     const { back, error } = await played.hitBack({
-      name: aimer.name, toHit: backToHit.trim(), damage: backDamage, ...(backType ? { type: backType } : {}),
+      name: aimer.name, toHit: backToHit.trim(), damage: backDamage, ...(backType ? { type: backType } : {}), ...(byWay ? { way: backWay } : {}),
       ...(template ? guardOf(template, data, armor) : { guard: 10, guardWord: 'AC' }), ...(applyDamage ? { apply: applyDamage } : {}),
     });
     if (!back) { setBackError(error); return; }
@@ -876,6 +882,18 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                     ))}
                     <ResistPicker name="Its resistances" label="RESISTS" definition={definition} rows={target.hand} disabled={!api}
                       onChange={(rows, words) => { setTarget({ ...target, hand: rows }); logged('THE GM', `${target.name.toUpperCase()} ${words}`); }} />
+                    {criticalsBy.length > 0 && (
+                      <div role="group" aria-label="Its conditions" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <FieldName hint={HINTS['try.targetOn']} style={small}>IT IS</FieldName>
+                        {criticalsBy.map((c) => {
+                          const has = (target.on ?? []).includes(c.id);
+                          return (
+                            <button key={c.id} type="button" className="utility-btn" aria-pressed={has} style={has ? { ...btn, background: 'var(--green)', color: 'var(--black)' } : btn}
+                              onClick={() => { setTarget({ ...target, on: has ? (target.on ?? []).filter((x) => x !== c.id) : [...(target.on ?? []), c.id] }); logged('THE GM', `${target.name.toUpperCase()} ${has ? 'NO LONGER' : 'IS'} ${c.name.toUpperCase()}`); }}>{c.name.toUpperCase()}</button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <button type="button" className="utility-btn" aria-pressed={attack !== null} disabled={!api}
                         style={attack ? { ...btn, background: 'var(--green)', color: 'var(--black)' } : btn}
@@ -890,6 +908,11 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                       {damageTypes.length > 1 && (
                         <select aria-label="Its damage type" value={backType} style={input} onChange={(e) => setBackType(e.target.value)}>
                           {damageTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                      )}
+                      {byWay && (
+                        <select aria-label="How it attacks" value={backWay} style={input} onChange={(e) => setBackWay(e.target.value as 'melee' | 'ranged')}>
+                          <option value="melee">MELEE</option><option value="ranged">RANGED</option>
                         </select>
                       )}
                       <button type="button" className="utility-btn" disabled={!api} style={{ ...btn, borderColor: 'var(--danger)', color: 'var(--danger)' }}

@@ -226,6 +226,40 @@ describe('in this game', () => {
     expect(last().damage).toEqual({ critical: { is: 'face', at: '19', does: 'total', highest: 'hits' } });
   });
 
+  it('CRITICAL HITS: more dice, by a condition, and each only with a house rule', async () => {
+    const { last } = open({ ...H, house_rules: [{ id: 'crits', name: 'CRITS' }, { id: 'fury', name: 'FURY' }], conditions: { stunned: { critical: 'melee' } }, damage: { critical: { is: 'face' } } } as Definition);
+    const panel = within(screen.getByRole('region', { name: 'Critical hits' }));
+    const critical = () => (last().damage as { critical: object }).critical;
+    expect(panel.getByText('STUNNED (MELEE)')).toBeTruthy();
+    expect(panel.queryByRole('group', { name: 'More dice for' })).toBeNull();
+    expect(panel.queryByRole('combobox', { name: 'THOSE ONLY WITH' })).toBeNull();
+    fireEvent.change(panel.getByRole('textbox', { name: 'How many more of its first die' }), { target: { value: '2' } });
+    const way = within(panel.getByRole('group', { name: 'More dice for' }));
+    expect(way.getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['MELEE', 'false'], ['ANY', 'true']]);
+    await userEvent.click(way.getByRole('button', { name: 'MELEE' }));
+    await userEvent.selectOptions(panel.getByRole('combobox', { name: 'ONLY WITH' }), 'CRITS');
+    await userEvent.selectOptions(panel.getByRole('combobox', { name: 'THOSE ONLY WITH' }), 'FURY');
+    await userEvent.selectOptions(panel.getByRole('combobox', { name: 'THAT ONLY WITH' }), 'CRITS');
+    expect(critical()).toEqual({ is: 'face', more: '2', more_for: 'melee', only_with: 'crits', more_with: 'fury', conditions_with: 'crits' });
+    expect(problems(last())).toEqual([]);
+    await userEvent.selectOptions(panel.getByRole('combobox', { name: 'ONLY WITH' }), '— always —');
+    expect(critical()).not.toHaveProperty('only_with');
+    // NONE, and back: all of it as it was.
+    const is = within(panel.getByRole('group', { name: 'A critical is' }));
+    await userEvent.click(is.getByRole('button', { name: 'NONE' }));
+    expect(last().damage).toBeUndefined();
+    await userEvent.click(is.getByRole('button', { name: 'A FACE' }));
+    expect(critical()).toEqual({ is: 'face', more: '2', more_for: 'melee', more_with: 'fury', conditions_with: 'crits' });
+    // No house rules and no such condition: nothing to pick, and where to make one.
+    cleanup();
+    open({ ...H, house_rules: [{ id: 'crits', name: 'CRITS' }], damage: { critical: { is: 'face' } } } as Definition);
+    expect(screen.queryByRole('combobox', { name: 'THAT ONLY WITH' })).toBeNull();
+    cleanup();
+    open({ ...H, damage: { critical: { is: 'face' } } } as Definition);
+    expect(screen.queryByRole('combobox', { name: /ONLY WITH/ })).toBeNull();
+    expect(screen.getByText('None yet: set A HIT ON THEM on a condition, on CONDITIONS.')).toBeTruthy();
+  });
+
   it('WHAT AN ATTACK MUST BEAT: typed on the token to start; from the sheet a formula or stat, another against ranged; given back when picked again', async () => {
     const GAME = { ...H, stats: [{ id: 'main', label: 'MAIN', stats: [{ id: 'dodge', label: 'Dodge' }] }], derived: [{ id: 'guard', label: 'Guard', formula: '10 + @dodge' }] };
     const { last } = open(GAME);
@@ -290,9 +324,9 @@ describe('in this game', () => {
   });
 
   it('every setting has its words beside it, each of the page\'s hints shown', () => {
-    open({ ...H, damage: { critical: { is: 'face' }, defense: { is: 'guard' } } });
+    open({ ...H, house_rules: [{ id: 'crits', name: 'CRITS' }], conditions: { stunned: { critical: 'any' } }, damage: { critical: { is: 'face', more: '1' }, defense: { is: 'guard' } } } as Definition);
     const keys = Object.keys(HINTS).filter((k) => k.startsWith('damage.')) as (keyof typeof HINTS)[];
-    expect(keys).toHaveLength(17);
+    expect(keys).toHaveLength(22);
     // BY AT LEAST is there instead of THIS OR HIGHER.
     for (const k of keys.filter((x) => x !== 'damage.criticalBy')) expect(screen.getAllByRole('note', { name: HINTS[k] }).length, k).toBeGreaterThan(0);
     // One for each of the three words.

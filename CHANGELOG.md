@@ -317,6 +317,8 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **More for critical hits.** In the System Builder, a critical can add more of its damage's first die past what it does, by a number or a formula on the attacker's sheet, for melee attacks or any: `(DICE TWICE, 2 MORE)`. A condition can make a hit on
+  whoever has it critical, a melee one or any, and the log names it. Criticals, the extra dice and that can each wait on a house rule, so a table that doesn't like them switches them off on the GAME tab. TRY IT tries all of it.
 - **A lowest number on a roll.** In the System Builder, a feature's CHANGES A ROLL has COUNTS AT LEAST: EACH DIE counts as at least 10, or THE TOTAL never comes to less than 15, by a number or a formula. ONLY IF says when, such as only on a skill the
   character has something in. It is always on, never asked, and the log says both numbers: `[4 → 10 + 7 = 17]`.
 - **Rolls a feature gives have a button.** In the System Builder a feature could be given a roll, and the sheet only said so in words. Now each has a button, on ACTIONS and beside the feature, on players' sheets and NPCs': ROLL TRICK DIE rolls in the dice tray like any other roll, with its changes, luck and conditions. It takes a use as USE does, and is grayed out with none left; set ROLLING IT to SPENDS NOTHING for dice rolled after USE. Where the feature spends a slot, the roll can read `@slot`, the level of the one spent.

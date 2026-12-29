@@ -5,10 +5,10 @@
 // conditions. Pure but for the dice.
 
 const { rollAmount } = require('./tierRolls');
-const { workingOf } = require('./gearRolls');
+const { moreIn, workingOf } = require('./gearRolls');
 const { resistancesOf } = require('./choices');
 const { damageTaken, takenWords, NOT_APPLIED } = require('./damageTaken');
-const { criticalFor, judgeHit, verdictOf, DOES_WORDS } = require('./criticals');
+const { becauseOf, criticalFor, criticalOn, judgeHit, struckBy, verdictOf, doesSaid } = require('./criticals');
 const { damageTypesOf, worksOutOf, damageRulesOf, APPLY_DAMAGE_SETTING } = require('./damageTypes');
 
 /** Where a hit kept under CONFIRM waits on TRY IT: its row, with APPLY and DISMISS. */
@@ -64,20 +64,21 @@ const hitBack = (definition, data, { attack, on = [], who, rng }) => {
   const guard = Number.isFinite(Number(a.guard)) ? Math.round(Number(a.guard)) : 10;
   const guardWord = typeof a.guardWord === 'string' && a.guardWord.trim() ? a.guardWord.trim().slice(0, 30).toUpperCase() : 'AC';
   const toHit = rollAmount(`1d20 ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)}`, {}, NO_NAMES, rng);
-  // The game's criticals, read on no sheet: a typed NPC has none.
+  // The game's criticals, read on no sheet: a typed NPC has none. A melee attack unless said otherwise.
+  const way = a.way === 'ranged' ? 'ranged' : 'melee';
   const rule = criticalFor(definition, {});
-  const judged = judgeHit(rule, { total: toHit.value, against: guard, face: toHit.dice[0].rolls[0], sides: 20 });
+  const judged = judgeHit(rule, { total: toHit.value, against: guard, face: toHit.dice[0].rolls[0], sides: 20, on: criticalOn(definition, on.map((c) => c.id), way) });
   const { hit } = judged;
-  const critical = judged.critical ? rule.does : null;
+  const { critical, more } = judged.critical ? struckBy(rule, way) : { critical: null, more: 0 };
   const bonusShown = bonus ? ` ${bonus < 0 ? '-' : '+'} ${Math.abs(bonus)}` : '';
-  const rolls = [{ line: `${name} rolled TO HIT 1d20${bonusShown} [${workingOf(toHit.dice, toHit.value)} = ${toHit.value}] → ${who} · VS ${guardWord} ${guard} · ${verdictOf(judged)}${judged.because ? ` · ${judged.because}` : ''}`, value: toHit.value, dice: toHit.dice }];
+  const rolls = [{ line: `${name} rolled TO HIT 1d20${bonusShown} [${workingOf(toHit.dice, toHit.value)} = ${toHit.value}] → ${who} · VS ${guardWord} ${guard} · ${verdictOf(judged)}${becauseOf(judged)}`, value: toHit.value, dice: toHit.dice }];
   if (!hit) return { ok: true, hit: false, rolls };
   const types = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
   const type = typeof a.type === 'string' && types.has(a.type) ? a.type : null;
-  const damage = rollAmount(text, {}, NO_NAMES, rng, critical);
+  const damage = rollAmount(text, {}, NO_NAMES, rng, critical, more);
   const taken = workedThrough(definition, [{ value: damage.value, ...(type ? { type } : {}) }], resistancesOf(definition, data, on.map((c) => c.id)));
   const said = underApply(definition, who, taken, a.apply);
-  rolls.push({ line: `${name} rolled ${critical ? 'CRITICAL ' : ''}DAMAGE${critical ? DOES_WORDS[critical] : ''} ${text}${type ? ` ${String(types.get(type)).toUpperCase()}` : ''} [${workingOf(damage.dice, damage.value, critical)} = ${damage.value}] → ${said.words}`, value: damage.value, dice: damage.dice });
+  rolls.push({ line: `${name} rolled ${critical ? 'CRITICAL ' : ''}DAMAGE${critical ? doesSaid(critical, moreIn(damage.dice)) : ''} ${text}${type ? ` ${String(types.get(type)).toUpperCase()}` : ''} [${workingOf(damage.dice, damage.value, critical)} = ${damage.value}] → ${said.words}`, value: damage.value, dice: damage.dice });
   return { ok: true, hit: true, rolls, taken: taken.taken, rolled: taken.rolled, apply: said.apply, words: said.words };
 };
 

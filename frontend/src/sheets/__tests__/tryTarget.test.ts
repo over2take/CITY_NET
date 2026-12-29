@@ -47,12 +47,15 @@ describe('ATTACK IT', () => {
     expect(made(25, { hit: true, critical: true, because: null })).toEqual({ stage: 'critical', line: 'KES → BRUTE · 25 VS DEFENSE 11 · CRITICAL' });
     expect(made(3, { hit: true, critical: false, because: 'HIGHEST FACE' })).toEqual({ stage: 'hit', line: 'KES → BRUTE · 3 VS DEFENSE 11 · HIT · HIGHEST FACE' });
     expect(made(25, { hit: false, critical: false, because: 'LOWEST FACE' })).toEqual({ stage: null, line: 'KES → BRUTE · 25 VS DEFENSE 11 · MISS · LOWEST FACE' });
+    // And its condition's, where that made it one.
+    expect(attackAfter('aim', { kind: 'hit', total: 25, verdict: { hit: true, critical: true, because: null, by: 'HELD' } }, BRUTE, 'Kes').line).toBe('KES → BRUTE · 25 VS DEFENSE 11 · CRITICAL · HELD');
     expect(attackAfter('critical', { kind: 'damage', total: 7 }, BRUTE, 'Kes')).toEqual({ stage: null, strike: [{ value: 7 }], what: 'DAMAGE' });
     expect(attackAfter('critical', { kind: 'roll', total: 7 }, BRUTE, 'Kes')).toEqual({ stage: 'critical' });
   });
 
   it('what each roll is sent with: the DEFENSE while it aims, that it was critical after, else nothing', () => {
     expect([aimedWith('aim', BRUTE), aimedWith('critical', BRUTE), aimedWith('hit', BRUTE), aimedWith(null, BRUTE), aimedWith('aim', null)]).toEqual([{ against: 11 }, { critical: true }, {}, {}, {}]);
+    expect([aimedWith('aim', { ...BRUTE, on: ['held'] }), aimedWith('aim', { ...BRUTE, on: [] })]).toEqual([{ against: 11, against_on: ['held'] }, { against: 11 }]);
   });
 
   it('says what it waits for', () => {

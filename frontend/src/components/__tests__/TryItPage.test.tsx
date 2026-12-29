@@ -532,6 +532,39 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     await waitFor(() => expect(screen.getAllByText(/rolled Sword DAMAGE 1d8\+2/).length).toBeGreaterThan(0));
   });
 
+  it('IT IS, a condition that makes a hit on it critical (2026-12-29); and how IT HITS BACK, where that matters', async () => {
+    const { api } = open({
+      ...PLAYED, damage: { apply: 'auto', critical: { is: 'face', at: '21' } }, npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 40, defense: 5 }] },
+      conditions: { stunned: { critical: 'any' }, held: { name: 'Held', critical: 'melee' }, dazed: { name: 'Dazed' } },
+    } as unknown as Definition);
+    const npc = within(screen.getByRole('region', { name: 'An NPC to fight' }));
+    fireEvent.click(npc.getByRole('button', { name: 'MAKE AN NPC' }));
+    const target = within(await npc.findByRole('group', { name: 'As a target' }));
+    const its = within(target.getByRole('group', { name: 'Its conditions' }));
+    expect(its.getAllByRole('button').filter((b) => b.textContent !== '?').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['STUNNED', 'false'], ['HELD', 'false']]);
+    const log = () => screen.getByTestId('try-log').textContent;
+    const swing = async () => { fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' })); fireEvent.click(await character().findByRole('button', { name: 'Roll Check' })); };
+    await swing();
+    await waitFor(() => expect(log()).toContain('VS DEFENSE 5 · HIT'));
+    fireEvent.click(target.getByRole('button', { name: 'CALL IT OFF' }));
+    fireEvent.click(its.getByRole('button', { name: 'STUNNED' }));
+    expect(log()).toContain('BRUTE IS STUNNED');
+    await swing();
+    await waitFor(() => expect(log()).toContain('VS DEFENSE 5 · CRITICAL · STUNNED'));
+    fireEvent.click(its.getByRole('button', { name: 'STUNNED' }));
+    expect([its.getByRole('button', { name: 'STUNNED' }).getAttribute('aria-pressed'), log()!.includes('BRUTE NO LONGER STUNNED')]).toEqual(['false', true]);
+    const back = within(target.getByRole('group', { name: 'It hits back' }));
+    fireEvent.change(back.getByRole('combobox', { name: 'How it attacks' }), { target: { value: 'ranged' } });
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'hitBack', attack: { way: 'ranged' } } }));
+    // Nothing to ask in a game where neither matters.
+    cleanup();
+    open(WITH_TIERS);
+    fireEvent.click(screen.getByRole('button', { name: 'MAKE AN NPC' }));
+    await screen.findByRole('group', { name: 'It hits back' });
+    expect([screen.queryByRole('group', { name: 'Its conditions' }), screen.queryByRole('combobox', { name: 'How it attacks' })]).toEqual([null, null]);
+  });
+
   it('ATTACK IT (8t5a): the sheet\'s next roll against its DEFENSE, a HIT\'s DAMAGE through what it RESISTS and off its HP, all in the log', async () => {
     const FIGHT = {
       ...PLAYED,
@@ -1051,12 +1084,12 @@ describe('the "?"', () => {
     expect(keys).toHaveLength(count);
     for (const k of keys) expect(screen.getByRole('note', { name: HINTS[k] }), k).toBeTruthy();
   };
-    open({ ...WITH_TIERS, items: { types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }] }], list: [] }, house_rules: [{ id: 'magic', name: 'MAGIC' }], conditions: { weak: { name: 'Weak', applied: true, modifiers: [{ target: 'str', amount: -1 }] } } } as Definition);
+    open({ ...WITH_TIERS, damage: { critical: { is: 'face' } }, items: { types: [{ id: 'spells', label: 'SPELLS', one: 'Spell', columns: [{ id: 'healing', label: 'HEALING', kind: 'heal' }] }], list: [] }, house_rules: [{ id: 'magic', name: 'MAGIC' }], conditions: { stunned: { critical: 'any' }, weak: { name: 'Weak', applied: true, modifiers: [{ target: 'str', amount: -1 }] } } } as Definition);
     await screen.findByText('WHAT OTHERS SEE');
     await screen.findByRole('group', { name: 'The table' });
     fireEvent.click(screen.getByRole('button', { name: 'MAKE AN NPC' }));
     await screen.findByRole('group', { name: 'As a target' });
-    allShown('try', 8);
+    allShown('try', 9);
     expect(screen.getByRole('spinbutton', { name: 'NPC level' })).toBeTruthy();
   });
 });

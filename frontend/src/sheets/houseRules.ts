@@ -10,6 +10,7 @@ import type { Definition } from './systemsApi';
 import type { BuilderPage } from './builderSession';
 import { idFor } from './setup';
 import { conditionList, STANDARD } from './conditions';
+import { criticalOf, withCritical } from './criticals';
 import { formulaList } from './statsRules';
 import { PART_ROWS } from './wordsFeatures';
 import { customTemplate, useCustomTemplate } from './customTemplates';
@@ -21,7 +22,7 @@ export interface HouseRule { id: string; name: string; description?: string; sta
 export type HouseRulePatch = Partial<Pick<HouseRule, 'name' | 'description' | 'starts'>>;
 
 /** Something under a house rule, as the HOUSE RULES page lists it, with the page GO TO opens. */
-export interface Waiting { kind: 'PART' | 'SHEET SECTION' | 'NPC SECTION' | 'CONDITION' | 'FORMULA'; id: string; label: string; page: BuilderPage }
+export interface Waiting { kind: 'PART' | 'SHEET SECTION' | 'NPC SECTION' | 'CONDITION' | 'FORMULA' | 'CRITICAL HITS'; id: string; label: string; page: BuilderPage }
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -86,6 +87,11 @@ export const withoutHouseRule = (def: Definition, id: string): Definition => {
     }
     if (Object.keys(conditions).length) next.conditions = conditions; else delete next.conditions;
   }
+  const critical = criticalOf(def);
+  if ([critical.with, critical.moreWith, critical.conditionsWith].includes(id)) {
+    const kept = (rule: string) => (rule === id ? '' : rule);
+    next.damage = withCritical(def, { with: kept(critical.with), moreWith: kept(critical.moreWith), conditionsWith: kept(critical.conditionsWith) }).damage;
+  }
   if (Array.isArray(def.derived)) {
     next.derived = (def.derived as unknown[]).map((d) => (isObject(d) && isObject(d.alternative) && d.alternative.rule === id
       ? (({ alternative: _gone, ...rest }) => rest)(d) : d)) as Definition['derived'];
@@ -133,6 +139,14 @@ export const withHouseRules = (def: Definition, on: Set<string>): Definition => 
       .filter(([id, c]) => standard.has(id) || !(isObject(c) && off(c.only_with)))
       .map(([id, c]) => [id, standard.has(id) && isObject(c) && off(c.only_with) ? { ...c, on: false } : c]));
   }
+  const critical = isObject(def.damage) && isObject(def.damage.critical) ? def.damage.critical : null;
+  if (critical) {
+    const without = [...(off(critical.only_with) ? ['is'] : []), ...(off(critical.more_with) ? ['more'] : [])];
+    next.damage = { ...(def.damage as Obj), critical: Object.fromEntries(Object.entries(critical).filter(([key]) => !without.includes(key))) };
+    if (off(critical.conditions_with) && isObject(next.conditions)) {
+      next.conditions = Object.fromEntries(Object.entries(next.conditions).map(([id, c]) => [id, isObject(c) && c.critical !== undefined ? { ...c, critical: undefined } : c]));
+    }
+  }
   if (Array.isArray(def.derived)) {
     next.derived = (def.derived as unknown[]).map((d) => (isObject(d) && isObject(d.alternative) && on.has(d.alternative.rule as string) && typeof d.alternative.formula === 'string'
       ? { ...d, formula: d.alternative.formula } : d)) as Definition['derived'];
@@ -178,6 +192,8 @@ const sectionsWaiting = (sheet: unknown, id: string, kind: Waiting['kind'], page
 export const waitingOn = (def: Definition, id: string): Waiting[] => {
   const parts = isObject(def.parts) ? def.parts : {};
   const conditions = isObject(def.conditions) ? def.conditions : {};
+  const critical = criticalOf(def);
+  const criticals: [string, string, string][] = [['is', 'Critical hits', critical.with], ['more', 'Its extra dice', critical.moreWith], ['conditions', 'Critical by a condition', critical.conditionsWith]];
   return [
     ...PART_ROWS.filter((row) => isObject(parts[row.id]) && (parts[row.id] as Obj).only_with === id)
       .map((row): Waiting => ({ kind: 'PART', id: row.id, label: row.label, page: 'features' })),
@@ -187,5 +203,6 @@ export const waitingOn = (def: Definition, id: string): Waiting[] => {
       .map((c): Waiting => ({ kind: 'CONDITION', id: c.id, label: c.name || c.id, page: 'conditions' })),
     ...formulaList(def).filter((f) => f.alternative?.rule === id)
       .map((f): Waiting => ({ kind: 'FORMULA', id: f.id, label: f.label || f.id, page: 'rules' })),
+    ...criticals.filter(([, , rule]) => rule === id).map(([key, label]): Waiting => ({ kind: 'CRITICAL HITS', id: key, label, page: 'damage' })),
   ];
 };
