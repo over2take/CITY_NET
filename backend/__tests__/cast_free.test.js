@@ -107,3 +107,90 @@ describe('MAY SWAP, over the whole class', () => {
     for (const bad of ['0', '21', 'two']) expect(read(bad).skipped, bad).toHaveLength(1);
   });
 });
+
+describe('A SLOT AND A USE (2026-12-29)', () => {
+  /** SECRETS, taken by a Mage, takes a slot and its one use for what it taught. */
+  const BOTH = (change = () => {}) => GAME((m, fs, def) => { m.features[1] = { ...m.features[1], uses: { count: '1', refill: 'long_rest' }, learns: { ...m.features[1].learns, paid: 'both' } }; change(m, fs, def); });
+  const MAGE = { name: 'Wren', wits: 2, _choices: { classes: [{ option: 'mage', level: 3 }] }, inventory: BOOK, _learned: { secrets: ['bolt'] }, _worn: { bolt: { attuned: true } } };
+  const says = (def, data, id) => spellSaysOf(def, data)(def.items.list.find((i) => i.id === id)) || {};
+  it('needs USES', () => {
+    expect(checkDefinition(BOTH()).problems).toEqual([]);
+    expect(checkDefinition(BOTH((m) => { delete m.features[1].uses; })).problems.map((p) => p.message)).toEqual(['A SLOT AND A USE needs USES on the feature']);
+  });
+  it('CAST takes both and says so, and is refused with none left; there is no CAST FREE', () => {
+    const def = BOTH();
+    expect(says(def, MAGE, 'bolt')).toMatchObject({ also: { feature: 'secrets', name: 'Secrets', left: 1 } });
+    expect(says(def, MAGE, 'bolt').free).toBeUndefined();
+    const done = castAction(def, MAGE, { item: 'bolt', feature: 'arcana', level: 1 });
+    expect(done).toMatchObject({ ok: true });
+    expect(castLine('WREN', done)).toMatch(/SECRETS · 0 LEFT$/);
+    expect(done.data._uses).toEqual({ secrets: 1 });
+    expect(done.data._pools).toBeDefined();
+    const none = castAction(def, done.data, { item: 'bolt', feature: 'arcana', level: 2 });
+    expect(none).toMatchObject({ ok: false, error: expect.stringContaining('No Secrets left') });
+    expect(castAction(def, MAGE, { item: 'bolt', free: 'secrets' }).ok).toBe(false);
+  });
+  it('one their class taught them too takes only the slot', () => {
+    expect(says(BOTH(), { ...MAGE, _learned: { secrets: ['bolt'], arcana: ['bolt'] } }, 'bolt').also).toBeUndefined();
+    expect(says(BOTH(), MAGE, 'dart').also).toBeUndefined();
+  });
+  it('one cast free by its uses, or by nothing, takes only the slot from CAST', () => {
+    expect(says(GAME(), NIGHT, 'veil').free).toHaveLength(1);
+    expect([says(GAME(), NIGHT, 'veil').also, says(GAME(), NIGHT, 'hush').also]).toEqual([undefined, undefined]);
+  });
+  it('one picked from those they know, to be cast so, takes both all the same; and a mark for something else is no other way to know it', () => {
+    const marked = BOTH((m) => { m.features[1].learns.known = true; });
+    expect(checkDefinition(marked).problems).toEqual([]);
+    expect(says(marked, { ...MAGE, _learned: { arcana: ['bolt'], secrets: ['bolt'] } }, 'bolt').also).toMatchObject({ feature: 'secrets', left: 1 });
+    const besides = BOTH((m) => { m.features.push({ id: 'ready', label: 'Ready', learns: { count: 1, least: 1, most: 1, known: true, always: true } }); });
+    expect(checkDefinition(besides).problems).toEqual([]);
+    expect(says(besides, { ...MAGE, _learned: { secrets: ['bolt'], ready: ['bolt'] } }, 'bolt').also).toMatchObject({ feature: 'secrets' });
+  });
+  it('of two features, the one with more left', () => {
+    const two = BOTH((m) => { m.features.push({ id: 'vows', label: 'Vows', uses: { count: '3', refill: 'long_rest' }, learns: { these: ['bolt'], paid: 'both' } }); });
+    expect(checkDefinition(two).problems).toEqual([]);
+    expect(says(two, MAGE, 'bolt').also).toEqual({ feature: 'vows', name: 'Vows', left: 3 });
+    expect(says(two, { ...MAGE, _uses: { vows: 3 } }, 'bolt').also).toEqual({ feature: 'secrets', name: 'Secrets', left: 1 });
+  });
+});
+
+describe('PICK FROM SPELLS THEY KNOW (2026-12-29)', () => {
+  /** SECRETS marks a spell in the book, cast with nothing. */
+  const MARKS = (change = () => {}) => GAME((m, fs, def) => { m.features[1] = { ...m.features[1], learns: { count: 1, least: 1, most: 1, known: true, paid: 'free' } }; change(m, fs, def); });
+  const MAGE = { name: 'Wren', wits: 2, _choices: { classes: [{ option: 'mage', level: 3 }] }, inventory: JSON.stringify([JSON.parse(BOOK)[3]]), _learned: { arcana: ['bolt'] } };
+  const { learnAction } = require_('../systemBuilder/learning');
+  const marking = (def, data) => learningsShown(def, data).find((l) => l.feature === 'secrets');
+  const mark = (data, item, kind = 'learn', def = MARKS()) => learnAction(def, data, { kind, feature: 'secrets', item });
+  it('only of a number, never a whole list', () => {
+    expect(checkDefinition(MARKS()).problems).toEqual([]);
+    expect(checkDefinition(MARKS((m) => { m.features[1].learns = { all: true, most: 1, known: true }; })).problems).toHaveLength(1);
+    expect(checkDefinition(MARKS((m) => { m.features[1].learns.known = false; })).problems).toHaveLength(1);
+  });
+  it('offers what is in the book, not what isn\'t, and leaves one line there', () => {
+    expect(marking(MARKS(), MAGE)).toMatchObject({ known: true, offers: ['bolt'], learned: [] });
+    const done = mark(MAGE, 'bolt');
+    expect(done.ok).toBe(true);
+    expect(JSON.parse(done.data.inventory)).toHaveLength(1);
+    expect(done.data._learned).toEqual({ arcana: ['bolt'], secrets: ['bolt'] });
+    expect(marking(MARKS(), done.data)).toMatchObject({ learned: ['bolt'], offers: [] });
+    expect(freeWaysOf(MARKS(), done.data, 'bolt')).toMatchObject([{ feature: 'secrets', left: null }]);
+    expect(mark(done.data, 'bolt').ok).toBe(false);
+    expect(mark(MAGE, 'dart')).toMatchObject({ ok: false, error: expect.stringContaining('isn\'t in their book') });
+  });
+  it('taken back, only the mark goes: it stays in the book, prepared as it was', () => {
+    const { data } = mark({ ...MAGE, _worn: { bolt: { attuned: true } } }, 'bolt');
+    const back = learnAction(MARKS(), data, { kind: 'unlearn', feature: 'secrets', item: 'bolt' }, { gm: true });
+    expect(back.ok).toBe(true);
+    expect(JSON.parse(back.data.inventory)).toHaveLength(1);
+    expect([back.data._learned, back.data._worn]).toEqual([{ arcana: ['bolt'] }, { bolt: { attuned: true } }]);
+  });
+  it('at a LEVEL UP, one learned then may be marked then, in whatever order they are sent', () => {
+    const done = withSpellsSet(MARKS(), MAGE, { secrets: ['mist'], arcana: ['bolt', 'mist'] });
+    expect(done.error).toBeUndefined();
+    expect(done.data._learned).toEqual({ arcana: ['bolt', 'mist'], secrets: ['mist'] });
+  });
+  it('a spell that leaves the book gives its room back', () => {
+    const { data } = mark(MAGE, 'bolt');
+    expect(marking(MARKS(), { ...data, inventory: '[]', _learned: { ...data._learned, arcana: [] } })).toMatchObject({ learned: [] });
+  });
+});

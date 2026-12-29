@@ -55,6 +55,7 @@ const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
 const { POOLS_KEY } = require('../systemBuilder/castingPools');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('../systemBuilder/sheetRoll');
 const { givenRoll, saidWith } = require('../systemBuilder/givenRoll');
+const { createLastRolls, keeping, keptRoll, offersShown, takeOffer, extraHeard } = require('../systemBuilder/rollOffers');
 const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWords, onLine, waitingOnLines, waitingTokens } = require('../tokens/waitingHits');
 const { healableGear, keptToSend, keepHealing, healingShown, healingsOf, healPreview, sendHealing } = require('../tokens/healing');
 const { tellPutOn, putOnThemselves } = require('../tokens/putOn');
@@ -204,6 +205,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
   // character (8b6a, tokens/attackAs.js): account -> 'self' or 'npc:<token>' -> { targetId, until }. Taken by that
   // character's damage, from any window of theirs, or let go by its next attack, a MISS, CANCEL or their last window closing.
   const hitsWaiting = createHitsWaiting();
+  // The last roll each person may roll again or add to (systemBuilder/rollOffers.js).
+  const lastRolls = createLastRolls();
 
   // ── Radio Feed ────────────────────────────────────────────────────────────────
   let musicState = {
@@ -387,6 +390,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               ...(sends.has(r.id) ? { send: sends.get(r.id) } : {}),
               ...(heals.has(r.id) ? { heal: heals.get(r.id) } : {}),
               ...(waits.has(r.id) ? { rollId: r.id } : {}),
+              // Their own last roll, with what it still offers them (2026-12-29): the tray it opened reads it here.
+              ...(reader && lastRolls.on(reader.userName, r.id) ? { account: r.username, offer: lastRolls.on(reader.userName, r.id) } : {}),
             }))));
             if (!gm) return done(new Map());
             sendsOf(db, ids, done);
@@ -985,6 +990,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
     socket.on('requestDiceRoll', (data) => {
       const { userName, diceCounts, modifiers, color } = data;
+      lastRolls.drop((userSockets.get(socket.id) || {}).userName);
       const results = {};
       let diceTotal = 0;
       const rollParts = [];
@@ -1046,6 +1052,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
 
     socket.on('requestCustomDiceRoll', (data) => {
       const { userName, dieId, count, color } = data;
+      lastRolls.drop((userSockets.get(socket.id) || {}).userName);
       const c = Math.max(1, Math.min(parseInt(count) || 1, 20));
 
       /** Roll a resolved { name, faces } and broadcast the result. */
@@ -1968,6 +1975,55 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       });
     });
 
+    /** Who is behind a socket, for what a roll tells one person alone. */
+    const nameOfSocket = (s) => (userSockets.get(s.id) || {}).userName ?? null;
+    /**
+     * A roll kept as its roller's last, and what its line offers them now: { offering } for its broadcast, or {}. `again` is what the one taken
+     * is said and written with: { payload, info, say(taken), after?(sheet, made) }.
+     */
+    const offeredOn = (definition, sheet, user, last, again) => {
+      const offers = offersShown(definition, sheet, last);
+      const id = lastRolls.keep(user, last && { ...last, again });
+      return offers.length ? { offering: { user, offer: { id, offers } } } : {};
+    };
+
+    // ROLL AGAIN, or a die added, on one's own last roll after seeing it (2026-12-29): paid for off the sheet as it is now, in the write
+    // that checks it may be, and said as the roll was.
+    socket.on('takeRollOffer', (asked, ack) => {
+      const answer = (a) => { if (typeof ack === 'function') ack(a); };
+      const user = nameOfSocket(socket);
+      const gone = () => answer({ ok: false, error: 'That isn\'t offered on this roll any more' });
+      const kept = user && asked && typeof asked === 'object' && typeof asked.feature === 'string' ? lastRolls.of(user, asked.id) : null;
+      if (!kept) return gone();
+      const { again } = kept;
+      getGameSystem((err, system) => {
+        const definition = err ? null : customSystems.definitionOf(system);
+        if (!definition || system !== again.system) return gone();
+        rollSheetOf(again.info, again.payload, system, ({ row, updated, worn = NOTHING }) => {
+          let taken = null;
+          mutateSheet(db, row.id, (stored) => {
+            const last = lastRolls.of(user, asked.id);
+            if (!last) return undefined;
+            taken = takeOffer(definition, worn.wear(stored), last, asked.feature, cryptoRng);
+            if (!taken.ok) return undefined;
+            const after = (taken.counts && again.after && again.after(taken.data, taken.made)) || taken.data;
+            taken.sheet = after;
+            // Theirs from here on, so a second press before this is said takes nothing.
+            lastRolls.keep(user, { ...taken.last, again });
+            const bare = worn.bare(after);
+            sheetTemplates.applyDerived(system, bare);
+            return bare;
+          }, (e) => {
+            if (e || !taken) return gone();
+            if (!taken.ok) return answer({ ok: false, error: taken.error });
+            io.emit('sheetUpdated', updated);
+            again.say(taken, offeredOn(definition, taken.sheet, user, taken.last, again));
+            return answer({ ok: true });
+          });
+        });
+      });
+    });
+
     socket.on('requestSheetRoll', (payload, ack) => {
       const info = rollerOf(payload);
       if (!info || !info.userName) return;
@@ -1996,10 +2052,12 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const rule = lineCritical(custom0, data, gear.line);
             // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
             const plays = linePlays(custom0, data, gear.line);
-            const struck = rule && !(gear.aim === true && waitingAttack) && hitsWaiting.isCritical(roller, characterKey(tokenId)) ? struckBy(rule, plays.attackType) : {};
-            const made = rollGear(custom0, data, gear.line, gear.column, { rng: cryptoRng, who: identity.displayName(info.userName), forName, above, ...struck,
+            const struck = rule && !(gear.aim === true && waitingAttack) && hitsWaiting.isCritical(roller, characterKey(tokenId)) ? struckBy(rule, plays.attackType, plays.spell) : {};
+            const source = keeping(cryptoRng);
+            const remake = (rng, how = {}) => rollGear(custom0, data, gear.line, gear.column, { rng, who: identity.displayName(info.userName), forName, above, ...struck,
               // What was picked beside its HIT (2026-12-29): ADVANTAGE, or whatever this game offers.
-              changes: gear.changes });
+              changes: gear.changes, ...how });
+            const made = remake(source.rng);
             if (!made.ok) return answer({ ok: false, error: made.error });
             // What the changes picked cost, off the sheet as it is now, as a field's roll takes it.
             if (made.spends && made.spends.length) patchSheet(db, row.id, (d) => costsPaid(d, made.spends), () => io.emit('sheetUpdated', updated));
@@ -2013,14 +2071,14 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             }
             const aimed = isToHit(made) ? waitingAttack : null;
             if (aimed) pendingAttacks.delete(aimed.window);
-            let settled = null;
             const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
-            const heard = gearHeard(made);
-            const { results } = heard;
             // Who made it, by their character's name where the sheet has one (an NPC's is already its own).
             const own = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
             const from = { name: forName || own || identity.displayName(info.userName), what: made.line, user: info.userName };
-            const send = (hit) => {
+            // `made` said: `hit`, what its damage did; `settled`, the attack it answered; `offered`, what may be done with it now, and `extra` the dice added.
+            const send = (made, { hit = null, settled = null, offered = {}, extra = null } = {}) => {
+              const heard = extra ? extraHeard(gearHeard(made), extra) : gearHeard(made);
+              const { results } = heard;
               // A HIT's damage (8b5c): what it did, said after the roll; the players' words where they differ.
               // After a SAVE's own line (9d6c3a), where it went goes on a line of its own.
               const to = made.history.includes('\n') ? '\n→ ' : ' → ';
@@ -2035,13 +2093,15 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 historyString: history,
                 ...(players ? { players } : {}),
                 ...(settled ? { board: settled.board } : {}),
+                ...offered,
               };
               db.run(
                 'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
                 [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
                 function saved(err3) {
                   if (err3) console.error('Error saving gear roll:', err3);
-                  if (aimed) announceAttack({ ...aimed, ...plays }, settled.hit, made.value, settled.critical);
+                  else lastRolls.told(roller, offered.offering, this.lastID);
+                  if (settled) announceAttack({ ...aimed, ...plays }, settled.hit, made.value, settled.critical);
                   answer({ ok: true, hit: settled ? settled.hit : null });
                   // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;
@@ -2052,24 +2112,29 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                     if (healing) {
                       const kept = { roll_id: this.lastID, system, ...healing, from_name: from.name, by_user: info.userName };
                       return keepHealing(db, kept).then(() => ({ ...lined, healing: { user: info.userName, heal: healingShown(kept) } }), () => lined)
-                        .then((said) => emitRoll(io, connections, isGmSocket, said, (s) => (userSockets.get(s.id) || {}).userName ?? null));
+                        .then((said) => emitRoll(io, connections, isGmSocket, said, nameOfSocket));
                     }
                     // A DAMAGE that reached no target, kept for the GM to send on (8b7a).
                     return offerSend(err3 || hit ? null : this.lastID, sendableGear(made), { system, from: from.name, user: info.userName },
-                      (gm) => emitRoll(io, connections, isGmSocket, gm ? { ...lined, gm } : lined));
+                      (gm) => emitRoll(io, connections, isGmSocket, gm ? { ...lined, gm } : lined, nameOfSocket));
                   });
                 }
               );
             };
             // Only the hit of the character this sheet is (8b6a): one's own, or the NPC's it is rolled for.
             const waiting = made.kind === 'damage' ? hitsWaiting.take(roller, characterKey(tokenId)) : null;
-            if (aimed) {
-              return criticalOnTarget(custom0, aimed, plays.attackType, data, (on) => {
-                settled = settleAttack(aimed, made.value, rule, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }, on);
-                send(null);
-              });
-            }
-            if (!waiting) return send(null);
+            /** One said, answering the attack it was made for, where it was. */
+            const settle = (one, said) => (aimed ? criticalOnTarget(custom0, aimed, plays.attackType, data, (on) => {
+              send(one, { ...said, settled: settleAttack(aimed, one.value, rule, { face: one.dice[0].rolls[0], sides: one.dice[0].sides }, on) });
+            }) : send(one, said));
+            const offered = offeredOn(custom0, data, roller, keptRoll(made, remake, source.draws), { system, info, payload, say: (taken, now) => {
+              const one = { ...taken.made, history: `${taken.made.history}${taken.words.map((w) => ` · ${w}`).join('')}` };
+              const said = { offered: now, extra: taken.extra };
+              // One that isn't kept leaves the attack as the one before answered it.
+              return taken.counts ? settle(one, said) : send(one, said);
+            } });
+            if (aimed) return settle(made, { offered });
+            if (!waiting) return send(made, { offered });
             hitOnTarget(db, { system, definition: custom0, health: customSystems.health(system), targetId: waiting.targetId, made, from, save: made.save || null }, (hit) => {
               // Kept under CONFIRM (8b6b1): whoever shows the target's HEALTH reads it again.
               if (hit && hit.waiting) io.emit('waitingHitsChanged', { locationId: waiting.targetId });
@@ -2077,7 +2142,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 emitUpdate({ isRhombusOnly: true });
                 if (hit.owner) io.emit('sheetUpdated', { username: hit.owner });
               }
-              send(hit);
+              send(made, { hit, offered });
             });
           });
           return;
@@ -2089,44 +2154,55 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           rollSheetOf(info, payload, system, ({ row, forName, updated, conditions, tokenId, worn = NOTHING }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
-            // The roll said to everyone and kept in the log; `sends`, what a feature's roll leaves to send to who they pick.
-            const sayMade = (made, sends = null) => {
+            // The roll said to everyone and kept in the log; `sends`, what a feature's roll leaves to send to who they pick; `offered`, what may be
+            // done with it now, and `extra` the dice added to it.
+            const sayMade = (made, { sends = null, offered = {}, extra = null } = {}) => {
+              const own = extra ? undefined : made.own;
               const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
               const broadcastData = {
                 userName: identity.displayName(info.userName),
                 account: info.userName,
                 color,
                 // Its dice, the working and the board, and what players see where the target is kept from them (6c4h): each sent their own.
-                ...fieldHeard(made),
+                ...(extra ? extraHeard(fieldHeard(made), extra) : fieldHeard(made)),
+                ...offered,
               };
               db.run(
                 'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
-                [info.userName, made.total, JSON.stringify(made.results), color, made.historyText, made.players ? made.players.historyText : null],
+                [info.userName, made.total, JSON.stringify(broadcastData.results), color, made.historyText, made.players ? made.players.historyText : null],
                 function saved(err3) {
                   if (err3) console.error('Error saving sheet roll:', err3);
+                  else lastRolls.told(roller, offered.offering, this.lastID);
                   if (sends && !err3) {
                     // What it PUTS ON who they pick, sent from its line in the tray as a healing is.
                     const kept = { roll_id: this.lastID, system, ...sends, from_name: (typeof data.name === 'string' && data.name.trim()) || forName || identity.displayName(info.userName), by_user: info.userName };
-                    const tell = (d) => emitRoll(io, connections, isGmSocket, withThrow(d, made.own), (s) => (userSockets.get(s.id) || {}).userName ?? null);
+                    const tell = (d) => emitRoll(io, connections, isGmSocket, withThrow(d, own), nameOfSocket);
                     keepHealing(db, kept).then(() => tell({ ...broadcastData, healing: { user: info.userName, heal: healingShown(kept) } }), () => tell(broadcastData));
                     return;
                   }
                   // A plain roll's total, kept for the GM to send on as damage of no type (8b7a).
-                  const own = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
-                  offerSend(err3 ? null : this.lastID, sendableField(made), { system, from: forName || own || identity.displayName(info.userName), user: info.userName },
-                    (gm) => emitRoll(io, connections, isGmSocket, withThrow(gm ? { ...broadcastData, gm } : broadcastData, made.own)));
+                  const named = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
+                  offerSend(err3 ? null : this.lastID, sendableField(made), { system, from: forName || named || identity.displayName(info.userName), user: info.userName },
+                    (gm) => emitRoll(io, connections, isGmSocket, withThrow(gm ? { ...broadcastData, gm } : broadcastData, own), nameOfSocket));
                 }
               );
             };
+            // What the one taken after seeing it is said and written with: its line's end, and IMPROVE BY USE's mark.
+            const source = keeping(cryptoRng);
+            const again = { system, info, payload, say: (taken, offered) => sayMade(saidWith(taken.made, taken.words), { offered, extra: taken.extra }),
+              after: (d, made) => (updated.username && payload.fieldId && markedByRoll(custom, d, payload.fieldId, made.result.success)) || d };
             // A roll a feature gives (2026-12-28, givenRoll.js): paid for in the same write, off the sheet as it is now.
             if (payload.given && typeof payload.given === 'object') {
               let given = null;
+              let remake = null;
               mutateSheet(db, row.id, (stored) => {
                 const d = worn.wear(stored);
-                given = givenRoll(custom, d, payload.given, {
+                const make = (rng, how = {}) => givenRoll(custom, d, payload.given, {
                   fieldId: payload.fieldId, rollId: payload.rollId, changes: payload.changes, luck: payload.luck,
-                  rng: cryptoRng, who: identity.displayName(info.userName), forName, conditions: onTokenWhole(customSystems.conditionsIn(system), conditions),
+                  rng, who: identity.displayName(info.userName), forName, conditions: onTokenWhole(customSystems.conditionsIn(system), conditions), ...how,
                 });
+                remake = (rng, how) => { const r = make(rng, how); return r.ok ? r.made : r; };
+                given = make(source.rng);
                 if (!given.ok || given.data === d) return undefined;
                 const kept = worn.bare(given.data);
                 sheetTemplates.applyDerived(system, kept);
@@ -2138,18 +2214,19 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 const whose = updated.npc_id ? { npc: { id: updated.npc_id }, locationId: tokenId } : { username: updated.username };
                 const on = given.putsOn && !given.putsOn.picked
                   ? await putOnThemselves(db, { io, runtime: customSystems, system, who: whose }, given.putsOn).catch((e7) => { console.error('[sheet roll] condition not put on:', e7.message); return null; }) : null;
-                sayMade(saidWith(given.made, [given.paid, on]), keptToSend(given, null));
+                sayMade(saidWith(given.made, [given.paid, on]), { sends: keptToSend(given, null), offered: offeredOn(custom, given.data, roller, keptRoll(given.made, remake, source.draws), again) });
               });
               return;
             }
             // LUCK set aside on the strip (8c5a): spent on this roll, where the game's luck is on it and there are enough; refused
             // (nothing rolled) otherwise, as the strip only offers what may be spent. Worked out as TRY IT works it (8t1b, sheetRoll.js).
-            const rolled = fieldRoll(custom, data, {
+            const make = (rng, how = {}) => fieldRoll(custom, data, {
               fieldId: payload.fieldId, rollId: payload.rollId, changes: payload.changes, luck: payload.luck,
-              rng: cryptoRng, who: identity.displayName(info.userName), forName,
+              rng, ...how, who: identity.displayName(info.userName), forName,
               // The token's conditions as the game runs them (6b3b): HURT -1 on all rolls; each with its number (8d1b3), for @value.
               conditions: onTokenWhole(customSystems.conditionsIn(system), conditions),
             });
+            const rolled = make(source.rng);
             if (!rolled.ok) return;
             const { made } = rolled;
             // The points spent, off the sheet as it is now.
@@ -2173,7 +2250,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 () => io.emit('sheetUpdated', updated)
               );
             }
-            sayMade(made);
+            const remake = (rng, how) => { const r = make(rng, how); return r.ok ? r.made : r; };
+            sayMade(made, { offered: offeredOn(custom, data, roller, keptRoll(made, remake, source.draws), again) });
           });
           return;
         }
@@ -4692,7 +4770,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         console.log('User disconnected:', socket.id, 'Username:', info.userName);
         userSockets.delete(socket.id);
         // Their hits go with their last window: closing the sheet's tab leaves the map's alone.
-        if (![...userSockets.values()].some((other) => other.userName === info.userName)) hitsWaiting.drop(info.userName);
+        if (![...userSockets.values()].some((other) => other.userName === info.userName)) { hitsWaiting.drop(info.userName); lastRolls.drop(info.userName); }
         if (editRequests.has(info.userName)) tellEditRequests();
         // Emit rhombusFading first, then broadcastActiveUsers so clients start
         // the fade animation before isOnline flips to false in their useFrame loop.

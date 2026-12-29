@@ -461,8 +461,10 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     const aimed = targetNow.current;
     // Nothing waiting, nothing taken (attackAfter).
     if (!aimed) return undefined;
-    const aiming = attackNow.current === 'aim';
-    const out = attackAfter(attackNow.current, made, aimed, String(played.sheet.name ?? '').trim() || 'SAMPLE');
+    // Rolled again or added to, the attack it answered is judged anew (2026-12-29).
+    const stage = made.again ? 'aim' : attackNow.current;
+    const aiming = stage === 'aim';
+    const out = attackAfter(stage, made, aimed, String(played.sheet.name ?? '').trim() || 'SAMPLE');
     setAttack(out.stage);
     if (out.line) logged('ATTACK', out.line);
     if (!out.strike) return aiming ? { hit: out.stage !== null } : undefined;
@@ -516,6 +518,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
       return heal ? { ok: true, targets: peopleAsked(heal, people, ids) } : { ok: false };
     });
     traySocket.answers('healRoll', healAsked);
+    traySocket.answers('takeRollOffer', ({ id, feature }: { id: unknown; feature: unknown }) => played.takeOffer(id, feature));
     giveThemselves.current = (heal) => { void healAsked({ rollId: heal.rollId, targets: [{ locationId: CHARACTER }] }); };
   });
 

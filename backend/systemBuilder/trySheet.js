@@ -24,6 +24,7 @@ const { criticalFor, criticalOn, judgeHit, struckBy } = require('./criticals');
 const { healLine, keptToSend } = require('./featureHealing');
 const { useLine } = require('./featureCost');
 const { givenRoll, saidWith } = require('./givenRoll');
+const { keeping, replaying, keptRoll, offersShown, takeOffer, extraHeard } = require('./rollOffers');
 const { castAction, castLine, castLineGm } = require('./casting');
 const { POOLS_KEY } = require('./castingPools');
 const { markedByRoll } = require('./improveByUse');
@@ -50,7 +51,7 @@ const TRY_COLOR = '#00ff00';
 /** Whose roll it is to the tray's grouping: nobody's at the table. */
 const TRY_ACCOUNT = 'try-it';
 /** What TRY IT's sheet may ask, each by the socket it stands in for. */
-const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack', 'cast', 'refill'];
+const ACTS = ['choices', 'level', 'item', 'count', 'spend', 'improve', 'roll', 'gear', 'typed', 'give', 'xp', 'resistances', 'taken', 'turn', 'dying', 'strike', 'hitBack', 'cast', 'refill', 'offer'];
 /** TRY IT's words for an item the draft doesn't have. */
 const NO_SUCH_ITEM = 'Not one of this draft\'s items';
 /** The most conditions read off a made-up character. */
@@ -140,6 +141,8 @@ const firstKept = (result) => {
  * attack at the character, answered as `back`, 8t5c; 'cast' { item, feature?, level? }, CAST as castFromPool takes it, answered
  * with `above`, and 'refill', THE GM'S HAND's REFILL POOLS, both 2026-12-16). A ROLL or a gear line's roll also answers `made`
  * ({ kind, total, parts? }: 'roll', a field's; 'hit', a gear line's one-d20 HIT, as the table takes a to-hit; 'damage' or 'dice'),
+ * 'offer' { feature, redo } (2026-12-29): one of its last roll's offers taken (rollOffers.js), `redo` as that roll answered it with `offer`,
+ * { offers, redo }: how it was made, as the table keeps it on the server.
  * for ATTACK IT to take as the map's attack takes its rolls: sent `against` its defense (and `against_on`, its conditions), a to-hit answers its `verdict`, { hit, critical,
  * because }, and the DAMAGE after a critical is sent `critical`; `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
@@ -172,6 +175,26 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   let struck = null;
   /** IT HITS BACK ('hitBack'): whether it hit, and what it takes, under APPLY DAMAGE. */
   let back = null;
+  /** What the roll made may be done with after it is seen: { offers, redo }. */
+  let offered = null;
+  /** A roll of the sheet as `action` asks it, made on the sheet `seen`: whole, as its own part of the builder answers it. */
+  const rollOf = (seen, asked, r, how = {}) => {
+    if (asked.act === 'gear') {
+      const plays = linePlays(definition, seen, asked.line);
+      const rule = lineCritical(definition, seen, asked.line);
+      return rollGear(definition, seen, asked.line, asked.column, { rng: r, who, above: Number.isInteger(asked.above) ? asked.above : 0, changes: asked.changes, ...(asked.critical === true && rule ? struckBy(rule, plays.attackType, plays.spell) : {}), ...how });
+    }
+    const said = { fieldId: asked.fieldId, rollId: asked.rollId, changes: asked.changes, luck: asked.luck, conditions: on, rng: r, who, ...how };
+    return isPlainObject(asked.given) ? givenRoll(definition, seen, asked.given, said) : fieldRoll(definition, seen, said);
+  };
+  /** The same, as one kept to be taken again is made. */
+  const remakeOn = (seen, asked) => (r, how) => { const made = rollOf(seen, asked, r, how); return made.ok && made.made ? made.made : made; };
+  /** What a roll of `asked` kept as `last` offers on the sheet `now`, with how to make it again. */
+  const offering = (now, last, seen, asked) => {
+    const offers = offersShown(definition, now, last);
+    return offers.length ? { offers, redo: { sheet: seen, action: asked, draws: last.draws, terms: last.terms, taken: last.taken } } : null;
+  };
+  const source = keeping(rng);
   /** A condition a feature put on them ('choices'): the list as it left it. */
   let put = null;
   /** What was used PUTS ON them (2026-12-28), as it goes on a token (tokens/putOn.js): the words for its line, or null. */
@@ -210,22 +233,21 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     if (done.ask) return { ok: false, ask: done.ask };
   } else if (action.act === 'roll' && isPlainObject(action.given)) {
     // A roll a feature gives (2026-12-28): paid for and put on as the table does it.
-    const given = givenRoll(definition, data, action.given, { fieldId: action.fieldId, rollId: action.rollId, changes: action.changes, luck: action.luck, conditions: on, rng, who });
+    const given = rollOf(data, action, source.rng);
     if (!given.ok) return { ok: false, error: given.error };
     const heardRoll = fieldHeard(saidWith(given.made, [given.paid, wear(given)]));
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...heardRoll, ...healing(definition, given) }, given.made.own));
     madeRoll = { kind: 'roll', total: heardRoll.total, ...judged(action, criticalFor(definition, data), heardRoll.total, firstKept(given.made.result), givenOn(null)) };
+    offered = offering(given.data, keptRoll(given.made, remakeOn(data, action), source.draws), data, action);
     done = { ok: true, data: given.data };
   } else if (action.act === 'roll') {
-    const rolled = fieldRoll(definition, data, {
-      fieldId: action.fieldId, rollId: action.rollId, changes: action.changes, luck: action.luck,
-      conditions: on, rng, who,
-    });
+    const rolled = rollOf(data, action, source.rng);
     if (!rolled.ok) return { ok: false, error: rolled.error };
     const { made } = rolled;
     const heardRoll = fieldHeard(made);
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...heardRoll }, made.own));
     madeRoll = { kind: 'roll', total: heardRoll.total, ...judged(action, criticalFor(definition, data), heardRoll.total, firstKept(made.result), givenOn(null)) };
+    offered = offering(data, keptRoll(made, remakeOn(data, action), source.draws), data, action);
     // What the roll leaves on the sheet, as the socket writes it after: the luck spent, IMPROVE BY USE's mark, what a change cost.
     let after = rolled.luck ? luckSpent(definition, data, rolled.luck) : data;
     after = markedByRoll(definition, after, action.fieldId, made.result.success) || after;
@@ -233,7 +255,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   } else if (action.act === 'gear') {
     const rule = lineCritical(definition, data, action.line);
     const way = linePlays(definition, data, action.line).attackType;
-    const made = rollGear(definition, data, action.line, action.column, { rng, who, above: Number.isInteger(action.above) ? action.above : 0, changes: action.changes, ...(action.critical === true && rule ? struckBy(rule, way) : {}) });
+    const made = rollOf(data, action, source.rng);
     if (!made.ok) return { ok: false, error: made.error };
     rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made), ...healing(definition, made) }));
     madeRoll = {
@@ -241,8 +263,31 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
       ...(isToHit(made) ? judged(action, rule, made.value, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }, givenOn(way)) : {}),
       ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type }) => ({ value, ...(type ? { type } : {}) })) : [{ value: made.value }] } : {}),
     };
+    offered = offering(data, keptRoll(made, remakeOn(data, action), source.draws), data, action);
     // What the changes picked on a HIT cost (2026-12-29).
     done = { ok: true, data: made.spends && made.spends.length ? { ...data, ...costsPaid(data, made.spends) } : data };
+  } else if (action.act === 'offer') {
+    // ROLL AGAIN, or a die added, after seeing it (2026-12-29), as the table's takeRollOffer does it; one that stands answers what it was aimed at anew.
+    const redo = isPlainObject(action.redo) && isPlainObject(action.redo.sheet) && isPlainObject(action.redo.action) ? action.redo : null;
+    if (!redo) return { ok: false, error: 'That isn\'t offered on this roll any more' };
+    const { sheet: seen, action: asked } = redo;
+    const [draws, terms, taken] = [redo.draws, redo.terms, redo.taken].map((l) => (Array.isArray(l) ? l : []));
+    const remake = remakeOn(seen, asked);
+    const was = remake(replaying(draws, rng), { terms });
+    if (!was.ok) return { ok: false, error: was.error };
+    const took = takeOffer(definition, data, { made: was, remake, draws, terms, taken }, action.feature, rng);
+    if (!took.ok) return { ok: false, error: took.error };
+    const isGear = asked.act === 'gear';
+    const { made } = took;
+    const said = isGear ? gearHeard({ ...made, history: `${made.history}${took.words.map((w) => ` · ${w}`).join('')}` }) : fieldHeard(saidWith(made, took.words));
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...(took.extra ? extraHeard(said, took.extra) : said) }, took.extra ? undefined : made.own));
+    if (took.counts && Number.isFinite(asked.against)) {
+      const rule = isGear ? lineCritical(definition, seen, asked.line) : criticalFor(definition, seen);
+      const die = isGear ? { face: made.dice[0].rolls[0], sides: made.dice[0].sides } : firstKept(made.result);
+      madeRoll = { kind: isGear ? 'hit' : 'roll', total: said.total, again: true, ...judged(asked, rule, said.total, die, criticalOn(definition, Array.isArray(asked.against_on) ? asked.against_on : [], isGear ? linePlays(definition, seen, asked.line).attackType : null, seen)) };
+    }
+    offered = offering(took.data, took.last, seen, asked);
+    done = { ok: true, data: (took.counts && !isGear && markedByRoll(definition, took.data, asked.fieldId, made.result.success)) || took.data };
   } else if (action.act === 'cast') {
     // CAST (2026-12-16), its pool paid; its line to the tray as the log has it, the materials' notes the GM's. Its HIT, DAMAGE and
     // HEALING are rolled after, as the sheet asks them.
@@ -362,6 +407,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     ...(turned ? { turn: turned } : {}),
     ...(down ? { down } : {}),
     ...(madeRoll ? { made: madeRoll } : {}),
+    ...(offered ? { offer: offered } : {}),
     ...(struck ? { struck } : {}),
     ...(back ? { back } : {}),
     ...(points || list ? { points: { lines: points ? points.lines : [], ...(list ? { conditions: list } : {}) } } : {}),

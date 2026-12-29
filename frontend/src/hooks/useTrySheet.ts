@@ -40,6 +40,8 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   // The sheet as it stands for the next ask, and how many times it was typed into: read and written in handlers only.
   const current = useRef(sheet);
   const typedTimes = useRef(0);
+  // What its last roll offers (sheets/rollOffers.ts), by a number of its own, and how it was made.
+  const offered = useRef<{ id: number; redo: Record<string, unknown> | null }>({ id: 0, redo: null });
 
   const keep = (next: Record<string, unknown>) => { current.current = next; setSheet(next); };
 
@@ -58,7 +60,10 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     setRefused(null);
     // Typed into since it was asked: what was typed stands, and is worked out again when typing stops.
     if (!(action.act === 'typed' && typedTimes.current !== typedAt)) keep(tried.sheet);
-    if (tried.rolls.length && onRolled) onRolled(tried.rolls);
+    if (tried.offer) offered.current = { id: offered.current.id + 1, redo: tried.offer.redo };
+    else if (tried.rolls.some((x) => x.quiet !== true)) offered.current = { ...offered.current, redo: null };
+    const { offer } = tried;
+    if (tried.rolls.length && onRolled) onRolled(offer ? tried.rolls.map((x, i) => (i === tried.rolls.length - 1 ? { ...x, offer: { id: offered.current.id, offers: offer.offers } } : x)) : tried.rolls);
     if (tried.points && onPoints) onPoints(tried.points);
     const took = tried.made && onMade ? await onMade(aimed ? { ...tried.made, aimed } : tried.made) : undefined;
     return { tried, error: null, ...(took && took.hit !== undefined ? { hit: took.hit } : {}) };
@@ -113,6 +118,14 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     onImprove: (action) => { void send(sheetAction('improve', action)); },
   };
 
+  /** ROLL AGAIN, or a die added, on its last roll, as the table's takeRollOffer answers. */
+  const takeOffer = async (id: unknown, feature: unknown) => {
+    const { redo } = offered.current;
+    if (id !== offered.current.id || !redo) return { ok: false, error: 'That isn\'t offered on this roll any more' };
+    const { error } = await send({ act: 'offer', feature, redo }, gm, true);
+    return error ? { ok: false, error } : { ok: true };
+  };
+
   /** THE GM'S HAND's GIVE AN ITEM: one of the draft's items onto the gear, or every one of them with none named; whether it went. */
   const give = async (item: string | null) => (await send(giveAction(item))).error === null;
 
@@ -161,5 +174,5 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     return tried && tried.ok && tried.back ? { back: tried.back, error: null } : { back: null, error: error ?? 'NOT DONE' };
   };
 
-  return { sheet, type, reset, refused, actions, give, gmDoes, workOut, turn, down, strike, hitBack };
+  return { sheet, type, reset, refused, actions, takeOffer, give, gmDoes, workOut, turn, down, strike, hitBack };
 }

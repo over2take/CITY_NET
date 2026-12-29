@@ -321,6 +321,16 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Dice that roll again.** In a game made in the System Builder, a feature's CHANGES A ROLL can now make a die ROLL AGAIN by itself, once, when it shows so much or less: on a check, a save or every HIT, or on DAMAGE, all of it, melee or ranged,
+  or one type of item's, or only what a weapon does in two hands. It keeps the new one, or the better one, and the log says both: 1 → 14 + 7 = 21.
+- **Roll it again, after seeing it.** A feature with uses can OFFER A REROLL, or ADD A DIE, to a roll its player has just made. A button under the dice tray's board says which and how many are left, for the one who rolled alone, until they roll
+  something else. Rolled again on a HIT, the attack is judged anew. It works on TRY IT and on an NPC's sheet too.
+- **More about who gets a feature, and what its spells cost.** All off until you use them:
+  - ONLY FOR A LATER CLASS, beside ONLY FOR THEIR FIRST: the few things taking up a second class teaches.
+  - FROM LEVEL, on a feature of a list with no levels of its own, such as a people or a background: not on the sheet until the character is that level, which it says.
+  - PICK FROM: SPELLS THEY KNOW, on a feature that teaches spells: the player picks from their own book, and the feature's PAID WITH is then true of those. The spell stays one line in the book.
+  - PAID WITH: A SLOT AND A USE, for a spell they may cast only so often even with slots left. CAST takes both and says how many are left.
+  - NOT SPELLS, beside a critical's extra dice.
 - **Attack with advantage.** In a game made in the System Builder, tick HIT, ON EVERY WEAPON AND SPELL for one of its rolls, and that roll's changes, such as ADVANTAGE and DISADVANTAGE, are small buttons beside HIT on ACTIONS. Light one, or
   neither, and HIT rolls at once with it. The dice stay the weapon's or spell's own, both d20s show in the tray, and the log says which was kept. A change that costs something says what, and takes it.
 - **Conditions pick ADVANTAGE or DISADVANTAGE for you.** A condition can TURN ON a roll's change for whoever has it: POISONED can light DISADVANTAGE on attacks and checks. ON THEM does it for whoever attacks them, a melee attack, a ranged one or

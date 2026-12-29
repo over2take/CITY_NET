@@ -56,6 +56,8 @@ const swapsBy = (...options) => {
  */
 const learningsOf = (definition, data) => {
   const kept = learnedOf(data);
+  let book = null;
+  const inBook = () => { book = book || knownOf(definition, data); return book; };
   const read = readerOn(definition, data);
   const picks = picksOf(definition, data);
   const had = picks.flatMap((p) => { const root = rootOf(picks, p); return unlockedOf([p]).map((u) => ({ ...u, learns: learnsOf(u.feature), root: root && root.list.levelled === true ? root.option.id : null, byClass: root ? root.option : null })); });
@@ -73,7 +75,7 @@ const learningsOf = (definition, data) => {
       // It gives a finite number or null. Never below its lowest level: that much it always teaches.
       most = typeof v === 'number' ? Math.max(learns.least, Math.floor(v)) : learns.least;
     }
-    const also = { root, extra: extraFor(classes), ...(learns.own ? { own: learns.own } : {}), ...(learns.paid ? { paid: learns.paid } : {}), ...swapsBy(option, byClass) };
+    const also = { root, extra: extraFor(classes), ...(learns.own ? { own: learns.own } : {}), ...(learns.paid ? { paid: learns.paid } : {}), ...(learns.known ? { known: true } : swapsBy(option, byClass)) };
     if (learns.all) {
       // THE WHOLE LIST (9d4b3): every spell on its lists within its levels, known; nothing to pick.
       const it = { feature, option: option.id, count: 0, learned: [], left: 0, classes, least: learns.least, most, grows: typeof learns.most === 'string', change: 'none', all: true, always: learns.always, ...(learns.these ? { these: true } : {}), ...also };
@@ -81,7 +83,9 @@ const learningsOf = (definition, data) => {
       it.count = it.learned.length;
       return [it];
     }
-    const learned = list(kept[feature.id]).filter((id) => typeof id === 'string');
+    const marks = learns.known ? inBook() : null;
+    // One marked and since gone from their book gives its room back.
+    const learned = list(kept[feature.id]).filter((id) => typeof id === 'string' && (!marks || marks.has(id)));
     // `grows`: its highest level a formula, rising with the character, so the level just past it is shown coming.
     return [{ feature, option: option.id, count: learns.count, learned, left: Math.max(0, learns.count - learned.length), classes, least: learns.least, most, grows: typeof learns.most === 'string', change: learns.change, all: false, always: learns.always, ...also }];
   });
@@ -95,12 +99,14 @@ const withinLevels = (learning, spell) => spell.level >= learning.least && (lear
 /** The ids of the spells a character knows: in their book (a carried line of the name), or learned through any feature. */
 const knownOf = (definition, data) => {
   const names = carriedNames(data);
-  const learned = new Set(Object.values(learnedOf(data)).flatMap((ids) => list(ids)));
+  // One only marked (PICK FROM SPELLS THEY KNOW) is known by what taught it.
+  const marking = new Set(teachersOf(definition).filter((l) => l.known).map((l) => l.by));
+  const learned = new Set(Object.entries(learnedOf(data)).filter(([feature]) => !marking.has(feature)).flatMap(([, ids]) => list(ids)));
   return new Set(itemsOf(definition).filter((i) => learned.has(i.id) || carriedIn(names, i)).map((i) => i.id));
 };
 
 /**
- * What a learning offers, for the picker: `offers` the ids of the spells on its lists within its levels not known yet; `past` those
+ * What a learning offers, for the picker: `offers` the ids of the spells on its lists within its levels not known yet, or known and not marked yet where it picks from those; `past` those
  * on its lists one level above its highest, where that is a formula and grows: shown greyed, with why (the mockup's
  * "one past the level is greyed"). One fixed at a level (cantrips) greys nothing, or it would list every other spell.
  */
@@ -109,9 +115,9 @@ const offersOf = (definition, data, learning, known = knownOf(definition, data))
   const past = [];
   for (const item of itemsOf(definition)) {
     const spell = spellOf(definition, item);
-    if (!spell || known.has(item.id) || !onLists(learning, spell) || spell.level < learning.least) continue;
+    if (!spell || (learning.known ? !known.has(item.id) || learning.learned.includes(item.id) : known.has(item.id)) || !onLists(learning, spell) || spell.level < learning.least) continue;
     if (withinLevels(learning, spell)) { if (!learning.all) offers.push(item.id); }
-    else if (learning.grows && spell.level === learning.most + 1) past.push(item.id);
+    else if (learning.grows && !learning.known && spell.level === learning.most + 1) past.push(item.id);
   }
   return { offers, past };
 };
@@ -121,7 +127,7 @@ const learningsShown = (definition, data) => {
   const known = knownOf(definition, data);
   return learningsOf(definition, data).map((l) => ({
     feature: l.feature.id, option: l.option, count: l.count, learned: l.learned, left: l.left, classes: l.classes, least: l.least, most: l.most, change: l.change,
-    ...(l.all ? { all: true } : {}), ...(l.these ? { these: true } : {}), ...(l.always ? { always: true } : {}), ...(l.swaps && l.change !== 'none' && !l.all ? { swaps: l.swaps } : {}),
+    ...(l.all ? { all: true } : {}), ...(l.these ? { these: true } : {}), ...(l.known ? { known: true } : {}), ...(l.always ? { always: true } : {}), ...(l.swaps && l.change !== 'none' && !l.all ? { swaps: l.swaps } : {}),
     ...offersOf(definition, data, l, known),
   }));
 };
@@ -129,13 +135,13 @@ const learningsShown = (definition, data) => {
 /** Why nothing is picked or taken back through a feature that gives its whole list (9d4b3), or spells by name. */
 const wholeList = (teacher, learning) => `${teacher} gives its ${learning.these ? 'spells by name' : 'whole list'}: nothing to pick`;
 
-/** Every feature of a game that teaches spells, as it reads; worked out once for each definition. */
+/** Every feature of a game that teaches spells, as it reads, `by` its id; worked out once for each definition. */
 const taughtIn = new WeakMap();
 const teachersOf = (definition) => {
   if (!isPlainObject(definition)) return [];
   if (!taughtIn.has(definition)) {
     taughtIn.set(definition, list(definition.choices).flatMap((c) => (isPlainObject(c) ? list(c.options) : []))
-      .flatMap((o) => (isPlainObject(o) ? list(o.features) : [])).map(learnsOf).filter(Boolean));
+      .flatMap((o) => (isPlainObject(o) ? list(o.features) : [])).flatMap((f) => { const l = learnsOf(f); return l ? [{ ...l, by: f.id }] : []; }));
   }
   return taughtIn.get(definition);
 };
@@ -263,11 +269,15 @@ const learnAction = (definition, data, action, { gm = false } = {}) => {
   }
 
   if (learning.left <= 0) return fail(`${teacher} has taught all ${learning.count} of its spells`);
-  if (knownOf(definition, sheet).has(item.id)) return fail(`${name} is in their book already`);
+  const known = knownOf(definition, sheet).has(item.id);
+  if (learning.known) {
+    if (!known) return fail(`${name} isn't in their book: ${teacher} picks from the spells they know`);
+    if (learning.learned.includes(item.id)) return fail(`${teacher} has ${name} already`);
+  } else if (known) return fail(`${name} is in their book already`);
   if (!gm && !onLists(learning, spell)) return fail(`${name} isn't on the lists ${teacher} teaches from`);
   if (!gm && !withinLevels(learning, spell)) return fail(`${name} is a level ${spell.level} spell: ${teacher} teaches ${levelsWords(learning)}`);
-  const line = lineFor(name, spell);
-  return { ok: true, data: withLines({ ...sheet, [LEARNED_KEY]: { ...kept, [learning.feature.id]: [...learning.learned, item.id] } }, [...linesOf(sheet), line]) };
+  const next = { ...sheet, [LEARNED_KEY]: { ...kept, [learning.feature.id]: [...learning.learned, item.id] } };
+  return { ok: true, data: learning.known ? next : withLines(next, [...linesOf(sheet), lineFor(name, spell)]) };
 };
 
 /** A spell learned through a feature taken back: its learned mark, its line (the first of its name), what it was prepared as. */
@@ -278,6 +288,8 @@ const takenBack = (sheet, learning, item) => {
   const next = { ...sheet, [LEARNED_KEY]: { ...kept, [learning.feature.id]: learned } };
   if (!learned.length) delete next[LEARNED_KEY][learning.feature.id];
   if (!Object.keys(next[LEARNED_KEY]).length) delete next[LEARNED_KEY];
+  // Only marked: it stays in their book.
+  if (learning.known) return next;
   // Its line out of the book (the first of its name), and what it was prepared as.
   const rows = linesOf(sheet);
   const at = rows.findIndex((r) => lineIsItem(r, item));
@@ -302,7 +314,9 @@ const mayChange = (learning) => (learning.change === 'none' ? 0 : learning.swaps
 const withSpellsSet = (definition, data, spells, { gm = false } = {}) => {
   let sheet = data;
   const swapped = new Map();
-  for (const [featureId, ids] of Object.entries(spells)) {
+  // What only marks spells they know comes last, so one learned at this level may be marked at once.
+  const marking = new Set(teachersOf(definition).filter((l) => l.known).map((l) => l.by));
+  for (const [featureId, ids] of Object.entries(spells).sort(([a], [b]) => marking.has(a) - marking.has(b))) {
     const learning = learningsOf(definition, sheet).find((l) => l.feature.id === featureId);
     if (!learning) return { error: 'This character has no such feature that teaches spells' };
     const teacher = learning.feature.label || learning.feature.id;

@@ -13,6 +13,7 @@
 
 import type { Resistance } from './resistances';
 import type { CastingPool } from './castingPools';
+import type { Reroll } from './rollAgain';
 import { LEARN_LIMITS, withPaid, type LearnsSpells } from './learnsSpells';
 import { leftOutNames, trainsWords } from './increaseTrains';
 import type { Definition } from './systemsApi';
@@ -25,7 +26,7 @@ import { rollList } from './rolls';
 import { findWords, textHasEvery } from './findWords';
 
 /** backend choices.js LIMITS, held equal by a test. */
-export const LIMITS = { lists: 60, options: 100, features: 40, modifiers: 10, rolls: 10, level: 30, picks: 100, label: 40, description: 1000, opens: 10, dieLeast: 2, dieMost: 100, tableDice: 4, increase: 10, cap: 9999 } as const;
+export const LIMITS = { lists: 60, options: 100, features: 40, modifiers: 10, rolls: 10, changes: 20, level: 30, picks: 100, label: 40, description: 1000, opens: 10, dieLeast: 2, dieMost: 100, tableDice: 4, increase: 10, cap: 9999 } as const;
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -63,8 +64,8 @@ export interface Modifier { target: string; amount: string; how?: 'least'; cap?:
 export interface Uses { count: string; refill?: string; /** GIVES BACK SOME (backend usesBack.js): how many that rest gives back, dice too; all of them when it doesn't say. */ back?: string; /** ALSO AT (2026-12-29): another rest that gives them back, all or some. */ also?: { rest: string; back?: string } }
 /** A lowest number on a roll (2026-12-28; backend rollFloor.js), always on: each die, or the total, counts as at least so much, `if` it says when. */
 export interface RollFloor { roll: string; least: string; of?: 'total'; if?: string }
-/** One of CHANGES A ROLL: a change the roll has, for its player to pick, or a lowest number. */
-export type RollChange = { roll: string; change: string } | RollFloor;
+/** One of CHANGES A ROLL: a change the roll has, for its player to pick, a lowest number, or dice that roll again (sheets/rollAgain.ts). */
+export type RollChange = { roll: string; change: string } | RollFloor | Reroll;
 export const isFloor = (c: RollChange): c is RollFloor => 'least' in c;
 /** The most characters of a lowest number's boxes (backend rollFloor.js MOST_TEXT). */
 export const LEAST_TEXT = 200;
@@ -88,9 +89,10 @@ export interface Feature { id: string; label: string; text?: string; at?: number
   /** HEALS (2026-12-15). */ healing?: Healing;
   /** SPENDS another's uses, or a slot (2026-12-28; backend featureCost.js), in place of uses of its own. */ spends?: Spends;
   /** PUTS ON a condition (2026-12-28). */ puts_on?: PutsOn;
-  /** What doing it TAKES of a turn (sheets/actionKinds.ts). */ takes?: Takes }
+  /** What doing it TAKES of a turn (sheets/actionKinds.ts). */ takes?: Takes;
+  /** ONLY FOR A LATER CLASS (2026-12-29), what taking up a second one gives; and FROM CHARACTER LEVEL, not there until they have that many. */ later?: true; from_level?: number }
 /** A change to a feature: `uses: null`, `choice: null`, `increase: null`, `pool: null` and `learns: null` take them away. */
-export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing' | 'spends' | 'puts_on' | 'first'>> & { first?: true | null; spends?: Spends | null; puts_on?: PutsOn | null; healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
+export type FeaturePatch = Partial<Omit<Feature, 'id' | 'uses' | 'choice' | 'increase' | 'pool' | 'learns' | 'healing' | 'spends' | 'puts_on' | 'first' | 'later' | 'from_level'>> & { first?: true | null; later?: true | null; from_level?: number | null; spends?: Spends | null; puts_on?: PutsOn | null; healing?: Healing | null; uses?: Uses | null; choice?: string | null; increase?: Increase | null; pool?: CastingPool | null; learns?: LearnsSpells | null };
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -268,9 +270,9 @@ export const withList = (def: Definition, id: string, patch: ListPatch): Definit
   if (next.picked === 'everyone') delete next.levelled;
   // A list without levels has no dice (R1b): turning LEVELLED off takes its options' with it.
   if (next.levelled !== true && next.options.some((o) => o.die !== undefined)) next.options = next.options.map((o) => { const copy = { ...o }; delete copy.die; return copy; });
-  // Nor a first one: what was ONLY FOR THEIR FIRST CLASS is given as any feature is (2026-12-28).
-  if (next.levelled !== true) next.options = next.options.map((o) => (Array.isArray(o.features) && o.features.some((f) => isObject(f) && f.first !== undefined)
-    ? { ...o, features: o.features.map((f) => { if (!isObject(f)) return f; const copy = { ...f }; delete copy.first; return copy; }) } : o));
+  // Nor a first one: what was ONLY FOR THEIR FIRST CLASS, or for a later one, is given as any feature is (2026-12-28).
+  if (next.levelled !== true) next.options = next.options.map((o) => (Array.isArray(o.features) && o.features.some((f) => isObject(f) && (f.first !== undefined || f.later !== undefined))
+    ? { ...o, features: o.features.map((f) => { if (!isObject(f)) return f; const copy = { ...f }; delete copy.first; delete copy.later; return copy; }) } : o));
   return next;
 }));
 
@@ -417,7 +419,7 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     if (!next.pool) delete next.pool;
     if (!next.learns) delete next.learns;
     // Its spells were cast with its own uses, and it has none now: a slot.
-    else if (next.learns.paid === 'uses' && !next.uses) next.learns = withPaid(next.learns, undefined);
+    else if (next.learns.paid && next.learns.paid !== 'free' && !next.uses) next.learns = withPaid(next.learns, undefined);
     if (next.takes === undefined) delete next.takes;
     if (!next.healing) delete next.healing;
     // Its uses were the healing, and it has none now: dice again, to write.
@@ -435,7 +437,13 @@ export const keptFeature = (f: Feature, patch: FeaturePatch, levelled: boolean):
     }
     // ONLY names options of the list it opens: gone with it, or for another; none named is all of it.
     if (!next.choice || next.choice !== f.choice || !next.only?.length) delete next.only;
+    // For their first one, or for a later one: the one just asked for.
+    if (next.first && next.later) { if (patch.later) delete next.first; else delete next.later; }
     if (!next.first) delete next.first;
+    if (!next.later) delete next.later;
+    // The character's own level it waits for: from 2, as at 1 everyone has it.
+    if (!Number.isInteger(next.from_level) || (next.from_level as number) < 2) delete next.from_level;
+    else next.from_level = Math.min(next.from_level as number, LIMITS.level);
     if (!next.choice) delete next.choice;
     // How many it opens: only with a list, 1 stored as nothing, no more than the most.
     if (!next.choice || !Number.isInteger(next.choice_count) || (next.choice_count as number) <= 1) delete next.choice_count;
@@ -522,6 +530,9 @@ export const refillRests = (def: Definition): { id: string; label: string }[] =>
 /** The system's rolls a feature can give, and each one's changes for one it lets a roll take. */
 export const rollChoices = (def: Definition): { id: string; label: string; changes: { id: string; label: string }[] }[] => rollList(def)
   .map((r) => ({ id: r.id, label: (r.label || r.id).toUpperCase(), changes: (r.changes ?? []).map((ch) => ({ id: ch.id, label: (ch.label || ch.id).toUpperCase() })) }));
+
+/** Whether a character has a level in this game: a list with levels, or a stat or formula called level. */
+export const hasLevels = (def: Definition): boolean => choiceLists(def).some((c) => c.levelled === true) || [...allStats(def), ...formulaList(def)].some((s) => s.id === 'level');
 
 /** The names a levelled list's levels are read by in formulas: each option's, and the list's sum. */
 export const levelNames = (c: ChoiceList): { list: string; options: Record<string, string> } => ({

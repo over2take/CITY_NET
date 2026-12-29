@@ -66,6 +66,18 @@ describe('so many more dice', () => {
     expect(hurt({ more: '1', more_for: 'melee' }, 1, [3, 8], [4, 8]).history).toContain('CRITICAL DAMAGE (DICE TWICE) 1d8 [(3, 4) = 7]');
     expect(hurt({ more: '1' }, 1, [3, 8], [4, 8], [5, 8]).value).toBe(12);
   });
+  it('NOT SPELLS (2026-12-29): never past a spell\'s own critical', () => {
+    expect(problems(GAME({ more: '1', more_spells: false }))).toEqual([]);
+    expect(problems(GAME({ more: '1', more_spells: true }))).toEqual(['damage, critical, more_spells: false, or nothing for a spell too']);
+    const cast = GAME({ more: '1', more_spells: false });
+    cast.items.types.push({ id: 'spells', label: 'SPELLS', one: 'Spell', cast: 'pools', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] });
+    cast.items.list.push({ id: 'zap', label: 'Zap', type: 'spells', values: { damage: '1d8' } });
+    const data = { ...SHEET, inventory: JSON.stringify(['Great Axe', 'Zap'].map((name) => ({ name, qty: 1, carry: 'readied' }))) };
+    const more = (def, line) => { const plays = linePlays(def, data, line); return struckBy(criticalFor(def, data), plays.attackType, plays.spell); };
+    expect([more(cast, 0), more(cast, 1)]).toEqual([{ critical: 'twice', more: 1 }, { critical: 'twice', more: 0 }]);
+    delete cast.damage.critical.more_spells;
+    expect(more(cast, 1).more).toBe(1);
+  });
   it('typed damage: the first die there is, in its own part, once', () => {
     const made = hurt({ more: '1', does: 'say' }, 2, [2, 6], [5, 6], [3, 4]);
     expect(made.parts.map((p) => [p.value, p.type])).toEqual([[3, 'fire'], [7, 'slashing'], [3, 'cold']]);

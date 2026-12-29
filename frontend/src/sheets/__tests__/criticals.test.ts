@@ -92,6 +92,7 @@ describe('more of it (features-and-dice, part 8; 2026-12-29)', () => {
   it('said in words', () => {
     expect(criticalWords(WHOLE)).toMatch(/ A melee one adds as many as the formula comes to more of its first die\. A melee hit on somebody HELD is critical too\. Any hit on somebody STUNNED is critical too\.$/);
     expect(criticalWords(withCritical(GAME, { is: 'beaten', more: '2' }))).toMatch(/ It adds 2 more of its first die\.$/);
+    expect(criticalWords(withCritical(GAME, { is: 'beaten', more: '2', moreNotSpells: true }))).toMatch(/ It adds 2 more of its first die, a spell never\.$/);
     expect(criticalWords(HELD)).toBe('No criticals.');
   });
 

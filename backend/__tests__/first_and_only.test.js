@@ -152,3 +152,48 @@ describe('a condition\'s AT LEAST', () => {
     expect([stat([16], 10), stat([16], 18), stat([13, 16], 10), stat([16, 13], 10)]).toEqual([16, 18, 16, 16]);
   });
 });
+
+describe('only for a later class (2026-12-29)', () => {
+  const LATER = (change = () => {}) => GAME((d) => { const f = d.choices[0].options[1].features[0]; delete f.first; f.later = true; change(d); });
+  it('the first they took never has it, one taken up later does', () => {
+    expect(checkDefinition(LATER()).problems).toEqual([]);
+    const got = (classes) => effectiveData(LATER(), sheet(classes)).grit;
+    // FIGHTER's DRILL gives 2 to a first; ROGUE's NERVE 5 to a later.
+    expect([got([R]), got([R, F]), got([F, R]), got([F])]).toEqual([10, 10, 17, 12]);
+  });
+  it('checked: a class\'s alone, and never both', () => {
+    const said = (change) => checkDefinition(LATER(change)).problems.map((p) => p.message);
+    expect(said((d) => { d.choices[0].options[1].features[0].first = true; })).toEqual(['For their first one only, or for a later one: not both']);
+    expect(said((d) => { d.choices[0].options[1].features[0].later = 'yes'; })).toEqual(['true, or nothing']);
+    expect(said((d) => { d.choices[1].options[0].features = [{ id: 'grip', label: 'Grip', later: true }]; })).toEqual(['Only a feature of a class, an option of a levelled list, is for a later one only']);
+  });
+  it('said on the sheet, and kept by its file', () => {
+    expect(choicesShown(LATER())[0].options[1].features[0]).toMatchObject({ later: 'Class' });
+    const read = citysys.readFile(JSON.stringify(citysys.buildFile({ definition: LATER(), version: 1, origin: 'sys_laterlaterlater1' })));
+    expect([read.problems, read.file.definition.choices]).toEqual([[], LATER().choices]);
+  });
+});
+
+describe('from the character\'s level (2026-12-29)', () => {
+  const WAITS = (level = 3, change = () => {}) => GAME((d) => {
+    d.choices.push({ id: 'peoples', one: 'People', many: 'Peoples', options: [{ id: 'stout', label: 'Stout', features: [{ id: 'bones', label: 'Bones', from_level: level, modifiers: [{ target: 'grit', amount: '3' }] }] }] });
+    change(d);
+  });
+  const stout = (classes) => ({ grit: 10, guard: 10, [PICKS_KEY]: { classes, peoples: [{ option: 'stout' }] } });
+  const bones = (classes, def = WAITS()) => effectiveData(def, stout(classes)).grit - effectiveData(GAME(), sheet(classes)).grit;
+  it('not there until they have that many, of whatever classes', () => {
+    expect(checkDefinition(WAITS()).problems).toEqual([]);
+    expect([bones([F]), bones([{ ...F, level: 2 }]), bones([{ ...F, level: 3 }]), bones([{ ...F, level: 2 }, R])]).toEqual([0, 0, 3, 3]);
+  });
+  it('the sheet is told what waits, and at what level', () => {
+    const picks = (classes) => workedOf(WAITS(), stout(classes)).picks.find((p) => p.list === 'peoples');
+    expect(picks([F]).early).toEqual(['bones']);
+    expect(picks([{ ...F, level: 3 }]).early).toBeUndefined();
+    expect(choicesShown(WAITS()).find((c) => c.id === 'peoples').options[0].features[0]).toMatchObject({ fromLevel: 3 });
+  });
+  it('checked: from 2, in a game with levels', () => {
+    for (const level of [1, 2.5, '3', 31]) expect(checkDefinition(WAITS(level)).problems, String(level)).toHaveLength(1);
+    const flat = WAITS(3, (d) => { d.choices = d.choices.slice(-1); });
+    expect(checkDefinition(flat).problems.map((p) => p.message)).toEqual(['A character has no level in this game']);
+  });
+});

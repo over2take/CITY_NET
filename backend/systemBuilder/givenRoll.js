@@ -43,7 +43,7 @@ const saidWith = (made, words) => {
  * one of several; the rest as fieldRoll takes it. Gives { ok: true, made, paid, putsOn?, data }, `data` the sheet after all of it: paid,
  * luck spent, what a change cost. Or { ok: false, error }, nothing rolled.
  */
-const givenRoll = (definition, sheet, asked, { fieldId, rollId, changes, luck, conditions, rng, who, forName }) => {
+const givenRoll = (definition, sheet, asked, { fieldId, rollId, changes, luck, conditions, rng, who, forName, terms, verb }) => {
   const feature = require('./choices').featuresHad(definition, sheet).find((f) => f.id === (isPlainObject(asked) ? asked.feature : null));
   const roll = feature && list(feature.rolls).includes(rollId) ? list(definition.rolls).find((r) => isPlainObject(r) && r.id === rollId) : null;
   if (!roll) return { ok: false, error: 'This character has no such roll to make' };
@@ -53,7 +53,7 @@ const givenRoll = (definition, sheet, asked, { fieldId, rollId, changes, luck, c
   const free = feature.roll_free === true;
   const paid = free ? { ok: true, data: sheet, paid: null } : payFor(definition, sheet, feature, asked);
   if (!paid.ok) return paid;
-  const rolled = fieldRoll(definition, sheet, { fieldId: field, given: roll, slot: paid.slot, spent: paid.spent, changes, luck, conditions, rng, who, forName });
+  const rolled = fieldRoll(definition, sheet, { fieldId: field, given: roll, slot: paid.slot, spent: paid.spent, changes, luck, conditions, rng, who, forName, terms, verb });
   if (!rolled.ok) return rolled;
   const { made } = rolled;
   let data = rolled.luck ? luckSpent(definition, paid.data, rolled.luck) : paid.data;

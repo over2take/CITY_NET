@@ -2,7 +2,7 @@ import React from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import { classesOf } from '../sheets/itemTypes';
 import {
-  LEARN_LIMITS, wayOf, withWay, withCount, withClass, withLeast, withMost, mostText, changeWayOf, withChange, withAlways, learnsWords, withOwnCasting, withOwnSaid, withPaid,
+  LEARN_LIMITS, wayOf, withWay, withCount, withClass, withLeast, withMost, mostText, changeWayOf, withChange, withAlways, learnsWords, withOwnCasting, withOwnSaid, withPaid, withKnown,
   type LearnsSpells,
 } from '../sheets/learnsSpells';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -64,6 +64,14 @@ export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChang
           onChange={(e) => onChange(withCount(learns, Number(e.target.value)))} />
       </>}
 
+      {way === 'pick' && <>
+        <FieldName beside hint={HINTS['choices.learnsKnown']} style={small}>PICK FROM</FieldName>
+        <span role="group" aria-label="Pick from" style={{ display: 'inline-flex', flexWrap: 'wrap', justifySelf: 'start' }}>
+          <button type="button" aria-pressed={!learns.known} style={seg(!learns.known)} onClick={() => onChange(withKnown(learns, false))}>NEW SPELLS</button>
+          <button type="button" aria-pressed={!!learns.known} style={seg(!!learns.known)} onClick={() => onChange(withKnown(learns, true))}>SPELLS THEY KNOW</button>
+        </span>
+      </>}
+
       {named && <>
         <FieldName beside hint={HINTS['choices.learnsNamed']} style={small}>SPELLS</FieldName>
         <NamedSpells definition={definition} learns={learns} onChange={onChange} input={input} />
@@ -88,7 +96,7 @@ export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChang
         {/* FROM a number, then UP TO on a line of its own: a formula needs the room (9d4c, seen squeezed in a browser). */}
         <span style={{ display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr)', gap: 6, alignItems: 'center' }}>
           <span style={small}>FROM</span>
-          <input id={idOf('learns-least')} type="number" min={0} max={LEARN_LIMITS.level} step={1} placeholder="0" value={learns.least ?? ''} style={{ ...input, width: 64 }}
+          <input id={idOf('learns-least')} type="number" min={0} max={LEARN_LIMITS.level} step={1} placeholder="0" value={learns.least ?? ''} style={{ ...input, width: 64, maxWidth: '100%', minWidth: 0 }}
             onChange={(e) => onChange(withLeast(learns, e.target.value))} />
           <span style={small}>UP TO</span>
           <span style={{ minWidth: 0 }}>{most.field}</span>
@@ -140,7 +148,7 @@ export function LearnsSpellsEditor({ definition, api, learns, own, idOf, onChang
       {(way === 'these' || way === 'pick') && <>
         <FieldName beside hint={HINTS['choices.learnsPaid']} style={small}>PAID WITH</FieldName>
         <span role="group" aria-label="Paid with" style={{ display: 'inline-flex', flexWrap: 'wrap', justifySelf: 'start' }}>
-          {([[undefined, 'A SLOT', true], ['uses', 'ITS OWN USES', uses], ['free', 'NOTHING', true]] as const).map(([paid, label, can]) => (
+          {([[undefined, 'A SLOT', true], ['uses', 'ITS OWN USES', uses], ['both', 'A SLOT AND A USE', uses], ['free', 'NOTHING', true]] as const).map(([paid, label, can]) => (
             <button key={label} type="button" aria-pressed={learns.paid === paid} disabled={!can && learns.paid !== paid} title={can ? undefined : 'Give the feature USES first'} style={{ ...seg(learns.paid === paid), ...(can ? {} : { opacity: 0.45 }) }}
               onClick={() => onChange(withPaid(learns, paid))}>{label}</button>
           ))}

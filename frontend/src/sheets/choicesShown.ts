@@ -32,6 +32,8 @@ export interface FeatureShown {
   opensOnly?: string[];
   /** Only for their first class (2026-12-28), by what the list calls one. */
   first?: string;
+  /** Only for a later class (2026-12-29), named the same; and the character's level it waits for. */
+  later?: string; fromLevel?: number;
   increase?: IncreaseShown;
   /** An improvement's time (8L3): which improvement, made on LEVELS; its level is `at`. */
   improvement?: string;
@@ -63,8 +65,8 @@ export interface Worked {
   /** What each {formula} in words comes to (2026-12-22, wordFormulas.ts); `levelWords` at the level LEVEL_UP.EXE is raising. */
   words: import('./wordFormulas').WordNumbers;
   levelWords: import('./wordFormulas').WordNumbers;
-  /** Every pick kept: `from` the feature it was picked under, `waiting` when that no longer counts, `later` a class taken after their first. */
-  picks: { list: string; option: string; level?: number; from?: string; waiting?: true; later?: true; locked?: true; roll?: number }[];
+  /** Every pick kept: `from` the feature it was picked under, `waiting` when that no longer counts, `later` a class taken after their first, `early` its features waiting for the character's level. */
+  picks: { list: string; option: string; level?: number; from?: string; waiting?: true; later?: true; early?: string[]; locked?: true; roll?: number }[];
   /** Each unlocked feature opening a list picked through features, and how many it gives and has; `instead` a list an increase offers (7d6c). */
   opens: { feature: string; list: string; count: number; used: number; instead?: true }[];
   levels: Record<string, number>;
@@ -199,7 +201,7 @@ const learnsOn = (v: unknown): import('./learning').LearnWorked[] => (Array.isAr
     most: whole(l.most, 0), offers: ids(l.offers), past: ids(l.past),
     ...(l.change === 'none' || (Number.isInteger(l.change) && (l.change as number) >= 1) ? { change: l.change as 'none' | number } : {}),
     ...(typeof l.option === 'string' ? { option: l.option } : {}), ...(l.fresh === true ? { fresh: true as const } : {}),
-    ...(l.all === true ? { all: true as const } : {}), ...(l.these === true ? { these: true as const } : {}), ...(l.always === true ? { always: true as const } : {}),
+    ...(l.all === true ? { all: true as const } : {}), ...(l.these === true ? { these: true as const } : {}), ...(l.always === true ? { always: true as const } : {}), ...(l.known === true ? { known: true as const } : {}),
     ...(isObject(l.swaps) && typeof l.swaps.option === 'string' && whole(l.swaps.count, 1) !== null ? { swaps: l.swaps as unknown as { option: string; label: string; count: number } } : {}),
   }];
 });
@@ -293,17 +295,20 @@ export const pickedOf = (list: ChoiceListShown): Picked => list.picked ?? 'own';
  * character's level for a list everyone has, or the level of the pick that opened it (7a5d; the server
  * sends both); a pick with no level has them all.
  */
-const pickShown = (list: ChoiceListShown, p: Worked['picks'][number]): PickShown | null => {
+export const pickShown = (list: ChoiceListShown, p: Worked['picks'][number]): PickShown | null => {
   const option = list.options.find((o) => o.id === p.option);
   if (!option) return null;
   const gate = list.levelled ? (Number.isInteger(p.level) ? p.level as number : 1) : Number.isInteger(p.level) ? p.level as number : null;
   // What is only for their first class isn't here on one taken later.
-  const sorted = option.features.filter((f) => !(f.first && p.later)).sort((a, b) => atOf(a) - atOf(b));
+  const sorted = option.features.filter((f) => !(f.first && p.later) && !(f.later && !p.later)).sort((a, b) => atOf(a) - atOf(b));
+  // What waits for the character's own level isn't here yet (FROM LEVEL); the first to come is the next.
+  const early = new Set(p.early ?? []);
+  const soonest = sorted.filter((f) => early.has(f.id)).sort((a, b) => (a.fromLevel ?? 0) - (b.fromLevel ?? 0))[0];
   return {
     option,
     level: list.levelled ? gate : null,
-    unlocked: sorted.filter((f) => gate === null || atOf(f) <= gate),
-    next: gate === null ? null : sorted.find((f) => atOf(f) > gate) ?? null,
+    unlocked: sorted.filter((f) => !early.has(f.id) && (gate === null || atOf(f) <= gate)),
+    next: (gate === null ? null : sorted.find((f) => atOf(f) > gate)) ?? (soonest ? { ...soonest, at: soonest.fromLevel } : null),
     ...(p.from ? { from: p.from } : {}), ...(p.locked ? { locked: true } : {}), ...(p.roll === undefined ? {} : { roll: p.roll }),
   };
 };
@@ -413,6 +418,8 @@ export const spentAfterClick = (pip: number, spent: number): number => (pip < sp
 /** What a feature does, in a few words: MODIFIES DEFENSE, ROLL SPARK, ADVANTAGE ON MIND SAVE, OPENS SPECIALTY. */
 export const featureDoes = (f: FeatureShown, lists: ChoiceListShown[]): string[] => [
   ...(f.first ? [`FIRST ${f.first.toUpperCase()} ONLY`] : []),
+  ...(f.later ? [`A LATER ${f.later.toUpperCase()} ONLY`] : []),
+  ...(f.fromLevel ? [`FROM LEVEL ${f.fromLevel}`] : []),
   ...(f.modifies?.length ? [`+ ${f.modifies.join(', ').toUpperCase()}`] : []),
   ...(f.increase ? [`RAISES STATS: ${f.increase.points} ${f.increase.points === 1 ? 'POINT' : 'POINTS'}${f.increase.instead ? `, OR A ${(lists.find((l) => l.id === f.increase!.instead)?.one ?? f.increase.instead).toUpperCase()}` : ''}`] : []),
   ...(f.rolls ?? []).map((r) => `ROLL ${r.toUpperCase()}`),

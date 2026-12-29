@@ -22,7 +22,7 @@ export type ByCondition = 'melee' | 'any';
 export interface Critical {
   is: CriticalIs | null; at: string; by: string; does: CriticalDoes; highest: boolean; lowest: boolean;
   /** So many more of its first die (2026-12-28), a number or a formula, blank none; for a melee attack only. */
-  more: string; moreMelee: boolean;
+  more: string; moreMelee: boolean; /** Never for a spell (2026-12-29). */ moreNotSpells: boolean;
   /** The house rules it waits on (2026-12-29): criticals at all, the dice more, and by a condition; blank, always. */
   with: string; moreWith: string; conditionsWith: string;
 }
@@ -38,7 +38,7 @@ export const criticalOf = (def: Definition): Critical => {
   return {
     is: c.is === 'face' || c.is === 'beaten' ? c.is : null, at: text(c.at), by: text(c.by),
     does: Object.keys(DOES_WORDS).includes(text(c.does)) ? c.does as CriticalDoes : START.does, highest: c.highest === 'hits', lowest: c.lowest === 'misses',
-    more: text(c.more), moreMelee: c.more_for === 'melee', with: text(c.only_with), moreWith: text(c.more_with), conditionsWith: text(c.conditions_with),
+    more: text(c.more), moreMelee: c.more_for === 'melee', moreNotSpells: c.more_spells === false, with: text(c.only_with), moreWith: text(c.more_with), conditionsWith: text(c.conditions_with),
   };
 };
 
@@ -51,7 +51,7 @@ export const withCritical = (def: Definition, patch: Partial<Critical>): Definit
     ...(c.is === 'face' && c.at.trim() ? { at: c.at } : {}),
     ...(c.is === 'beaten' && c.by.trim() ? { by: c.by } : {}),
     ...(c.is && c.does !== START.does ? { does: c.does } : {}),
-    ...(more ? { more: c.more } : {}), ...(more && c.moreMelee ? { more_for: 'melee' } : {}),
+    ...(more ? { more: c.more } : {}), ...(more && c.moreMelee ? { more_for: 'melee' } : {}), ...(more && c.moreNotSpells ? { more_spells: false } : {}),
     ...(c.is && c.with ? { only_with: c.with } : {}), ...(more && c.moreWith ? { more_with: c.moreWith } : {}), ...(c.is && c.conditionsWith ? { conditions_with: c.conditionsWith } : {}),
     ...(c.highest ? { highest: 'hits' } : {}), ...(c.lowest ? { lowest: 'misses' } : {}),
   };
@@ -79,7 +79,7 @@ export const criticalWords = (def: Definition): string => {
   const by = c.is ? criticalConditions(def) : [];
   const on = (way: ByCondition) => by.filter((x) => x.critical === way).map((x) => `${x.name.toUpperCase()}${x.from ? ' (only from some)' : ''}`).join(' or ');
   return [said,
-    ...(c.is && c.more.trim() ? [`${c.moreMelee ? 'A melee one' : 'It'} adds ${/^\d+$/.test(c.more.trim()) ? c.more.trim() : 'as many as the formula comes to'} more of its first die.`] : []),
+    ...(c.is && c.more.trim() ? [`${c.moreMelee ? 'A melee one' : 'It'} adds ${/^\d+$/.test(c.more.trim()) ? c.more.trim() : 'as many as the formula comes to'} more of its first die${c.moreNotSpells ? ', a spell never' : ''}.`] : []),
     ...(on('melee') ? [`A melee hit on somebody ${on('melee')} is critical too.`] : []), ...(on('any') ? [`Any hit on somebody ${on('any')} is critical too.`] : []),
     ...(c.highest ? ['The die\'s highest face always hits.'] : []), ...(c.lowest ? ['Its lowest always misses.'] : [])].join(' ');
 };

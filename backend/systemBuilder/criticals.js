@@ -11,6 +11,7 @@
 //       lowest: 'misses',      // its lowest always misses
 //       more: '@fury',         // and so many more of its first die (2026-12-28; features-and-dice, part 8), read on the attacker's sheet
 //       more_for: 'melee',     // only for a melee attack; unsaid, any
+//       more_spells: false,    // and never for a spell (2026-12-29); unsaid, a spell's too
 //       only_with: 'crits',    // house rules (houseRules.js): no criticals without the first, no more dice without the second, and no
 //       more_with: 'fury',     // hit critical for its target's condition without the third. The faces that decide a hit stay either way
 //       conditions_with: 'x',
@@ -32,7 +33,7 @@ const DOES_WORDS = { twice: ' (DICE TWICE)', total: ' (DOUBLED)', highest: ' (HI
 /** What AT and BY are where a game turns criticals on and leaves them blank. */
 const START = { at: '20', by: '10', does: 'twice' };
 const LOWEST = 'LOWEST FACE';
-const KEYS = new Set(['is', 'at', 'by', 'does', 'highest', 'lowest', 'more', 'more_for', 'only_with', 'more_with', 'conditions_with']);
+const KEYS = new Set(['is', 'at', 'by', 'does', 'highest', 'lowest', 'more', 'more_for', 'more_spells', 'only_with', 'more_with', 'conditions_with']);
 const MOST_TEXT = 200;
 /** The most dice a critical adds past its own. */
 const MOST_MORE = 20;
@@ -64,6 +65,7 @@ const checkCritical = (definition, problems, rules) => {
   if (c.highest !== undefined && c.highest !== 'hits') problems.push({ where: `${where}, highest`, message: 'hits, or nothing' });
   if (c.lowest !== undefined && c.lowest !== 'misses') problems.push({ where: `${where}, lowest`, message: 'misses, or nothing' });
   if (c.more_for !== undefined && c.more_for !== 'melee') problems.push({ where: `${where}, more_for`, message: 'melee, or nothing for any attack' });
+  if (c.more_spells !== undefined && c.more_spells !== false) problems.push({ where: `${where}, more_spells`, message: 'false, or nothing for a spell too' });
   for (const key of ['at', 'by', 'more']) if (c[key] !== undefined) checkNumber(c[key], `${where}, ${key}`, problems, rules);
 };
 
@@ -76,7 +78,7 @@ const criticalOf = (definition) => {
   const lowest = c.lowest === 'misses';
   if (!is && !highest && !lowest) return null;
   return { is, at: typed(c.at) ? c.at : START.at, by: typed(c.by) ? c.by : START.by, does: DOES.includes(c.does) ? c.does : START.does, highest, lowest,
-    ...(typed(c.more) ? { more: c.more, moreFor: c.more_for === 'melee' ? 'melee' : 'any' } : {}) };
+    ...(typed(c.more) ? { more: c.more, moreFor: c.more_for === 'melee' ? 'melee' : 'any', ...(c.more_spells === false ? { notSpells: true } : {}) } : {}) };
 };
 
 /** Whether an item's own THIS OR HIGHER is read: only where the game's critical is a face. */
@@ -105,10 +107,10 @@ const criticalFor = (definition, data, item = null) => {
   return { ...rule, at: valueOn(definition, data, at), by: valueOn(definition, data, rule.by), ...(rule.more ? { more: valueOn(definition, data, rule.more) } : {}) };
 };
 
-/** What a critical does to a DAMAGE of an attack made `way` ('melee', 'ranged' or not known): { critical, more }, as rollGear takes them. */
-const struckBy = (rule, way) => ({
+/** What a critical does to a DAMAGE of an attack made `way` ('melee', 'ranged' or not known), with a `spell` or not: { critical, more }, as rollGear takes them. */
+const struckBy = (rule, way, spell = false) => ({
   critical: rule.does,
-  more: rule.more && (rule.moreFor === 'any' || way === 'melee') ? Math.max(0, Math.min(MOST_MORE, Math.floor(rule.more))) : 0,
+  more: rule.more && !(spell && rule.notSpells) && (rule.moreFor === 'any' || way === 'melee') ? Math.max(0, Math.min(MOST_MORE, Math.floor(rule.more))) : 0,
 });
 
 /** What the log says after CRITICAL DAMAGE: what it does, and how many dice more. */

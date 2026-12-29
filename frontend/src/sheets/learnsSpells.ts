@@ -14,8 +14,9 @@ export interface LearnsSpells { count?: number; classes?: string[]; least?: numb
   these?: string[]; more?: string[];
   /** CAST WITH ITS OWN: what the spells it gives roll to hit, are saved against and add; unsaid, its class's. */
   with?: OwnCasting;
-  /** PAID WITH (2026-12-29; approved mockup spells-attacks-rerolls, part 4; backend castFree.js): cast by its own uses, or by nothing, besides a slot. */
-  paid?: 'uses' | 'free' }
+  /** PAID WITH (2026-12-29; approved mockup spells-attacks-rerolls, part 4; backend castFree.js): cast by its own uses, or by nothing, besides a slot; or a slot and one of its uses, each time. */
+  paid?: 'uses' | 'free' | 'both';
+  /** PICK FROM SPELLS THEY KNOW (2026-12-29): on a number picked, it teaches none but marks some already in their book. */ known?: true }
 export interface OwnCasting { hit?: string; dc?: string; mod?: string }
 export const LEARN_LIMITS = { count: 20, level: 20, named: 40, formula: 200 };
 export type LearnWay = 'pick' | 'all' | 'these' | 'more';
@@ -37,7 +38,7 @@ export const withWay = (l: LearnsSpells, way: LearnWay): LearnsSpells => {
   if (way === 'these') return { these: l.these ?? l.more ?? [], ...own };
   if (way === 'more') return { more: l.more ?? l.these ?? [] };
   const { count, change, all, these, more, ...rest } = l;
-  if (way === 'all') delete rest.paid;
+  if (way === 'all') { delete rest.paid; delete rest.known; }
   void count; void change; void all; void these; void more;
   return way === 'all' ? { ...rest, all: true } : { ...rest, count: l.count ?? 2, ...(l.change !== undefined ? { change: l.change } : {}) };
 };
@@ -67,6 +68,8 @@ export const withNamed = (l: LearnsSpells, id: string, on: boolean): LearnsSpell
 
 /** PAID WITH: a slot is not said. */
 export const withPaid = (l: LearnsSpells, paid: LearnsSpells['paid']): LearnsSpells => { const { paid: was, ...rest } = l; void was; return paid ? { ...rest, paid } : rest; };
+/** PICK FROM: the spells they know, or its lists. */
+export const withKnown = (l: LearnsSpells, on: boolean): LearnsSpells => { const { known, ...rest } = l; void known; return on ? { ...rest, known: true } : rest; };
 /** CAST WITH: ITS OWN keeps what is written; ITS CLASS'S keeps nothing. */
 export const withOwnCasting = (l: LearnsSpells, on: boolean): LearnsSpells => {
   const { with: was, ...rest } = l;
@@ -133,7 +136,7 @@ const ordinal = (n: number) => (n === 0 ? 'cantrips' : `${n}${n % 100 >= 11 && n
  * any may change." `own` what none ticked means here: "its own class's list (MAGE)", "each class's own list" or "every list".
  */
 export const learnsWords = (def: Definition, l: LearnsSpells, own: string): string => {
-  const free = l.paid === 'uses' ? ' Each can be cast with one of its uses, no slot.' : l.paid === 'free' ? ' Each can be cast with no slot, as often as they like.' : '';
+  const free = l.paid === 'uses' ? ' Each can be cast with one of its uses, no slot.' : l.paid === 'free' ? ' Each can be cast with no slot, as often as they like.' : l.paid === 'both' ? ' Casting one takes a slot and one of its uses.' : '';
   const cast = free + (l.with ? ` Cast with its own ${[l.with.hit && 'HIT', l.with.dc && 'DC', l.with.mod && 'MODIFIER'].filter(Boolean).join(', ') || 'HIT and DC, once you say them'}.` : '');
   if (l.these || l.more) {
     const said = namedOn(def, l).map((s) => s.label.toUpperCase()).join(', ');
@@ -145,7 +148,7 @@ export const learnsWords = (def: Definition, l: LearnsSpells, own: string): stri
     : own;
   const least = l.least ?? 0;
   const levels = l.most === undefined ? `${ordinal(least)} and up` : String(l.most) === String(least) ? `${ordinal(least)} only` : `${ordinal(least)} up to ${typeof l.most === 'number' ? ordinal(l.most) : l.most}`;
-  const what = l.all ? `Gives the whole of ${from}, ${levels}, nothing to pick` : `Teaches ${l.count ?? 1} ${(l.count ?? 1) === 1 ? 'spell' : 'spells'} from ${from}, ${levels}`;
-  const change = l.all ? '' : l.change === 'none' ? '; kept as learned at a level up' : typeof l.change === 'number' ? `; at a level up, up to ${l.change} may change` : '; at a level up, any may change';
+  const what = l.all ? `Gives the whole of ${from}, ${levels}, nothing to pick` : l.known ? `They pick ${l.count ?? 1} of the spells they know, on ${from}, ${levels}` : `Teaches ${l.count ?? 1} ${(l.count ?? 1) === 1 ? 'spell' : 'spells'} from ${from}, ${levels}`;
+  const change = l.all ? '' : l.change === 'none' ? `; kept as ${l.known ? 'picked' : 'learned'} at a level up` : typeof l.change === 'number' ? `; at a level up, up to ${l.change} may change` : '; at a level up, any may change';
   return `${what}${change}${l.always ? '. ALWAYS PREPARED: ready without preparing, not counted.' : '.'}${cast}`;
 };

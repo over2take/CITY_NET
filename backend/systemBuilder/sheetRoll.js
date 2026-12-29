@@ -14,10 +14,11 @@ const NO_LUCK = 'Not that much luck to spend on this roll';
 /**
  * A field rolled by its roll (`rollId`, or the first that rolls it), with the `changes` picked, `luck` points set aside, under
  * `conditions` (the game's own, whole, each with its value), `who` and `forName` saying whose it is in the log. `given`: the roll itself, one
- * a feature gives (givenRoll.js), `slot` the level of the slot it took and `spent` how many uses they picked. Gives
+ * a feature gives (givenRoll.js), `slot` the level of the slot it took and `spent` how many uses they picked. `terms` and
+ * `verb`: one rolled again or added to (rollOffers.js), what is added by name and the log's word for it. Gives
  * `{ ok: true, made, luck }` with the luck it spends, or `{ ok: false, error }`.
  */
-const fieldRoll = (definition, data, { fieldId, rollId, changes, luck, conditions = [], rng, who, forName, given, slot, spent }) => {
+const fieldRoll = (definition, data, { fieldId, rollId, changes, luck, conditions = [], rng, who, forName, given, slot, spent, terms = [], verb }) => {
   const luckRule = luckRuleOf(definition);
   const asked = Number.isInteger(luck) && luck > 0 ? Math.min(luck, LUCK_LIMITS.spend) : 0;
   let lucky = null;
@@ -31,9 +32,10 @@ const fieldRoll = (definition, data, { fieldId, rollId, changes, luck, condition
     definition, data, fieldId,
     rollId: typeof rollId === 'string' ? rollId : undefined,
     chosen: [...(Array.isArray(changes) ? changes.slice(0, 20) : []), ...(lucky ? lucky.chosen : [])],
-    rng, who, forName, conditions, slot, spent,
+    rng, who, forName, conditions, slot, spent, verb,
+    terms: [...(lucky ? lucky.terms : []), ...terms],
     ...(given ? { roll: given } : {}),
-    ...(lucky ? { roll: lucky.roll, terms: lucky.terms } : {}),
+    ...(lucky ? { roll: lucky.roll } : {}),
   });
   if (!made.ok) return made;
   return { ok: true, made, luck: asked };

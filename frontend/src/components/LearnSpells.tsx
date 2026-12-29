@@ -55,16 +55,16 @@ export function LearnSpells({ label, learn, items, can, takeBack, ask }: {
         <div key={r.id} data-testid={`learn-${learn.feature}-${r.id}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', alignItems: 'center', flexWrap: 'wrap', padding: '2px 0', borderBottom: '1px solid var(--dark-green)', ...(r.state === 'later' ? { opacity: 0.5 } : {}) }}>
           <span style={{ fontSize: '0.62rem' }}>{r.label.toUpperCase()} <span style={{ ...small, opacity: 0.7 }}><ReadWords text={r.words} /></span></span>
           {r.state === 'learned' && (
-            <button type="button" className="utility-btn" aria-label={`Take back ${r.label}`} disabled={!takeBack} title={takeBack ? 'Take it back: out of the book' : 'Only your GM takes a spell back once your character is made'}
-              onClick={() => ask({ kind: 'unlearn', feature: learn.feature, item: r.id })} style={btn(true)}>LEARNED{takeBack ? ' ×' : ''}</button>
+            <button type="button" className="utility-btn" aria-label={`Take back ${r.label}`} disabled={!takeBack} title={takeBack ? (learn.known ? 'Take it back: it stays in the book' : 'Take it back: out of the book') : 'Only your GM takes a spell back once your character is made'}
+              onClick={() => ask({ kind: 'unlearn', feature: learn.feature, item: r.id })} style={btn(true)}>{learn.known ? 'PICKED' : 'LEARNED'}{takeBack ? ' ×' : ''}</button>
           )}
           {r.state === 'offer' && (
-            <button type="button" className="utility-btn" aria-label={`Learn ${r.label}`} disabled={full} title={full ? 'Every one learned: take one back first' : undefined}
-              onClick={() => ask({ kind: 'learn', feature: learn.feature, item: r.id })} style={btn()}>LEARN</button>
+            <button type="button" className="utility-btn" aria-label={`${learn.known ? 'Pick' : 'Learn'} ${r.label}`} disabled={full} title={full ? `Every one ${learn.known ? 'picked' : 'learned'}: take one back first` : undefined}
+              onClick={() => ask({ kind: 'learn', feature: learn.feature, item: r.id })} style={btn()}>{learn.known ? 'PICK' : 'LEARN'}</button>
           )}
           {r.state === 'later' && <span style={{ ...small, opacity: 0.8 }}>{notYetWords(label, learn)}</span>}
         </div>
-      )) : <span style={{ ...small, opacity: 0.7 }}>{rows.length ? 'Nothing matches.' : 'Nothing to learn here yet.'}</span>)}
+      )) : <span style={{ ...small, opacity: 0.7 }}>{rows.length ? 'Nothing matches.' : learn.known ? 'Nothing in the book to pick yet.' : 'Nothing to learn here yet.'}</span>)}
     </div>
   );
 }
