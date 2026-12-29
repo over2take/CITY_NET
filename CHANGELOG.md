@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A stat with a rank had no ROLL.** In a game made in the System Builder, a skill or save whose rank is picked by name (NOT TRAINED, PROFICIENT) had no ROLL on the sheet, on STATS or ACTIONS, nor from its token, and wasn't among the stats a feature's roll could be for. It has all four now, with its rank counted. A token's quick rolls in such a game are called by their stat too, not all by the roll they share, and a group of more than six is a list to pick from.
 - **An NPC tier's ranks count.** In a game with ranks, a skill or save set on a tier (NPCS page) did nothing on the NPC made from it. Now the number is its rank, 0 for the first in the list, as it is on the test character.
 - **Large games are quick again.** In a game with hundreds of items or options, each change on a character's sheet could take the server several seconds, and nobody else's worked meanwhile. One with 440 items took 7 seconds, and now takes a few hundredths of one. An uploaded sheet is worked out once, where it was once for every box on it. A large game's exported file installs again: over about 290 KB it was refused as too large. Nothing on any sheet comes out different.
 - **Private messages are private on the server too.** It never checked who was asking, so a player who knew how could have read other people's messages, or sent one as somebody else. Now only the two people a conversation is between and the GM can read it, and a message is sent as whoever sent it.

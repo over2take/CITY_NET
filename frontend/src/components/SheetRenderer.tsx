@@ -38,6 +38,7 @@ import { RestSection } from './RestSection';
 import { SpendSection } from './SpendSection';
 import { ImproveMark } from './ImproveMark';
 import { rollTotal } from '../sheets/rollTotals';
+import { rolledStat } from '../sheets/quickRolls';
 import { markStates } from '../sheets/improveShown';
 import { withTempHp } from '../sheets/tempHp';
 import { VitalsStrip } from './VitalsStrip';
@@ -1242,7 +1243,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${visible.some((f) => f.worthField) ? 112 : 82}px, 1fr))`, gap: '6px' }}>
       {visible.map((field) => {
         const maxField = field.maxField ? allFields.find(f => f.id === field.maxField) : undefined;
-        const adds = rollTotal(data, field.id);
+        const adds = rollTotal(data, rolledStat(field));
         // A list of chips is a row of prose, not a stat box. Rendered by the shared
         // full-width field so it matches the same list in the weapons table rather than
         // being boxed and centred like the numbers around it.
@@ -2007,11 +2008,12 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
   // A custom system's field with more than one roll, or a roll with changes, asks first (6b2b).
   // `given`: a roll a feature gives (2026-12-28), what it may be rolled `of`, and what is done once it is.
   const [choosing, setChoosing] = useState<{ field: SheetField; given?: GivenAsk; of?: { id: string; label: string }[]; then?: () => void } | null>(null);
-  const rollNow = (fieldId: string, pick?: RollPick) => {
+  const rollNow = (asked: string, pick?: RollPick) => {
     if (!onRoll) return;
+    const field = template.sections.flatMap((s) => s.fields).find((f) => f.id === asked);
+    const fieldId = field ? rolledStat(field) : asked;
     // A pick only when the chooser made one, so every other roll calls onRoll as it always has.
     // A game made in the builder's luck (8c6) is spent only on a roll it is on; any other roll keeps it set aside.
-    const field = template.luck ? template.sections.flatMap((s) => s.fields).find((f) => f.id === fieldId) : undefined;
     const spends = !template.luck || spendsOn(template.luck, pick?.rollId ?? field?.customRolls?.[0]?.id);
     const luck = armedLuck > 0 && spends ? armedLuck : undefined;
     if (pick) onRoll(fieldId, luck, armedNegate || undefined, pick);
@@ -2032,7 +2034,7 @@ export function SheetRenderer({ conditionsOn, opensOn, showTab, onLevelUp, templ
     const roll = template.rolls?.find((r) => r.id === rollId);
     if (!roll) return;
     const given = { feature: f.id, ...paid };
-    const labels = new Map(template.sections.flatMap((s) => s.fields).map((x) => [x.id, x.label]));
+    const labels = new Map(template.sections.flatMap((s) => s.fields).map((x) => [rolledStat(x), x.label]));
     const of = rolledFor(roll, (id) => labels.get(id));
     if (of.length || roll.changes.length) return setChoosing({ field: { id: roll.fields[0] ?? '', label: roll.label, type: 'number', customRolls: [roll] }, given, of, then });
     rollNow(roll.fields[0] ?? '', { rollId, changes: [], given });

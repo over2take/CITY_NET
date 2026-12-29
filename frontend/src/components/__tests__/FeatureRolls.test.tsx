@@ -32,7 +32,8 @@ const template = (features: object[], rolls: object[] = ROLLS) => ({
   id: 'sys_0123456789abcdef', name: 'Acts', tabs: ['CHARACTER'], header: { nameField: 'name' }, actions: { kinds: [{ id: 'action', label: 'Action', color: 'var(--cyan)' }], moves: [] }, rolls,
   choices: [{ id: 'classes', one: 'Class', many: 'Classes', picks: 1, again: false, levelled: true, options: [{ id: 'ranger', label: 'Ranger', features }] }],
   sections: [{ id: 'picks', label: 'CLASSES', layout: 'choices', tab: 'CHARACTER', fields: [] },
-    { id: 'abilities', label: 'ABILITIES', layout: 'grid', tab: 'CHARACTER', fields: [{ id: 'eyes', label: 'Eyes', type: 'number' }] }],
+    { id: 'abilities', label: 'ABILITIES', layout: 'grid', tab: 'CHARACTER', fields: [{ id: 'eyes', label: 'Eyes', type: 'number' },
+      { id: 'might_rank', label: 'Great Might', type: 'select', worthField: 'might', options: [{ value: '0', label: 'NOT TRAINED' }] }] }],
 }) as unknown as SheetTemplate;
 const POOLS = [{ feature: 'slots', name: 'Slots', shape: 'level', refill: { rests: [], how: 'all' }, levels: [{ level: 2, max: 3, spent: 1 }] }];
 const sheet = (spent = 0, pools: unknown[] = POOLS) => ({ name: 'Wren', _worked: {
@@ -85,7 +86,7 @@ describe('on the sheet', () => {
     expect(onRoll.mock.calls[0]).toEqual(['eyes', undefined, undefined, { rollId: 'notice', changes: ['push'], given: { feature: 'keen' } }]);
     fireEvent.click(button('Check', 'Keen Senses'));
     const which = screen.getByRole('combobox', { name: 'FOR' });
-    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual(['EYES', 'MIGHT']);
+    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual(['EYES', 'GREAT MIGHT']);
     fireEvent.change(which, { target: { value: 'might' } });
     fireEvent.click(screen.getByRole('button', { name: 'ROLL' }));
     expect(onRoll.mock.calls[1]).toEqual(['might', undefined, undefined, { rollId: 'check', changes: [], given: { feature: 'keen' } }]);

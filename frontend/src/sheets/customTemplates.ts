@@ -8,6 +8,7 @@
 
 import { useEffect, useReducer } from 'react';
 import type { Currency } from './currencies';
+import { rolledStat } from './quickRolls';
 import type { SheetTemplate, SheetSection, SheetField, SheetFieldType, SheetLinkSource, SectionLayout, CustomBank, CustomFieldRoll } from './types';
 
 export interface CustomRenderField {
@@ -124,7 +125,10 @@ const layoutTemplate = (id: string, name: string, sheet: CustomRenderSheet | und
     layout: s.layout,
     ...(s.tab ? { tab: s.tab } : {}),
     ...(s.columns ? { columns: s.columns } : {}),
-    fields: (s.fields || []).map((f): SheetField => ({
+    fields: (s.fields || []).map((f): SheetField => {
+      // A ranked stat is drawn from its rank's field, and its rolls are the stat's.
+      const rolled = rolls.get(rolledStat(f));
+      return {
       id: f.id,
       label: f.label,
       type: f.type,
@@ -139,8 +143,9 @@ const layoutTemplate = (id: string, name: string, sheet: CustomRenderSheet | und
       ...(f.source ? { source: f.source, ...(f.source === 'token_ac' ? { sourceWritable: true } : {}) } : {}),
       ...(derived.has(f.id) ? { derived: true as const } : {}),
       ...(f.edit === 'gm' ? { gmOnly: true as const } : {}),
-      ...(rolls.has(f.id) ? { roll: { formula: '', label: rolls.get(f.id)![0].label }, customRolls: rolls.get(f.id)! } : {}),
-    })),
+      ...(rolled ? { roll: { formula: '', label: rolled[0].label }, customRolls: rolled } : {}),
+      };
+    }),
   }));
   const header = sheet?.header;
   return {
