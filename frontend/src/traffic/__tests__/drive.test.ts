@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateCity } from '../../cityGen';
 import { seededRng } from '../../cityGen/rng';
+import { deckAt, mapDecks } from '../../utils/decks';
+import { drawnOverpasses } from '../../utils/drawnOverpass';
 import { pointToSegmentDist } from '../../utils/overpassHelpers';
 import { setBusy } from '../busy';
 import { carCount, MOST_CARS, Traffic, type Car, CAR_WIDTH, touch } from '../drive';
@@ -320,3 +322,28 @@ it.each([['RIVER', 3014551171, 642.39, 671.23, 'METROPOLIS'], ['LAKE', 234903998
     expect(off).toBe(0);
     expect(cars.stuck).toBe(0);
   });
+
+describe('cars where raised roads join', () => {
+  const map = (lines: [number, number][][]) => drawnOverpasses(lines.map(l => l.map(([x, z]) => ({ x, z }))), { height: 8, width: 9, ramp: 50 }, { roads: [], overpasses: [] }).rows.map((r, i) => ({ ...r, id: i + 1 }));
+  const through: [number, number][] = [[-160, 0], [160, 0]], bend: [number, number][] = [[-160, 60], [-60, 8], [0, 0], [60, 8], [160, 60]];
+  it('turn from one onto the other, on the road all the way, and none gets stuck', () => {
+    for (const lines of [[through, [[0, -150], [0, 150]]], [through, [[90, 150], [1, 2]]], [bend, [[0, 150], [0, 2]]]] as [number, number][][][]) {
+      const rows = map(lines), decks = trafficDecks(rows, []), top = mapDecks(rows), cars = traffic([], 30, decks);
+      const hub = cars.net.hubs.filter(h => h.arms.length > 2);
+      expect(hub.map(h => [h.arms.length, h.high])).toEqual([[lines[1].some(([, z]) => z < 0) ? 4 : 3, false]]);
+      const last = new Map<number, number>();
+      let turned = 0;
+      drive(cars, 90, shown => {
+        for (const car of shown) {
+          const p = place(cars, car), before = last.get(car.id), now = car.lane.street.id;
+          if (before !== undefined && before !== now) turned++;
+          last.set(car.id, now);
+          const y = deckAt(top, p.x, p.z);
+          if (p.y > 7.5) { expect(y).not.toBeNull(); expect(Math.abs(p.y - y!)).toBeLessThan(.4); }
+        }
+      });
+      expect(turned).toBeGreaterThan(20);
+      expect(cars.stuck).toBe(0);
+    }
+  });
+});

@@ -20,7 +20,14 @@ export interface BridgeLook {
 /** A ramp widens beside the road it leaves over this length. */
 export const RAMP_TAPER = 30;
 
-export interface OverpassPoint { x: number; z: number; eased?: boolean; look?: BridgeLook; }
+export interface OverpassPoint {
+  x: number;
+  z: number;
+  eased?: boolean;
+  look?: BridgeLook;
+  /** On the first point of one drawn by hand: it joins what it crosses at the same height (raisedJunctions.ts). */
+  joins?: boolean;
+}
 
 /** Whether a raised road comes down to the street at its start and at its end. A highway's pieces stay up at one or both. */
 export const comesDown = ({ ramp_length, ramp_length_start, ramp_length_end }: { ramp_length?: number; ramp_length_start?: number | null; ramp_length_end?: number | null }) =>

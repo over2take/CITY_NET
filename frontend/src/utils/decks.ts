@@ -1,4 +1,5 @@
 import { DECK_THICKNESS, savedOverpasses, type OverpassRow } from './overpassHelpers';
+import { raisedJunctions } from './raisedJunctions';
 import { rampJoins } from './ramps';
 import { SIDEWALK_WIDTH } from './junctions';
 import { glide } from './tokenMotion';
@@ -9,7 +10,9 @@ import { glide } from './tokenMotion';
 
 /** One flat, sloped piece of a road's top: its middle, the way it runs, and how far it reaches along and to each side. A `pointed` one is that wide
  * at its middle and comes to a point at its back. */
-interface Strip { x: number; y: number; z: number; ux: number; uz: number; grade: number; back: number; ahead: number; half: number; pointed?: boolean }
+interface Strip { x: number; y: number; z: number; ux: number; uz: number; grade: number; back: number; ahead: number; half: number; pointed?: boolean;
+  /** Its corners, where it is a level piece of its own shape. */
+  shape?: { x: number; z: number }[] }
 /** The tops of the map's raised roads; null where there are none to stand on, as on a battle map. */
 export type Decks = Strip[] | null;
 
@@ -40,10 +43,20 @@ export const mapDecks = (overpasses: OverpassRow[], sidewalks = true): Strip[] =
     const x = (inner.x + outer.x) / 2, z = (inner.z + outer.z) / 2, long = Math.hypot(x - tip.x, z - tip.z);
     return { x, y: ramp.height + DECK_THICKNESS / 2, z, ux: (x - tip.x) / long, uz: (z - tip.z) / long, grade: 0, back: long, ahead: .01, half: ramp.width / 2 + .01, pointed: true };
   }),
+  // The rounded corners where one joins another.
+  ...raisedJunctions(overpasses).flatMap(({ at, mouths }) => mouths.map(({ mouth: { y, shape } }) => ({
+    x: at.x, y: y + DECK_THICKNESS / 2, z: at.z, ux: 1, uz: 0, grade: 0, back: 0, ahead: 0, half: 0, shape,
+  }))),
 ];
+
+const within = (shape: Spot[], x: number, z: number) => shape.reduce((inside, a, i) => {
+  const b = shape[(i + 1) % shape.length];
+  return (a.z > z) !== (b.z > z) && x < a.x + (b.x - a.x) * (z - a.z) / (b.z - a.z) ? !inside : inside;
+}, false);
 
 /** How far along a strip a spot is from its middle, or null if it isn't on it. */
 const along = (s: Strip, x: number, z: number): number | null => {
+  if (s.shape) return within(s.shape, x, z) ? 0 : null;
   const a = (x - s.x) * s.ux + (z - s.z) * s.uz;
   const across = (z - s.z) * s.ux - (x - s.x) * s.uz;
   return a >= -s.back && a <= s.ahead && Math.abs(across) <= s.half * (s.pointed ? 1 + a / s.back : 1) ? a : null;

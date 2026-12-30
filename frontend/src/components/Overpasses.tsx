@@ -8,12 +8,14 @@ import { deckEdges, deckFill, PILLAR_SHAPE } from '../utils/deckOutline';
 import { markColor } from '../utils/placeMarks';
 import type { Bridge as MapBridge } from '../utils/bridges';
 import { bridgeTowers } from '../utils/bridgeTowers';
+import { courseOf } from '../utils/deckCourse';
 import { goesOn, overpassLamps, overpassLegs, type Legs } from '../utils/overpassLook';
 import { overpassStructure } from '../utils/overpassStructure';
 import { openings, rampJoins, type Opening, type RampJoin } from '../utils/ramps';
+import { clearOf, deckPieces, raisedJunctions, type Mouth } from '../utils/raisedJunctions';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
-import { drawnOverpass, type DrawnLook } from '../utils/drawnOverpass';
+import type { DrawnRoads } from '../utils/drawnOverpass';
 import { DRAW_ORDER } from '../utils/drawOrder';
 
 /** Set an instance matrix for one deck tile (Euler 'YZX': pitch in the local frame, then yaw). */
@@ -39,6 +41,8 @@ interface Picking { onSelect?: (id: number) => void; isDragging?: boolean }
 
 interface Bridge {
   id: number;
+  /** Its own among all pieces: a road that stops at another on both sides of it is drawn in two. */
+  piece: string;
   path: { x: number; y: number; z: number }[];
   width: number;
   pillars: OverpassPillar[];
@@ -48,8 +52,9 @@ interface Bridge {
   lamps: number[];
   /** Whether another raised road goes on from its start and from its end. */
   joined: boolean[];
-  /** Where ramps leave it, and where it leaves another road as a ramp itself. */
+  /** Where ramps leave it or other roads join it, where it stops at one itself, and where it leaves another road as a ramp. */
   open: Opening[];
+  mouths: Mouth[];
   join?: RampJoin;
 }
 
@@ -66,7 +71,7 @@ const BridgeModel = React.memo(({ bridge, sidewalks, mark, selected, onSelect, i
   const { deck, line, seams, solid, lines } = useMemo(() => {
     const look = { ...bridge.look, walk: bridge.look.walk && sidewalks }, { path, width } = bridge;
     return {
-      deck: continuousDeck(path, width, look.walk, theme, mark, look.lanes, bridge), line: look.lanes === 1 ? null : deckLine(path, width, look.lanes),
+      deck: continuousDeck(path, width, look.walk, theme, mark, look.lanes, bridge), line: look.lanes === 1 ? null : deckLine(path, width, look.lanes, bridge.open),
       seams: look.walk ? deckSeams(path, width) : null,
       ...(look.lanes ? overpassStructure({ ...bridge, look }, theme, mark) : bridgeTowers({ ...bridge, look }, theme, mark)),
     };
@@ -135,10 +140,13 @@ const OlderBridgeMarks = React.memo(({ bridge, mark, selected }: { bridge: Older
 });
 
 /** Saved overpasses from the DB. One with a City Gen 2.0 look is a model of its own, the rest are instanced decks + pillars. */
-export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bridges: known, selectedId, onSelect, isDragging }: {
+export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bridges: known, only, hidden, selectedId, onSelect, isDragging }: {
   overpasses: OverpassRow[]; roads: any[]; sidewalks?: boolean;
   /** Those that are bridges: they take a click and the colors of their marks. The rest are pieces of street. */
   bridges?: MapBridge[];
+  /** The only ones to draw, or those not to, by id. The others still count for where legs stand and roads join. */
+  only?: number[];
+  hidden?: number[];
   selectedId?: number | null;
 } & Picking) => {
   const theme = useContext(ThemeContext);
@@ -151,13 +159,20 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
     const pillars: Array<OverpassPillar & { id: number }> = [];
     const bridges: Bridge[] = [];
     const older: OlderBridge[] = [];
-    const joins = rampJoins(overpasses);
+    const joins = rampJoins(overpasses), junctions = raisedJunctions(overpasses);
     savedOverpasses(overpasses, roads || []).forEach(o => {
+      if ((only && !only.includes(o.row.id)) || hidden?.includes(o.row.id)) return;
       if (o.look) {
         const { path, pillars, look } = o, { id, width } = o.row, others = look.lanes ? overpasses.filter(other => other.id !== id) : [];
         const join = joins.find(({ ramp }) => ramp === o.row), [start, end] = goesOn(path, others);
-        bridges.push({ id, path, width, pillars, look, legs: look.lanes ? overpassLegs(path, width, roads || [], others, look.lanes) : { side: 0, at: [] },
-          lamps: look.lanes && look.lanes > 1 ? overpassLamps(path, width, others) : [], joined: [start || !!join, end], open: openings(o.row, joins), join });
+        const legs = look.lanes ? overpassLegs(path, width, roads || [], others, look.lanes) : { side: 0, at: [] };
+        const lamps = look.lanes && look.lanes > 1 ? overpassLamps(path, width, others).filter(clearOf(id, junctions)) : [], { seen } = courseOf(path);
+        deckPieces(id, path, junctions, openings(o.row, joins)).forEach(({ from, to, path: part, open, mouths, joined }, i, pieces) => {
+          const mine = (places: number[]) => (pieces.length > 1 || mouths.length ? places.filter(s => s > from && s < to).map(s => s - from) : places);
+          bridges.push({ id, piece: i ? `${id} ${i}` : `${id}`, path: part, width, look, legs: { ...legs, at: mine(legs.at) }, lamps: mine(lamps),
+            pillars: pieces.length > 1 ? pillars.filter(p => { const { s } = seen(p.x, p.z); return s > from && s < to; }) : pillars,
+            joined: [joined[0] || (from <= 0 && (start || !!join)), joined[1] || (i === pieces.length - 1 && end)], open, mouths, join });
+        });
         return;
       }
       const { id, width } = o.row;
@@ -166,7 +181,7 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
       older.push({ id, tiles: o.tiles, pillars: o.pillars, width });
     });
     return { tiles, pillars, bridges, older };
-  }, [overpasses, roads]);
+  }, [overpasses, roads, only, hidden]);
 
   /** The color of each bridge's marks, by id. An overpass isn't in it at all. */
   const marks = useMemo(() => new Map((known ?? []).map(b => [b.id, markColor(b.row, b.known, theme)])), [known, theme]);
@@ -223,7 +238,7 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
   const MAX_PILLARS = 500;
 
   const bridges = geometry.bridges.map(bridge => (
-    <BridgeModel key={bridge.id} bridge={bridge} sidewalks={sidewalks} mark={marks.get(bridge.id)} selected={bridge.id === selectedId}
+    <BridgeModel key={bridge.piece} bridge={bridge} sidewalks={sidewalks} mark={marks.get(bridge.id)} selected={bridge.id === selectedId}
       onSelect={marks.has(bridge.id) ? onSelect : undefined} isDragging={isDragging} />
   ));
   if (geometry.tiles.length === 0) return bridges.length ? <group>{bridges}</group> : null;
@@ -253,16 +268,12 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
 
 /**
  * The overpass being drawn in DRAW_ROADS, live as the trail, HEIGHT, or RAMP_LENGTH change. With the 2.0 look it is
- * the very road that will be built. A LEGACY one is a semi-transparent ghost.
+ * the very road that will be built (`drawn`), with those it joins. A LEGACY one is a semi-transparent ghost.
  */
-export const OverpassPreview = React.memo(({ look = 'LEGACY', overpasses, ...drawn }: GhostProps & { look?: DrawnLook; overpasses?: OverpassRow[] }) => {
-  const { trail, height, width, rampLength, rampLengthStart, rampLengthEnd, roads } = drawn;
-  const rows = useMemo(() => (look === 'LEGACY' ? [] : trail).flatMap((line, i): OverpassRow[] => {
-    const row = drawnOverpass(line, { height, width, ramp: rampLength, split: rampLengthStart === undefined || rampLengthEnd === undefined ? undefined : [rampLengthStart, rampLengthEnd] },
-      { roads: roads || [], overpasses: overpasses || [] });
-    return row ? [{ ...row, id: -1 - i }] : [];
-  }), [look, trail, height, width, rampLength, rampLengthStart, rampLengthEnd, roads, overpasses]);
-  return look === 'LEGACY' ? <OverpassGhost {...drawn} /> : <Overpasses overpasses={rows} roads={roads} />;
+export const OverpassPreview = React.memo(({ drawn, overpasses, ...ghost }: GhostProps & { drawn?: DrawnRoads | null; overpasses?: OverpassRow[] }) => {
+  const all = useMemo(() => [...overpasses ?? [], ...drawn?.rows ?? []], [overpasses, drawn]);
+  const only = useMemo(() => (drawn ? [...drawn.joined, ...drawn.rows.map(row => row.id)] : []), [drawn]);
+  return drawn ? <Overpasses overpasses={all} roads={ghost.roads} only={only} /> : <OverpassGhost {...ghost} />;
 });
 
 interface GhostProps {

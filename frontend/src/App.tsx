@@ -137,7 +137,7 @@ import { GhostTraffic } from './components/GhostTraffic';
 import type { TrafficLevel } from './traffic/levels';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
 import { bridgeLandings } from './utils/overpassHelpers';
-import { FIRST_RAMP, type DrawnLook } from './utils/drawnOverpass';
+import { drawnOverpasses, FIRST_RAMP, type DrawnLook } from './utils/drawnOverpass';
 import type { LookColumns } from './utils/bridgeLook';
 import { mapDecks } from './utils/decks';
 import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
@@ -610,6 +610,11 @@ function App() {
   const [setRampStart, setOverpassRampLengthStart] = useState<number>();
   const [setRampEnd, setOverpassRampLengthEnd] = useState<number>();
   const overpassRampLengthStart = setRampStart ?? FIRST_RAMP[overpassLook], overpassRampLengthEnd = setRampEnd ?? FIRST_RAMP[overpassLook];
+  // The overpasses drawn so far as they will be built. Those they join are drawn with them, open where they meet.
+  const drawnRoads = useMemo(() => (roadLayerMode !== 'overpass' || overpassLook === 'LEGACY' || !roadTrail.length ? null : drawnOverpasses(roadTrail, {
+    height: overpassHeight, width: drawingRoadWidth, ramp: overpassRampLength, split: overpassSplitRamps ? [overpassRampLengthStart, overpassRampLengthEnd] : undefined,
+  }, { roads, overpasses })), [roadLayerMode, overpassLook, roadTrail, overpassHeight, drawingRoadWidth, overpassRampLength, overpassSplitRamps, overpassRampLengthStart, overpassRampLengthEnd, roads, overpasses]);
+  const drawnJoins = drawnRoads?.joined.join() ?? '', redrawn = useMemo(() => (drawnJoins ? drawnJoins.split(',').map(Number) : undefined), [drawnJoins]);
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
   const [citySectionType, setCitySectionType] = useState<'MIXED' | 'CORPO' | 'URBAN' | 'SLUMS' | 'INDUSTRIAL'>('MIXED');
   const [genExcludeRoads, setGenExcludeRoads] = useState(false);
@@ -2342,6 +2347,7 @@ function App() {
                 setRoadLayerMode={setRoadLayerMode}
                 overpassHeight={overpassHeight}
                 overpassLook={overpassLook}
+                drawnRoads={drawnRoads}
                 setOverpassLook={setOverpassLook}
                 setOverpassHeight={setOverpassHeight}
                 overpassRampLength={overpassRampLength}
@@ -3371,7 +3377,7 @@ function App() {
                   : <Roads streets={streets} alleys={groupedLocations.alleys} />
                 }
                 {traffic !== 'OFF' && <GhostTraffic roads={roads} overpasses={overpasses} buildings={locations} level={traffic} />}
-                <Overpasses overpasses={shownOverpasses} roads={roads} sidewalks={renderSidewalks}
+                <Overpasses overpasses={shownOverpasses} roads={roads} sidewalks={renderSidewalks} hidden={redrawn}
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
                 {renderSidewalks && <Sidewalks streets={streets} />}
@@ -3388,7 +3394,7 @@ function App() {
             />
             {roadLayerMode === 'overpass' && roadTrail.length > 0 && (
               <OverpassPreview
-                look={overpassLook}
+                drawn={drawnRoads}
                 overpasses={overpasses}
                 trail={roadTrail}
                 height={overpassHeight}

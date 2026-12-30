@@ -57,7 +57,7 @@ describe('an overpass drawn by hand with the look of 2.0', () => {
   });
 
   it('is saved with its height and width, one slope for both ends or one each', () => {
-    expect(drawnOverpass(straight, wide, bare)).toMatchObject({ height: 8, width: 9, ramp_length: 50, ramp_length_start: null, ramp_length_end: null });
+    expect(drawnOverpass(straight, wide, bare)).toMatchObject({ height: 8, width: 9, ramp_length: 50, ramp_length_start: 50, ramp_length_end: 50 });
     expect(drawnOverpass(straight, { ...wide, split: [30, 70] }, bare)).toMatchObject({ ramp_length: 50, ramp_length_start: 30, ramp_length_end: 70 });
   });
 
@@ -71,14 +71,14 @@ describe('an overpass drawn by hand with the look of 2.0', () => {
   const other = (height: number): OverpassRow => ({ id: 7, points: [{ x: 160, z: -90 }, { x: 160, z: 90 }], height, width: 10, ramp_length: 20, pillar_spacing: 12 });
   it('stops at the edge of another road as high as it is, and stays up', () => {
     const made = drawnOverpass(straight, wide, { ...bare, overpasses: [other(8)] })!;
-    expect(made).toMatchObject({ ramp_length_start: null, ramp_length_end: 0 });
+    expect(made).toMatchObject({ ramp_length_start: 50, ramp_length_end: 0 });
     expect(made.points[made.points.length - 1].x).toEqual(expect.closeTo(155, 0));
     const back = drawnOverpass([...straight].reverse(), { ...wide, split: [40, 60] }, { ...bare, overpasses: [other(8)] })!;
     expect(back).toMatchObject({ ramp_length_start: 0, ramp_length_end: 60 });
     expect(back.points[0].x).toEqual(expect.closeTo(155, 0));
   });
   it('comes down by itself where the other one is higher or lower', () => {
-    for (const height of [4, 14]) expect(drawnOverpass(straight, wide, { ...bare, overpasses: [other(height)] })).toMatchObject({ ramp_length_end: null });
+    for (const height of [4, 14]) expect(drawnOverpass(straight, wide, { ...bare, overpasses: [other(height)] })).toMatchObject({ ramp_length_end: 50 });
   });
 
   it('is none where nothing was drawn but a click', () => {

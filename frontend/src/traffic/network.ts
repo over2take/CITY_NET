@@ -20,6 +20,9 @@ export interface Deck {
   ends?: [string | null, string | null];
 }
 
+/** What the name of a place starts with where raised roads cross, and cars turn as they do on a street. At the other named ones they only drive on, or up and down a ramp. */
+export const CROSSING = 'cross ';
+
 /** A point of a street, with its width there and the lanes marked on it. */
 interface Station extends Point { width: number; lanes?: number; wall: number }
 
@@ -183,7 +186,7 @@ export function network(roads: Road[], decks: Deck[]): Network {
   const nodes: Node[] = [], cells = new Map<string, number[]>(), named = new Map<string, number>(), links: Link[] = [];
   const nodeAt = (p: Flat, slack: number, name?: string | null) => {
     if (name) {
-      if (!named.has(name)) named.set(name, nodes.push({ x: p.x, z: p.z, links: [], high: true }) - 1);
+      if (!named.has(name)) named.set(name, nodes.push({ x: p.x, z: p.z, links: [], high: !name.startsWith(CROSSING) }) - 1);
       return named.get(name)!;
     }
     const cx = Math.round(p.x), cz = Math.round(p.z);

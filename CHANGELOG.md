@@ -363,6 +363,11 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Overpasses that cross join up, or go over.** HEIGHT decides. Two at the same height meet in a junction up in the air: the walls open
+  and go around rounded corners, the lines stop, and cars turn from one onto the other. That goes for one that ends at the side of
+  another and for two that cross, straight, bent or at a slant. At different heights one goes over, on legs that stay off the lower one,
+  and needs 5 of room. If there is less, the page says so while you draw, with the HEIGHT that goes over and the one that joins, and
+  nothing is built until it fits. Two already on a map that cross at the same height stay as they are, and LEGACY ones join nothing.
 - **Overpasses curve.** Draw one around a bend with DRAW_ROADS and it is one smooth road with the look of the new city generator: walls,
   lane lines, lamps and legs that follow the bend, and traffic that keeps to its lanes. The new LOOK under OVERPASS picks 2.0, which it
   starts on, or LEGACY for the tiles and round pillars of before. In 2.0 what you see while drawing is the very road you get, a hand's shake

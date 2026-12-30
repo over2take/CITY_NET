@@ -4,6 +4,7 @@ import { standTowers } from './bridgeTowers';
 import { deckParts, type Station } from './deckParts';
 import { SIDEWALK_WIDTH } from './junctions';
 import { BARRIER, LAMP_TALL, LEG, lampReach, risen, standing, type Legs } from './overpassLook';
+import type { Mouth } from './raisedJunctions';
 import { closedParts, placesIn, type Opening, type RampJoin } from './ramps';
 import { DECK_THICKNESS, type BridgeLook } from './overpassHelpers';
 
@@ -17,15 +18,17 @@ const SOLID_TO = 3;
 /** What stands on and under an overpass of City Gen 2.0: a wall along each side and one down its middle, legs, lamps, and its ends, solid
  * down to the street or, where they stay up in the air, closed. Over water a highway is a bridge, and can have gates or towers too.
  * `solid` is the dark structure with its lit strips, and `lines` its edges. */
-export function overpassStructure({ path, width, look, legs, lamps, joined = [], open = [], join }: {
+export function overpassStructure({ path, width, look, legs, lamps, joined = [], open = [], join, mouths = [] }: {
   /** The middle of the deck, evenly spaced from one end to the other. */
   path: Station[]; width: number; look: BridgeLook;
   /** Where they stand along it. */
   legs: Legs; lamps: number[];
   /** Whether another raised road goes on from its start and from its end. */
   joined?: boolean[];
-  /** Where ramps leave it, and no wall stands. */
+  /** Where ramps leave it or other roads join it, and no wall stands. */
   open?: Opening[];
+  /** Where it stops at the side of another road. */
+  mouths?: Mouth[];
   /** Where it leaves another road itself. */
   join?: RampJoin;
 }, theme: ThemeColors, mark?: string) {
@@ -43,7 +46,16 @@ export function overpassStructure({ path, width, look, legs, lamps, joined = [],
       wall(stand(0, WALL.tall, along), side * (outer - WALL.wide), side * outer);
       wall(stand(...WALL.lit, along), side * outer, side * (outer + .05), light);
     }
-    if (look.lanes !== 1) wall(stand(0, BARRIER.tall), -BARRIER.wide / 2, BARRIER.wide / 2);
+    if (look.lanes !== 1) for (const part of open.some(o => !o.side) ? closedParts(length, open, 0) : [null]) {
+      wall(stand(0, BARRIER.tall, part ? placesIn(run, [Math.max(part[0], run[0]), Math.min(part[1], run[run.length - 1])]) : run), -BARRIER.wide / 2, BARRIER.wide / 2);
+    }
+  }
+  for (const { y, edges } of mouths.filter(m => m.walls)) for (const { line, inward } of edges) {
+    // Around the corner, and into the wall of the road it meets.
+    const corner = deckParts(line.map(p => ({ ...p, y })), theme, mark, { onto: parts, road: true });
+    const ends = (low: number, high: number) => corner.places.map(s => ({ s, low: y + TOP + low, high: y + TOP + high }));
+    corner.wall(ends(0, WALL.tall), 0, inward * WALL.wide);
+    corner.wall(ends(...WALL.lit), inward * -.05, 0, light);
   }
   if (join) {
     // On along its outer side to where it starts to widen.

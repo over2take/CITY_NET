@@ -5,6 +5,7 @@ import type { Station } from './deckParts';
 interface Spot { x: number; z: number }
 
 export interface Course {
+  bent: boolean;
   length: number;
   /** How far along it each station is, and the way it runs there, one step long. */
   places: number[];
@@ -28,7 +29,7 @@ function straightCourse(path: Station[]): Course {
   const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z), last = path.length - 1;
   const way = { x: (b.x - a.x) / length, z: (b.z - a.z) / length };
   return {
-    length, places: path.map((_, i) => length * i / last), ways: path.map(() => way), way: () => way,
+    bent: false, length, places: path.map((_, i) => length * i / last), ways: path.map(() => way), way: () => way,
     at: (s, side) => ({ x: a.x + way.x * s - way.z * side, z: a.z + way.z * s + way.x * side }),
     on(s) {
       const f = Math.max(0, Math.min(1, s / length)) * last, i = Math.min(last - 1, Math.floor(f));
@@ -52,7 +53,7 @@ function bentCourse(path: Station[]): Course {
   const on = (s: number) => { const [i, t] = find(s); return mix(path[i], path[i + 1], t); };
   const way = (s: number) => { const [i, t] = find(s); return unit(ways[i].x + (ways[i + 1].x - ways[i].x) * t, ways[i].z + (ways[i + 1].z - ways[i].z) * t); };
   return {
-    length, places, ways, way, on,
+    bent: true, length, places, ways, way, on,
     at(s, side) {
       const p = on(s), w = way(s), past = s - Math.max(0, Math.min(length, s));
       return { x: p.x + w.x * past - w.z * side, z: p.z + w.z * past + w.x * side };

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BridgeLook, OverpassRow } from '../../utils/overpassHelpers';
 import { rampJoins } from '../../utils/ramps';
+import { drawnOverpasses } from '../../utils/drawnOverpass';
 import { besideRamp, trafficDecks } from '../fromMap';
 import { network } from '../network';
 
@@ -60,6 +61,28 @@ describe('the raised roads for the cars', () => {
     expect(decks[0].walls![decks[0].walls!.length - 1]).toBe(0);
     // The street under its high end has nothing to do with it.
     expect(network([{ x1: -230, z1: 0, x2: -200, z2: 0, width: 6 }], decks).streets).toHaveLength(2);
+  });
+
+  it('is cut where one drawn by hand joins it, on whichever piece of it that is', () => {
+    const pieces = [row(1, [-200, 0], [-20, 0], 4), row(2, [-20, 0], [60, 0], 4), row(3, [60, 0], [200, 0], 4)].map(r => ({ ...r, ramp_length_start: 0, ramp_length_end: 0 }));
+    for (const x of [-100, 20, 130]) {
+      const side = row(4, [x, 7.4], [x, 150], 4, { width: 9, ramp_length: 50, ramp_length_start: 0, ramp_length_end: 50 });
+      const decks = trafficDecks([...pieces, side], []);
+      expect(decks).toHaveLength(3);
+      const names = decks.map(d => d.ends!), name = names[0][1]!;
+      expect(name).toMatch(/^cross /);
+      expect([names[1][0], names[2]]).toEqual([name, [name, null]]);
+      expect(decks[0].path[decks[0].path.length - 1]).toMatchObject(at(x, 0));
+      expect(decks[2].path[0]).toMatchObject(at(x, 0));
+    }
+  });
+
+  it('is cut at the same place around a bend', () => {
+    const line = (points: Place[]) => points.map(([x, z]) => ({ x, z }));
+    const { rows } = drawnOverpasses([line([[0, 0], [150, 0], [150, 150]]), line([[260, 100], [151, 100]])], { height: 8, width: 9, ramp: 30 }, { roads: [], overpasses: [] });
+    const decks = trafficDecks(rows as OverpassRow[], []), end = (path: { x: number; z: number }[]) => path[path.length - 1];
+    expect(decks).toHaveLength(3);
+    for (const p of [end(decks[0].path), decks[1].path[0], end(decks[2].path)]) expect(p).toMatchObject({ x: expect.closeTo(150, 0), z: expect.closeTo(100, 0) });
   });
 
   it('is as the map draws it for a bridge from before 2.0, and nothing for one without a length', () => {

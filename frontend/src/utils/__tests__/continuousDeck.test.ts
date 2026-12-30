@@ -211,3 +211,28 @@ describe('a deck around a bend', () => {
     expect([...new Set(seams)].sort()).toEqual(['4.5', '6.0']);
   });
 });
+
+describe('a deck where another road joins it', () => {
+  const path = Array.from({ length: 41 }, (_, i) => ({ x: i * 3, y: 8, z: 0 })), open = [{ from: 50, to: 70, side: 0 }, { from: 50, to: 70, side: 1, mouth: true }];
+  const spots = (g: BufferGeometry, up: number) => { const at = g.getAttribute('position'); return Array.from({ length: at.count }, (_, i) => i).filter(i => Math.abs(at.getY(i) - 8 - up) < .001).map(i => ({ x: at.getX(i), z: at.getZ(i) })); };
+  const inside = (g: BufferGeometry, up: number, z: number) => spots(g, up).filter(p => p.x > 50.1 && p.x < 69.9 && Math.abs(p.z - z) < .4).length > 0;
+  it('has no lines through the junction, nor along the edge it is open on', () => {
+    const lines = (more?: object) => { const deck = continuousDeck(path, 9, false, THEMES.classic, undefined, 4, more); return [2.35, -2.35, 4.4, -4.4].map(z => inside(deck, .265, z)); };
+    expect(lines()).toEqual([true, true, true, true]);
+    expect(lines({ open })).toEqual([false, false, false, true]);
+    const middle = (more?: typeof open) => inside(deckLine(path, 9, 4, more), .265 + .85, 0);
+    expect([middle(), middle(open)]).toEqual([true, false]);
+  });
+  it('has rails around it only where they stand, on a narrow one', () => {
+    const rail = (more?: object) => { const deck = continuousDeck(path, 3, false, THEMES.classic, undefined, 0, more); return [1.5, -1.5].map(z => inside(deck, .93, z)); };
+    expect(rail()).toEqual([true, true]);
+    expect(rail({ open })).toEqual([false, true]);
+  });
+  it('is paved all over the mouth it stops at, with rails around its corners if it has no walls', () => {
+    const rows = [0, 1, 2].map(i => [0, 1, 2].map(k => ({ x: 121 + i, z: k - 1 }))), line = [{ x: 121, z: 1 }, { x: 122, z: 1 }, { x: 123, z: 1 }];
+    const added = (walls: boolean, up: number) => spots(continuousDeck(path, 9, false, THEMES.classic, undefined, 4, { mouths: [{ y: 8, rows, edges: [{ line, inward: -1 }], shape: [], walls }] }), up).filter(p => p.x > 120.5);
+    // Two triangles in each of four squares, and the top of its side.
+    expect(added(true, .25)).toHaveLength(24 + 3);
+    expect([added(true, .93).length > 0, added(false, .93).length > 0]).toEqual([false, true]);
+  });
+});

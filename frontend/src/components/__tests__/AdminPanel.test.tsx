@@ -16,6 +16,7 @@ vi.mock('../../utils/locationHelpers', () => ({
 import { AdminPanel } from '../AdminPanel';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
 import { pointInPolygon } from '../../cityGen';
+import { drawnOverpasses } from '../../utils/drawnOverpass';
 import { mapBridges, type BridgeRow } from '../../utils/bridges';
 import { battlePlaceOf } from '../../utils/battlePlaces';
 import { gameTab, openGameTab, picked, settingRow } from './helpers/gameTab';
@@ -365,6 +366,7 @@ describe('AdminPanel draw_roads view', () => {
   describe('an OVERPASS', () => {
     const line = [[0, 0], [60, 0], [60, 90]].map(([x, z]) => new THREE.Vector3(x, 0, z));
     const drawing = (more: object = {}) => ({ ...baseProps(), view: 'draw_roads', roadLayerMode: 'overpass', roadTrail: [line], drawingRoadWidth: 9, overpassHeight: 8, overpassRampLength: 50, overpasses: [], ...more });
+    const settings = { height: 8, width: 9, ramp: 50 }, map = { roads: [], overpasses: [] };
     const sent = async () => {
       const post = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
       vi.stubGlobal('fetch', post);
@@ -386,13 +388,27 @@ describe('AdminPanel draw_roads view', () => {
 
     it('in 2.0 is saved smooth, with its lanes and its slopes', async () => {
       const setRoadTrail = vi.fn();
-      render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassSplitRamps: true, overpassRampLengthStart: 30, overpassRampLengthEnd: 60, setRoadTrail })} />);
+      render(<AdminPanel {...drawing({ overpassLook: '2.0', drawnRoads: drawnOverpasses([line], { ...settings, split: [30, 60] }, map), setRoadTrail })} />);
       const [made] = await sent();
       expect(made).toMatchObject({ height: 8, width: 9, ramp_length: 50, ramp_length_start: 30, ramp_length_end: 60 });
       expect(made.points[0]).toMatchObject({ x: 0, z: 0, eased: true, look: { style: 'plain', lanes: 4 } });
       expect(made.points.length).toBeGreaterThan(20);
+      expect(made).not.toHaveProperty('id');
       await waitFor(() => expect(setRoadTrail).toHaveBeenCalledWith([]));
       expect(screen.getByText('OVERPASS GENERATED: 1 SPAN')).toBeTruthy();
+    });
+
+    it('says right away what is wrong where it crosses another, and builds nothing until that is put right', async () => {
+      const post = vi.fn();
+      vi.stubGlobal('fetch', post);
+      const drawnRoads = drawnOverpasses([line], settings, map), setRoadTrail = vi.fn(), { rerender } = render(<AdminPanel {...drawing({ overpassLook: '2.0', drawnRoads, setRoadTrail })} />);
+      expect(screen.getByRole('status')).toHaveTextContent('');
+      rerender(<AdminPanel {...drawing({ overpassLook: '2.0', drawnRoads: { ...drawnRoads, problem: 'TOO CLOSE' }, setRoadTrail })} />);
+      expect(screen.getByRole('status')).toHaveTextContent('TOO CLOSE');
+      fireEvent.click(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }));
+      await waitFor(() => expect(screen.getAllByText('TOO CLOSE')).toHaveLength(2));
+      expect(post).not.toHaveBeenCalled();
+      expect(setRoadTrail).not.toHaveBeenCalled();
     });
 
     it('in LEGACY is saved as it always was', async () => {
@@ -404,7 +420,7 @@ describe('AdminPanel draw_roads view', () => {
     it('says so where there was only a click', async () => {
       const post = vi.fn();
       vi.stubGlobal('fetch', post);
-      render(<AdminPanel {...drawing({ overpassLook: '2.0', roadTrail: [[line[0], line[0].clone()]] })} />);
+      render(<AdminPanel {...drawing({ overpassLook: '2.0', roadTrail: [[line[0], line[0].clone()]], drawnRoads: drawnOverpasses([[line[0], line[0].clone()]], settings, map) })} />);
       fireEvent.click(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }));
       expect(await screen.findByText('NO VALID PATHS DRAWN')).toBeTruthy();
       expect(post).not.toHaveBeenCalled();

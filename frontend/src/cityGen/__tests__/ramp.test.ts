@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { elevationAt, pointToSegmentDist, sampleOverpassPath, type OverpassPoint, type OverpassRow } from '../../utils/overpassHelpers';
 import { overpassLegs } from '../../utils/overpassLook';
 import { isRamp, rampJoins } from '../../utils/ramps';
+import { raisedJunctions } from '../../utils/raisedJunctions';
 import { generateCity } from '../index';
 import { metropolisFacing, metropolisRaised, metropolisWithSites } from '../metropolis';
 import { seededRng } from '../rng';
@@ -216,6 +217,8 @@ describe('the ramps of a layout', () => {
 /** Every ramp of a city: its road and its street, and that nothing is in its way. */
 function rampsStand(city: GenerateCityResult, name: string) {
   const rows = city.overpasses.map((o, id) => ({ ...o, id })) as unknown as OverpassRow[], ramps = rows.filter(isRamp), joins = rampJoins(rows);
+  // Only roads that someone draws join up there, so every city is drawn as before.
+  expect(raisedJunctions(rows)).toEqual([]);
   expect(joins.map(j => j.ramp.id), name + ': its road').toEqual(ramps.map(r => r.id));
   for (const { ramp, road: from, inner, outer, tip } of joins) {
     expect(from.width, name).toBe(14.8);

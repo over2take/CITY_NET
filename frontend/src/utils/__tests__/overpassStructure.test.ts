@@ -209,3 +209,16 @@ it('stands around a bend: walls at the edges, legs square to the road, a lamp ov
   const [inside, outside] = far({ lamps: [55] }, y => y > 15);
   expect([inside, outside]).toEqual([expect.closeTo(-2.5, 1), expect.closeTo(2.5, 1)]);
 });
+
+it('has no wall down its middle where another road joins it, and walls around the corners of one that stops there', () => {
+  const path = Array.from({ length: 41 }, (_, i) => ({ x: i * 3, y: 8, z: 0 })), base = { path, width: 9, look: plain(false), legs: { side: 0, at: [] }, lamps: [], joined: [true, true] };
+  const spots = (more: object) => { const at = overpassStructure({ ...base, ...more }, theme).solid.getAttribute('position'); return Array.from({ length: at.count }, (_, i) => ({ x: at.getX(i), z: at.getZ(i) })); };
+  const inside = (more: object, z: number) => spots(more).filter(p => p.x > 50.1 && p.x < 69.9 && Math.abs(p.z - z) < .5).length;
+  const open = [{ from: 50, to: 70, side: 0 }, { from: 50, to: 70, side: 1, mouth: true }];
+  expect([0, 4.5, -4.5].map(z => inside({}, z) > 0)).toEqual([true, true, true]);
+  expect([0, 4.5, -4.5].map(z => inside({ open }, z) > 0)).toEqual([false, false, true]);
+  const corner = { line: [{ x: 50, z: 4.5 }, { x: 54, z: 5.5 }, { x: 55, z: 9 }], inward: -1 as const };
+  const mouth = { y: 8, rows: [], edges: [corner], shape: [], walls: true };
+  expect(spots({ mouths: [mouth] }).filter(p => p.z > 5).length).toBeGreaterThan(0);
+  expect(spots({ mouths: [{ ...mouth, walls: false }] }).filter(p => p.z > 5)).toEqual([]);
+});
