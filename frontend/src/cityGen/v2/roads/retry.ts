@@ -282,6 +282,7 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
       if (landing && width > profile.maxLocalWidth) continue;
       const others = network.filter(r => r !== road);
       let touching = others.filter(r => gap(tip, r) < eps);
+      if (profile.leaning && !landing && touching.length) continue;
       if (landing) {
         // A fifth arm can run right over the bank. Only that extra
         // street may move, keeping the opposing traffic lead fixed.
@@ -432,7 +433,7 @@ export function retryJunctions(roads: RoadSegment[], profile: Profile, water: Po
       // Last resort for local streets only. Size the loop from the actual
       // curb budget so a small map can still turn traffic around safely.
       const radius = (width / 2 + Math.max(width / 2, sidewalk + .15)) / .45 + .5;
-      if (width > profile.maxLocalWidth || length < radius || 2 * radius > maxGap) continue;
+      if (profile.leaning || width > profile.maxLocalWidth || length < radius || 2 * radius > maxGap) continue;
       const dx = (tip.x - far.x) / length, dz = (tip.z - far.z) / length;
       const { points, loop } = returnLoop((run, side = 0) =>
         ({ x: tip.x + dx * run - dz * side, z: tip.z + dz * run + dx * side }), radius, width);

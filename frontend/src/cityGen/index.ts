@@ -24,7 +24,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisMarkets, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, raisedGround, type Raised } from './metropolis';
+import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisMarkets, metropolisNeighborhoods, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, raisedGround, type Raised } from './metropolis';
 import { planCampuses, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps } from './v2/crossings/flyover';
@@ -199,16 +199,17 @@ function* citySteps(
   const groups: SiteGroup[] = [];
   // An area too small for a street along its edge only has the others cut off there.
   const joined = layout === 'METROPOLIS' && (!drawn || !!cityWater?.area);
-  const raises = joined && !!options.overpasses;
+  const leaning = joined && !!options.neighborhoods && !!cityWater;
+  const raises = joined && !leaning && !!options.overpasses;
   /** What the blocks stand back for. */
   let planned: Raised = {};
-  const streetLayout = active.enabled || raises
+  const streetLayout = leaning ? metropolisNeighborhoods(options.neighborhoods!, SIDEWALK_WIDTH, context, cityWater, options.overpassDensity) : active.enabled || raises
     ? metropolisWithSites(active.enabled ? groups : undefined, raises
       ? wide => planned = metropolisRaised([...wide, ...cityWater?.waterfront ?? []], SIDEWALK_WIDTH, context, bounds, cityWater) : undefined, SIDEWALK_WIDTH)
     : LAYOUTS[layout];
   const { blocks, roads: originalStreets, overpasses: plannedSpans, roundabouts: overlaid } = planStreets({
     fitJunctions: layout === 'METROPOLIS'
-      ? metropolisJunctions(SIDEWALK_WIDTH, water, context, options.overpassDensity, boundary, closed) : undefined,
+      ? metropolisJunctions(SIDEWALK_WIDTH, water, context, options.overpassDensity, boundary, closed, leaning) : undefined,
     bounds, deferBridges: layout === 'METROPOLIS', layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water: closed, waterfront: cityWater?.waterfront, boundary, excludeRoads, overpassDensity: options.overpassDensity,
     // METROPOLIS plans its own, once its streets are final.
@@ -225,7 +226,7 @@ function* citySteps(
     ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary, bounds, raised)
     : [];
   const connections = joined
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, raised, streetSurfaces, blocks, cityWater?.firm) : undefined;
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, raised, streetSurfaces, blocks, cityWater?.firm, leaning) : undefined;
   const plannedStreets = connections ? [...connections.streets, ...ground] : originalStreets;
   const bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH, context) : [];
   const surface = connections?.pavement ?? plannedStreets;

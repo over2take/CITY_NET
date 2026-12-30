@@ -14,6 +14,8 @@ export interface JunctionProfile {
   maxLocalWidth: number;
   minSpacing: number;
   sidewalk: number;
+  /** Streets run at any angle here and meet others as they are laid: none bends to end square, and none ends in a loop. */
+  leaning?: boolean;
 }
 
 /** The strip between a bank and the road along it is nowhere wider than this. */
@@ -42,6 +44,16 @@ export function meetBank(roads: RoadSegment[], bank: RoadSegment[], offBank: (p:
     // Nothing is left of it when both its ends come to the same place, or pass each other.
     const left = (b.x - a.x) * (line[1].x - line[0].x) + (b.z - a.z) * (line[1].z - line[0].z) > .001 * size;
     return left ? [{ ...road, x1: a.x, z1: a.z, x2: b.x, z2: b.z }] : [];
+  });
+}
+
+/** An end that is almost at a bend of the road along the bank goes to it. Joined later, the bend would come to the end instead, and the
+ * road along the bank would leave every other street that meets it there. */
+export function meetBends(roads: RoadSegment[], bank: RoadSegment[], reach: number): RoadSegment[] {
+  const bends = bank.flatMap(ends);
+  return roads.flatMap(road => {
+    const [a, b] = ends(road).map(tip => bends.filter(p => distance(p, tip) < reach).sort((p, q) => distance(p, tip) - distance(q, tip))[0] ?? tip);
+    return distance(a, b) > .5 ? [{ ...road, x1: a.x, z1: a.z, x2: b.x, z2: b.z }] : [];
   });
 }
 
@@ -217,6 +229,7 @@ export function finishLocalEnds(roads: RoadSegment[], profile: JunctionProfile, 
         network[i] = start ? segment(tip, q, width) : segment(q, tip, width);
         continue;
       }
+      if (profile.leaning) continue;
       const radius = profile.minSpacing;
       // Give the nearest-frontage search a chance before using a loop.
       const reach = profile.maxGap;
