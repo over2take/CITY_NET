@@ -55,6 +55,7 @@ import { generateMonument } from './monuments';
 import { pointInPolygon, parseWaterBodies, pointInWater, footprintInWater } from './water';
 import type { Polygon } from './water';
 import { RING_WIDTH, type Roundabout } from './roundabouts';
+import { isTokenShape } from '../utils/mapExportBounds';
 import type {
   Block,
   Bounds,
@@ -619,6 +620,8 @@ function* citySteps(
   const drawn =
     options.boundary && options.boundary.points.length >= 3 ? options.boundary : undefined;
   const { width, depth, centerX, centerZ } = normalizeBounds(bounds);
+  // A token stands on a street or a bridge, so none of those makes way for one.
+  const fixed = { ...context, locations: context.locations.filter(({ shape }) => !isTokenShape(shape ?? '')) };
   const maxRadius = Math.max(1, Math.max(width, depth) / 2);
   // Water is generated *before* the split, because the split is already water-aware:
   // the grid then stops at the banks of its own accord and bridges get sited. Doing it
@@ -645,13 +648,13 @@ function* citySteps(
   /** What the blocks stand back for. */
   let planned: Raised = {};
   let hoods: HoodPlan | undefined;
-  const streetLayout = leaning ? metropolisNeighborhoods(options.neighborhoods!, SIDEWALK_WIDTH, context, cityWater, options.overpassDensity, plan => { hoods = plan; }) : active.enabled || raises
+  const streetLayout = leaning ? metropolisNeighborhoods(options.neighborhoods!, SIDEWALK_WIDTH, fixed, cityWater, options.overpassDensity, plan => { hoods = plan; }) : active.enabled || raises
     ? metropolisWithSites(active.enabled ? groups : undefined, raises
-      ? wide => planned = metropolisRaised([...wide, ...cityWater?.waterfront ?? []], SIDEWALK_WIDTH, context, bounds, cityWater) : undefined, SIDEWALK_WIDTH)
+      ? wide => planned = metropolisRaised([...wide, ...cityWater?.waterfront ?? []], SIDEWALK_WIDTH, fixed, bounds, cityWater) : undefined, SIDEWALK_WIDTH)
     : LAYOUTS[layout];
   const { blocks, roads: originalStreets, overpasses: plannedSpans, roundabouts: overlaid } = planStreets({
     fitJunctions: layout === 'METROPOLIS'
-      ? metropolisJunctions(SIDEWALK_WIDTH, water, context, options.overpassDensity, boundary, closed, leaning) : undefined,
+      ? metropolisJunctions(SIDEWALK_WIDTH, water, fixed, options.overpassDensity, boundary, closed, leaning) : undefined,
     bounds, deferBridges: layout === 'METROPOLIS', layout: streetLayout ?? LAYOUTS.BSP, existingRoads: context.roads,
     water: closed, waterfront: cityWater?.waterfront, boundary, excludeRoads, overpassDensity: options.overpassDensity,
     // METROPOLIS plans its own, once its streets are final.
@@ -661,16 +664,16 @@ function* citySteps(
   // Retain the continuous road footprint for district access and placement.
   // Only the emitted pavement is split at the two ramp feet.
   // Once more, on the streets as they are now: in a drawn area the boulevard ends at the street along the edge.
-  const raised = planned.highway ? metropolisRaised(originalStreets, SIDEWALK_WIDTH, context, bounds, cityWater, planned.ramps) : raises ? { flyover: metropolisFlyover(originalStreets, context, bounds) } : {};
+  const raised = planned.highway ? metropolisRaised(originalStreets, SIDEWALK_WIDTH, fixed, bounds, cityWater, planned.ramps) : raises ? { flyover: metropolisFlyover(originalStreets, fixed, bounds) } : {};
   const { flyover }: Raised = raised;
   const ground = raisedGround(originalStreets, raised);
   const routes = layout === 'METROPOLIS' && !excludeRoads
-    ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, context, options.overpassDensity, boundary, bounds, raised)
+    ? metropolisWaterBridges(originalStreets, water, SIDEWALK_WIDTH, fixed, options.overpassDensity, boundary, bounds, raised)
     : [];
   const connections = joined
-    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, context, routes, bounds, raised, streetSurfaces, blocks, cityWater?.firm, leaning) : undefined;
+    ? metropolisTurns(originalStreets, SIDEWALK_WIDTH, closed, fixed, routes, bounds, raised, streetSurfaces, blocks, cityWater?.firm, leaning) : undefined;
   const plannedStreets = connections ? [...connections.streets, ...ground] : originalStreets;
-  const bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH, context) : [];
+  const bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH, fixed) : [];
   const surface = connections?.pavement ?? plannedStreets;
   const rings = layout === 'METROPOLIS'
     ? metropolisRoundabouts(surface, options.roundabouts, SIDEWALK_WIDTH, water, context, bridges, bounds, raised, boundary) : [];
@@ -733,7 +736,7 @@ function* citySteps(
   const walks = layout === 'METROPOLIS' && !excludeRoads && paved.length ? metropolisWalks(paved, context.roads, SIDEWALK_WIDTH, bounds) : undefined;
   const standing = walks ? metropolisFronts(placed, walks) : placed;
   const spans = layout === 'METROPOLIS' ? metropolisLooks(overpasses, {
-    streets: [...context.roads, ...paved], buildings: [...context.locations, ...standing], water: [...localWater, ...shores],
+    streets: [...context.roads, ...paved], buildings: [...fixed.locations, ...standing], water: [...localWater, ...shores],
   }, SIDEWALK_WIDTH) : overpasses;
   // Last of all, in what is left between a highway and its ramps, so they change nothing else.
   const markets = metropolisMarkets(raised, SIDEWALK_WIDTH, {
