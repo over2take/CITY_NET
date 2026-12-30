@@ -91,14 +91,19 @@ test('a weapon says MELEE or RANGED: set in the builder, on its line, and in wha
     await tab.getByRole('button', { name: `Roll ${weapon} HIT` }).click();
     await expect.poll(() => played.length, { timeout: 15_000 }).toBe(before + 1);
     expect(played.at(-1)).toMatchObject({ attackType: way, animation, hit: true, attackerToken: raiderId });
-    // Drawn over the map while it plays, 5 s after the roll.
-    const layer = page.getByTestId('attack-layer').waitFor({ state: 'attached', timeout: 20_000 });
+    // Drawn over the map while it plays, 5 s after the roll: watched for, as it is there for less time than there is between two looks.
+    await page.evaluate(() => {
+      const seen = window as unknown as { attackDrawn: boolean };
+      seen.attackDrawn = false;
+      const watch = new MutationObserver(() => { if (document.querySelector('[data-testid="attack-layer"]')) { seen.attackDrawn = true; watch.disconnect(); } });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
     const tray = page.getByText('DICE_TRAY.EXE', { exact: true });
     await expect(tray).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press('Escape');
     await expect(tray).toBeHidden();
     await page.locator('.win95-window').filter({ has: tab }).first().locator('.win95-close-btn', { hasText: '×' }).first().click();
     await closeToken(page, raider);
-    await layer;
+    await expect.poll(() => page.evaluate(() => (window as unknown as { attackDrawn: boolean }).attackDrawn), { timeout: 20_000 }).toBe(true);
   }
 });
