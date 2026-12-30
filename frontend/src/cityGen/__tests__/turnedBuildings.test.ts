@@ -279,6 +279,35 @@ describe('a city built in neighborhoods', () => {
     expect(mean(all.filter(b => far(b) < 110)) / mean(all.filter(b => far(b) > 260))).toBeGreaterThan(1.38);
   });
 
+  it('uses the models a GM saved, turned like the rest', () => {
+    const library = [{ id: 19, name: 'Home', x: 0, z: 0, y: 0, width: 20, depth: 20, height: 25, shape: 'box', parts: [] }] as unknown as Parameters<typeof generateCity>[2]['library'];
+    const made = generateCity(box(640, 520), { ...full, modelRoles: { 19: 'residential' } }, { locations: [], roads: [], library }, seededRng(988));
+    const own = made.buildings.filter(b => b.design === 'custom-19');
+    expect(own.length).toBeGreaterThan(1);
+    expect(own.some(b => gridsApart(b.rotation ?? 0, 0) > .01)).toBe(true);
+  });
+
+  it('is made as without them where there is no room for two', () => {
+    const make = (area: ReturnType<typeof box>, more: Partial<GenerateCityOptions>) => JSON.stringify(generateCity(area, { ...full, water: 'RIVER', overpasses: true, ...more }, { locations: [], roads: [] }, seededRng(988)));
+    const small = box(200, 180), room = box(300, 300);
+    expect(make(small, {})).toBe(make(small, { neighborhoods: undefined }));
+    expect(make(room, {})).not.toBe(make(room, { neighborhoods: undefined }));
+    // By what is drawn, not by what is around it.
+    const boundary = { points: [{ x: -145, z: -145 }, { x: 145, z: -145 }, { x: -145, z: 100 }] };
+    expect(make(room, { boundary })).toBe(make(room, { boundary, neighborhoods: undefined }));
+    // Its corners the other way around are the same area.
+    const { min, max } = room;
+    expect(make({ min: max, max: min }, {})).not.toBe(make({ min: max, max: min }, { neighborhoods: undefined }));
+  });
+
+  it('has a bridge over its river in the smallest there is', () => {
+    for (const [side, neighborhoods] of [[230, 'many'], [280, 'normal']] as const) for (const seed of [11, 988, 1965, 2942, 3919, 4896]) {
+      const made = generateCity(box(side, side), { ...full, neighborhoods, water: 'RIVER', openSpots: 'off' }, { locations: [], roads: [] }, seededRng(seed));
+      expect(made.overpasses.length).toBeGreaterThan(0);
+      expect(made.roads.some(r => Math.abs(r.x1 - r.x2) > 1 && Math.abs(r.z1 - r.z2) > 1)).toBe(true);
+    }
+  });
+
   it('comes out the same in one go and with pauses for the browser', async () => {
     const settings = { ...full, water: 'RIVER' as const }, pause = vi.fn(async () => {}), rng = seededRng(988), other = seededRng(988);
     const one = generateCity(box(640, 520), settings, { locations: [], roads: [], waterBodies: [] }, rng);

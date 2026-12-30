@@ -50,6 +50,14 @@ const DIFFERENT = .1;
 /** Enough of a bank to run streets along. */
 const BANK = 90;
 
+/** An area with room for two of them, as long and as deep as that takes. In a smaller one there is nothing to tell apart, and a river there would lose its bridge. */
+export function roomFor(amount: NeighborhoodAmount, area: Point[]) {
+  const across = (of: (p: Point) => number) => Math.max(...area.map(of)) - Math.min(...area.map(of));
+  return size(area) >= AREA[amount] * TOO_LARGE && Math.min(across(p => p.x), across(p => p.z)) >= 2 * SHORTEST;
+}
+/** How long each side of a square one is, to the next ten. */
+export const roomNeeded = (amount: NeighborhoodAmount) => Math.ceil(Math.sqrt(AREA[amount] * TOO_LARGE) / 10) * 10;
+
 const roomy = (ring: Side[]) => ring.every((corner, i) => {
   const before = ring[(i || ring.length) - 1], after = ring[(i + 1) % ring.length];
   const between = Math.abs(heading(corner, before) - heading(corner, after));

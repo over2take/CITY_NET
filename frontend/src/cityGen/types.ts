@@ -143,8 +143,8 @@ export interface GenerateCityOptions {
   overpassDensity?: OverpassDensity;
   /** Raise one wide street over the other where they cross, if there is room. METROPOLIS only. Off when omitted. */
   overpasses?: boolean;
-  /** Neighborhoods with streets that run their own way. METROPOLIS only, and off when omitted. Streets only so far, so
-   * nothing offers it yet. Nothing is raised over a street that leans. */
+  /** Neighborhoods with streets that run their own way. METROPOLIS only, and off when omitted. An area without room for
+   * two is made without them. Nothing is raised over a street that leans. */
   neighborhoods?: 'few' | 'normal' | 'many';
 }
 

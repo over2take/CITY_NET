@@ -1502,8 +1502,40 @@ describe('AdminPanel stays on the generator after generating', () => {
     vi.unstubAllGlobals();
   });
 
+  it('starts with neighborhoods, sends a city whose streets lean, and a straight one with OFF', async () => {
+    const sent: Record<string, any[]> = {};
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && init.body) (sent[url] ??= []).push(JSON.parse(String(init.body)));
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response);
+    }));
+    const setCityNeighborhoods = vi.fn();
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '11', cityWater: 'NONE', setCityNeighborhoods, roadSelectionBounds: { min: { x: -160, z: -150 }, max: { x: 160, z: 150 } } });
+    const { rerender } = render(<AdminPanel {...props} />);
+    await page('STREETS');
+    expect(isSet('NEIGHBORHOODS')).toBe('NORMAL');
+    await set('NEIGHBORHOODS', 'FEW');
+    expect(setCityNeighborhoods).toHaveBeenCalledWith('few');
+    // Streets that run neither straight across nor straight up, as a share of them all.
+    const leaning = async () => {
+      for (const url of Object.keys(sent)) delete sent[url];
+      await runCityAction('GENERATE_CITY_GRID');
+      expect((await screen.findByText(/CITY GENERATED:/)).textContent).not.toMatch(/HIGHWAY|OVERPASS/);
+      await userEvent.click(screen.getByText('ACKNOWLEDGE'));
+      const roads = sent['/api/roads'].flat();
+      return roads.filter((r: any) => Math.abs(r.x1 - r.x2) > 1 && Math.abs(r.z1 - r.z2) > 1).length / roads.length;
+    };
+    expect(await leaning()).toBeGreaterThan(.4);
+    expect(screen.queryByText(/CHANGES PENDING/)).toBeNull();
+    rerender(<AdminPanel {...props} cityNeighborhoods="off" />);
+    expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
+    await page('STREETS');
+    await set('OVERPASSES', 'OFF');
+    expect(await leaning()).toBeLessThan(.2);
+    vi.unstubAllGlobals();
+  });
+
   it('has bridges and overpasses each on their own, and says which of them a city got', async () => {
-    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '731', cityWater: 'NONE',
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '731', cityWater: 'NONE', cityNeighborhoods: 'off',
       roadSelectionBounds: { min: { x: -210, z: -180 }, max: { x: 210, z: 180 } } });
     const { rerender } = render(<AdminPanel {...props} />);
     await page('STREETS');
@@ -1678,7 +1710,7 @@ describe('AdminPanel stays on the generator after generating', () => {
     ['residential', '42', /^gen_row_/],
     ['civic', '2052', /^gen_open_.*_anchor1$/],
   ] as const)('uses saved %s models with campuses off', async (role, citySeed, plot) => {
-    const props = genProps({ cityLayout: 'METROPOLIS', userName: 'row-test', citySeed,
+    const props = genProps({ cityLayout: 'METROPOLIS', cityNeighborhoods: 'off', userName: 'row-test', citySeed,
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const key = 'cityNet.campusRoles.row-test';
     const library = [{ id: 19, name: 'Home', x: 0, z: 0, y: 0, width: 20, depth: 20, height: 25, shape: 'box', parts: [] }];
@@ -1779,7 +1811,7 @@ describe('AdminPanel stays on the generator after generating', () => {
 
   it('saves standalone garages with their own ramps and cycles Locate with Open Courts off', async () => {
     const onLocateCity = vi.fn();
-    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '42', onLocateCity,
+    const props = genProps({ cityLayout: 'METROPOLIS', cityNeighborhoods: 'off', citySeed: '42', onLocateCity,
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     render(<AdminPanel {...props} />);
     await page('BLOCKS');
@@ -1820,7 +1852,7 @@ describe('AdminPanel stays on the generator after generating', () => {
   });
 
   it('keeps open court choices when hidden and saves walks and garage ramps with parking', async () => {
-    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '2026',
+    const props = genProps({ cityLayout: 'METROPOLIS', cityNeighborhoods: 'off', citySeed: '2026',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     render(<AdminPanel {...props} />);
     // The block of this city's garage court is beside its overpass.
@@ -1872,7 +1904,7 @@ describe('AdminPanel stays on the generator after generating', () => {
   });
 
   it('retains alley details independently of parking and saves narrower campus walks', async () => {
-    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '2026',
+    const props = genProps({ cityLayout: 'METROPOLIS', cityNeighborhoods: 'off', citySeed: '2026',
       roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const saved: { shape: string; width: number; depth: number }[][] = [];
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {

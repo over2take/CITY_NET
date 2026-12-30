@@ -4,7 +4,7 @@ import { resolveDetails, spotsChosen } from '../cityGen/v2/details/detailSetting
 import { areaAround } from '../cityGen/v2/roads/waterfront';
 import { CityGenerator } from './CityGenerator';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
-import { DEFAULT_LAYOUT, hasBlocks } from '../utils/cityMenu';
+import { DEFAULT_LAYOUT, DEFAULT_NEIGHBORHOODS, hasBlocks, type Neighborhoods } from '../utils/cityMenu';
 import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
 import { newChange } from '../utils/oneChange';
 import { CampusModels, StructureRegistration } from './CampusModels';
@@ -230,7 +230,7 @@ function CityAdminPanel({
     onExportPng, onStartRecording, onStopRecording, isRecording, isExporting, recordSecondsLeft,
     gameSystem,
     onLocateCity, cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, lookingAround, setLookingAround,
-    cityDetailState, cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityRoundabouts, setCityRoundabouts,
+    cityDetailState, cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityNeighborhoods, setCityNeighborhoods, cityRoundabouts, setCityRoundabouts,
   }: any) {
   // A custom system's own words for the GAME tab; today's text otherwise.
   const word = useWords(gameSystem);
@@ -244,10 +244,12 @@ function CityAdminPanel({
   const roleKey = 'cityNet.campusRoles.' + userName;
   const [modelRoles, setModelRoles] = useState(() => savedRoles(roleKey));
   const layout: LayoutType = cityLayout ?? DEFAULT_LAYOUT, metropolis = hasBlocks(layout);
+  const neighborhoods: Neighborhoods = cityNeighborhoods ?? DEFAULT_NEIGHBORHOODS;
   const generation = {
     ...details, alleyDetails: details.alleyDetails ?? alleyDefaults, openSpots: spotsChosen(details),
     sectionType: citySectionType as SectionType, excludeRoads: !!genExcludeRoads,
     layout, water: (cityWater ?? 'NONE') as WaterType,
+    neighborhoods: metropolis && neighborhoods !== 'off' ? neighborhoods : undefined,
     parkPonds: !!cityParkPonds, roundabouts: (cityRoundabouts ?? 'off') as RoundaboutDensity,
   };
   const active = resolveDetails(generation);
@@ -1689,6 +1691,7 @@ function CityAdminPanel({
           trail={genBoundaryTrail ?? []} onClearTrail={() => { setGenBoundaryTrail?.([]); setLookingAround?.(false); }}
           seed={citySeed ?? ''} onSeed={seed => setCitySeed?.(seed)} lastSeed={lastCitySeed}
           roads={!generation.excludeRoads} onRoads={on => setGenExcludeRoads(!on)}
+          neighborhoods={neighborhoods} onNeighborhoods={amount => setCityNeighborhoods?.(amount)}
           bridges={overpassDensity} onBridges={setOverpassDensity} overpasses={raiseStreets} onOverpasses={setRaiseStreets}
           roundabouts={generation.roundabouts} onRoundabouts={density => setCityRoundabouts?.(density)}
           water={generation.water} onWater={water => setCityWater?.(water)} ponds={generation.parkPonds} onPonds={on => setCityParkPonds?.(on)}
