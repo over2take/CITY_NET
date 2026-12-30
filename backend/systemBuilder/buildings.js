@@ -151,9 +151,20 @@ const catalogueOn = (definition, id) => (settingOf(definition, 'catalogues', id)
   && (!CATALOGUE_PART[id] || partOn(definition, CATALOGUE_PART[id]));
 
 /**
+ * Whether one of the game's own item types is sold at this kind of shop (SOLD AT; unsaid, the General Store, as itemTypes.js
+ * soldAt has it, which needs this module and so can't be asked).
+ */
+const ownTypeSoldAt = (definition, id) => {
+  const types = definition && isPlainObject(definition.items) && Array.isArray(definition.items.types) ? definition.items.types : [];
+  return types.some((t) => isPlainObject(t) && (Array.isArray(t.sold_at) ? t.sold_at.includes(id) : id === 'general_store'));
+};
+
+/**
  * Whether this system has a building type (`kind` 'types') or catalogue ('catalogues'). On unless
  * it says off. A catalogue is off with its part (the garage's with vehicles), and a shop type is
- * off when every shelf it has is: a garage with nothing to sell is no garage.
+ * off when every shelf it has is: a garage with nothing to sell is no garage. One of the game's own
+ * item types SOLD AT it is something to sell (2026-12-29): a game with cyberware of its own, the app's
+ * switched off, has a Ripperdoc.
  */
 const buildingOn = (definition, kind, id) => {
   if (kind === 'catalogues') return catalogueOn(definition, id);
@@ -162,7 +173,7 @@ const buildingOn = (definition, kind, id) => {
   if (own) return own.on;
   if ((settingOf(definition, 'types', id) || {}).on === false) return false;
   const shelves = isShop(id) ? shelvedCatalogues(id) : [];
-  return !shelves.length || shelves.some((c) => catalogueOn(definition, c));
+  return !shelves.length || shelves.some((c) => catalogueOn(definition, c)) || ownTypeSoldAt(definition, id);
 };
 
 /**

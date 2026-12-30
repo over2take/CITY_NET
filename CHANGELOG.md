@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A shop sells what the game says it does.** In a game made in the System Builder with the app's cyberware or vehicles switched off, items SOLD AT the Ripperdoc or the Garage had nowhere to be bought: no building could be one, and nothing said so. Now a shop is there as long as something of the game's own is sold at it, unless the GM turned that shop off.
+- **A shop opens on a shelf with something on it.** An Armorer or a Clinic selling only a game's own items opened on the app's empty shelf and said 0 LINES, with the stock one tab over.
 - **A hit that comes to nothing can be applied.** In a game whose health isn't one pool of hit points, a hit waiting under CONFIRM that came to 0 was refused with "An amount above 0" and stayed waiting. Now it is applied, and the log says it took 0.
 - **No health bars in a game with no health.** In a game made in the System Builder with NO HEALTH picked in SETUP, every token still had a full health bar over it, and the stream overlay a heart monitor. Neither shows there now, nor TOKEN_HEALTH_BARS on the GAME tab, nor
   hit points on MY_CHARACTERS' cards. A token's conditions still show, as they are its harm.

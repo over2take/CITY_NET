@@ -58,7 +58,8 @@ test('a Pistol priced on ITEMS sells itself at the General Store, no catalogue s
   await list.getByText(shop, { exact: true }).click();
   await mine.getByRole('button', { name: 'SHOP', exact: true }).click();
   const window = mine.locator('.win95-window', { has: mine.getByText(`SHOP.EXE · ${shop}`, { exact: true }) });
-  await window.getByRole('tab', { name: 'WEAPONS' }).click({ timeout: 15_000 });
+  // Open on it by itself, the app's own GEAR shelf beside it being empty (2026-12-29).
+  await expect(window.getByRole('tab', { name: 'WEAPONS' })).toHaveAttribute('aria-selected', 'true', { timeout: 15_000 });
   const row = window.locator('tr', { hasText: 'Pistol' });
   await expect(row).toContainText('200');
   await expect(row).toContainText('2d6');
