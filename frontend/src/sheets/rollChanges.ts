@@ -19,6 +19,9 @@ export interface AimedAt { target: string | null; way?: Way; changes: (Reason & 
 /** An attack of theirs waiting, as the server tells it: `as` the NPC's token it is made as, `sheet` that NPC's sheet; themselves with neither. */
 export type Aim = AimedAt & { as: number | null; sheet: number | null };
 
+/** A weapon's HIT that is a skill's own roll, about to be made (2026-12-29): the roll, what it is called, what picks changes for it besides what is on them, and what is done with the answer. */
+export interface AskHit { roll: CustomFieldRoll; label: string; reasons: Reason[]; onRoll: (changes: string[], luck?: number) => void; onCancel: () => void }
+
 type Change = CustomFieldRoll['changes'][number];
 /** What is picked for a roll: the one change keeping dice ('' for a straight roll), and the others. */
 export interface Picked { how: string; others: string[] }

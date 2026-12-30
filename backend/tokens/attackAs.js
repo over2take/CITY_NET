@@ -83,11 +83,25 @@ const createAttacksWaiting = (changed = () => {}) => {
 
 /**
  * The hits waiting, per person, per character: account -> character -> { targetId, until, critical }, `critical` where it was one. One per character, so a new
- * hit by one replaces only that one's; `take` hands back a hit still in time and lets it go either way.
+ * hit by one replaces only that one's; `take` hands back a hit still in time and lets it go either way. Kept beside them, each character's last
+ * HIT with a line of gear, hit or not, for what its DAMAGE reads as @hit_by (systemBuilder/skillHit.js).
  */
 const createHitsWaiting = () => {
   const byPerson = new Map();
+  const lastWith = new Map();
   return {
+    /** The last HIT a character made, `line` which it was made with and `won` what it won by, { by, why }. */
+    remember(userName, key, line, won) {
+      if (!lastWith.has(userName)) lastWith.set(userName, new Map());
+      lastWith.get(userName).set(key, { line, won });
+    },
+    /** What the DAMAGE of `line` reads: the hit's still waiting for it, else the last HIT's made with that line; undefined for none. */
+    wonWith(userName, key, line, now = Date.now()) {
+      const hit = byPerson.get(userName)?.get(key);
+      if (hit && hit.won && hit.until >= now) return hit.won;
+      const last = lastWith.get(userName)?.get(key);
+      return last && last.line === line ? last.won : undefined;
+    },
     set(userName, key, hit) {
       if (!byPerson.has(userName)) byPerson.set(userName, new Map());
       byPerson.get(userName).set(key, hit);
@@ -109,15 +123,15 @@ const createHitsWaiting = () => {
       const hit = byPerson.get(userName)?.get(key);
       return !!hit && hit.critical === true && hit.until >= now;
     },
-    drop(userName) { byPerson.delete(userName); },
+    drop(userName) { byPerson.delete(userName); lastWith.delete(userName); },
     has(userName, key) { return !!byPerson.get(userName)?.has(key); },
   };
 };
 
 /**
  * Whether a gear line's roll (systemBuilder/gearRolls.js rollGear) is a to-hit that answers a waiting attack (the user,
- * 2026-12-01): a DICE column's roll of one d20 and what is added, as the sheet shows it +n, also where a change picked threw more
- * (`toHit`). A DAMAGE never is.
+ * 2026-12-01): its HIT, whatever dice it rolls (`toHit`; 2026-12-29), and any other DICE column's roll of one d20 and what is added, as the sheet
+ * shows it +n. A DAMAGE never is.
  */
 const isToHit = (made) => !!made && made.ok === true && made.kind === 'dice' && (made.toHit === true || (Array.isArray(made.dice) && made.dice.length === 1
   && made.dice[0].sides === 20 && Array.isArray(made.dice[0].rolls) && made.dice[0].rolls.length === 1));

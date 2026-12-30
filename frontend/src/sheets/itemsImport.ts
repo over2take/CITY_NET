@@ -27,6 +27,8 @@ import { higherCells, higherHeads, higherNotes } from './castHigher';
 import { criticalHeads } from './criticals';
 import { armorHeads } from './armorTakes';
 import { ANIMATIONS, animationName } from './attackPlays';
+import { isSkillHit, rolledOnes, skillHitSaid } from './skillHit';
+import { isHitColumn } from './spellCasting';
 
 export { MAX_BYTES, lineRange } from './choicesImport';
 
@@ -192,6 +194,8 @@ const head = (def: Definition, intro: string[], types: ItemType[] = itemTypes(de
     '# (and made the section\'s type), a new name is added. Nothing is deleted. An empty cell leaves that part as it is; write - to clear it.',
     '#',
     `# DAMAGE and DICE are dice, like ${name ? `1d8 + @${name}` : '1d8 + 2'}; a DAMAGE may name its type after them, ${firstType(def) ? `1d8 ${firstType(def)} DMG` : '2d6 FIRE DMG'}, or several, 1d8 SLASHING + 2d6 FIRE.`,
+    ...(types.some((t) => t.columns.some(isHitColumn)) && rolledOnes(def).length ? [`# A HIT may be a skill's own roll instead of dice: ROLL ${rolledOnes(def)[0].label}. WITH another stat and + a number may follow: ROLL ${rolledOnes(def)[0].label} + 1.`] : []),
+    ...(types.some((t) => t.columns.some((c) => c.kind === 'damage')) ? ['# @hit_by in a DAMAGE is how much its hit beat the target\'s DEFENSE by, like 1d6 + @hit_by.'] : []),
     '# A COUNT is how many it holds, 0 to 1000. A NUMBER is a number.',
     ...(picks.length ? [`# PICK ONE is one of its words: ${picks.join('; ')}.`] : []),
     // A type of spells (9d3b2): what its LEVEL and COST are, where it has them.
@@ -280,7 +284,7 @@ const needsCell = (def: Definition, value: unknown[]): string => value.filter(is
 /** A value as its cell says it: CLASSES (9d3b1) by name, ; between, in the game's order; a MARK (9d6a) yes; ITEMS NEEDED (9d6d1) by name; the rest as kept. */
 const cellOf = (def: Definition, c: ItemColumn, value: unknown): unknown => (c.kind === 'classes' && Array.isArray(value)
   ? classesOf(def).filter((k) => value.includes(k.id)).map((k) => k.label).join('; ') : c.kind === 'mark' ? (value === true ? 'yes' : '')
-    : c.kind === 'items' ? (Array.isArray(value) ? needsCell(def, value) : '') : value ?? '');
+    : c.kind === 'items' ? (Array.isArray(value) ? needsCell(def, value) : '') : isHitColumn(c) && isSkillHit(value) ? skillHitSaid(def, value) : value ?? '');
 
 /** The words an item's feature has beyond what a file carries, for its # note. */
 const ALSO: Record<string, string> = { healing: 'healing', spends: 'what it spends', putsOn: 'the condition it puts on', modifier: 'modifiers', resistance: 'resistances', roll: 'rolls it gives', change: 'roll changes' };

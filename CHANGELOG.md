@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Any weapon's HIT answers an attack.** With an ⚔ ATTACK picked on the map in a game made in the System Builder, only a HIT of one d20
+  counted. One of 2d6, 1d100 or a handful of d10s rolled, but said neither HIT nor MISS, and its damage didn't go to the target. Now any HIT does.
+- **A shop sells what the game says it does.** In a game made in the System Builder with the app's cyberware or vehicles switched off, items SOLD AT the Ripperdoc or the Garage had nowhere to be bought: no building could be one, and nothing said so. Now a shop is there as long as something of the game's own is sold at it, unless the GM turned that shop off.
+- **A shop opens on a shelf with something on it.** An Armorer or a Clinic selling only a game's own items opened on the app's empty shelf and said 0 LINES, with the stock one tab over.
 - **A hit that comes to nothing can be applied.** In a game whose health isn't one pool of hit points, a hit waiting under CONFIRM that came to 0 was refused with "An amount above 0" and stayed waiting. Now it is applied, and the log says it took 0.
 - **No health bars in a game with no health.** In a game made in the System Builder with NO HEALTH picked in SETUP, every token still had a full health bar over it, and the stream overlay a heart monitor. Neither shows there now, nor TOKEN_HEALTH_BARS on the GAME tab, nor
   hit points on MY_CHARACTERS' cards. A token's conditions still show, as they are its harm.
@@ -329,6 +333,13 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **A weapon can hit with a skill's own roll.** On ITEMS a weapon's HIT is TYPED DICE, as it always was, or A SKILL'S ROLL: pick HANDGUN and
+  it rolls just as HANDGUN's own ROLL does, with its dice that roll again, its special numbers, its changes, luck and IMPROVE BY USE. It can
+  use another stat than the skill's usual one, and a PLUS. Pressing HIT on the sheet opens the skill's own box when there is a change to pick
+  or luck to spend, and rolls at once when there isn't. A spell's OWN HIT can do the same, and so can a line typed on the sheet or in an
+  ITEMS file: ROLL MELEE WITH DEXTERITY + 1.
+- **Damage that grows with how well you hit.** A DAMAGE can use HOW MUCH IT HIT BY: 1d6 + @hit_by does 3 more for a hit of 18 against a
+  DEFENSE of 15. The log says what it used. Weapons that don't use it are as they were.
 - **Armor can stop some of the damage.** In a game made in the System Builder, armor could only make somebody harder to hit. WHAT ARMOR TAKES OFF, last under IN THIS GAME on DAMAGE TYPES, now lets it stop some of each hit too. It is off
   until a GM turns it on, and every game made so far plays as it did.
   - OFF EACH HIT is a column of what is worn (what is left of it, a number, or dice rolled for each hit) or a stat or formula. Several pieces add up, or only the best counts. Some kinds of damage can go past it, some of a hit can always get

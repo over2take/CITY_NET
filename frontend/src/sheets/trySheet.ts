@@ -4,7 +4,8 @@
 
 import type { RollPick } from './types';
 import { pickSent } from './featureRolls';
-import type { Definition, DownKept, TrySheetAction, TriedSheet } from './systemsApi';
+import type { Definition, DownKept, TrySheetAction, TriedMade, TriedSheet } from './systemsApi';
+import { readInventory } from './inventory';
 import { itemList } from './items';
 import { conditionsOf, modifierTargets, ALL_ROLLS, type Condition } from './conditions';
 import { modifierText, type GameCondition, type OnToken } from './tokenConditions';
@@ -24,7 +25,21 @@ export const rollAction = (fieldId: string, luck?: number, pick?: RollPick): Try
 });
 
 /** A gear line's DAMAGE or DICE rolled, by the line's place and the column's id; (9d6c1) levels above, for a spell cast higher; what is picked beside a HIT. */
-export const gearAction = (line: number, column: string, above?: number, changes?: string[]): TrySheetAction => ({ act: 'gear', line, column, ...(above ? { above } : {}), ...(changes?.length ? { changes } : {}) });
+export const gearAction = (line: number, column: string, above?: number, changes?: string[], luck?: number): TrySheetAction => ({ act: 'gear', line, column, ...(above ? { above } : {}), ...(changes?.length ? { changes } : {}), ...(luck ? { luck } : {}) });
+
+/** What the last HITs beat their targets by (2026-12-29), for the DAMAGE after one to read, as the table keeps them: by line, and the one waiting on ATTACK IT. */
+export interface HitsWon { lines: Record<string, HitWon>; waiting: HitWon | null }
+type HitWon = NonNullable<TriedMade['won']>;
+const lineKey = (sheet: Record<string, unknown>, line: number) => `${line}:${readInventory(sheet)[line]?.name ?? ''}`;
+/** They as a roll left them: a HIT kept under its line, waiting too where it `hit` who was aimed at; a DAMAGE takes the one waiting. */
+export const wonAfter = (won: HitsWon, sheet: Record<string, unknown>, line: number, made: TriedMade, hit?: boolean): HitsWon => (made.won
+  ? { lines: { ...won.lines, [lineKey(sheet, line)]: made.won }, waiting: hit ? made.won : null }
+  : made.kind === 'damage' ? { ...won, waiting: null } : won);
+/** What a gear roll is sent with of them: the one waiting, else its line's last. */
+export const wonFor = (won: HitsWon, sheet: Record<string, unknown>, line: number): { won?: HitWon } => {
+  const one = won.waiting ?? won.lines[lineKey(sheet, line)];
+  return one ? { won: one } : {};
+};
 
 /** FIRE or RELOAD on a line's COUNT, from the line named once asked. */
 export const countAction = (line: number, column: string, kind: CountKind, from?: number): TrySheetAction => ({

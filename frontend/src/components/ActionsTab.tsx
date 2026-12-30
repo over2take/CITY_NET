@@ -8,6 +8,8 @@ import { workedOn, type ChoicesAction, spentAfterClick } from '../sheets/choices
 import { isHitColumn, shownCells, diceRead, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
 import { wayOfLine } from '../sheets/attackWays';
 import { ArmorTag } from './ArmorTag';
+import { isSkillHit } from '../sheets/skillHit';
+import type { AskHit } from '../sheets/rollChanges';
 import { aimedReasons, joined, pickedWords, pressed, sentOf, turnedOn, type AimedAt } from '../sheets/rollChanges';
 import { useHitPicks } from '../hooks/useHitPicks';
 import { HitChanges } from './HitChanges';
@@ -113,7 +115,9 @@ interface Props {
   conditionsOn?: string | null;
   /** Who the next HIT is aimed at, for what their conditions pick on it (2026-12-29). */
   aimedAt?: AimedAt | null;
-  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean, changes?: string[]) => Promise<GearRollAnswer | null> | void;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean, changes?: string[], luck?: number) => Promise<GearRollAnswer | null> | void;
+  /** A HIT that is a skill's roll (2026-12-29): asked in the box that skill's ROLL opens, where there is anything to ask. */
+  onAskHit?: (ask: AskHit) => void;
   onReadGearLines?: (texts: string[]) => Promise<GearDiceRead[] | null>;
   onGearCount?: GearCount;
   /** A field's roll, asked as its own die button does; without it, no CHECKS. */
@@ -139,7 +143,7 @@ interface Props {
   toggle: (id: string) => void;
 }
 
-export function ActionsTab({ conditionsOn, aimedAt, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onReadGearLines, onGearCount, onRoll, onRollGiven, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
+export function ActionsTab({ conditionsOn, aimedAt, template, data, readOnly, useOnly, effects, onFieldChange, onChoices, onGearRoll, onAskHit, onReadGearLines, onGearCount, onRoll, onRollGiven, gm = false, columnsLocked = false, onReadGearDice, onItem, onCast, rests, refused, shut, toggle }: Props) {
   const kinds = template.actions?.kinds ?? [];
   // What a condition on them stops (2026-12-17; approved mockup actions-tab, section 6): the game's list asked only once something is on.
   const onThis = parseOnToken(conditionsOn);
@@ -203,9 +207,29 @@ export function ActionsTab({ conditionsOn, aimedAt, template, data, readOnly, us
     const key = `${i}:${lines[i]?.name ?? ''}`;
     return { key, reasons, picked: picks.pickedFor(key, reasons) };
   };
+  /** A line's HIT that is a skill's own roll (2026-12-29; approved mockup weapon-rolls): that roll, and whose it is. */
+  const saysSkill = (c: Cell | undefined): boolean => !!c && isHitColumn(c.column) && isSkillHit(diceRead(c));
+  const skillHitOn = (i: number, c: Cell | undefined) => {
+    const read = saysSkill(c) ? reads.get(diceRead(c!)) : null;
+    const skill = read && read.ok && !read.blank ? read.skill : undefined;
+    const roll = skill && template.rolls?.find((r) => r.id === skill.roll);
+    return roll ? { roll, label: `${lines[i]?.name.trim() || 'UNNAMED'} ${c!.column.label} · ${skill!.label}` } : null;
+  };
+  const cellOf = (i: number, column: string) => rowAt(i)?.row.columns.cells.find((c) => c.column.id === column);
   const rolling: typeof onGearRoll = onGearRoll && ((...args) => {
     const [i, column, above, aim] = args;
+    // Asked first, as the skill's own ROLL is, where there is something to pick or luck to spend; CANCEL rolls nothing, a CAST's DAMAGE included.
+    const cell = cellOf(i, column);
+    const skilled = skillHitOn(i, cell);
+    if (skilled && onAskHit) {
+      const way = wayOfLine(rowAt(i)!.row.columns);
+      return new Promise((resolve) => onAskHit({
+        ...skilled, reasons: aimedReasons(aimedAt, way), onCancel: () => resolve({ ok: true, hit: false }),
+        onRoll: (changes, luck) => { tick(`line:${i}`, lineTakes(i)); void Promise.resolve(onGearRoll(i, column, above, aim, changes, luck)).then((answer) => resolve(answer ?? null)); },
+      }));
+    }
     tick(`line:${i}`, lineTakes(i));
+    if (saysSkill(cell)) return onGearRoll(...args);
     if (!hitRoll || !rowAt(i)?.row.columns.cells.some((c) => c.column.id === column && isHitColumn(c.column))) return onGearRoll(...args);
     const { key, picked } = hitOf(i);
     picks.rolled();
@@ -215,7 +239,7 @@ export function ActionsTab({ conditionsOn, aimedAt, template, data, readOnly, us
   });
   /** A HIT with what it can be rolled with beside it; any other cell as it is. */
   const withPicks = (i: number, name: string, c: Cell, drawn: React.ReactNode) => {
-    if (!hitRoll || !isHitColumn(c.column) || c.value === undefined || !String(c.value).trim()) return drawn;
+    if (!hitRoll || saysSkill(c) || !isHitColumn(c.column) || c.value === undefined || !String(c.value).trim()) return drawn;
     const { key, reasons, picked } = hitOf(i);
     return (
       <span key={c.column.id} style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
@@ -226,7 +250,7 @@ export function ActionsTab({ conditionsOn, aimedAt, template, data, readOnly, us
   };
   /** Under the line: what is lit and why, or what the server said no with. */
   const pickSays = (i: number, name: string) => {
-    if (!hitRoll || !rowAt(i)?.row.columns.cells.some((c) => isHitColumn(c.column) && c.value !== undefined && String(c.value).trim())) return null;
+    if (!hitRoll || !rowAt(i)?.row.columns.cells.some((c) => isHitColumn(c.column) && !saysSkill(c) && c.value !== undefined && String(c.value).trim())) return null;
     const { key, reasons, picked } = hitOf(i);
     const refusal = picks.refusedFor(key);
     const words = refusal ?? pickedWords(hitRoll.changes, reasons, picked);

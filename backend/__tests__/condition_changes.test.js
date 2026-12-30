@@ -74,11 +74,10 @@ describe('a HIT rolled with what is picked', () => {
   it('a die that is added is added, not chosen between: only the first kind keeps the better', () => {
     // 1d20 + 1d4 - 1: 2, then 9, and the d4 a 2.
     expect(hit(['advantage'], [2, 9], { name: 'Lucky' })).toMatchObject({ value: 10, dice: [{ count: 1, sides: 20, rolls: [9] }, { count: 1, sides: 4, rolls: [2] }] });
-    expect(isToHit(hit(['advantage'], [2, 9], { name: 'Lucky' }))).toBe(false);
   });
-  it('settles an attack where its HIT is one d20 and nothing else', () => {
+  it('settles an attack whatever dice its HIT is', () => {
     const each = (dice) => isToHit(hit(['push'], [4, 5], { def: game((g) => { g.items.list[0].values.hit = dice; }) }));
-    expect(['1d20 + 2', '1d20', '2d20', '1d12', '1d20 + 1d4'].map(each)).toEqual([true, true, false, false, false]);
+    expect(['1d20 + 2', '1d20', '2d20', '1d12', '1d20 + 1d4'].map(each)).toEqual([true, true, true, true, true]);
   });
   it('one with no plain dice says so; only a HIT is changed, in a game with a roll ROLLED BY HIT', () => {
     expect(hit(['advantage'], [4, 5], { name: 'Wild' }).error).toBe('HIT isn\'t dice and a number, so nothing changes how it rolls');

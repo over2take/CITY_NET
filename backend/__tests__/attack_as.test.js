@@ -41,8 +41,12 @@ describe('the rules (tokens/attackAs.js)', () => {
     expect(attackAsProblem({ token: ogre, target: undefined, isGm: true, controls: true })).toBe('No target');
     expect(attackAsProblem({ token: at(1, 'enemy_rhombus', 7, 0), target: at(1, 'enemy_rhombus', 7, 0), isGm: true, controls: true })).toBe('Not the target itself');
   });
-  it('a to-hit from the sheet: a DICE line of one d20 and what is added; never a DAMAGE, two dice, another die, or a failed roll', () => {
-    const made = (kind, dice) => ({ ok: true, kind, dice, value: 12 });
+  it('a to-hit from the sheet: a HIT of any dice; never another DICE line, a DAMAGE, or a failed roll', () => {
+    const made = (kind, dice, more = {}) => ({ ok: true, kind, dice, value: 12, ...more });
+    for (const dice of [[{ sides: 20, rolls: [7] }], [{ sides: 20, rolls: [7, 9] }], [{ sides: 10, rolls: [7] }], [{ sides: 6, rolls: [2, 3] }, { sides: 4, rolls: [1] }]]) {
+      expect(isToHit(made('dice', dice, { toHit: true }))).toBe(true);
+    }
+    // One d20 on a column of another name, as before.
     expect(isToHit(made('dice', [{ sides: 20, rolls: [7] }]))).toBe(true);
     expect(isToHit(made('damage', [{ sides: 20, rolls: [7] }]))).toBe(false);
     expect(isToHit(made('dice', [{ sides: 20, rolls: [7, 9] }]))).toBe(false);

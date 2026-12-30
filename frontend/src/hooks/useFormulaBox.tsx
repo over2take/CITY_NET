@@ -41,6 +41,8 @@ interface Options {
   spent?: number;
   /** An item's dice (2026-12-28): they may read @cast_mod. */
   cast?: boolean;
+  /** A DAMAGE's part (2026-12-29): it may read @hit_by, how much its hit beat the target by. */
+  won?: boolean;
   /** Held: shown faded with what it holds, nothing typed and no help (a spell's OWN HIT switched off, 9d6e2b). */
   disabled?: boolean;
 }
@@ -62,7 +64,7 @@ const LEAD: Partial<Record<FormulaKind, string>> = { requires: 'NEEDS', amount: 
  * The box, as two parts the caller places: `field`, the text and its FORMULA button, where the
  * text box was; and `help`, the words line and (while open) SHAPE and INSERT, under the row.
  */
-export function useFormulaBox({ definition, api, kind, roll, value, onChange, label, id, placeholder, maxLength = 1000, inputStyle, number = false, slot, spent, cast = false, disabled = false }: Options): { field: React.ReactElement; help: React.ReactElement } {
+export function useFormulaBox({ definition, api, kind, roll, value, onChange, label, id, placeholder, maxLength = 1000, inputStyle, number = false, slot, spent, cast = false, won = false, disabled = false }: Options): { field: React.ReactElement; help: React.ReactElement } {
   const [open, setOpen] = useState(false);
   // What the server said, kept with the text it was said of: an answer for older text is never shown.
   const [read, setRead] = useState<{ text: string; result: FormulaRead } | null>(null);
@@ -76,10 +78,10 @@ export function useFormulaBox({ definition, api, kind, roll, value, onChange, la
     if (!api || !value.trim()) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      api.previewFormulas(definition, [{ text: value, kind: serverKind(kind), ...(roll ? { roll } : {}), ...(number ? { number } : {}), ...(slot ? { slot } : {}), ...(spent ? { spent } : {}), ...(cast ? { cast } : {}) }]).then((r) => { if (live && r.ok && r.value.results[0]) setRead({ text: value, result: r.value.results[0] }); });
+      api.previewFormulas(definition, [{ text: value, kind: serverKind(kind), ...(roll ? { roll } : {}), ...(number ? { number } : {}), ...(slot ? { slot } : {}), ...(spent ? { spent } : {}), ...(cast ? { cast } : {}), ...(won ? { won } : {}) }]).then((r) => { if (live && r.ok && r.value.results[0]) setRead({ text: value, result: r.value.results[0] }); });
     }, PREVIEW_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, [api, definition, value, kind, roll, number, slot, spent, cast]);
+  }, [api, definition, value, kind, roll, number, slot, spent, cast, won]);
 
   // After INSERT, the cursor goes after what was put in.
   useEffect(() => {
@@ -168,7 +170,7 @@ export function useFormulaBox({ definition, api, kind, roll, value, onChange, la
               </>}
             </div>
           )}
-          {insertGroups(definition, kind, number, !!slot, cast, !!spent).map((g) => (
+          {insertGroups(definition, kind, number, !!slot, cast, !!spent, won).map((g) => (
             <div key={g.title} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span style={small}>{g.title}</span>
               <div style={{ display: 'flex', gap: '2px 10px', flexWrap: 'wrap' }}>

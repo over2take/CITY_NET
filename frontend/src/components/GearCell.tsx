@@ -64,7 +64,10 @@ export function GearCell({ typeIcons = true, cell, line, index, items, label, wi
   const typeLook = (name: string | null) => (name ? damageTypes.find((t) => t.name.trim().toUpperCase() === name) : undefined);
   // Worked out on this character (8e1): the sum done as the button, the formula behind its "?"; as typed where it
   // has no plain sum or won't roll; as before until the server has read it.
-  const shown = rolls ? cellShown(diceRead(cell), reads.get(diceRead(cell))) : null;
+  const read = rolls ? reads.get(diceRead(cell)) : null;
+  const shown = rolls ? cellShown(diceRead(cell), read) : null;
+  // A HIT that is a skill's own roll (2026-12-29): whose.
+  const skill = read && read.ok && !read.blank ? read.skill : undefined;
   return (
     <span role="note" aria-label={`${label}: ${cellWords(cell, line)}`} style={{ display: 'inline-flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap', textAlign: 'left',
       // Words wrap in their column (RANGE, NOTES); a number and its buttons keep together.
@@ -91,6 +94,7 @@ export function GearCell({ typeIcons = true, cell, line, index, items, label, wi
         <button type="button" className="utility-btn" aria-label={`Roll ${label}`} title={`Roll ${valueText(cell.value)}`}
           onClick={() => onRoll(index, column.id)} style={smallButton}>ROLL</button>
       )}
+      {skill && <span style={{ ...small, border: '1px solid currentColor', padding: '0 4px', lineHeight: 1.5, opacity: 0.75 }}>{skill.label.toUpperCase()}{skill.with ? ` WITH ${skill.with.toUpperCase()}` : ''}</span>}
       {/* A caster with no casting class rolls 1d20 alone, for the GM to judge (9d6e3a; mockup class-spell-hit, answer 5A). */}
       {cell.classless && <span style={{ ...small, color: 'var(--warning)' }}>NO CASTING CLASS</span>}
       {shown && shown.kind !== 'reading' && <HelpHint text={cell.why ? `${cell.why}: ${shown.hint}` : shown.hint} />}

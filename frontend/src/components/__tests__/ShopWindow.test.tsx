@@ -2343,6 +2343,31 @@ describe('a shelf of an item type (8a7a2)', () => {
     expect(screen.queryByText('Pistol')).toBeNull();
   });
 
+  it('opens on the first shelf with something on it, not the app\'s empty one; a shelf picked stays; all empty, the first (2026-12-29)', async () => {
+    const { unmount } = show('general_store', 'Goods', TYPED);
+    expect(screen.getByText(/^GENERAL STORE · 1 LINE/)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'GUNS' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Pistol')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'GEAR' }));
+    expect(screen.getByRole('tab', { name: 'GEAR' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('shelf-empty')).toBeInTheDocument();
+    unmount();
+    // Both stocked, the first; neither, the first.
+    loadUploaded({ 'type:guns': [PISTOL], gear: [{ id: 'rope', name: 'Rope', price: 1, fields: {} }] } as never);
+    const both = show('general_store', 'Goods', TYPED);
+    expect(screen.getByRole('tab', { name: 'GEAR' })).toHaveAttribute('aria-selected', 'true');
+    both.unmount();
+    clearUploaded();
+    show('general_store', 'Goods', TYPED);
+    expect(screen.getByRole('tab', { name: 'GEAR' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('the book\'s shop opens on its first shelf, whatever a GM added to another (2026-12-29)', () => {
+    loadUploaded({ weapon_mods: [{ id: 'mine', name: 'Mine', price: 5, fields: {} }] } as never);
+    show('gun_shop', 'Arms');
+    expect(screen.getByRole('tab', { name: /^WEAPONS$/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('a {formula} in its words as the shopper reads it (2026-12-22)', async () => {
     loadUploaded({ 'type:guns': [{ ...PISTOL, fields: { ...PISTOL.fields, description: 'Fires {@level + 1} at once.' } }] } as never);
     sheetState.sheet = { system: TYPED, data: { inventory: '[]', _worked: { words: { '@level + 1': 4 } } } };

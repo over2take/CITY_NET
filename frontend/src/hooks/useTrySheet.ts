@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Definition, DownKept, systemsApi, TriedMade, TriedPoints, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
-import { rollAction, gearAction, countAction, sheetAction, giveAction, castAction, countAnswerOf, type TryCondition, type TurnMoment } from '../sheets/trySheet';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, castAction, countAnswerOf, wonAfter, wonFor, type HitsWon, type TryCondition, type TurnMoment } from '../sheets/trySheet';
 import type { PretendToken } from '../sheets/tryIt';
 import { sampleCharacter } from '../sheets/tryIt';
 
@@ -42,6 +42,11 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   const typedTimes = useRef(0);
   // What its last roll offers (sheets/rollOffers.ts), by a number of its own, and how it was made.
   const offered = useRef<{ id: number; redo: Record<string, unknown> | null }>({ id: 0, redo: null });
+
+  // What its last HITs beat their targets by, for a DAMAGE that reads it.
+  const won = useRef<HitsWon>({ lines: {}, waiting: null });
+  // The line it last rolled from, for one rolled again.
+  const lastLine = useRef(-1);
 
   const keep = (next: Record<string, unknown>) => { current.current = next; setSheet(next); };
 
@@ -93,14 +98,18 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   /** Back to the sample character: nothing it did kept, its refusal forgotten. */
   const reset = () => {
     keep(sampleCharacter(definition));
+    won.current = { lines: {}, waiting: null };
     setRefused(null);
     void send({ act: 'typed' });
   };
 
   const actions: TrySheetActions = {
     onRoll: (fieldId, luck, _negateFumble, pick) => { void send(rollAction(fieldId, luck, pick)); },
-    onGearRoll: async (line, column, above, aim, changes) => {
-      const { error, hit } = await send(gearAction(line, column, above, changes), gm, false, aim === true);
+    onGearRoll: async (line, column, above, aim, changes, luck) => {
+      const sheetNow = current.current;
+      const { tried, error, hit } = await send({ ...gearAction(line, column, above, changes, luck), ...wonFor(won.current, sheetNow, line) }, gm, false, aim === true);
+      lastLine.current = line;
+      if (tried?.ok && tried.made) won.current = wonAfter(won.current, sheetNow, line, tried.made, hit);
       return error ? { ok: false, error } : { ok: true, hit: hit ?? null };
     },
     onGearCount: async (line, column, kind, from) => {
@@ -122,7 +131,8 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   const takeOffer = async (id: unknown, feature: unknown) => {
     const { redo } = offered.current;
     if (id !== offered.current.id || !redo) return { ok: false, error: 'That isn\'t offered on this roll any more' };
-    const { error } = await send({ act: 'offer', feature, redo }, gm, true);
+    const { tried, error, hit } = await send({ act: 'offer', feature, redo }, gm, true);
+    if (tried?.ok && tried.made) won.current = wonAfter(won.current, current.current, lastLine.current, tried.made, hit);
     return error ? { ok: false, error } : { ok: true };
   };
 

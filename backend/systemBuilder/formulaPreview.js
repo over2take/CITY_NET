@@ -38,6 +38,7 @@ const { derivedOf } = require('./encumbrance');
 const { rankedOf, sampleSheetOf } = require('./ranks');
 const { SLOT, SPENT, LIMITS: COST_LIMITS } = require('./featureCost');
 const { slotForRoll, spentForRoll } = require('./givenRoll');
+const { HIT_BY, HIT_BY_LABEL, skillHitOf, skillHitSample } = require('./skillHit');
 
 /** What every level name reads for the sample character. */
 const SAMPLE_LEVEL = 3;
@@ -49,7 +50,9 @@ const SAMPLE_OLD = 2;
  */
 /** A condition's number as the sample has it (8d2a): @value 2, so −2 × @value reads −4. */
 const NUMBER_SAMPLE = 2;
-const KINDS = new Set(['amount', 'requires', 'uses', 'add', 'against', 'refill', 'damage', 'formula', 'cost', 'improve']);
+/** How much the sample's hit won by, for a DAMAGE that reads it (skillHit.js). */
+const HIT_BY_SAMPLE = 3;
+const KINDS = new Set(['amount', 'requires', 'uses', 'add', 'against', 'refill', 'damage', 'formula', 'cost', 'improve', 'hit']);
 /** What a roll's own names are called in words. */
 const ROLL_OWN = new Map([['this', 'rolled stat'], ['this_mod', 'rolled stat\'s modifier'], ['tie', 'tied stat'], ['tie_mod', 'tied stat\'s modifier']]);
 /** What a cost of raising a stat calls its own names (7f2b), and what the sample reads for them. */
@@ -166,19 +169,29 @@ const previewDamage = (definition, text, sample, reach, own) => {
  * A roll's box (`kind` add or against) names its roll in `roll`; it says the stat it samples in
  * `rolling`.
  */
-const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false, slot = null, cast = false, spent = null) => {
+const previewFormula = (definition, text, kind, sample = sampleOf(definition), roll = null, number = false, slot = null, cast = false, spent = null, won = false) => {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, problem: 'Empty' };
+  // A HIT that is a skill's roll (skillHit.js), "roll handgun".
+  if (kind === 'hit') {
+    const hit = skillHitOf(definition, text);
+    if (!hit) return { ok: false, problem: 'A skill\'s roll, like ROLL HANDGUN' };
+    return hit.error ? { ok: false, problem: hit.error } : skillHitSample(definition, sample, hit);
+  }
   // A feature that spends a slot (featureCost.js): @slot its level, the sample's the least it takes.
   if (kind === 'refill' && slot !== null) return previewRefill(definition, text, { ...sample, [SLOT]: slot }, { names: new Set([...namesOf(definition).keys(), SLOT]) }, new Map([[SLOT, 'the slot\'s level']]));
   // One that spends as many as they pick: @spent, the sample's the fewest.
   if (kind === 'refill' && spent !== null) return previewRefill(definition, text, { ...sample, [SPENT]: spent }, { names: new Set([...namesOf(definition).keys(), SPENT]) }, new Map([[SPENT, 'how many they spend']]));
   // An item's dice (castMod.js): @cast_mod, the sample's the first class's that says one.
-  if (kind === 'damage' || (kind === 'refill' && cast)) {
+  if (kind === 'damage' || (kind === 'refill' && (cast || won))) {
     const mods = castModsIn(definition);
-    const own = mods.length && !namesOf(definition).has(CAST_MOD) ? [CAST_MOD] : [];
-    const given = own.length ? { ...sample, [CAST_MOD]: Math.floor(num(valueOn(definition, sample, mods[0]))) } : sample;
-    const reach = own.length ? { names: new Set([...reachOf(definition).names, CAST_MOD]) } : undefined;
-    return (kind === 'damage' ? previewDamage : previewRefill)(definition, text, given, reach, new Map(own.map((n) => [n, CAST_MOD_LABEL])));
+    const own = new Map([
+      ...(mods.length && !namesOf(definition).has(CAST_MOD) ? [[CAST_MOD, { label: CAST_MOD_LABEL, value: Math.floor(num(valueOn(definition, sample, mods[0]))) }]] : []),
+      // What its hit won by is a DAMAGE's to read, and nothing else's.
+      ...((kind === 'damage' || won) && !namesOf(definition).has(HIT_BY) ? [[HIT_BY, { label: HIT_BY_LABEL, value: HIT_BY_SAMPLE }]] : []),
+    ]);
+    const given = { ...sample, ...Object.fromEntries([...own].map(([n, o]) => [n, o.value])) };
+    const reach = own.size ? { names: new Set([...reachOf(definition).names, ...own.keys()]) } : undefined;
+    return (kind === 'damage' ? previewDamage : previewRefill)(definition, text, given, reach, new Map([...own].map(([n, o]) => [n, o.label])));
   }
   if (kind === 'refill') return previewRefill(definition, text, sample);
   // IMPROVE BY USE's boxes (7f3a2): the sheet's names and @this, the first stat that improves, as the sample has it.
@@ -234,7 +247,7 @@ const previewFormula = (definition, text, kind, sample = sampleOf(definition), r
   };
 };
 
-/** Up to MOST formulas, `{ text, kind, roll?, number?, slot?, cast?, spent? }` each, read against one sample: the box's request. */
+/** Up to MOST formulas, `{ text, kind, roll?, number?, slot?, cast?, spent?, won? }` each, read against one sample: the box's request. */
 const previewFormulas = (definition, formulas) => {
   const sample = sampleOf(definition);
   return (Array.isArray(formulas) ? formulas : []).slice(0, MOST).map((f) => previewFormula(
@@ -243,6 +256,7 @@ const previewFormulas = (definition, formulas) => {
     isPlainObject(f) && Number.isInteger(f.slot) && f.slot >= 1 && f.slot <= COST_LIMITS.slot ? f.slot : null,
     isPlainObject(f) && f.cast === true,
     isPlainObject(f) && Number.isInteger(f.spent) && f.spent >= 1 && f.spent <= COST_LIMITS.count ? f.spent : null,
+    isPlainObject(f) && f.won === true,
   ));
 };
 

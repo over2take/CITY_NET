@@ -40,6 +40,7 @@
 
 const { LIMITS: CHOICE_LIMITS, choicesOf, namesOf } = require('./choices');
 const { diceKnown } = require('./castMod');
+const { skillHitProblem, skillHitKept } = require('./skillHit');
 const { LIMITS, slotsOf, installsOf } = require('./items');
 const { typesOf, ownTypes, typeNamed, valueProblem, MOST_PRICE, CASTS } = require('./itemTypes');
 const { checkSpellCasting } = require('./spellHit');
@@ -253,7 +254,8 @@ const readValue = (column, text, names) => {
     }
   }
   const problem = valueProblem(column, value, names);
-  return problem ? { problem: `${label}: ${problem}` } : { value };
+  // A HIT that is a skill's roll, "ROLL HANDGUN", is kept by id, as the builder keeps it.
+  return problem ? { problem: `${label}: ${problem}` } : { value: (column.kind === 'dice' && names.kept(value)) || value };
 };
 
 /** What an item needs, from the words a file gives: WORN, CARRIED, or a slot or install by name or id. */
@@ -282,7 +284,7 @@ const readItemsFile = (definition, input) => {
   const changed = { items: [], features: [] };
   let unchanged = 0;
   const own = ownTypes(definition);
-  const names = { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n} isn't one of this system's names` };
+  const names = { rolled: (t) => skillHitProblem(definition, t), kept: (t) => skillHitKept(definition, t), known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n} isn't one of this system's names` };
   const skip = (line, message) => skipped.push({ line, message });
   const clearing = (v) => v === CLEAR;
   const isInstall = (needs) => installsOf(definition).some((s) => s.id === needs);

@@ -18,6 +18,7 @@ const { itemsOf, itemAction } = require('./items');
 const { attacksProblem, animationProblem } = require('./attackWays');
 const { checkResistances, handIn, HAND_KEY } = require('./resistances');
 const { tierSheetOf } = require('./ranks');
+const { skillHitProblem } = require('./skillHit');
 
 const LIMITS = { brings: 20, name: 80, qty: 999 };
 const KEYS = new Set(['item', 'name', 'type', 'qty', 'values', 'attacks', 'animation']);
@@ -33,7 +34,7 @@ const checkBrings = (definition, tier, where, problems, known) => {
   if (!Array.isArray(tier.brings)) { problems.push({ where: `${where}, brings`, message: 'Must be a list of what it brings' }); return; }
   if (tier.brings.length > LIMITS.brings) problems.push({ where: `${where}, brings`, message: `At most ${LIMITS.brings} things` });
   const items = new Set(itemsOf(definition).map((i) => i.id));
-  const names = { known, refused: (n) => `@${n}: no stat or formula is called that` };
+  const names = { rolled: (t) => skillHitProblem(definition, t), known, refused: (n) => `@${n}: no stat or formula is called that` };
   tier.brings.slice(0, LIMITS.brings).forEach((b, i) => {
     const at = `${where}, brings ${i + 1}`;
     if (!isPlainObject(b)) { problems.push({ where: at, message: 'Must be an item, or a thing of its own' }); return; }

@@ -138,16 +138,18 @@ const criticalOn = (definition, ids, way, data = {}) => {
  * A to-hit's `total` against a defense, its first die showing `face` of `sides`: { hit, critical, because }. `because` is LOWEST FACE
  * whenever that is why it missed, whatever the total, so it gives nothing away; and HIGHEST FACE where only that made it hit, which
  * says the total fell short, so is the GM's to read. `on` (criticalOn), the target's condition that makes any hit critical, answered as
- * `by` where nothing else made it one. With no `rule` (criticalFor), the total alone, as ever.
+ * `by` where nothing else made it one. A HIT that is a skill's roll (skillHit.js hitSays): `says`, whether it was a critical success, in place of
+ * the face, and one to stay under, `won` whether it did and `by` how much, in place of the defense. With no `rule` (criticalFor), the total alone, as ever.
  */
-const judgeHit = (rule, { total, against, face, sides, on = null }) => {
-  const beats = total >= against;
+const judgeHit = (rule, { total, against, face, sides, on = null, says = null, won = null, by: margin = total - against }) => {
+  const beats = won === null ? total >= against : won;
   if (!rule) return { hit: beats, critical: false, because: null };
   const top = rule.highest && Number.isInteger(face) && face === sides;
   const bottom = rule.lowest && face === 1;
   const hit = top || (beats && !bottom);
-  const own = hit && ((rule.is === 'face' && rule.at !== null && Number.isInteger(face) && face >= rule.at)
-    || (rule.is === 'beaten' && rule.by !== null && total - against >= rule.by));
+  const own = hit && ((!!rule.is && says === true)
+    || (rule.is === 'face' && says === null && rule.at !== null && Number.isInteger(face) && face >= rule.at)
+    || (rule.is === 'beaten' && rule.by !== null && margin >= rule.by));
   const by = hit && !own ? on : null;
   return { hit, critical: own || !!by, because: bottom ? LOWEST : top && !beats ? 'HIGHEST FACE' : null, ...(by ? { by } : {}) };
 };

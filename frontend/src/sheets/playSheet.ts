@@ -34,8 +34,8 @@ export const rollsOn = (socket: Socket, as: RollsAs) => ({
     { fieldId, ...as, ...(luck ? { luck } : {}), ...(luckNegate ? { luckNegate } : {}), ...pickSent(pick) }),
   // Answered (9d6c2): rolled, and whether it settled a waiting attack; `aim` (9d6c3b), a save spell's DAMAGE at one; `changes`, what is
   // picked beside a HIT (2026-12-29).
-  onGearRoll: (line: number, column: string, above?: number, aim?: boolean, changes?: string[]) =>
-    asked<GearRollAnswer>(socket, 'requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}), ...(aim ? { aim } : {}), ...(changes?.length ? { changes } : {}) }, ...as }),
+  onGearRoll: (line: number, column: string, above?: number, aim?: boolean, changes?: string[], luck?: number) =>
+    asked<GearRollAnswer>(socket, 'requestSheetRoll', { gear: { line, column, ...(above ? { above } : {}), ...(aim ? { aim } : {}), ...(changes?.length ? { changes } : {}), ...(luck ? { luck } : {}) }, ...as }),
   onReadGearDice: (text: string) => asked<GearDiceRead>(socket, 'readGearDice', { text, ...as }),
   onReadGearLines: async (texts: string[]) => {
     const answer = await asked<{ ok: boolean; reads?: GearDiceRead[] }>(socket, 'readGearLines', { texts, ...as });

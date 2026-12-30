@@ -450,7 +450,8 @@ export function ShopWindow({
   const [picked, setPicked] = useState<ShopStock | null>(null);
 
   /**
-   * Which shelf is open: the one picked, or the first this shop carries.
+   * Which shelf is open: the one picked, or the first with something on it (a clinic whose drugs are the game's own opened
+   * on the app's empty PHARMACEUTICALS and said 0 LINES, 2026-12-29), or the first this shop carries. The book stocks them all.
    *
    * Worked out during the render rather than kept in step by an effect. The effect version
    * was wrong in a way that showed: changing which building the window is pointed at
@@ -461,7 +462,8 @@ export function ShopWindow({
    * rather than as a second case to remember.
    */
   const shelfId: ShopStock | null =
-    picked && catalogues.includes(picked) ? picked : catalogues[0] ?? null;
+    picked && catalogues.includes(picked) ? picked
+      : (book ? undefined : catalogues.find((c) => uploadedIn(c).length > 0)) ?? catalogues[0] ?? null;
 
   // ────────────────────────────────────────────────────────────────── the cart ───
 

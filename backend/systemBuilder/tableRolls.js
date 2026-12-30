@@ -68,13 +68,14 @@ const modifierOf = (def, statId) => {
 };
 
 /**
+ * `other`: the stat it is rolled with in place of the one it is tied to (skillHit.js).
  * What the roll's formula text reads for this field: @this and the rest named above, @slot where a slot paid for it (givenRoll.js) and @spent where they picked how many, then the
  * sheet. Values the sheet stores are numbers or nothing; anything else reads as 0.
  */
-const fieldsFor = (def, data, fieldId, slot, spent) => {
+const fieldsFor = (def, data, fieldId, slot, spent, other = null) => {
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
   const mod = (id) => { const m = id ? modifierOf(def, id) : null; return m ? num(data[m]) : 0; };
-  const tie = typeof fieldId === 'string' ? statOf(def, fieldId)?.tie : undefined;
+  const tie = other || (typeof fieldId === 'string' ? statOf(def, fieldId)?.tie : undefined);
   const own = { this: num(data[fieldId]), this_mod: mod(fieldId), tie: tie ? num(data[tie]) : 0, tie_mod: mod(tie), ...(slot === undefined ? {} : { slot }), ...(spent === undefined ? {} : { spent }) };
   const has = (o, name) => Object.prototype.hasOwnProperty.call(o, name);
   return (name) => (has(own, name) ? own[name] : num(has(data, name) ? data[name] : 0));
@@ -94,6 +95,12 @@ const addsOf = (definition, data) => {
   return (roll, fieldId) => {
     try { return valueOf(definition, fieldsFor(definition, reads, fieldId), reads)(roll.add); } catch { return null; }
   };
+};
+
+/** Formula text as a field's roll on this character reads it, rolled with the stat `tie` in place of its own where one is given: (text) => a number. */
+const valueFor = (definition, data, fieldId, { slot, spent, tie } = {}) => {
+  const reads = effectiveData(definition, data);
+  return valueOf(definition, fieldsFor(definition, reads, fieldId, slot, spent, tie), reads);
 };
 
 const signed = (n) => (n < 0 ? `- ${-n}` : `+ ${n}`);
@@ -274,7 +281,8 @@ const trayOf = (result, symbols = [], dice = []) => {
  * diceSides, own (the tray's own dice, 6c4b1), board (its words for the tray's board, 6c4d1, named 6c4d3), total, glitch,
  * criticalGlitch, players (6c4h: { historyText, board } as players see them where the target is kept from them, else
  * null; historyText and board are then the GM's) } or { ok: false, error } (nothing rolled). `terms` (8c5a): more named terms
- * added to the roll, as luck spent (+ 2 LUCK).
+ * added to the roll, as luck spent (+ 2 LUCK). `tie` the stat it is rolled with in place of the one it is tied to, and `hit` { line, label, word, against? } the
+ * weapon whose HIT it is, and what it is aimed at (skillHit.js).
  */
 /**
  * A condition's modifiers on all rolls, each a term named by its short name: HURT -1. One with a number (8d1b3) may say it as
@@ -354,7 +362,7 @@ const rollChanged = ({ definition, data, roll, dice, add, chosen, rng, terms = [
   return { ok: true, result, offers: offersOn(featuresHad(definition, data), roll, value), working: describe({ ...result, read: 'sum' }).working, said: changesSaid(result, costs.spends), spends: costs.spends.map(({ from, by }) => ({ from, by })) };
 };
 
-const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [], terms: more = [], slot, spent, verb = 'rolled' }) => {
+const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, forName, roll: given, tryCosts = false, conditions = [], terms: more = [], slot, spent, verb = 'rolled', tie = null, hit = null }) => {
   if (!isPlainObject(definition) || (!given && typeof fieldId !== 'string')) return { ok: false, error: 'Nothing to roll' };
   const options = given ? [given] : rollsFor(definition, fieldId);
   const roll = given ?? (rollId === undefined || rollId === null ? options[0] : options.find((r) => r.id === rollId));
@@ -366,20 +374,22 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
 
   const symbols = symbolsOf(definition);
   const reads = effectiveData(definition, data);
-  const value = valueOf(definition, fieldsFor(definition, reads, fieldId, slot, spent), reads);
-  const result = makeRoll(roll, value, rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols, ...ruledBy(definition, data, roll, value) });
+  const value = valueOf(definition, fieldsFor(definition, reads, fieldId, slot, spent, tie), reads);
+  // A weapon's HIT aimed at somebody is against their defense, which its line never says: the table does (skillHit.js). One to stay under is its own.
+  const aimed = !!hit && Number.isFinite(hit.against) && !roll.under;
+  const result = makeRoll(aimed ? { ...roll, against: String(hit.against) } : roll, value, rng, picks, [...termsOf(conditions, reads), ...more], { dice: diceOf(definition), symbols, ...ruledBy(definition, data, roll, value) });
   const label = roll.label || roll.id;
   const what = typeof fieldId === 'string' ? (statOf(definition, fieldId)?.label || formulaOf(definition, fieldId)?.label || fieldId) : null;
   const read = { ...result, read: roll.read ?? 'sum' };
-  const described = describe(read, symbols);
+  const described = describe(read, symbols, aimed ? { target: true, verdict: true } : {});
   const { working, tags, board } = described;
   // A change that cost something says what it cost.
   const changes = changesSaid(result, spends);
   const tray = trayOf(result, symbols, diceOf(definition));
-  const named = String(what || label).toUpperCase();
-  const line = (said) => `${who} ${verb} ${label}${what ? ` (${what})` : ''}${forName ? ` for ${forName}` : ''}${changes} [${working}]${said}`;
+  const named = String(hit ? `${hit.line} ${hit.word}` : what || label).toUpperCase();
+  const line = (said) => `${who} ${verb} ${hit ? `${hit.line} ${hit.label}` : `${label}${what ? ` (${what})` : ''}`}${forName ? ` for ${forName}` : ''}${changes} [${working}]${said}`;
   // Players' own version where the target is kept from them (6c4h); with no target, nothing to keep.
-  const hide = result.target === null ? null : hiddenAt(seenOf(definition, roll), roll);
+  const hide = aimed || result.target === null ? null : hiddenAt(seenOf(definition, roll), roll);
   const theirs = hide ? describe(read, symbols, hide) : null;
   return {
     ok: true,
@@ -407,4 +417,4 @@ const rollField = ({ definition, data, fieldId, rollId, chosen = [], rng, who, f
   };
 };
 
-module.exports = { saysAnything, rollChanged, addsOf, rollsFor, fieldsRolledBy, modifierOf, fieldsFor, termsOf, rollField, describe, menuDiceOf, rollMenuDice, seenOf, HIDDEN };
+module.exports = { valueFor, saysAnything, rollChanged, addsOf, rollsFor, fieldsRolledBy, modifierOf, fieldsFor, termsOf, rollField, describe, menuDiceOf, rollMenuDice, seenOf, HIDDEN };

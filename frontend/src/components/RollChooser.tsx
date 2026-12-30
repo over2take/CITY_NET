@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import type { SheetField, RollPick } from '../sheets/types';
 import { costOf, pickedWords, sentOf, startsWith, type Picked, type Reason } from '../sheets/rollChanges';
+import type { LuckNow, LuckShown } from '../sheets/luckPoints';
+import { LuckPoints } from './LuckPoints';
 import { ToggleSwitch } from './ToggleSwitch';
 
 // The chooser by a custom system's sheet (6b2b; approved mockup docs/mockups/builder-rolls.html,
@@ -24,12 +26,14 @@ interface Props {
   of?: { id: string; label: string }[];
   /** What the conditions on them pick for a roll, by its id. */
   reasonsFor?: (rollId: string) => Reason[];
+  /** A weapon's HIT (2026-12-29): the points it may spend, here with it, the same ones set aside on the sheet. */
+  luck?: { rule: LuckShown; now: LuckNow; armed: number; onArm: (n: number) => void };
   /** The roll picked, and what it is for where that was asked. */
   onRoll: (pick: RollPick, of?: string) => void;
   onCancel: () => void;
 }
 
-export function RollChooser({ field, data, of = [], reasonsFor, onRoll, onCancel }: Props) {
+export function RollChooser({ field, data, of = [], reasonsFor, luck, onRoll, onCancel }: Props) {
   const rolls = field.customRolls ?? [];
   const [rollId, setRollId] = useState(rolls[0]?.id ?? '');
   const [forId, setForId] = useState(of[0]?.id);
@@ -105,6 +109,7 @@ export function RollChooser({ field, data, of = [], reasonsFor, onRoll, onCancel
         </div>
       )}
       {words && <span role="note" aria-label="Why" style={{ textAlign: 'center', fontSize: '0.62rem', color: 'var(--warning)' }}>{words}</span>}
+      {luck && <div style={{ display: 'flex', justifyContent: 'center' }}><LuckPoints {...luck} /></div>}
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
         <button type="button" autoFocus onClick={() => onRoll({ rollId: roll.id, changes: sentOf(picked) }, forId)}
           style={{ background: 'var(--warning)', color: 'var(--black)', border: 0, fontFamily: 'inherit', fontWeight: 'bold', fontSize: '0.65rem', letterSpacing: 1, padding: '3px 12px', cursor: 'pointer' }}>

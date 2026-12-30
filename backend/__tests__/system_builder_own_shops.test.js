@@ -149,6 +149,33 @@ describe('at the table', () => {
     await run(db, 'INSERT INTO character_sheets (username, system, data, is_npc) VALUES (?, ?, ?, 0)', ['kes', ID, JSON.stringify({ inventory: '[]' })]);
   });
 
+  it('an app\'s shop whose own shelves are off is still one where a type of the game\'s is SOLD AT it, and sells it (2026-12-29)', async () => {
+    const CHROME = (soldAtList, buildings = {}) => ({
+      ...HERBAL([], soldAtList), parts: { cyberware: { on: false } }, buildings,
+    });
+    const on = (def, id = 'ripperdoc') => buildingOn(def, 'types', id);
+    expect(on(CHROME(['ripperdoc']))).toBe(true);
+    expect(ownBuildings(CHROME(['ripperdoc'])).types.ripperdoc).toBeUndefined();
+    // Sold elsewhere, or nowhere, there is nothing to sell; turned off by the GM, it stays off.
+    expect(on(CHROME(['armorer']))).toBe(false);
+    expect(on(CHROME([]))).toBe(false);
+    expect(on({ ...CHROME([]), items: { types: ['junk', null], list: [] } })).toBe(false);
+    expect(on({ ...CHROME([]), items: { types: 'junk' } })).toBe(false);
+    expect(on(CHROME(['ripperdoc'], { types: { ripperdoc: { on: false } } }))).toBe(false);
+    // SOLD AT unsaid is the General Store, its own GEAR shelf off or not.
+    const unsaid = { ...CHROME(['armorer'], { catalogues: { gear: { on: false } } }) };
+    expect(on(unsaid, 'general_store')).toBe(false);
+    expect(on({ ...unsaid, items: { ...unsaid.items, types: [POTIONS] } }, 'general_store')).toBe(true);
+    expect(on({ ...unsaid, items: { ...unsaid.items, types: [POTIONS] } })).toBe(false);
+
+    // At the table: a building can be one, and sells it.
+    await install(CHROME(['ripperdoc']));
+    const id = await stall();
+    expect((await give(id, 'ripperdoc')).status).toBe(200);
+    const kes = await boot('kes');
+    expect(await checkout(kes, id, { buys: [{ catalogue: 'type:potions', itemId: 'item:draught', qty: 1 }] })).toMatchObject({ ok: true });
+  });
+
   it('listed for buildings after the app\'s, marked its own, an off one left out', async () => {
     const listed = (await request(app()).get('/api/locations/building-types')).body;
     expect(listed.slice(-1)).toEqual([{ id: 'apothecary', label: 'Apothecary', shop: true, sells: [], own: true }]);

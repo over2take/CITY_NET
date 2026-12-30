@@ -38,7 +38,8 @@ const { boxProblem } = require('./tierRolls');
 const { damageProblem } = require('./damageText');
 const { damageTypesOf } = require('./damageTypes');
 const { takesProblem, takesShown } = require('./actionKinds');
-const { attacksProblem, animationProblem, canAttack, typeAttacks } = require('./attackWays');
+const { attacksProblem, animationProblem, canAttack, isHit, typeAttacks } = require('./attackWays');
+const { isSkillHit, withHitBy } = require('./skillHit');
 
 /** A DAMAGE column's MOST LINES ARE (8b2b) as a hit says it, or null: its type's name in capitals, where that type is on. */
 const usualOf = (definition, column) => {
@@ -188,8 +189,10 @@ const valueProblem = (column, value, names) => {
     case 'damage': case 'heal': case 'dice': case 'per_level': {
       if (typeof value !== 'string' || !value.trim()) return column.kind === 'per_level' ? 'Dice added for each level above, like 1d6' : 'Dice, like 1d8 + @might_mod';
       if (value.length > LIMITS.dice) return `At most ${LIMITS.dice} characters`;
+      // A HIT may be a skill's own roll (skillHit.js), "roll handgun": told no game, only its shape is read.
+      if (column.kind === 'dice' && isSkillHit(value)) return !isHit(column) ? 'Only a HIT is a skill\'s roll' : names.rolled ? names.rolled(value) : null;
       // DAMAGE names its type after its dice (8b2a, damageText.js): "2d6 FIRE DMG", "1d8 SLASHING + 2d6 FIRE".
-      return column.kind === 'damage' ? damageProblem(value, names) : boxProblem(value, names);
+      return column.kind === 'damage' ? damageProblem(value, withHitBy(names)) : boxProblem(value, names);
     }
     // A MARK (9d6a): on, or not there at all.
     case 'mark': return value === true ? null : 'On, or nothing';

@@ -88,7 +88,8 @@ export interface TriedTurn {
 /** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
 export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'heal' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[];
   /** How a target's armor counts against it, where not in full (2026-12-29). */ armor?: string;
-  /** A to-hit made against a defense, as the game's criticals judge it (backend systemBuilder/criticals.js). */ verdict?: { hit: boolean; critical: boolean; because: string | null; /** The target's condition that made it critical. */ by?: string };
+  /** A to-hit made against a defense, as the game's criticals judge it (backend systemBuilder/criticals.js). */ verdict?: { hit: boolean; critical: boolean; because: string | null; /** One to stay under its own number (2026-12-29): no DEFENSE it was against. */ own?: boolean; /** The target's condition that made it critical. */ by?: string };
+  /** What a HIT beat its target by, and why, for the DAMAGE after it to read (2026-12-29, sheets/skillHit.ts). */ won?: { by: number; why: string | null };
   /** A spell's DAMAGE with no HIT before it (2026-12-16): ATTACK IT, waiting, takes it as it is. */ aimed?: boolean;
   /** One rolled again or added to (2026-12-29): the to-hit it made is judged anew. */ again?: boolean }
 /** APPLY DAMAGE (8t5b): AUTO taken off, CONFIRM kept waiting for APPLY or DISMISS, OFF only said. */
@@ -212,7 +213,7 @@ export const systemsApi = (token: string, fetcher: typeof fetch = fetch) => {
     previewValues: (definition: Definition) =>
       call<{ values: Record<string, number>; problems: Problem[]; /** Stress, sanity and the like, where each starts for the sample. */ gauges?: Record<string, { current: number; most: number }> }>(fetcher, token, '/api/systems/preview-values', 'POST', { definition }),
     /** The formula box (formula box 1): each formula read as the game reads it, for the sample character. */
-    previewFormulas: (definition: Definition, formulas: { text: string; kind: FormulaKind; roll?: string; number?: boolean; slot?: number; cast?: boolean; spent?: number }[]) =>
+    previewFormulas: (definition: Definition, formulas: { text: string; kind: FormulaKind; roll?: string; number?: boolean; slot?: number; cast?: boolean; spent?: number; won?: boolean }[]) =>
       call<{ results: FormulaRead[]; sampleLevel: number }>(fetcher, token, '/api/systems/preview-formulas', 'POST', { definition, formulas }),
     /**
      * TEST ROLL (6b1a): one of a draft's rolls made for its sample character by the table's own
