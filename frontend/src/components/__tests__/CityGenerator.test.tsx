@@ -11,7 +11,7 @@ afterEach(cleanup);
 const props = (over: Partial<CityGeneratorProps> = {}): CityGeneratorProps => ({
   layout: 'METROPOLIS', onLayout: vi.fn(), zoning: 'MIXED', onZoning: vi.fn(), mode: 'rect', onMode: vi.fn(),
   bounds: { min: { x: -100, z: -50 }, max: { x: 100, z: 50 } }, onBounds: vi.fn(), trail: [], onClearTrail: vi.fn(),
-  seed: '', onSeed: vi.fn(), roads: true, onRoads: vi.fn(), bridges: 'normal', onBridges: vi.fn(), overpasses: true, onOverpasses: vi.fn(),
+  seed: '', onSeed: vi.fn(), roads: true, onRoads: vi.fn(), neighborhoods: 'off', onNeighborhoods: vi.fn(), bridges: 'normal', onBridges: vi.fn(), overpasses: true, onOverpasses: vi.fn(),
   roundabouts: 'off', onRoundabouts: vi.fn(), water: 'NONE', onWater: vi.fn(), ponds: false, onPonds: vi.fn(),
   details: {}, active: resolveDetails({ layout: 'METROPOLIS', sectionType: 'MIXED', excludeRoads: false }), updateDetails: vi.fn(),
   onLocate: vi.fn(), steps: [], busy: false, changed: false, lookingAround: false, onLookAround: vi.fn(), onUndo: vi.fn(), undoing: false,
@@ -30,9 +30,34 @@ describe('the pages', () => {
     press('AREA', 'DRAW_AREA');
     fireEvent.click(tab('STREETS'));
     expect(screen.queryByRole('group', { name: 'ZONING' })).toBeNull();
-    press('ROADS', 'OFF'); press('BRIDGES', 'HEAVY'); press('OVERPASSES', 'OFF'); press('ROUNDABOUTS', 'SPARSE'); press('WATER', 'LAKE'); press('PARK_PONDS', 'ON');
-    expect([p.onMode, p.onRoads, p.onBridges, p.onOverpasses, p.onRoundabouts, p.onWater, p.onPonds].map(f => vi.mocked(f as (v: unknown) => void).mock.calls))
-      .toEqual([['draw'], [false], ['heavy'], [false], ['sparse'], ['LAKE'], [true]].map(call => [call]));
+    press('ROADS', 'OFF'); press('NEIGHBORHOODS', 'MANY'); press('BRIDGES', 'HEAVY'); press('OVERPASSES', 'OFF'); press('ROUNDABOUTS', 'SPARSE'); press('WATER', 'LAKE'); press('PARK_PONDS', 'ON');
+    expect([p.onMode, p.onRoads, p.onNeighborhoods, p.onBridges, p.onOverpasses, p.onRoundabouts, p.onWater, p.onPonds].map(f => vi.mocked(f as (v: unknown) => void).mock.calls))
+      .toEqual([['draw'], [false], ['many'], ['heavy'], [false], ['sparse'], ['LAKE'], [true]].map(call => [call]));
+  });
+
+  it('offers neighborhoods for the 2.0 layouts, says when an area has no room for them, and has no overpass with them', () => {
+    const big = { min: { x: -150, z: -150 }, max: { x: 150, z: 150 } }, row = (name: string) => within(screen.getByRole('group', { name }));
+    const { rerender } = render(<CityGenerator {...props({ neighborhoods: 'normal', bounds: big })} />);
+    fireEvent.click(tab('STREETS'));
+    expect(row('NEIGHBORHOODS').getAllByRole('button', { name: /^(OFF|FEW|NORMAL|MANY)$/ }).map(b => [b.textContent, b.getAttribute('aria-pressed')]))
+      .toEqual([['OFF', 'false'], ['FEW', 'false'], ['NORMAL', 'true'], ['MANY', 'false']]);
+    expect(screen.queryByText(/TOO SMALL/)).toBeNull();
+    // OVERPASSES waits: off, and says why.
+    expect(row('OVERPASSES').getByText('NOT WITH NEIGHBORHOODS YET')).toBeInTheDocument();
+    expect(row('OVERPASSES').getByRole('button', { name: 'OFF' })).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['OFF', 'ON']) expect(row('OVERPASSES').getByRole('button', { name })).toBeDisabled();
+    // In a small area it is an ordinary city, overpass and all.
+    rerender(<CityGenerator {...props({ neighborhoods: 'normal' })} />);
+    expect(row('NEIGHBORHOODS').getByText(/^THIS AREA IS TOO SMALL.* 280 × 280$/)).toBeInTheDocument();
+    expect(screen.queryByText('NOT WITH NEIGHBORHOODS YET')).toBeNull();
+    expect(row('OVERPASSES').getByRole('button', { name: 'ON' })).toHaveAttribute('aria-pressed', 'true');
+    expect(row('OVERPASSES').getByRole('button', { name: 'ON' })).toBeEnabled();
+    // By the area drawn by hand too.
+    const trail = [[-150, -150], [150, -150], [150, 150], [-150, 150]].map(([x, z]) => ({ x, z }));
+    rerender(<CityGenerator {...props({ neighborhoods: 'normal', mode: 'draw', trail })} />);
+    expect(screen.queryByText(/TOO SMALL/)).toBeNull();
+    rerender(<CityGenerator {...props({ neighborhoods: 'normal', layout: 'RING', bounds: big })} />);
+    expect(screen.queryByRole('group', { name: 'NEIGHBORHOODS' })).toBeNull();
   });
 
   it('goes to PLAN when the page it was on is gone with the layout', () => {

@@ -2,7 +2,9 @@ import type { LayoutType, WaterType } from '../cityGen';
 import { alleyDefaults, alleyLabels, type AlleyKind } from '../cityGen/v2/blocks/alleyDetails';
 import type { resolveDetails } from '../cityGen/v2/details/detailSettings';
 import { campusLabels } from '../cityGen/v2/sites/campusLayouts';
+import { roomFor, roomNeeded, type NeighborhoodAmount } from '../cityGen/v2/neighborhoods/plan';
 import type { Bounds, CityDetails } from '../cityGen/types';
+import type { Spot } from './cityArea';
 
 // CITY_GENERATOR's menu (docs/mockups/city-menu.html, all A, 2026-12-25): its pages, its lists, what the ? beside each setting says, and the short
 // line under a setting that says what its cog holds. The components only draw it.
@@ -34,6 +36,15 @@ export const LAYOUT_GROUPS: { label: string; options: { value: LayoutType; label
 /** NONE is the default and the off switch, rather than a check box that could disagree with it. */
 export const WATERS: WaterType[] = ['NONE', 'RIVER', 'COAST', 'LAKE'];
 
+export type Neighborhoods = 'off' | NeighborhoodAmount;
+/** NORMAL to start with, as the mockup was approved. */
+export const NEIGHBORHOODS: Neighborhoods[] = ['off', 'few', 'normal', 'many'], DEFAULT_NEIGHBORHOODS: Neighborhoods = 'normal';
+/** Whether the next city gets any. An area that isn't picked yet counts as large enough. */
+export const makesNeighborhoods = (amount: Neighborhoods, area: Spot[] | null) => amount !== 'off' && (!area || roomFor(amount, area));
+/** What stands under NEIGHBORHOODS when the area picked is too small for them. */
+export const neighborhoodsNote = (amount: Neighborhoods, area: Spot[] | null) => amount === 'off' || makesNeighborhoods(amount, area) ? undefined
+  : `THIS AREA IS TOO SMALL, SO IT IS MADE AS WITH OFF. NEEDS ABOUT ${roomNeeded(amount)} × ${roomNeeded(amount)}`;
+
 const ROLES = ' Your own models can stand here too: give them a role in + COMBINE_STRUCTURES.';
 /** What the ? beside each setting says. */
 export const CITY_SETTING_HELP = {
@@ -42,8 +53,9 @@ export const CITY_SETTING_HELP = {
   AREA: 'Drag a rectangle on the map, or draw any shape. A size typed here, 1 to 1,000, keeps the middle where it is. Once a city is made, NEW_AREA picks another place.',
   SEED: 'Same seed, same area and same settings make the same city. Leave it empty for a new one each time.',
   ROADS: 'OFF places buildings only.',
+  NEIGHBORHOODS: 'Each part of the city gets streets and buildings that run their own way, with a wide street between two of them. FEW makes large ones, MANY small ones. OFF runs every street one of two ways, as before 2.1, and there the same seed still makes the same city.',
   BRIDGES: 'How often a road that reaches water is carried over it. Very wide water never is.',
-  OVERPASSES: 'A highway from edge to edge above the widest street where there is room, else one wide street over the other. Needs dry land for its ramps, so not every city gets one.',
+  OVERPASSES: 'A highway from edge to edge above the widest street where there is room, else one wide street over the other. Needs dry land for its ramps, so not every city gets one. Not in a city with NEIGHBORHOODS yet.',
   ROUNDABOUTS: 'Where wide streets meet, with a monument or trees in the middle.',
   WATER: 'Goes in before the streets, which go around it: a river through the city, a coast on one edge, or a lake inside it. NONE keeps what you drew yourself.',
   PARK_PONDS: 'Some parks get a pond. It changes no streets.',

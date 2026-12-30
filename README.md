@@ -1011,7 +1011,7 @@ CITY_NET/
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
 │   │   │   │   ├── neighborhoods/
 │   │   │   │   │   ├── lots.ts        # Building lots there: whole blocks, a row along each wide street, what fits of the blocks it cuts and small ones in the corners, none touching another, a sidewalk, water or what is on the map
-│   │   │   │   │   ├── plan.ts        # The city cut into neighborhoods along wide streets, a river always between two of them, and the way the streets of each run: along its water or one of its own wide streets, and another way than next door's, with the main street where it gets its bridge and the land each has on its own side of the river
+│   │   │   │   │   ├── plan.ts        # The city cut into neighborhoods along wide streets, a river always between two of them, and the way the streets of each run: along its water or one of its own wide streets, and another way than next door's, with the main street where it gets its bridge and the land each has on its own side of the river, and how large an area has room for two
 │   │   │   │   │   ├── shapes.ts      # Rings of sides cut by a line, their middle and size, and angles where a quarter turn is the same grid
 │   │   │   │   │   ├── streets.ts     # The streets inside each neighborhood: on a grid that runs its own way, larger blocks in the middle of the city, meeting the ones across a wide street where they nearly do already, and ending at their own bank of the river, and the blocks between them
 │   │   │   │   │   └── turned.ts      # A piece of the city turned until its streets are straight for the usual building steps, and what they made turned back and put together
@@ -1612,7 +1612,7 @@ CITY_NET/
 │   │   │       ├── CropWindow.test.tsx     # CROP.EXE's controls and what each save sends; where the crop shows, and who has the button
 │   │   │       ├── NpcToken.test.tsx # TOKEN on an NPC's sheet, picked, put back and refused; its face on the map, marked or hidden with SHADOW on
 │   │   │       ├── TokenRing.test.tsx # TOKEN_RING's pick, sent and put back when refused; who is drawn on a photo token; TOKEN ANIMATION in SYSTEM_INFO
-│   │   │       ├── CityGenerator.test.tsx  # Each setting on its page, RESULT by itself once a city is made, LOCATE, a size that doesn't fit, the line and buttons under every page
+│   │   │       ├── CityGenerator.test.tsx  # Each setting on its page, RESULT by itself once a city is made, LOCATE, a size that doesn't fit, the line and buttons under every page, NEIGHBORHOODS with an area too small for them and OVERPASSES waiting
 │   │   │       ├── TrafficSwitch.test.tsx  # NORMAL until the server says, and what the GM picks
 │   │   │       ├── GhostTraffic.test.tsx   # The cars as drawn: on their street and in the lanes of a highway, as many as the GM wants, and still where they were when a token moves or a street is added
 │   │   │       ├── MyCharactersWindow.test.tsx # MY_CHARACTERS.EXE: what each card says and does, held or refused in words, read again after a change, backdrops; VIEW of one's own; and the GAME tab's setting for when players may switch
@@ -2277,7 +2277,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── trayBeside.ts      # Where the tray opens when a roll opens it over NEW_CHARACTER.EXE (7c3c): beside it, as far as the screen allows
 │   │       ├── keyboardPan.ts     # Who moves the city's camera with WASD and the arrows (everyone at the map, never the streamer's view), and when a key is someone typing
 │   │       ├── cityArea.ts        # The area picked for CITY_GENERATOR, dragged or drawn, as the points around it; what is too small a drag to be one
-│   │       ├── cityMenu.ts        # CITY_GENERATOR's pages, layouts (2.0 first, METROPOLIS the default), the words behind each ?, and the short line under a setting that is on
+│   │       ├── cityMenu.ts        # CITY_GENERATOR's pages, layouts (2.0 first, METROPOLIS the default), the words behind each ?, and the short line under a setting that is on, and whether an area has room for NEIGHBORHOODS
 │   │       ├── cameraMoves.ts     # How the cameras move, math only: the point looked at, an area seen whole from above, the ground under the mouse, the keys and their speed, a whole battle map, and what the stream needs to show all the GM sees; what the controls are set to
 │   │       ├── structureColor.ts  # What a part of a structure is drawn in: its own color, its district's or the theme's; the details' colors of the first building styles and the trees' green are left out
 │   │       ├── renderDistance.ts  # RENDER DISTANCE: how far NEAR, FAR and NO LIMIT see, fade and zoom out on the city map
@@ -2388,7 +2388,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── tokenControl.test.ts     # The browser's copy of the movement rule walked through the same rows as the server's, so the two can't disagree
 │   │           ├── standsLow.test.ts # Which parts count as low and in the water; never a token
 │   │           ├── cityTools.test.ts        # What MAP_SETTINGS says beside its name
-│   │           ├── cityMenu.test.ts         # Which layout has BLOCKS, every layout listed once, what the line under each setting says
+│   │           ├── cityMenu.test.ts         # Which layout has BLOCKS, every layout listed once, what the line under each setting says, how large an area NEIGHBORHOODS need
 │   │           ├── clearMap.test.ts         # What is asked before the map is emptied, and what is said when the server doesn't do it
 │   │           ├── waterShapes.test.ts      # A plain line as it is, both halves of a figure eight, the land inside a ring drawn in one go; SMOOTH on ponds, large lakes and narrow creeks
 │   │           ├── decks.test.ts            # The road above a spot: ramps, any width, bends, crossings, joined roads, a 2.0 bridge's sidewalks; the spot pointed at; a token's height on its way
@@ -2452,6 +2452,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │       ├── condition-number-changed.spec.ts # A condition's number changed at the table (8d3b): + on the chip, HOW MANY when put on, − to 0 taking it off, each in the dice tray's history
 │       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES; water drawn AS_DRAWN and SMOOTH; CLEAR_MAP, with what it asks
 │       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, looked around with its area kept, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
+│       ├── city-neighborhoods.spec.ts  # NEIGHBORHOODS in CITY_GENERATOR: an area too small for them, OVERPASSES waiting, a city whose streets and buildings lean, and a straight one with OFF
 │       ├── bridge-window.spec.ts   # A bridge clicked, named, on the stream and in a player's QUICK_ACCESS, then taken down; an overpass that isn't one, and a token put on a bridge; a hand-drawn bridge given arches and set back
 │       ├── bridge-battle-maps.spec.ts # Two battle maps put on a bridge, used by the GM, a player and the stream: floors, a token, the scale, a fight and the way back to it; the building beside it has none
 │       ├── token-on-bridge.spec.ts # A token dragged onto an overpass, up its ramp and off it again: its height on the GM's map and a player's

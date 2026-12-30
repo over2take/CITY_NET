@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaNote, CITY_SETTING_HELP, cityPages, DEFAULT_LAYOUT, LAYOUT_GROUPS, settingNotes } from '../cityMenu';
+import { areaNote, CITY_SETTING_HELP, cityPages, DEFAULT_LAYOUT, DEFAULT_NEIGHBORHOODS, LAYOUT_GROUPS, makesNeighborhoods, NEIGHBORHOODS, neighborhoodsNote, settingNotes } from '../cityMenu';
 import { resolveDetails } from '../../cityGen/v2/details/detailSettings';
 import { LAYOUTS } from '../../cityGen/layouts';
 import { alleyDefaults } from '../../cityGen/v2/blocks/alleyDetails';
@@ -48,6 +48,28 @@ describe('the line under a setting', () => {
     expect(settingNotes.CAMPUSES(active({ campusLayouts: true, campusKinds: { union: false } }))).toBe('TWIN RIVERS · CASCADE WORKS');
     expect(settingNotes.CAMPUSES(active({ campusLayouts: true, campusKinds: { twin: false, union: false, cascade: false } }))).toBe('NOTHING PICKED: NONE ARE MADE');
   });
+});
+
+it('makes neighborhoods where there is room for two, and says how much that takes where there is not', () => {
+  const area = (w: number, d: number) => [{ x: 0, z: 0 }, { x: w, z: 0 }, { x: w, z: d }, { x: 0, z: d }];
+  expect(NEIGHBORHOODS).toContain(DEFAULT_NEIGHBORHOODS);
+  expect(DEFAULT_NEIGHBORHOODS).toBe('normal');
+  for (const [amount, side] of [['few', 430], ['normal', 280], ['many', 230]] as const) {
+    expect(makesNeighborhoods(amount, area(side, side))).toBe(true);
+    expect(neighborhoodsNote(amount, area(side, side))).toBeUndefined();
+    expect(makesNeighborhoods(amount, area(side - 10, side - 10))).toBe(false);
+    expect(neighborhoodsNote(amount, area(side - 10, side - 10))).toBe(`THIS AREA IS TOO SMALL, SO IT IS MADE AS WITH OFF. NEEDS ABOUT ${side} × ${side}`);
+    // Long and narrow is no room either.
+    expect(makesNeighborhoods(amount, area(139, 2000))).toBe(false);
+    expect(makesNeighborhoods(amount, area(2000, 139))).toBe(false);
+    expect(makesNeighborhoods(amount, area(2000, 141))).toBe(true);
+    // None picked yet.
+    expect(makesNeighborhoods(amount, null)).toBe(true);
+    expect(neighborhoodsNote(amount, null)).toBeUndefined();
+  }
+  expect(makesNeighborhoods('off', area(900, 900))).toBe(false);
+  expect(makesNeighborhoods('off', null)).toBe(false);
+  expect(neighborhoodsNote('off', area(10, 10))).toBeUndefined();
 });
 
 it('says how big the area is, whichever way it was dragged, or that there is none', () => {

@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [2.1.0] - In progress
 
+### Added
+
+- **NEIGHBORHOODS in CITY_GENERATOR.** On the STREETS page, for METROPOLIS: each part of the city gets streets and buildings that run their own way,
+  with a wide street between two of them. FEW makes large ones, MANY small ones, and it starts on NORMAL. OFF makes the city a seed made before, to
+  the last building. An area without room for two neighborhoods is made as with OFF, and the page says so and how large it needs to be. OVERPASSES
+  waits while neighborhoods are made: nothing is raised over a street that leans yet. Cities already on a map or saved don't change.
+
 ### Under the hood
 
 - **Neighborhoods, the plan.** The first part of streets that lean in METROPOLIS: where a city is cut into neighborhoods, each with a wide street

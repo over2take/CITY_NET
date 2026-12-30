@@ -5,7 +5,7 @@ import { Choice, OnOffChoice, SettingRow } from './CityMenuRow';
 import { CityResults } from './CityResults';
 import { HelpHint } from './HelpHint';
 import { areaPoints } from '../utils/cityArea';
-import { areaNote, CITY_SETTING_HELP, cityPages, hasBlocks, LAYOUT_GROUPS, WATERS, type CityPage } from '../utils/cityMenu';
+import { areaNote, CITY_SETTING_HELP, cityPages, hasBlocks, LAYOUT_GROUPS, makesNeighborhoods, NEIGHBORHOODS, neighborhoodsNote, WATERS, type CityPage, type Neighborhoods } from '../utils/cityMenu';
 import type { LayoutType, OverpassDensity, RoundaboutDensity, SectionType, WaterType } from '../cityGen';
 import type { resolveDetails } from '../cityGen/v2/details/detailSettings';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
@@ -57,6 +57,7 @@ export interface CityGeneratorProps {
   trail: readonly { x: number; z: number }[]; onClearTrail: () => void;
   seed: string; onSeed: (seed: string) => void; lastSeed?: string;
   roads: boolean; onRoads: (on: boolean) => void;
+  neighborhoods: Neighborhoods; onNeighborhoods: (amount: Neighborhoods) => void;
   bridges: OverpassDensity; onBridges: (density: OverpassDensity) => void;
   overpasses: boolean; onOverpasses: (on: boolean) => void;
   roundabouts: RoundaboutDensity; onRoundabouts: (density: RoundaboutDensity) => void;
@@ -102,10 +103,16 @@ function PlanPage(p: CityGeneratorProps) {
 }
 
 function StreetsPage(p: CityGeneratorProps) {
+  const area = areaPoints(p.mode, p.bounds, p.trail), leaning = makesNeighborhoods(p.neighborhoods, area);
   return <>
     <SettingRow name="ROADS"><OnOffChoice on={p.roads} onChange={p.onRoads} /></SettingRow>
+    {hasBlocks(p.layout) && <SettingRow name="NEIGHBORHOODS" note={neighborhoodsNote(p.neighborhoods, area)}>
+      <Choice of={NEIGHBORHOODS} value={p.neighborhoods} says={upper} onChange={p.onNeighborhoods} />
+    </SettingRow>}
     <SettingRow name="BRIDGES"><Choice of={DENSITIES} value={p.bridges} says={upper} disabled={!p.roads} onChange={p.onBridges} /></SettingRow>
-    {hasBlocks(p.layout) && <SettingRow name="OVERPASSES"><OnOffChoice on={p.overpasses} disabled={!p.roads} onChange={p.onOverpasses} /></SettingRow>}
+    {hasBlocks(p.layout) && <SettingRow name="OVERPASSES" note={leaning ? 'NOT WITH NEIGHBORHOODS YET' : undefined}>
+      <OnOffChoice on={p.overpasses && !leaning} disabled={!p.roads || leaning} onChange={p.onOverpasses} />
+    </SettingRow>}
     <SettingRow name="ROUNDABOUTS"><Choice of={ROUNDS} value={p.roundabouts} says={upper} disabled={!p.roads} onChange={p.onRoundabouts} /></SettingRow>
     <SettingRow name="WATER"><Choice of={WATERS} value={p.water} onChange={p.onWater} /></SettingRow>
     <SettingRow name="PARK_PONDS"><OnOffChoice on={p.ponds} onChange={p.onPonds} /></SettingRow>

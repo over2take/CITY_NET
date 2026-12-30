@@ -505,6 +505,7 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
 
 export const metropolisLayout = metropolisWithSites();
 
+export { roomFor as metropolisRoom } from '../neighborhoods/plan';
 /** What its lots are cut from, once the streets are final. */
 export type HoodPlan = Pick<Parameters<typeof neighborhoodLots>[0], 'neighborhoods' | 'cells' | 'seed'> & { roads: RoadSegment[] };
 

@@ -8,6 +8,10 @@ CHANGELOG.md has the full list.
 - Then up to 12 lines, each `- **What it is.** What you can do with it.`, 250 characters at most.
 - Only what a GM or player would notice.
 
+## 2.1.0
+
+- **Neighborhoods.** New METROPOLIS cities have neighborhoods, each with streets and buildings that run their own way. On CITY_GENERATOR's STREETS page pick FEW, NORMAL or MANY, or OFF for straight streets.
+
 ## 2.0.0
 
 - **Make any game.** The System Builder lets a GM build their own rules: stats, formulas, rolls, classes, magic, conditions, rests and up to 1,000 items. Try a character in it before your table sees it.

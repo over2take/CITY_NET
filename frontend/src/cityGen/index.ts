@@ -26,7 +26,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisLots, metropolisMarkets, metropolisNeighborhoods, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, raisedGround, type HoodPlan, type Raised } from './metropolis';
+import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisLots, metropolisMarkets, metropolisNeighborhoods, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoom, metropolisRoundabouts, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, raisedGround, type HoodPlan, type Raised } from './metropolis';
 import { bestCampuses, planCampuses, type Campus, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps } from './v2/crossings/flyover';
@@ -639,7 +639,8 @@ function* citySteps(
   const groups: SiteGroup[] = [];
   // An area too small for a street along its edge only has the others cut off there.
   const joined = layout === 'METROPOLIS' && (!drawn || !!cityWater?.area);
-  const leaning = joined && !!options.neighborhoods && !!cityWater;
+  const leaning = joined && !!options.neighborhoods && !!cityWater && metropolisRoom(options.neighborhoods, boundary?.points
+    ?? [bounds.min, { x: bounds.max.x, z: bounds.min.z }, bounds.max, { x: bounds.min.x, z: bounds.max.z }]);
   const raises = joined && !leaning && !!options.overpasses;
   /** What the blocks stand back for. */
   let planned: Raised = {};

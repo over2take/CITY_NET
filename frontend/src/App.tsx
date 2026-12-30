@@ -89,7 +89,7 @@ import { useTokenDefense } from './hooks/useTokenDefense';
 import { hasVehicles } from './sheets/vehicleSystems';
 import { viewCenterOf } from './utils/viewCenter';
 import { areaPoints } from './utils/cityArea';
-import { DEFAULT_LAYOUT } from './utils/cityMenu';
+import { DEFAULT_LAYOUT, DEFAULT_NEIGHBORHOODS, type Neighborhoods } from './utils/cityMenu';
 import { CityAreaOutline } from './components/CityAreaOutline';
 import { useNpcMapDrop } from './hooks/useNpcMapDrop';
 import { MapDrawnRef, NpcDropWords } from './components/NpcMapDrop';
@@ -586,6 +586,7 @@ function App() {
   // a river through the city of everyone already using the button.
   const [cityWater, setCityWater] = useState<WaterType>('NONE');
   const [cityParkPonds, setCityParkPonds] = useState(false);
+  const [cityNeighborhoods, setCityNeighborhoods] = useState<Neighborhoods>(DEFAULT_NEIGHBORHOODS);
   const [cityRoundabouts, setCityRoundabouts] = useState<RoundaboutDensity>('off');
   const [mapExportApi, setMapExportApi] = useState<MapExportApi | null>(null);
   const {
@@ -2356,6 +2357,8 @@ function App() {
                 setCityWater={setCityWater}
                 cityParkPonds={cityParkPonds}
                 setCityParkPonds={setCityParkPonds}
+                cityNeighborhoods={cityNeighborhoods}
+                setCityNeighborhoods={setCityNeighborhoods}
                 cityRoundabouts={cityRoundabouts}
                 setCityRoundabouts={setCityRoundabouts}
                 lastCitySeed={lastCitySeed}
