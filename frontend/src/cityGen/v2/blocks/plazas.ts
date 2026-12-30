@@ -78,6 +78,11 @@ function frontage(site: Block, roads: RoadSegment[], obstructed: IsBlocked, isBl
   return result;
 }
 
+/** Those on the most valuable lots of all the ground a city is built on. */
+export const bestCampuses = (all: { campuses: Campus[]; districts?: DistrictSite[] }[], limit: number) => new Set(all
+  .flatMap(({ campuses, districts }) => campuses.map(campus => ({ campus, value: districts?.[campus.anchor].value ?? 0 })))
+  .sort((a, b) => b.value - a.value).slice(0, limit).map(({ campus }) => campus));
+
 /** Choose the most valuable corporate lot as the address of each campus.
  * Keep the original lots for fallback whenever the whole site isn't clear. */
 export function planCampuses({ groups, districts, roads, isBlocked, obstructed, limit }: CampusInput): Campus[] {

@@ -15,6 +15,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Neighborhoods, their streets.** Each neighborhood gets streets that run its own way. They meet the wide streets around it at crossings,
   stop at their own bank of a river, and leave no dead ends. The main street now goes where its bridge fits. Blocks are larger in the middle of
   the city. Nothing is raised over a street that leans yet, and nothing in the app turns neighborhoods on, so every city is made as before.
+- **Neighborhoods, their buildings.** Buildings, alleys, courts, garages and parking stand the way the streets around them run, with a row along
+  both sides of every wide street and smaller ones in the corners. The generator builds each neighborhood with the same steps as any other city:
+  turned until its streets are straight, built, and turned back. They also go around whatever is on the map already. Still nothing in the app turns
+  neighborhoods on, and every other city comes out exactly as before.
 
 ---
 

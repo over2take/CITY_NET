@@ -153,7 +153,7 @@ function plaza(ring: Point[], middle: ReturnType<typeof heart>, margin: number, 
  * it, which is a loop of the sidewalks: on a bent block a shape made from its corners would cut across the street. */
 export function plazas(walks: Pick<Loop, 'points'>[], { room, margin }: PlazaProfile, { buildings, decks, reserved, water, within, boundary }: PlazaSurroundings): RawBuilding[][] {
   const taken = new SpatialGrid(buildings.map(envelope));
-  for (const { x, z, w, d } of reserved) taken.add({ x, z, width: w, depth: d });
+  for (const { x, z, w, d, rotation } of reserved) taken.add(envelope({ x, z, width: w, depth: d, rotation }));
   const blocked = createIsBlocked(taken, [...decks, ...polygonEdges(water, boundary)], true, water, boundary);
   const free = (o: Obstacle) => {
     const box = envelope(o);

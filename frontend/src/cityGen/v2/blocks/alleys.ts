@@ -252,6 +252,6 @@ export function pavedPassage(lane: Block & { slope?: number }, index: number, sh
     temp_block_id: (shape.startsWith('alley') ? 'gen_alley_' : 'gen_walk_') + index,
     x: lane.x, z: lane.z, y: 0, height: .04,
     width: horizontal ? lane.w * Math.hypot(1, slope) : Math.min(ALLEY_PAVEMENT_WIDTH, lane.w),
-    depth: horizontal ? Math.min(ALLEY_PAVEMENT_WIDTH, lane.d) : lane.d, rotation: -Math.atan(slope),
+    depth: horizontal ? Math.min(ALLEY_PAVEMENT_WIDTH, lane.d) : lane.d, rotation: (lane.rotation ?? 0) - Math.atan(slope),
   };
 }

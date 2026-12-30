@@ -1010,9 +1010,11 @@ CITY_NET/
 │   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the highway's or else the longest, gates on short ones, cable towers on the rest, plain where they don't fit, lanes for an overpass; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
 │   │   │   │   ├── neighborhoods/
+│   │   │   │   │   ├── lots.ts        # Building lots there: whole blocks, a row along each wide street, what fits of the blocks it cuts and small ones in the corners, none touching another, a sidewalk, water or what is on the map
 │   │   │   │   │   ├── plan.ts        # The city cut into neighborhoods along wide streets, a river always between two of them, and the way the streets of each run: along its water or one of its own wide streets, and another way than next door's, with the main street where it gets its bridge and the land each has on its own side of the river
 │   │   │   │   │   ├── shapes.ts      # Rings of sides cut by a line, their middle and size, and angles where a quarter turn is the same grid
-│   │   │   │   │   └── streets.ts     # The streets inside each neighborhood: on a grid that runs its own way, larger blocks in the middle of the city, meeting the ones across a wide street where they nearly do already, and ending at their own bank of the river
+│   │   │   │   │   ├── streets.ts     # The streets inside each neighborhood: on a grid that runs its own way, larger blocks in the middle of the city, meeting the ones across a wide street where they nearly do already, and ending at their own bank of the river, and the blocks between them
+│   │   │   │   │   └── turned.ts      # A piece of the city turned until its streets are straight for the usual building steps, and what they made turned back and put together
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
 │   │   │   │   │   ├── clearSidewalks.ts # Pull back building walls that stand on a sidewalk, with everything on them
@@ -1047,7 +1049,7 @@ CITY_NET/
 │   │   │   │   │   ├── garageCatalog.ts # Shared West Deck and grouped curb placement for all 15 garage designs
 │   │   │   │   │   ├── garageModels.ts # Fourteen standalone garage models with decks, ramps, lifts and bridges
 │   │   │   │   │   ├── garageNeighbors.ts # Fit neighborhood buildings along remaining garage block frontage
-│   │   │   │   │   ├── garageReservations.ts # Early garage allocation by area, density, district demand and neighborhood spacing
+│   │   │   │   │   ├── garageReservations.ts # Early garage allocation by area, density, district demand and neighborhood spacing, over one piece of ground or several
 │   │   │   │   │   ├── garageSites.ts # Search curb spans for 15 approved garage envelopes against street access and protected space
 │   │   │   │   │   ├── parking.ts # Optional parallel and perpendicular parking beside service alleys
 │   │   │   │   │   ├── parkingPlanner.ts # Coordinates early garage reservations, alley bays and street lots
@@ -1110,6 +1112,7 @@ CITY_NET/
 │   │   │       ├── placementReport.test.ts # Seed stability, planner counts, disabled options and zero placements
 │   │   │       ├── garageNeighbors.test.ts # Shared garage blocks, driveway clearance and independent groups
 │   │   │       ├── garageReservations.test.ts # Density targets, neighborhood spread, district preference and water and path clearance
+│   │   │       ├── turnedBuildings.test.ts # Parts, lanes and lots turned and back, lots that never touch, and whole cities in neighborhoods: off the streets, dry, apart, named apart, the same with pauses
 │   │   │       ├── uploadCityLocations.test.ts # City batch header, upload sizes, root IDs, child ordering and errors
 │   │   │       ├── standaloneGarages.test.ts # Garage site replacement, model signatures, rotated volumes, grouping and reports
 │   │   │       ├── parkingReuse.test.ts # Second parking preset through generation, garage courts, reports and legacy layouts

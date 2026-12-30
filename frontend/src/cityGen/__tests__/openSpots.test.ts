@@ -167,6 +167,8 @@ describe('where an open spot is', () => {
     expect(e.z1).toBeLessThan(32);
     const kept = ends(plan([loop], { buildings: [slum(5, 17, 6, 6)], reserved: [{ x: 50, z: 17, w: 10, d: 34 }] })[0].parts);
     expect(kept.x1).toBeLessThan(43);
+    // Turned, the same ground is kept as it lies.
+    expect(ends(plan([loop], { buildings: [slum(5, 17, 6, 6)], reserved: [{ x: 50, z: 17, w: 34, d: 10, rotation: Math.PI / 2 }] })[0].parts)).toEqual(kept);
     const under = ends(plan([loop], { buildings: [slum(5, 17, 6, 6)], decks: [{ x1: 50, z1: -50, x2: 50, z2: 90, width: 8 }] })[0].parts);
     expect(under.x1).toBeLessThan(42);
   });
@@ -195,6 +197,7 @@ describe('where an open spot is', () => {
     expect(ends(site.parts).x0).toBeGreaterThan(40);
     // A plaza has no lot, so a block that has one too stays open.
     expect(plan([loop], { buildings: [...buildings, house(60, 17, 1, 1, 3, 'PARK')], parks: [lot] })).toEqual([]);
+    expect(plan([loop], { buildings, parks: [{ ...lot, w: lot.d, d: lot.w, rotation: Math.PI / 2 }] }).map(s => s.kind)).toEqual([site, ...more].map(s => s.kind));
   });
 
   it('runs along the longest side of its block, turned as the block is', () => {

@@ -277,6 +277,9 @@ describe('a block by the water', () => {
     const [free] = plan([small]), [under] = plan([small], { decks: [{ x1: 0, z1: -60, x2: 0, z2: 60, width: 8 }] }), [kept] = plan([small], { reserved: [{ x: 0, z: -26, w: 10, d: 12 }] });
     expect(free.parts.some(p => Math.abs(p.x) < 4)).toBe(true);
     for (const p of [...under.parts, ...kept.parts]) expect(Math.abs(p.x)).toBeGreaterThan(5);
+    // Turned, the same ground is kept as it lies.
+    const [turned] = plan([small], { reserved: [{ x: 0, z: -26, w: 12, d: 10, rotation: Math.PI / 2 }] });
+    expect(turned.parts).toEqual(kept.parts);
   });
 
   it('holds on blocks of any shape', () => {

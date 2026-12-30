@@ -54,6 +54,8 @@ interface OpenSpotSurroundings {
   within: (p: Point) => boolean;
 }
 
+const groundOf = ({ x, z, w, d, rotation }: Block): Obstacle => ({ x, z, width: w, depth: d, rotation });
+
 /** The largest rectangle of free cells, long ones counted as less. */
 function largest(free: boolean[][]) {
   const across = free[0]?.length ?? 0, high = new Array<number>(across).fill(0);
@@ -106,7 +108,7 @@ function shared(s: Spot, long: number): Spot[] {
 function pipeEnds(s: Spot, buildings: RawBuilding[], reserved: Block[]): [number, number] {
   const { at } = frame(s, s.way), reach = s.w / 2 + PIPE.far;
   const near = buildings.filter(b => Math.hypot(b.x - s.x, b.z - s.z) < reach + Math.hypot(b.width, b.depth) / 2).map(b => ({ b, far: toObstacle(b) }));
-  const kept = reserved.map(({ x, z, w, d }) => toObstacle({ x, z, width: w, depth: d }));
+  const kept = reserved.map(groundOf).map(toObstacle);
   // The pipes run along the middle, or along one side of a spot with a single row of tanks.
   const line = s.d > 20 ? 0 : -s.d / 2 + 2.4;
   const end = (k: number) => {
@@ -149,14 +151,15 @@ function swingFrom(hub: Point, top: number, turn: number, high: RawBuilding[], d
 export function openSpots(walks: Pick<Loop, 'points'>[], share: number, { buildings, decks, reserved, parks, water, within }: OpenSpotSurroundings) {
   if (share <= 0) return [];
   const roads = decks.map(({ x1, z1, x2, z2, width }): Obstacle => ({ x: (x1 + x2) / 2, z: (z1 + z2) / 2, width: Math.hypot(x2 - x1, z2 - z1) + 2 * UNDER, depth: (width ?? 4) + 2 * UNDER, rotation: Math.atan2(z1 - z2, x2 - x1) }));
-  const obstacles: Obstacle[] = [...buildings, ...roads, ...[...reserved, ...parks].map(({ x, z, w, d }) => ({ x, z, width: w, depth: d }))];
+  const obstacles: Obstacle[] = [...buildings, ...roads, ...[...reserved, ...parks].map(groundOf)];
+  const lots = parks.map(groundOf).map(toObstacle);
   const towers = buildings.filter(b => b.name === 'CORPO' && b.height > HIGH_END.tower), standing = [...buildings], used: Partial<Record<FillerKind, number>> = {};
   const all = walks.flatMap(({ points: ring }, block) => {
     if (-areaOf(ring) < BLOCK || water.some(w => ring.some(p => inside(w.points, p)) || w.points.some(p => inside(ring, p)))) return [];
     const xs = ring.map(p => p.x), zs = ring.map(p => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
     const own = buildings.filter(b => b.x > x0 && b.x < x1 && b.z > z0 && b.z < z1 && inside(ring, b));
     // A monument is meant to have room around it, and so is a plaza or an overlook, which is a park without a lot of its own.
-    if (own.some(b => b.name === 'LANDMARK' || b.name === 'PARK' && !parks.some(({ x, z, w, d }) => Math.abs(b.x - x) <= w / 2 && Math.abs(b.z - z) <= d / 2))) return [];
+    if (own.some(b => b.name === 'LANDMARK' || b.name === 'PARK' && !lots.some(from => from(b.x, b.z) === 0))) return [];
     const built: Partial<Record<Zone, number>> = {};
     for (const b of own) if (ZONES[b.name]) built[ZONES[b.name]] = (built[ZONES[b.name]] ?? 0) + b.width * b.depth * b.height;
     const zone = (Object.keys(built) as Zone[]).sort((a, b) => built[b]! - built[a]!)[0] ?? 'urban', tall = Math.max(0, ...own.map(b => b.y + b.height));
