@@ -15,6 +15,7 @@
 //     work_out: false,                                            // resistances said beside a hit, not worked out (8b5a)
 //     apply: 'auto',                                              // a hit taken off at once, waiting, or only logged (8b5a)
 //     critical: { is: 'face', at: '20', does: 'twice' },          // critical hits (criticals.js, which checks them)
+//     dice_critical: { on: true, many: 2, adds: '5' },             // and ones the damage's own dice make (diceCriticals.js)
 //     armor: { is: 'armor.plate', wears: 'through' },             // what armor takes off a hit (armorTakes.js, which checks it)
 //   }
 //
@@ -91,7 +92,7 @@ const BUILT_IN_APPLY_SETTING = 'apply_damage_built_in';
 const HIT_TOTALS_SETTING = 'hit_totals_gm_only';
 const KIND_KEYS = new Set(['means', 'works_out']);
 
-const DAMAGE_KEYS = new Set(['types', ...KINDS, 'work_out', 'apply', 'critical', 'defense', 'armor']);
+const DAMAGE_KEYS = new Set(['types', ...KINDS, 'work_out', 'apply', 'critical', 'dice_critical', 'defense', 'armor']);
 const STANDARD_KEYS = new Set(['on', 'name', 'icon', 'drawn', 'description']);
 const OWN_KEYS = new Set(['name', 'icon', 'drawn', 'description']);
 

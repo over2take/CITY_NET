@@ -227,16 +227,16 @@ const stopsWords = (guard, { stopped, held, worked }) => {
 
 /**
  * The words for a guard whose hit came to `taken` (damageTaken.js): { soaks: [], armor: [], wears: [] }, and `spend`, what it uses up.
- * `soaked` and `stopped` how much each took, `held` whether AT LEAST kept armor from taking more, `met` whether any reached the armor.
+ * `soaked` and `stopped` how much each took, `past` how much went past them, `held` whether AT LEAST kept armor from taking more, `met` whether any reached the armor.
  */
-const guardWords = (guard, { soaked, stopped, held, met, through, worked }) => {
+const guardWords = (guard, { soaked, stopped, held, met, through, worked, past = 0 }) => {
   const { rule, soaks, pieces } = guard;
   const soakedFrom = worked ? spendFrom(soaks, rule.soak && rule.soak.column, soaked) : [];
   const worn = worked ? wornBy(guard, { met, through }) : [];
   const spentOf = (label, s, among) => `${among.length > 1 ? `${s.name} ` : ''}${label}`;
   return {
     soaks: !soaks.length ? [] : worked ? soakedFrom.map((s) => `${spentOf(rule.soak.label, s, soaks)} STOPS ${s.by}: ${s.from} → ${s.to}`) : [`${rule.soak.label} COULD STOP ${guard.soak} (TAKEN AS ROLLED)`],
-    armor: pieces.length && met ? [stopsWords(guard, { stopped, held, worked })] : [],
+    armor: [...(pieces.length && met ? [stopsWords(guard, { stopped, held, worked })] : []), ...(past && worked && guard.counts !== 'none' ? [`${past} PAST ARMOR`] : [])],
     wears: worn.map((s) => `${spentOf(rule.is.label, s, pieces)} WEARS DOWN ${s.from} → ${s.to}`),
     spend: [...soakedFrom, ...worn].map(({ item, column, by }) => ({ item, column, by })),
   };

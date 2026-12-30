@@ -64,6 +64,7 @@ const { checkDamage } = require('./damageTypes');
 const { checkDying } = require('./dying');
 const { checkLuck } = require('./luck');
 const { checkGauges } = require('./gauges');
+const { checkDiceCritical } = require('./diceCriticals');
 const { checkSharedSlots } = require('./sharedSlots');
 const { checkActionKinds, kindsOf } = require('./actionKinds');
 const { checkMoves } = require('./moves');
@@ -241,6 +242,7 @@ const checkDefinition = (definition) => {
   checkGraph(definition, problems);
   checkDice(definition, problems);
   checkRolls(definition, problems);
+  checkDiceCritical(definition, problems);
   checkChoices(definition, problems);
   checkHasNames(definition, problems);
   checkResting(definition, problems);

@@ -184,7 +184,9 @@ const hitOnTarget = (db, { system, definition, health, targetId, made, from = {}
       const hit = {
         parts: rolledParts, half, worked, workOut: rules.workOut, gmOnly: !player && settings[HIT_TOTALS_SETTING] !== '0',
         // SEND TO's kept on each part (sendTo.js).
-        counts: made.armor || rolledParts.map((p) => p.armor).find(Boolean) || null, critical,
+        counts: made.armor || rolledParts.map((p) => p.armor).find(Boolean) || null,
+        // One its own dice made a critical (diceCriticals.js) is one to armor too.
+        critical: critical || rolledParts.some((p) => p.critical),
       };
       // DICE that only a real hit rolls: SEND TO's picker says them unrolled.
       const { taken, of, seen, lead, rolls, guarded, say, through } = workHit({ ...hit, definition, name, player, data, rng: dry ? null : rng });

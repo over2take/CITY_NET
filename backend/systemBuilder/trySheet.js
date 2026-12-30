@@ -289,7 +289,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     madeRoll = {
       kind: isToHit(made) ? 'hit' : made.kind, total: made.value, what: made.line,
       ...(isToHit(made) ? judgedHit(action, rule, made, givenOn(way)) : {}),
-      ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type }) => ({ value, ...(type ? { type } : {}) })) : [{ value: made.value }], ...(made.armor ? { armor: made.armor } : {}) } : {}),
+      ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type, critical, past }) => ({ value, ...(type ? { type } : {}), ...(critical ? { critical } : {}), ...(past ? { past } : {}) })) : [{ value: made.value }], ...(made.armor ? { armor: made.armor } : {}) } : {}),
     };
     // What the changes picked on a HIT cost (2026-12-29).
     // And what a HIT that is a skill's roll does (skillHit.js): the luck set aside for it, and IMPROVE BY USE's mark, as that skill's own roll.
