@@ -40,6 +40,8 @@ test('a METROPOLIS city from a seed: made, looked around, made again the same, s
   test.setTimeout(240_000);
   const gm = await gmToken(request);
   await asGm(request, gm, 'post', '/api/maps/clear');
+  // Clearing the map keeps the players' tokens, and one that an earlier journey left where the bridge goes would leave the city without it.
+  for (const { id } of await asGm(request, gm, 'get', '/api/locations') as Row[]) await asGm(request, gm, 'delete', `/api/locations/${id}`);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1366, height: 650 });
