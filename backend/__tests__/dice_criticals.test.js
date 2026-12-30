@@ -74,6 +74,8 @@ describe('the dice', () => {
     expect(made.history).toBe(`KES rolled Rifle DAMAGE 4d6 [(6, 1, 6, 2) = 15] · CRITICAL, 2 DICE: 5 MORE = 20 · ${INJURY}`);
     expect(made).toMatchObject({ value: 20, add: 5, parts: [{ value: 15, critical: true }, { value: 5, past: true, critical: true }] });
     expect(damage(SYSTEM, faces(6)).value).toBe(29);
+    const stops = copy((s) => { s.damage.dice_critical.armor = 'stops'; });
+    expect(damage(stops, faces(6, 1, 6, 2)).parts).toEqual([{ value: 15, critical: true, label: null, type: null }, { value: 5, critical: true, label: null, type: null }]);
   });
   it('one alone doesn\'t; a DAMAGE is then as ever', () => {
     const made = damage(SYSTEM, faces(6, 1, 5, 2));

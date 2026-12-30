@@ -101,6 +101,12 @@ describe('points a pick gives, on the sheet', () => {
     press('SPEND');
     expect(onLevel).toHaveBeenCalledWith({ kind: 'spendIncrease', feature: 'clever_blood', spread: { might: 1 } });
   });
+  it('and left to LEVEL UP, unsaid here, where they do', () => {
+    show({ on: true, top: 20 }, false);
+    expect(screen.getByText('Clever Blood')).toBeTruthy();
+    expect(screen.queryByText(/TO SPEND|POINTS? SPENT/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'SPEND' })).toBeNull();
+  });
   it('and only said where the sheet can\'t be changed', () => {
     show(null, true);
     expect(screen.getByText('1 POINT TO SPEND')).toBeTruthy();

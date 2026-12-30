@@ -131,6 +131,7 @@ const PAGE_TOPICS: { page: BuilderPage; title: string; body: string[] }[] = [
     'What kind of hurt a hit is: FIRE, COLD, SLASHING and the rest of the starter set, renamed or switched off, and your own, up to forty. PHYSICAL, ENERGY, KINETIC and EMP start off, for tables that use them.',
     'A hit says its type by name, "2d6 FIRE DMG", so two that are on can\'t share one. Each has an icon (drawn, uploaded or drawn on the pad) and words; at the top, what RESIST, IMMUNE and VULNERABLE mean in your game.',
     'WORKS OUT AS says what each word does to a hit\'s number: HALF, NONE, DOUBLE, or WORDS ONLY. WORK IT OUT off takes every hit as rolled, its resistances only said. APPLY DAMAGE says how a hit reaches its target: AUTO, CONFIRM or OFF (see A HIT, START TO FINISH). A table can change both on the GAME tab.',
+    'CRITICAL HITS can be made by the roll to hit, or FROM THE DAMAGE DICE: two sixes on a rifle\'s 4d6, say, for 5 more damage that armor doesn\'t stop. Both start off, and a game can use both.',
     'WHAT ARMOR TAKES OFF, off to start, has armor stop some of each hit\'s damage, and a shield take hits before it: see ARMOR, WITH EXAMPLES.',
     'Resistances come from features on CHOICES, items\' features, conditions, and by hand in a token\'s HEALTH. Players see their own; an NPC\'s only once the GM REVEALs it there.',
   ] },

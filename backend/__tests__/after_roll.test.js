@@ -65,6 +65,10 @@ describe('the definition', () => {
     ['hit points', [{ ...row, to: 'hp' }], 'after 1, to: Pick'], ['nothing said of how much', [{ ...row, amount: ' ' }], 'after 1, amount: How much'],
     ['what can\'t be read', [{ ...row, amount: '@nobody' }], 'after 1, amount: @nobody'], ['too many', Array(11).fill(row), 'after: At most 10'],
   ])('refuses %s', (_, after, words) => { expect(said(after).join('\n')).toContain(words); });
+  it('never a stat worked out from its rank', () => {
+    const ranked = copy((s) => { s.ranks = [{ id: 'training', label: 'Training', list: [{ name: 'NONE', worth: '0' }, { name: 'SOME', worth: '2' }] }]; s.stats[0].stats.push({ id: 'lore', label: 'Lore', rank: 'training' }); s.rolls[0].after = [{ ...row, to: 'lore' }]; });
+    expect(checkDefinition(ranked).problems.map((p) => p.where)).toEqual([expect.stringMatching(/after 1, to$/)]);
+  });
   it('keeps what moves stress while it is switched off, moving nothing', () => {
     const off = copy((s) => { s.gauges.on = false; });
     expect(checkDefinition(off).problems).toEqual([]);
@@ -183,6 +187,32 @@ describe('a weapon\'s HIT that is a skill\'s roll', () => {
   });
 });
 
+describe('a HIT its die decides, or that is rolled again', () => {
+  const swing = (more) => copy((s) => { s.rolls = [roll('swing', [{ when: 'success', way: 'adds', amount: '1', to: 'hunger' }, { when: 'failure', way: 'takes', amount: '1', to: 'will' }])]; more(s); });
+  it('a miss its lowest face makes moves as a miss, whatever it came to', async () => {
+    await setUp({ system: swing((s) => { s.damage = { critical: { lowest: 'misses' } }; s.choices = []; }), rat: { hp: 20, ac: 1 } });
+    let said = '';
+    // One in two of them.
+    for (let i = 0; i < 60 && !/MISS/.test(said); i += 1) {
+      await t.aim();
+      said = (await t.rolls({ gear: { line: 0, column: 'hit' } })).gm.historyString;
+      expect(said).toMatch(/MISS/.test(said) ? /WILL 4 → 3$/ : /HUNGER (\d → \d|stays 5)$/);
+    }
+    expect(said).toMatch(/MISS/);
+  });
+  it('one rolled again and not kept moves nothing', async () => {
+    await setUp({ system: swing((s) => { s.choices[0].options[0].features = [{ id: 'again', label: 'Again', uses: { count: '99', refill: 'long_rest' }, changes: [{ roll: 'swing', offer: 'again', keep: 'better' }] }]; }) });
+    let said = '';
+    for (let i = 0; i < 60 && !/KEPT/.test(said); i += 1) {
+      const { kes } = await t.rolls({ gear: { line: 0, column: 'hit' } });
+      said = (await t.heardAfter(() => new Promise((ok) => t.kes.handlers.takeRollOffer({ id: kes.offer.id, feature: 'again' }, ok)))).gm.historyString;
+      if (!/KEPT/.test(said)) expect(said).toMatch(/WILL stays \d$/);
+    }
+    expect(said).toMatch(/KEPT/);
+    expect(said).not.toContain('WILL');
+  });
+});
+
 describe('TRY IT', () => {
   // The sheet worked out first, as TRY IT's is as it opens.
   const tried = (sheet, action, rng = () => 0) => trySheet(SYSTEM, { sheet: trySheet(SYSTEM, { sheet, action: { act: 'typed' } }).sheet, action }, { rng });
@@ -209,6 +239,11 @@ describe('TRY IT', () => {
     expect(tried({ name: 'Kes', ...SHEET }, { act: 'gear', line: 0, column: 'hit', against: 90 }).sheet.hunger).toBe(1);
     expect(tried({ name: 'Kes', ...SHEET }, { act: 'roll', fieldId: 'might', rollId: 'hard' }).points.lines).toContain('Kes: All at once.');
   });
+  it('a HIT its die\'s highest face makes is no failure, whatever it came to', () => {
+    const sure = copy((s) => { s.damage = { critical: { highest: 'hits' } }; s.rolls[0].dice = [{ count: '1', sides: 20 }]; });
+    const swung = (rng) => trySheet(sure, { sheet: { name: 'Kes', ...SHEET }, action: { act: 'gear', line: 0, column: 'hit', against: 90 } }, { rng }).sheet.hunger ?? 0;
+    expect([swung(() => 0.999), swung(() => 0.5)]).toEqual([0, 1]);
+  });
 });
 
 describe('as a file to share', () => {
@@ -220,6 +255,16 @@ describe('as a file to share', () => {
     expect(back.rolls).toEqual(def.rolls);
     expect(back.damage).toEqual(def.damage);
     expect(checkDefinition(back).problems).toEqual([]);
+  });
+});
+
+describe('its ends', () => {
+  const one = (after) => copy((s) => { s.rolls = [roll('one', [{ when: 'any', ...after }])]; });
+  it('only what there was is taken, so only that is given back', () => {
+    expect(moveAfter(one({ way: 'takes', amount: '3', to: 'hunger' }), { _gauges: { hunger: 1 } }, 'one', {}, { rng: () => 0 }).moved).toEqual([{ id: 'hunger', by: -1 }]);
+  });
+  it('a stat already past its highest isn\'t pulled back to it', () => {
+    expect(moveAfter(one({ way: 'adds', amount: '1', to: 'nerve' }), { nerve: 9 }, 'one', {}, { rng: () => 0 })).toMatchObject({ data: { nerve: 9 }, words: ['NERVE stays 9'] });
   });
 });
 
