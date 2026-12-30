@@ -170,3 +170,47 @@ test('CLEAR_MAP in CLEAN_UP: asks about what is not saved, then empties the map 
   expect(await names()).toContain('CLEAR_MAP_PLAYER');
   await expect(page.getByRole('button', { name: 'CLEAR_MAP', exact: true })).toBeEnabled();
 });
+
+// CG/curved-decks (2026-12-30): an overpass drawn around a bend has the look of City Gen 2.0, and LEGACY draws one as before.
+test('an overpass drawn around a bend: smooth, with lanes, and LEGACY as it was', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  type Raised = { id: number; points: string; width: number; ramp_length: number };
+  const gm = await gmToken(request), all = async (): Promise<Raised[]> => asGm(request, gm, 'get', '/api/overpasses');
+  const known = new Set((await all()).map((o) => o.id)), fresh = async () => (await all()).filter((o) => !known.has(o.id));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  /** Across the map and then up it. */
+  const bend = async () => {
+    await page.mouse.move(200, 640);
+    await page.mouse.down();
+    await page.mouse.move(520, 640, { steps: 16 });
+    await page.mouse.move(520, 260, { steps: 16 });
+    await page.mouse.up();
+  };
+  const draw = async (look: string) => {
+    await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+    await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+    // As wide as four lanes.
+    await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
+    await page.getByRole('button', { name: look, exact: true }).click();
+    await bend();
+    await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+    await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
+  };
+  await draw('2.0');
+  await expect.poll(async () => (await fresh()).length).toBe(1);
+  const [made] = await fresh(), points = JSON.parse(made.points) as { x: number; z: number; look?: { lanes?: number } }[];
+  expect(points[0].look?.lanes).toBe(4);
+  // The corner is a bend: nowhere does it turn more than a little from one point to the next.
+  const turns = points.slice(1, -1).map((b, i) => {
+    const a = points[i], c = points[i + 2], [x, z, u, v] = [b.x - a.x, b.z - a.z, c.x - b.x, c.z - b.z];
+    return Math.abs(Math.atan2(x * v - z * u, x * u + z * v));
+  });
+  expect(Math.max(...turns)).toBeLessThan(0.35);
+  expect(turns.reduce((sum, t) => sum + t, 0)).toBeGreaterThan(1.2);
+  known.add(made.id);
+
+  await draw('LEGACY');
+  await expect.poll(async () => (await fresh()).length).toBe(1);
+  expect(JSON.parse((await fresh())[0].points)[0].look).toBeUndefined();
+});

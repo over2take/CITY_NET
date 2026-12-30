@@ -728,3 +728,9 @@ describe('bridgePoints', () => {
     }
   });
 });
+
+it('a bent road meets its streets at its two ends only, where it comes down', () => {
+  const bent = { points: [{ x: 0, z: 0, eased: true }, { x: 40, z: 0 }, { x: 60, z: 20 }, { x: 60, z: 80 }], ramp_length: 20 };
+  expect(bridgeLandings(bent).map(({ x, z }) => [x, z])).toEqual([[0, 0], [60, 80]]);
+  expect(bridgeLandings({ ...bent, ramp_length_end: 0 }).map(({ x, z }) => [x, z])).toEqual([[0, 0]]);
+});

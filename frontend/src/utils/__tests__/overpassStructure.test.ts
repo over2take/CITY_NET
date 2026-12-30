@@ -195,3 +195,17 @@ describe('what stands on and under an overpass', () => {
     expect([light, new Color(theme.highlight).getHexString()].every(c => spots(solid).some(p => p.color === c))).toBe(true);
   });
 });
+
+it('stands around a bend: walls at the edges, legs square to the road, a lamp over both sides of it', () => {
+  const bent = Array.from({ length: 41 }, (_, i) => { const t = i / 40 * Math.PI / 2; return { x: 70 * Math.cos(t), y: 9, z: 70 * Math.sin(t) }; });
+  const far = (more: object, pass: (y: number) => boolean) => {
+    const at = overpassStructure({ path: bent, width: 9, look: plain(false), legs: { side: 0, at: [] }, lamps: [], joined: [true, true], ...more }, theme).solid.getAttribute('position');
+    const all = Array.from({ length: at.count }, (_, i) => i).filter(i => pass(at.getY(i))).map(i => Math.hypot(at.getX(i), at.getZ(i)) - 70);
+    return [Math.min(...all), Math.max(...all)];
+  };
+  expect(far({}, () => true)).toEqual([expect.closeTo(-4.55, 1), expect.closeTo(4.55, 1)]);
+  const legs = far({ legs: { side: 3, at: [55] } }, y => y < 1);
+  expect(legs).toEqual([expect.closeTo(-3.65, 1), expect.closeTo(3.65, 1)]);
+  const [inside, outside] = far({ lamps: [55] }, y => y > 15);
+  expect([inside, outside]).toEqual([expect.closeTo(-2.5, 1), expect.closeTo(2.5, 1)]);
+});

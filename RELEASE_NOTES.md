@@ -11,6 +11,7 @@ CHANGELOG.md has the full list.
 ## 2.1.0
 
 - **Neighborhoods.** New METROPOLIS cities have neighborhoods, each with streets and buildings that run their own way. On CITY_GENERATOR's STREETS page pick FEW, NORMAL or MANY, or OFF for straight streets.
+- **Overpasses that curve.** Draw one around a bend in DRAW_ROADS and it is one smooth road with walls, lamps and lanes, just as you see it while you draw. LOOK has LEGACY for the ones of before.
 
 ## 2.0.0
 

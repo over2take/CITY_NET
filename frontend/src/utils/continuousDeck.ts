@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import type { ThemeColors } from '../theme/themes';
+import { courseOf } from './deckCourse';
 import { FAINT, type Station } from './deckParts';
 import { SIDEWALK_WIDTH } from './junctions';
 import { DECK_THICKNESS } from './overpassHelpers';
@@ -19,24 +20,22 @@ type Across = number | ((i: number) => number);
 /** The dashes along the opening of a ramp, and from one arrow on it to the next. */
 const DASH = 1.5, ARROWS = 18;
 
+/** A station, with the way the deck runs there. */
+type Bound = Station & { way: { x: number; z: number } };
+
 /** How much of an overpass's walls stands at a station. */
 const standing = (p: Station) => risen(p.y + DECK_THICKNESS / 2);
 
 interface Mesh { vertices: number[]; colors: number[]; indices: number[] }
 
-/** Strips along a straight deck. Offsets are across it and heights are from the middle of its thickness. With `onto` they are added to another's. */
-function strips(path: Station[], onto?: Mesh) {
+/** Strips along a deck, around its bends. Offsets are across it and heights are from the middle of its thickness. With `onto` they are added to another's. */
+function strips(stations: Station[], onto?: Mesh) {
   const mesh = onto ?? { vertices: [], colors: [], indices: [] }, { vertices, colors, indices } = mesh;
-  const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z);
-  const dx = (b.x - a.x) / length, dz = (b.z - a.z) / length;
+  const { length, places, ways, way, on } = courseOf(stations), path: Bound[] = stations.map((p, i) => ({ ...p, way: ways[i] }));
   return {
-    dx, dz, mesh,
+    length, places, path, mesh,
     /** A place on the deck, as a station of its own. */
-    at(s: number): Station {
-      const f = Math.max(0, Math.min(1, s / length)) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f));
-      const p = path[i], q = path[i + 1], t = f - i;
-      return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, z: p.z + (q.z - p.z) * t };
-    },
+    at: (s: number): Bound => ({ ...on(s), way: way(s) }),
     /** A flat shape of three corners. */
     face(corners: Station[], up: number, color: Paint) {
       const k = vertices.length / 3;
@@ -44,11 +43,11 @@ function strips(path: Station[], onto?: Mesh) {
       indices.push(k, k + 1, k + 2);
     },
     // Two shared vertices at each station, so the deck has no steps where its grade changes.
-    strip(left: Across, low: Across, right: Across, high: Across, color: Paint, stations = path, taper = false) {
-      stations.forEach((p, i) => {
-        const k = vertices.length / 3, scale = taper ? Math.min(1, i, stations.length - 1 - i) : 1;
+    strip(left: Across, low: Across, right: Across, high: Across, color: Paint, along = path, taper = false) {
+      along.forEach((p, i) => {
+        const k = vertices.length / 3, scale = taper ? Math.min(1, i, along.length - 1 - i) : 1;
         for (const [offset, height] of [[left, low], [right, high]].map(corner => corner.map(v => (typeof v === 'number' ? v : v(i))))) {
-          vertices.push(p.x - dz * offset, p.y + .25 + (height - .25) * scale, p.z + dx * offset);
+          vertices.push(p.x - p.way.z * offset, p.y + .25 + (height - .25) * scale, p.z + p.way.x * offset);
           colors.push(...color);
         }
         if (i) indices.push(k - 2, k - 1, k, k, k - 1, k + 1);
@@ -69,18 +68,17 @@ function strips(path: Station[], onto?: Mesh) {
  * theirs are, to be painted over the same shape in the color of the ground. `mark` is for the edges alone.
  * With `lanes` it is an overpass: lines between them, and no rails, as walls stand along it (overpassStructure.ts). Where ramps leave it, its edge
  * is `open`: dashes, as between two lanes. One lane is a ramp, with arrows the way it goes, and it widens beside the road it `join`s. */
-export function continuousDeck(path: Station[], width: number, sidewalks: boolean, theme: ThemeColors, mark?: string, lanes = 0,
+export function continuousDeck(stations: Station[], width: number, sidewalks: boolean, theme: ThemeColors, mark?: string, lanes = 0,
   { open = [], join }: { open?: Opening[]; join?: RampJoin } = {}) {
-  const { dx, dz, mesh, strip, face, at, geometry } = strips(path);
-  const length = Math.hypot(path[path.length - 1].x - path[0].x, path[path.length - 1].z - path[0].z), places = path.map((_, i) => length * i / (path.length - 1));
+  const { path, length, places, mesh, strip, face, at, geometry } = strips(stations);
   const pavement = paint(theme.border, .7), concrete = paint(theme.border, .28), shadow = paint(theme.border, .15);
   // As dim as the edges of the sidewalks, but for a mark.
   const edge = paint(mark ?? theme.primary, mark ? 1 : FAINT), line = paint(theme.highlight, .75);
 
-  function girder(left: number, right: number, bottom: number, top: number, color: Paint, stations = path, taper = false) {
-    strip(left, top, right, top, color, stations, taper);
-    strip(left, bottom, right, bottom, shadow, stations, taper);
-    for (const x of [left, right]) strip(x, bottom, x, top, color, stations, taper);
+  function girder(left: number, right: number, bottom: number, top: number, color: Paint, along = path, taper = false) {
+    strip(left, top, right, top, color, along, taper);
+    strip(left, bottom, right, bottom, shadow, along, taper);
+    for (const x of [left, right]) strip(x, bottom, x, top, color, along, taper);
   }
 
   // Flush with the street's sidewalk at each end.
@@ -109,7 +107,7 @@ export function continuousDeck(path: Station[], width: number, sidewalks: boolea
     }
     girder(rim, rim - sign * .08, sidewalks ? .31 : .24, .43, concrete, path, true);
     for (const p of path.slice(1, -1)) {
-      const post = [-.05, .05].map(s => ({ x: p.x + dx * s, z: p.z + dz * s, y: p.y }));
+      const post = [-.05, .05].map(s => ({ ...p, x: p.x + p.way.x * s, z: p.z + p.way.z * s }));
       girder(rim, rim - sign * .08, .42, .88, edge, post);
     }
     girder(rim, rim - sign * .08, .86, .93, edge, path, true);
@@ -118,7 +116,7 @@ export function continuousDeck(path: Station[], width: number, sidewalks: boolea
 
   const way = join && !join.off ? -1 : 1;
   for (let s = ARROWS / 2; s < length - ARROWS / 4; s += ARROWS) {
-    const spot = (ahead: number, side: number): Station => { const p = at(s + way * ahead); return { x: p.x - dz * side, y: p.y, z: p.z + dx * side }; };
+    const spot = (ahead: number, side: number): Station => { const p = at(s + way * ahead); return { x: p.x - p.way.z * side, y: p.y, z: p.z + p.way.x * side }; };
     face([spot(1.9, 0), spot(.3, .75), spot(.3, -.75)], .29, line);
     strip(-.14, .29, .14, .29, line, [at(s - way * 1.7), at(s + way * .3)]);
   }
@@ -146,10 +144,9 @@ export function deckLine(path: Station[], width: number, lanes = 0) {
 }
 
 /** The edges of the sidewalks and the seams between their slabs, as along the streets. */
-export function deckSeams(path: Station[], width: number) {
-  const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z);
-  const dx = (b.x - a.x) / length, dz = (b.z - a.z) / length, half = width / 2, points: number[] = [];
-  const put = (p: Station, side: number, end: boolean) => points.push(p.x - dz * side, p.y + (end ? .24 : .33), p.z + dx * side);
+export function deckSeams(stations: Station[], width: number) {
+  const { path } = strips(stations), half = width / 2, points: number[] = [];
+  const put = (p: Bound, side: number, end: boolean) => points.push(p.x - p.way.z * side, p.y + (end ? .24 : .33), p.z + p.way.x * side);
   path.forEach((p, i) => {
     const last = i === path.length - 1;
     for (const sign of [-1, 1]) {

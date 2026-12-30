@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, SRGBColorSpace } from 'three';
 import type { ThemeColors } from '../theme/themes';
+import { courseOf } from './deckCourse';
 
 export type Station = { x: number; y: number; z: number };
 type Way = { x: number; z: number };
@@ -12,12 +13,13 @@ const geometryOf = (positions: number[], colors: number[], parts: 3 | 4) => new 
   .setAttribute('position', new Float32BufferAttribute(positions, 3))
   .setAttribute('color', new Float32BufferAttribute(colors, parts));
 
-/** What the things that stand on or under a straight deck are made of: straight pieces only, to sit with the buildings.
+/** What the things that stand on or under a deck are made of: straight pieces only, to sit with the buildings.
  * A place is `s` along the deck and `side` out from its middle. `mark` colors the edges in place of the theme, and the lit
  * strips stay as they are. With `onto` its pieces are added to those of another deck. */
 export function deckParts(path: Station[], theme: ThemeColors, mark?: string, { onto, road = false }: { onto?: { solid: Pieces; lines: Pieces }; road?: boolean } = {}) {
-  const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z);
-  const along: Way = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }, across: Way = { x: -along.z, z: along.x };
+  const course = courseOf(path), { length, places, way, seen } = course;
+  // From one end to the other, as gates and towers go by it. They only stand on straight bridges.
+  const along: Way = way(0), across: Way = { x: -along.z, z: along.x };
   // The shades of the buildings: InstancedShape in Buildings.tsx tints the ground color with the color of the edges.
   const edge = new Color(mark ?? theme.primary), faint = mark ? 1 : FAINT;
   const dark = new Color(theme.background).multiply(edge);
@@ -33,12 +35,8 @@ export function deckParts(path: Station[], theme: ThemeColors, mark?: string, { 
   const rimLine = (p: number[], q: number[], opacity = road ? faint : 1) => { lines.at.push(...p, ...q); for (let i = 0; i < 2; i++) lines.in.push(edge.r, edge.g, edge.b, opacity); };
   const wire = (p: Station, q: Station) => rimLine([p.x, p.y, p.z], [q.x, q.y, q.z], faint);
 
-  const deckAt = (s: number) => {
-    const f = Math.max(0, Math.min(1, s / length)) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f));
-    return path[i].y + (path[i + 1].y - path[i].y) * (f - i);
-  };
-  const at = (s: number, side: number, y: number): Station =>
-    ({ x: a.x + along.x * s + across.x * side, y, z: a.z + along.z * s + across.z * side });
+  const deckAt = (s: number) => course.on(s).y;
+  const at = (s: number, side: number, y: number): Station => ({ ...course.at(s, side), y });
   const onDeck = (s: number, side: number, up: number) => at(s, side, deckAt(s) + up);
 
   /** Join two rings of corners into a closed piece, with its edges lit. */
@@ -82,7 +80,7 @@ export function deckParts(path: Station[], theme: ThemeColors, mark?: string, { 
     })), color, color === dark);
 
   return {
-    length, along, across, dark, light, solid, lines, deckAt, at, onDeck, wire, join, bar, neon, block, wall,
+    length, places, way, seen, along, across, dark, light, solid, lines, deckAt, at, onDeck, wire, join, bar, neon, block, wall,
     /** `solid` is the dark structure with its lit strips, and `lines` its edges and cables. */
     geometry: () => ({ solid: geometryOf(solid.at, solid.in, 3), lines: geometryOf(lines.at, lines.in, 4) }),
   };

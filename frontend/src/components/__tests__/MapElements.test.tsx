@@ -188,6 +188,13 @@ describe('WaterBodies', () => {
     expect(materials.map(m => m.getAttribute('polygonOffsetUnits'))).toEqual(['0', '-4']);
   });
 
+  it('keeps water behind an eased road wherever it goes around a bend, not only at its start', () => {
+    const bodies = [{ id: 1, points_json: JSON.stringify([{ x: 40, z: 40 }, { x: 60, z: 40 }, { x: 60, z: 60 }, { x: 40, z: 60 }]) }];
+    const overpasses = [{ points: JSON.stringify([{ x: -40, z: 0, eased: true }, { x: 20, z: 0 }, { x: 50, z: 20 }, { x: 50, z: 90 }]) }];
+    const { container } = render(<WaterBodies waterBodies={bodies} overpasses={overpasses} />);
+    expect(container.querySelector('shaderMaterial')!.getAttribute('polygonOffsetFactor')).toBe('0');
+  });
+
   it('keeps water behind a dock standing in it, whose quay it would cover, and changes no other water', () => {
     const bodies = [-60, 60].map(x => ({ id: x, points_json: JSON.stringify([
       { x: x - 40, z: -40 }, { x: x + 40, z: -40 }, { x: x + 40, z: 40 }, { x: x - 40, z: 40 },

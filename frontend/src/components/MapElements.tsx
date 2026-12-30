@@ -450,8 +450,8 @@ export const WaterBodies = React.memo(({ waterBodies, overpasses, locations }: {
   // ramp or a quay in an oblique view. Keep the old bias on unrelated water bodies.
   const crossed = useMemo(() => {
     const spans = (overpasses ?? []).flatMap(row => {
-      const [a, b] = parseOverpassPoints(row.points);
-      return a?.eased && b ? [{ x1: a.x, z1: a.z, x2: b.x, z2: b.z }] : [];
+      const points = parseOverpassPoints(row.points);
+      return points[0]?.eased ? points.slice(1).map((b, i) => ({ x1: points[i].x, z1: points[i].z, x2: b.x, z2: b.z })) : [];
     });
     return waterBodies.map(body => {
       const polygons = parseWaterBodies([body]);

@@ -29,9 +29,9 @@ export function overpassStructure({ path, width, look, legs, lamps, joined = [],
   /** Where it leaves another road itself. */
   join?: RampJoin;
 }, theme: ThemeColors, mark?: string) {
-  const parts = deckParts(path, theme, mark), { length, along, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = deckParts(path, theme, mark, { onto: parts, road: true });
+  const parts = deckParts(path, theme, mark), { length, places, way, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = deckParts(path, theme, mark, { onto: parts, road: true });
   const carried = standTowers(parts, width, look), towers = bridgeFrame(look, length, width, SIDEWALK_WIDTH);
-  const outer = width / 2 + (look.walk ? SIDEWALK_WIDTH : 0), places = path.map((_, i) => length * i / (path.length - 1));
+  const outer = width / 2 + (look.walk ? SIDEWALK_WIDTH : 0);
 
   // The walls rise out of the road at its ends, and are left out where there is nothing of them yet.
   const size = (s: number) => risen(deckAt(s) + TOP);
@@ -71,7 +71,7 @@ export function overpassStructure({ path, width, look, legs, lamps, joined = [],
 
   const reach = lampReach(width);
   for (const s of standing(lamps, towers)) {
-    const y = deckAt(s) + TOP;
+    const y = deckAt(s) + TOP, along = way(s);
     block(s, 0, y + BARRIER.tall, y + LAMP_TALL, .22, .22);
     bar([at(s, -reach, y + LAMP_TALL), at(s, reach, y + LAMP_TALL)], .18, .16, along);
     for (const side of [-1, 1]) neon(onDeck(s - .75, side * reach, TOP + LAMP_TALL - .16), onDeck(s + .75, side * reach, TOP + LAMP_TALL - .16), { x: -along.z, z: along.x }, .3);

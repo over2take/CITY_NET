@@ -1,3 +1,4 @@
+import type { BufferGeometry } from 'three';
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { Color } from 'three';
@@ -192,4 +193,21 @@ it('has only its edges in the color of a marked bridge, and the road stays the s
   expect(plain.filter(c => edge.has(c))).toHaveLength(changed.filter(Boolean).length);
   // The road is the first two of every station.
   expect(changed.slice(0, 2 * path.length).some(Boolean)).toBe(false);
+});
+
+describe('a deck around a bend', () => {
+  /** A quarter of a circle of radius 60, level. */
+  const bent = Array.from({ length: 33 }, (_, i) => { const t = i / 32 * Math.PI / 2; return { x: 60 * Math.cos(t), y: 8, z: 60 * Math.sin(t) }; });
+  const out = (g: BufferGeometry) => { const at = g.getAttribute('position'); return Array.from({ length: at.count }, (_, i) => Math.hypot(at.getX(i), at.getZ(i)) - 60); };
+  it('is as wide as its road all the way, with its dashes between its lanes', () => {
+    const all = out(continuousDeck(bent, 9, false, THEMES.classic, undefined, 4));
+    expect([Math.min(...all), Math.max(...all)]).toEqual([expect.closeTo(-4.5, 1), expect.closeTo(4.5, 1)]);
+    // Two lines, each in the middle of its side of the wall.
+    for (const side of [-1, 1]) expect(all.filter(n => Math.abs(n - side * 2.35) < .12).length).toBeGreaterThan(20);
+  });
+  it('has its middle line and the seams of its sidewalks around the same bend', () => {
+    expect(Math.max(...out(deckLine(bent, 9)).map(Math.abs))).toBeCloseTo(.36, 1);
+    const seams = out(deckSeams(bent, 9)).map(n => Math.abs(n).toFixed(1));
+    expect([...new Set(seams)].sort()).toEqual(['4.5', '6.0']);
+  });
 });

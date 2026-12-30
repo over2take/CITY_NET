@@ -137,6 +137,7 @@ import { GhostTraffic } from './components/GhostTraffic';
 import type { TrafficLevel } from './traffic/levels';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
 import { bridgeLandings } from './utils/overpassHelpers';
+import { FIRST_RAMP, type DrawnLook } from './utils/drawnOverpass';
 import type { LookColumns } from './utils/bridgeLook';
 import { mapDecks } from './utils/decks';
 import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
@@ -601,10 +602,14 @@ function App() {
   } = useSignEditing({ token, fetchSigns });
   const [remoteFonts, setRemoteFonts] = useState<RemoteFont[]>([]);
   const [overpassHeight, setOverpassHeight] = useState(8);
-  const [overpassRampLength, setOverpassRampLength] = useState(20);
+  const [overpassLook, setOverpassLook] = useState<DrawnLook>('2.0');
+  // Each look starts with a slope of its own, until someone moves the slider.
+  const [setRampLength, setOverpassRampLength] = useState<number>();
+  const overpassRampLength = setRampLength ?? FIRST_RAMP[overpassLook];
   const [overpassSplitRamps, setOverpassSplitRamps] = useState(false);
-  const [overpassRampLengthStart, setOverpassRampLengthStart] = useState(20);
-  const [overpassRampLengthEnd, setOverpassRampLengthEnd] = useState(20);
+  const [setRampStart, setOverpassRampLengthStart] = useState<number>();
+  const [setRampEnd, setOverpassRampLengthEnd] = useState<number>();
+  const overpassRampLengthStart = setRampStart ?? FIRST_RAMP[overpassLook], overpassRampLengthEnd = setRampEnd ?? FIRST_RAMP[overpassLook];
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
   const [citySectionType, setCitySectionType] = useState<'MIXED' | 'CORPO' | 'URBAN' | 'SLUMS' | 'INDUSTRIAL'>('MIXED');
   const [genExcludeRoads, setGenExcludeRoads] = useState(false);
@@ -2336,6 +2341,8 @@ function App() {
                 roadLayerMode={roadLayerMode}
                 setRoadLayerMode={setRoadLayerMode}
                 overpassHeight={overpassHeight}
+                overpassLook={overpassLook}
+                setOverpassLook={setOverpassLook}
                 setOverpassHeight={setOverpassHeight}
                 overpassRampLength={overpassRampLength}
                 setOverpassRampLength={setOverpassRampLength}
@@ -3381,6 +3388,8 @@ function App() {
             />
             {roadLayerMode === 'overpass' && roadTrail.length > 0 && (
               <OverpassPreview
+                look={overpassLook}
+                overpasses={overpasses}
                 trail={roadTrail}
                 height={overpassHeight}
                 width={drawingRoadWidth}
