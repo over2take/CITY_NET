@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { drawnOverpasses, type DrawnSettings } from '../drawnOverpass';
 import { deckAt, mapDecks } from '../decks';
 import { courseOf } from '../deckCourse';
-import { DECK_THICKNESS, type OverpassRow } from '../overpassHelpers';
-import { clearOf, deckPieces, raisedJunctions, raisedPath } from '../raisedJunctions';
+import { DECK_THICKNESS, raisedPath, type OverpassRow } from '../overpassHelpers';
+import { clearOf, deckPieces, raisedJunctions } from '../raisedJunctions';
 
 const wide: DrawnSettings = { height: 8, width: 9, ramp: 50 };
 type Line = [number, number][];

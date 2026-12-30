@@ -18,7 +18,7 @@ const SOLID_TO = 3;
 /** What stands on and under an overpass of City Gen 2.0: a wall along each side and one down its middle, legs, lamps, and its ends, solid
  * down to the street or, where they stay up in the air, closed. Over water a highway is a bridge, and can have gates or towers too.
  * `solid` is the dark structure with its lit strips, and `lines` its edges. */
-export function overpassStructure({ path, width, look, legs, lamps, joined = [], open = [], join, mouths = [] }: {
+export function overpassStructure({ path, width, look, legs, lamps, joined = [], open = [], joins = [], mouths = [] }: {
   /** The middle of the deck, evenly spaced from one end to the other. */
   path: Station[]; width: number; look: BridgeLook;
   /** Where they stand along it. */
@@ -29,8 +29,8 @@ export function overpassStructure({ path, width, look, legs, lamps, joined = [],
   open?: Opening[];
   /** Where it stops at the side of another road. */
   mouths?: Mouth[];
-  /** Where it leaves another road itself. */
-  join?: RampJoin;
+  /** Where it leaves other roads itself. */
+  joins?: RampJoin[];
 }, theme: ThemeColors, mark?: string) {
   const parts = deckParts(path, theme, mark), { length, places, way, light, deckAt, at, onDeck, bar, neon, block, wall, geometry } = deckParts(path, theme, mark, { onto: parts, road: true });
   const carried = standTowers(parts, width, look), towers = bridgeFrame(look, length, width, SIDEWALK_WIDTH);
@@ -57,10 +57,10 @@ export function overpassStructure({ path, width, look, legs, lamps, joined = [],
     corner.wall(ends(0, WALL.tall), 0, inward * WALL.wide);
     corner.wall(ends(...WALL.lit), inward * -.05, 0, light);
   }
-  if (join) {
+  for (const { rim, off } of joins) {
     // On along its outer side to where it starts to widen.
-    const y = path[0].y, side = join.off ? 1 : -1, wedge = deckParts([{ ...join.tip, y }, { ...join.outer, y }], theme, mark, { onto: parts, road: true });
-    const ends = (low: number, high: number) => [0, wedge.length].map(s => ({ s, low: y + TOP + low, high: y + TOP + high }));
+    const side = off ? 1 : -1, wedge = deckParts(rim, theme, mark, { onto: parts, road: true });
+    const ends = (low: number, high: number) => wedge.places.map((s, i) => ({ s, low: rim[i].y + TOP + low, high: rim[i].y + TOP + high }));
     wedge.wall(ends(0, WALL.tall), side * -WALL.wide, 0);
     wedge.wall(ends(...WALL.lit), 0, side * .05, light);
   }

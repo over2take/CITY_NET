@@ -118,10 +118,10 @@ describe('the deck of an overpass', () => {
   });
 
   it('is a ramp with one lane: arrows the way its cars go, down it or up', () => {
-    const join = (off: boolean) => ({ off, tip: { x: -8, z: -44 }, inner: { x: 10, z: -20 }, outer: { x: 10, z: -20 } }) as RampJoin<OverpassRow>;
+    const join = (off: boolean, end = 0) => ({ off, end, edge: [{ x: -8, y: 9, z: -44 }, { x: 10, y: 9, z: -20 }], rim: [{ x: -8, y: 9, z: -44 }, { x: 10, y: 9, z: -20 }] }) as RampJoin<OverpassRow>;
     /** The points of the arrows, each with how far it is ahead of the two corners behind it. */
-    const arrows = (off?: boolean) => {
-      const all = lit(continuousDeck(path, 4.4, false, THEMES.classic, undefined, 1, off === undefined ? {} : { join: join(off) }), THEMES.classic.highlight, .75);
+    const arrows = (off?: boolean, end?: 0 | 1) => {
+      const all = lit(continuousDeck(path, 4.4, false, THEMES.classic, undefined, 1, off === undefined ? {} : { joins: [join(off, end)] }), THEMES.classic.highlight, .75);
       const on = all.filter(p => Math.abs(p.side) < .01), back = all.filter(p => Math.abs(Math.abs(p.side) - .75) < .01);
       return on.map((p, i) => [+p.s.toFixed(1), +(p.s - back[2 * i].s).toFixed(1)]);
     };
@@ -129,14 +129,16 @@ describe('the deck of an overpass', () => {
     expect(arrows(false)).toEqual([[7.1, -1.6], [25.1, -1.6], [43.1, -1.6]]);
     // One that has lost its road goes down.
     expect(arrows()).toEqual(arrows(true));
+    // Where its other end is beside a road, the other way around.
+    expect([arrows(false, 1), arrows(true, 1)]).toEqual([arrows(true), arrows(false)]);
   });
 
   it('widens beside the road it leaves, with its edge along the outside', () => {
     // From 30 before it, on both sides of it in turn.
     const flat = Array.from({ length: 5 }, (_, i) => ({ x: 10 + 9 * i, y: 9, z: -20 + 12 * i })), at = (s: number, side: number) => ({ x: 10 + .6 * s - .8 * side, z: -20 + .8 * s + .6 * side });
     for (const side of [1, -1]) {
-      const join = { off: side > 0, tip: at(-30, -2.2 * side), inner: at(0, -2.2 * side), outer: at(0, 2.2 * side) } as RampJoin<OverpassRow>;
-      const g = continuousDeck(flat, 4.4, false, THEMES.classic, undefined, 1, { join }), all = g.getAttribute('position'), before = Array.from({ length: all.count }, (_, i) => i)
+      const up = (p: { x: number; z: number }) => ({ ...p, y: 9 }), tip = up(at(-30, -2.2 * side)), join = { off: side > 0, end: 0, edge: [tip, up(at(0, -2.2 * side))], rim: [tip, up(at(0, 2.2 * side))] } as RampJoin<OverpassRow>;
+      const g = continuousDeck(flat, 4.4, false, THEMES.classic, undefined, 1, { joins: [join] }), all = g.getAttribute('position'), before = Array.from({ length: all.count }, (_, i) => i)
         .map(i => ({ s: (all.getX(i) - 10) * .6 + (all.getZ(i) + 20) * .8, side: (all.getZ(i) + 20) * .6 - (all.getX(i) - 10) * .8, up: all.getY(i) - 9 })).filter(p => p.s < -.1);
       const paint = g.getAttribute('color'), { r, g: green, b } = new Color(THEMES.classic.primary), isEdge = (i: number) => [r, green, b].every((n, k) => Math.abs(paint.getComponent(i, k) - n) < .001);
       expect(before.some(p => Math.abs(p.s + 30) < .01 && Math.abs(p.side + 2.2 * side) < .01 && Math.abs(p.up - .25) < .001)).toBe(true);

@@ -323,6 +323,39 @@ it.each([['RIVER', 3014551171, 642.39, 671.23, 'METROPOLIS'], ['LAKE', 234903998
     expect(cars.stuck).toBe(0);
   });
 
+describe('cars on the ramps of a highway drawn by hand', () => {
+  it('go from the street onto the highway and off it, on the road all the way, none against the arrows and none stuck', () => {
+    const bent = Array.from({ length: 60 }, (_, i) => ({ x: -160 + 320 * i / 59, z: -40 * Math.sin(Math.PI * i / 59) ** 2 }));
+    for (const line of [[{ x: -160, z: 0 }, { x: 160, z: 0 }], bent]) {
+      const settings = { width: 9, ramp: 45 }, first = drawnOverpasses([line], { ...settings, height: 8, kind: 'HIGHWAY' }, { roads: [], overpasses: [] }).rows.map(r => ({ ...r, id: 1 }));
+      const made = drawnOverpasses([[{ x: 10, z: 170 }, { x: 0, z: line === bent ? -36 : 2 }]], { ...settings, height: 12, kind: 'STREET' }, { roads: [], overpasses: first });
+      const rows = [...first, ...made.rows.map((r, i) => ({ ...r, id: i + 2 }))], decks = trafficDecks(rows, []), top = mapDecks(rows), cars = traffic([], 30, decks);
+      expect([made.problem, decks.filter(d => d.way).map(d => d.way)]).toEqual([null, [1, 1]]);
+      // The place where the street parts, and the two where a ramp and the highway meet.
+      expect(cars.net.hubs.map(h => h.arms.length).sort()).toEqual([1, 1, 1, 3, 3, 3]);
+      const on = new Map<number, number>(), last = new Map<number, { x: number; z: number }>(), gone = new Set<string>(), slots = new Map<number, number>(), down = new Set<number>();
+      drive(cars, 90, shown => {
+        for (const id of [...last.keys()]) if (!shown.some(c => c.id === id)) { last.delete(id); on.delete(id); }
+        for (const car of shown) {
+          const p = place(cars, car), now = car.lane.street.id, before = on.get(car.id), was = last.get(car.id), y = deckAt(top, p.x, p.z);
+          if (was) expect(Math.hypot(p.x - was.x, p.z - was.z)).toBeLessThan(.75);
+          if (before !== undefined && before !== now) { gone.add(`${before} ${now}`); if (car.lane.street.way && !cars.net.streets.find(s => s.id === before)!.line.some(q => Math.abs(q.x) > 60)) down.add(slots.get(car.id)!); }
+          slots.set(car.id, car.lane.slot);
+          on.set(car.id, now);
+          last.set(car.id, p);
+          if (p.y > 7.5) { expect(y).not.toBeNull(); expect(Math.abs(p.y - y!)).toBeLessThan(.5); }
+        }
+      });
+      const ramps = cars.net.streets.filter(s => s.way).map(s => s.id);
+      // Onto each of the two and off again: four ways, and never back.
+      for (const id of ramps) expect([[...gone].filter(g => g.endsWith(` ${id}`)).length, [...gone].filter(g => g.startsWith(`${id} `)).length]).toEqual([1, 1]);
+      // Down from both lanes of the street.
+      expect(down.size).toBe(2);
+      expect(cars.stuck).toBe(0);
+    }
+  });
+});
+
 describe('cars where raised roads join', () => {
   const map = (lines: [number, number][][]) => drawnOverpasses(lines.map(l => l.map(([x, z]) => ({ x, z }))), { height: 8, width: 9, ramp: 50 }, { roads: [], overpasses: [] }).rows.map((r, i) => ({ ...r, id: i + 1 }));
   const through: [number, number][] = [[-160, 0], [160, 0]], bend: [number, number][] = [[-160, 60], [-60, 8], [0, 0], [60, 8], [160, 60]];

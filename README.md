@@ -2303,13 +2303,14 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── placeMarks.ts      # The color that sets a building or a bridge apart: danger, ★, or the purple of one with something about it
 │   │       ├── chatTime.ts   # A chat message's time by this computer's own clock (2026-12-28)
 │   │       ├── deckOutline.ts     # The lit edges and the glow of a bridge drawn as tiles and pillars
-│   │       ├── drawnOverpass.ts   # An overpass drawn by hand with the look of 2.0: the line made smooth, no bend tighter than its road can take, its lanes, and where it starts at a street or stops at another raised road, and whether it joins those it crosses or clears them
+│   │       ├── drawnOverpass.ts   # An overpass drawn by hand with the look of 2.0: the line made smooth, no bend tighter than its road can take, its lanes, and where it starts at a street or stops at another raised road, and whether it joins those it crosses, clears them, or has ramps to a highway
 │   │       ├── deckCourse.ts      # The way a raised road runs, straight or around a bend: places along it and to its sides, and where along it a spot on the map is
 │   │       ├── deckParts.ts       # What the things on and under a deck are made of: bars, blocks, walls and lit strips, for bridges and overpasses; and how lit they are, a road as the sidewalks and a tower as the buildings
 │   │       ├── bridgeTowers.ts    # The gates, towers, arches, cables and pillars of a City Gen 2.0 bridge, in straight pieces and the shades of the buildings
 │   │       ├── continuousDeck.ts  # Its smooth deck in the streets' own colors: road, sidewalks with slab seams, rails and the line down the middle; an overpass's has lines between its lanes and no rails, and a ramp arrows
+│   │       ├── drawnRamps.ts      # The ramps of a highway drawn by hand: where a road that ends at it parts, the two one-way ramps to its near side, the climb of one that crosses it, and what the page says where there is no room
 │   │       ├── raisedJunctions.ts # Where raised roads at the same height join: which one goes through, the mouth of the other with its rounded corners, and the pieces it is drawn in
-│   │       ├── ramps.ts           # The ramps of a highway: which road each leaves and where, the open side of that road, and which way its cars go, all by where the ramp is
+│   │       ├── ramps.ts           # The ramps of a highway, straight down to a street or between two raised roads: which road each leaves and where, the open side of that road, where a road ends in two, and which way its cars go, all by where the ramp is
 │   │       ├── overpassLook.ts    # An overpass's lanes, where its legs and lamps stand: one leg under a ramp, beside the street it crosses, or on both sides of the one a highway runs along, clear of other raised roads; and whether another goes on from its end
 │   │       ├── overpassStructure.ts # Its walls with a lit line, open where a ramp leaves it, the one down the middle, legs, lamps, and its ends: solid down to the street, or closed up in the air. The towers too where a highway is a bridge
 │   │       ├── joinedStreets.ts   # Draws City Gen 2.0's streets (roads marked `joined`) from one outline: pavement, sidewalks, curbs, and center lines that stop at each junction. Other roads go to junctions.ts as before. A road drawn onto a 2.0 street gets the mark
@@ -2375,6 +2376,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── drawnOverpass.test.ts    # A hand's line without its shake, corners and loops, lanes by width, its ends, and no leg through its own ramp
 │   │           ├── deckCourse.test.ts       # Along a straight road and a bend, past its ends, and back from a spot on the map
 │   │           ├── continuousDeck.test.ts   # The deck under the traffic, flush with the street at both ends, painted as the streets are, seams and center line; an overpass's dashes, its line up on the wall, and a ramp's arrows and where it widens
+│   │           ├── drawnRamps.test.ts      # Ramps where a road ends at a highway, straight or bent, at its height or another, at both ends; the climb over one; each thing the page says; and hundreds of lines drawn at random
 │   │           ├── raisedJunctions.test.ts # Roads that end at another or cross it, their corners, what stands on them, and what the page says where there is no room
 │   │           ├── ramps.test.ts           # Which road a ramp leaves, on both sides and at any slant, where that is open in one piece or three, and that its cars keep right
 │   │           ├── overpassLook.test.ts     # Legs at the edge of the sidewalk below, past other streets and never through a lower road, lamps clear of a higher one, lanes for any number of them

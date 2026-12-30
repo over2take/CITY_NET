@@ -13,6 +13,7 @@ CHANGELOG.md has the full list.
 - **Neighborhoods.** New METROPOLIS cities have neighborhoods, each with streets and buildings that run their own way. On CITY_GENERATOR's STREETS page pick FEW, NORMAL or MANY, or OFF for straight streets.
 - **Overpasses that curve.** Draw one around a bend in DRAW_ROADS and it is one smooth road with walls, lamps and lanes, just as you see it while you draw. LOOK has LEGACY for the ones of before.
 - **Overpasses that join.** Draw two that cross at the same HEIGHT and they meet in a junction where cars turn. At different heights one goes over the other.
+- **Highways with ramps.** In DRAW_ROADS an OVERPASS can be a HIGHWAY. End a road at it and it gets a ramp on and a ramp off, with cars on both. Cross it and your road climbs over.
 
 ## 2.0.0
 

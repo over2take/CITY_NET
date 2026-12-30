@@ -13,6 +13,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   with a wide street between two of them. FEW makes large ones, MANY small ones, and it starts on NORMAL. OFF makes the city a seed made before, to
   the last building. An area without room for two neighborhoods is made as with OFF, and the page says so and how large it needs to be. OVERPASSES
   waits while neighborhoods are made: nothing is raised over a street that leans yet. Cities already on a map or saved don't change.
+- **Overpasses that cross join up, or go over.** HEIGHT decides. Two at the same height meet in a junction up in the air: the walls open
+  and go around rounded corners, the lines stop, and cars turn from one onto the other. That goes for one that ends at the side of
+  another and for two that cross, straight, bent or at a slant. At different heights one goes over, on legs that stay off the lower one,
+  and needs 5 of room. If there is less, the page says so while you draw, with the HEIGHT that goes over and the one that joins, and
+  nothing is built until it fits. Two already on a map that cross at the same height stay as they are, and LEGACY ones join nothing.
+- **Overpasses curve.** Draw one around a bend with DRAW_ROADS and it is one smooth road with the look of the new city generator: walls,
+  lane lines, lamps and legs that follow the bend, and traffic that keeps to its lanes. The new LOOK under OVERPASS picks 2.0, which it
+  starts on, or LEGACY for the tiles and round pillars of before. In 2.0 what you see while drawing is the very road you get, a hand's shake
+  is smoothed out, and RAMP_LENGTH starts at 50. From 5 wide it has walls and lamps, from 8.5 four lanes. Overpasses already on a map stay
+  as they are.
+- **STREET or HIGHWAY.** When you draw an OVERPASS with the look of 2.0, THIS ROAD IS A picks what it is. A STREET joins other streets flat, as
+  before. Nothing joins a HIGHWAY flat: a road that ends at one splits into two one-way ramps, one on and one off, which run in along its side, and
+  the cars use them. A road that crosses a highway at the same HEIGHT climbs over it by itself and comes back down. The ramps slope where the two
+  roads are at different heights. While you draw, the panel says what the road will do, or what to change where there is no room. It starts on
+  STREET and stays on what you last picked. Overpasses already on a map stay as they are, and METROPOLIS's highway counts as a HIGHWAY.
 
 ### Under the hood
 
@@ -366,16 +381,6 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
-- **Overpasses that cross join up, or go over.** HEIGHT decides. Two at the same height meet in a junction up in the air: the walls open
-  and go around rounded corners, the lines stop, and cars turn from one onto the other. That goes for one that ends at the side of
-  another and for two that cross, straight, bent or at a slant. At different heights one goes over, on legs that stay off the lower one,
-  and needs 5 of room. If there is less, the page says so while you draw, with the HEIGHT that goes over and the one that joins, and
-  nothing is built until it fits. Two already on a map that cross at the same height stay as they are, and LEGACY ones join nothing.
-- **Overpasses curve.** Draw one around a bend with DRAW_ROADS and it is one smooth road with the look of the new city generator: walls,
-  lane lines, lamps and legs that follow the bend, and traffic that keeps to its lanes. The new LOOK under OVERPASS picks 2.0, which it
-  starts on, or LEGACY for the tiles and round pillars of before. In 2.0 what you see while drawing is the very road you get, a hand's shake
-  is smoothed out, and RAMP_LENGTH starts at 50. From 5 wide it has walls and lamps, from 8.5 four lanes. Overpasses already on a map stay
-  as they are.
 - **A roll can move a number.** AFTER THE ROLL is a sixth step on ROLLS: on a failure, a success, a critical one, any roll, or one of the roll's
   own results, a stat or a bar like stress or hunger goes up or down by a number or dice. It happens by itself and the dice log says so. Rolled
   again, only the roll that stands counts. No roll moves anything until you set it.

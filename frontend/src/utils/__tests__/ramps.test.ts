@@ -26,7 +26,8 @@ describe('the road a ramp leaves', () => {
   it('is the one whose edge its high end is at, whole, and it widens over the last 30 before that', () => {
     const own = ramp(1, 1), [join, ...more] = rampJoins([own, ...highway]);
     expect(more).toEqual([]);
-    expect(join).toEqual({ ramp: own, road: expect.objectContaining({ width: 14.8 }), tip: at(-30, 7.4), inner: at(0, 7.4), outer: at(-1.232, 11.624), along: at(1, 0), off: true });
+    expect(join).toEqual({ ramp: own, road: expect.objectContaining({ width: 14.8 }), tip: at(-30, 7.4), inner: at(0, 7.4), outer: at(-1.232, 11.624), along: at(1, 0), off: true, end: 0,
+      edge: [at(-30, 7.4), at(0, 7.4)].map(p => ({ ...p, y: 9 })), rim: [at(-30, 7.4), at(-1.232, 11.624)].map(p => ({ ...p, y: 9 })) });
     const [{ path }] = savedOverpasses([join.road], []);
     expect([path[0].x, path[path.length - 1].x]).toEqual([-200, 200]);
   });

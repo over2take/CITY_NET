@@ -27,7 +27,39 @@ export interface OverpassPoint {
   look?: BridgeLook;
   /** On the first point of one drawn by hand: it joins what it crosses at the same height (raisedJunctions.ts). */
   joins?: boolean;
+  /** On the first point of one drawn as a highway: nothing joins it flat. What ends at it gets ramps, and what crosses it goes over or under. */
+  highway?: boolean;
+  /** How high its deck is there, the middle of its thickness, on every point of one whose height changes along the way: a ramp between two raised
+   * roads, or one that climbs over another. Without them it is as high as its row says, with a slope at each end. */
+  y?: number;
 }
+
+/** Whether a raised road is a highway: one drawn as one, or the one METROPOLIS makes, which is saved in pieces without a slope. */
+export const isHighway = ({ points, ramp_length }: { points: string | OverpassPoint[]; ramp_length?: number }) => {
+  const first = parseOverpassPoints(points)[0];
+  return !!first?.highway || (ramp_length === 0 && (first?.look?.lanes ?? 0) > 1 && !first.joins);
+};
+
+/** The height at each place along a path that has its own at every point; null for one that hasn't. `cum` is how far along each point is. */
+const ownHeights = (points: OverpassPoint[], cum: number[]) => points.some(p => p.y === undefined) ? null : (s: number) => {
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < s) i++;
+  const t = Math.max(0, Math.min(1, (s - cum[i - 1]) / Math.max(cum[i] - cum[i - 1], .001)));
+  return points[i - 1].y! + (points[i].y! - points[i - 1].y!) * t;
+};
+
+const measured = (points: OverpassPoint[]) => {
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
+  return cum;
+};
+
+/** How high a saved raised road is at a place along it. */
+export const rowElevation = (points: OverpassPoint[], row: { height: number; ramp_length: number; ramp_length_start?: number | null; ramp_length_end?: number | null }) => {
+  const cum = measured(points);
+  return ownHeights(points, cum) ?? ((s: number) => elevationAt(s, cum[cum.length - 1], row.height, row.ramp_length, false, false,
+    row.ramp_length_start ?? undefined, row.ramp_length_end ?? undefined, points[0]?.eased));
+};
 
 /** Whether a raised road comes down to the street at its start and at its end. A highway's pieces stay up at one or both. */
 export const comesDown = ({ ramp_length, ramp_length_start, ramp_length_end }: { ramp_length?: number; ramp_length_start?: number | null; ramp_length_end?: number | null }) =>
@@ -196,6 +228,7 @@ export const sampleOverpassPath = (
   }
   const totalLength = cum[cum.length - 1];
   if (totalLength < 0.5) return [];
+  const own = ownHeights(points, cum);
 
   const samples: Array<{ x: number; y: number; z: number }> = [];
   const count = Math.max(2, Math.ceil(totalLength / (points[0].eased ? 3 : step)) + 1);
@@ -207,7 +240,7 @@ export const sampleOverpassPath = (
     const t = (s - cum[i - 1]) / segLen;
     samples.push({
       x: points[i - 1].x + (points[i].x - points[i - 1].x) * t,
-      y: elevationAt(s, totalLength, params.height, params.rampLength, connectedStart, connectedEnd, params.rampLengthStart, params.rampLengthEnd, points[0].eased),
+      y: own ? own(s) : elevationAt(s, totalLength, params.height, params.rampLength, connectedStart, connectedEnd, params.rampLengthStart, params.rampLengthEnd, points[0].eased),
       z: points[i - 1].z + (points[i].z - points[i - 1].z) * t,
     });
   }
@@ -257,7 +290,7 @@ export const buildOverpassGeometry = (
   const totalLength = cum[cum.length - 1];
   if (totalLength < 0.5) return { tiles: [], pillars: [], totalLength: 0 };
 
-  const elev = (s: number) => elevationAt(s, totalLength, height, rampLength, connectedStart, connectedEnd, rampLengthStart, rampLengthEnd, points[0].eased);
+  const elev = ownHeights(points, cum) ?? ((s: number) => elevationAt(s, totalLength, height, rampLength, connectedStart, connectedEnd, rampLengthStart, rampLengthEnd, points[0].eased));
   const posAt = (s: number): OverpassPoint => {
     let i = 1;
     while (i < cum.length - 1 && cum[i] < s) i++;
@@ -353,10 +386,10 @@ export const DECK_THICKNESS = 0.5;
 
 /** How far a hand's line may stray and still be straight. */
 const STRAY = 0.5;
-/** The two ends of a straight path, or null for a bent one. A straight line drawn by hand has a point every few steps. */
+/** The two ends of a straight path, or null for a bent one or one with heights of its own along the way. A straight line drawn by hand has a point every few steps. */
 export const straightEnds = (points: OverpassPoint[]): [OverpassPoint, OverpassPoint] | null => {
   const a = points[0], b = points[points.length - 1];
-  if (points.length < 2 || (a.x === b.x && a.z === b.z)) return null;
+  if (points.length < 2 || (a.x === b.x && a.z === b.z) || points.some(p => p.y !== undefined)) return null;
   return points.every(p => pointToSegmentDist(p.x, p.z, a.x, a.z, b.x, b.z) <= STRAY) ? [a, b] : null;
 };
 
@@ -423,4 +456,12 @@ export const savedOverpasses = (rows: OverpassRow[], roads: Parameters<typeof bu
     const look = built.tiles.length && (points.length === 2 || points[0].look?.style === 'plain') ? points[0].look : undefined;
     return [{ row, points, params, look, path: look ? tilePath(built.tiles) : [], ...built }];
   });
+};
+
+const paths = new WeakMap<OverpassRow, { x: number; y: number; z: number }[]>();
+/** The middle of a raised road with the look of 2.0. Empty for an older one. */
+export const raisedPath = (row: OverpassRow) => {
+  let path = paths.get(row);
+  if (!path) paths.set(row, path = savedOverpasses([row], [])[0]?.path ?? []);
+  return path;
 };

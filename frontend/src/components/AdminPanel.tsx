@@ -46,7 +46,8 @@ import { BattleMapsButton } from './BattleMarks';
 import { battlePlace, battlePlaceOf, mapScale, withMapScale } from '../utils/battlePlaces';
 import { findBridge, knownBridgesIn, raisedNote, type Bridge, type PickedBridge } from '../utils/bridges';
 import { siteOf, type LookColumns } from '../utils/bridgeLook';
-import { DRAWN_LOOKS } from '../utils/drawnOverpass';
+import { DRAWN_KINDS, DRAWN_LOOKS } from '../utils/drawnOverpass';
+import { isRamp } from '../utils/ramps';
 import { BuildCity, CityGenButton, CleanUp, MapSettings } from './CityTab';
 import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
 import { npcsOnMap } from '../sheets/restCalls';
@@ -172,7 +173,7 @@ function CityAdminPanel({
   joinSelection, setJoinSelection, selectedClassification, setSelectedClassification, roadSelectionBounds, setRoadSelectionBounds,
   roadTrail, setRoadTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
-  roadLayerMode, setRoadLayerMode, overpassLook = 'LEGACY', setOverpassLook, drawnRoads, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
+  roadLayerMode, setRoadLayerMode, overpassLook = 'LEGACY', setOverpassLook, overpassKind = 'STREET', setOverpassKind, drawnRoads, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
   refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
@@ -1225,6 +1226,20 @@ function CityAdminPanel({
                         <button key={look} className={overpassLook === look ? 'active' : ''} aria-pressed={overpassLook === look} onClick={() => setOverpassLook?.(look)}>{look}</button>
                       ))}
                   </div>
+                  {overpassLook !== 'LEGACY' && (
+                    <>
+                      <label style={{fontSize: '0.7rem', marginTop: '10px', display: 'block'}}>THIS ROAD IS A</label>
+                      <div className="button-group" role="group" aria-label="THIS ROAD IS A" style={{marginTop: '5px'}}>
+                          {DRAWN_KINDS.map(kind => (
+                            <button key={kind} className={overpassKind === kind ? 'active' : ''} aria-pressed={overpassKind === kind} onClick={() => setOverpassKind?.(kind)}>{kind}</button>
+                          ))}
+                      </div>
+                      <p style={{fontSize: '0.65rem', opacity: 0.8, marginTop: '5px'}}>{overpassKind === 'HIGHWAY'
+                        ? 'NOTHING JOINS IT FLAT. A ROAD THAT ENDS AT IT GETS ONE-WAY RAMPS, AND ONE THAT CROSSES IT GOES OVER OR UNDER.'
+                        : 'IT JOINS OTHER STREETS FLAT WHERE THEY ARE THE SAME HEIGHT. AT A HIGHWAY IT GETS RAMPS.'}</p>
+                    </>
+                  )}
+                  <p role="status" style={{fontSize: '0.7rem', color: drawnRoads?.problem ? 'var(--warning)' : 'var(--cyan)', margin: drawnRoads?.problem || drawnRoads?.says ? '10px 0 0' : 0}}>{drawnRoads?.problem ?? drawnRoads?.says}</p>
                   <div style={{marginTop: '10px'}}>
                     <label style={{fontSize: '0.7rem'}}>HEIGHT: {(overpassHeight ?? 8).toFixed(1)}</label>
                     <input type="range" min="2" max="30" step="0.5" value={overpassHeight ?? 8} onChange={(e) => setOverpassHeight?.(parseFloat(e.target.value))} style={{width: '100%'}} />
@@ -1251,7 +1266,6 @@ function CityAdminPanel({
                       </>
                     )}
                   </div>
-                  <p role="status" style={{fontSize: '0.7rem', color: 'var(--warning)', margin: drawnRoads?.problem ? '10px 0 0' : 0}}>{drawnRoads?.problem}</p>
                 </>
               )}
           </div>
@@ -1307,7 +1321,8 @@ function CityAdminPanel({
                     if (made.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
                     if (drawnRoads?.problem) return setAdminAlert(drawnRoads.problem);
                     for (const { id: _, ...overpass } of made) await send(overpass);
-                    setAdminAlert(`OVERPASS GENERATED: ${made.length} SPAN${made.length > 1 ? 'S' : ''}`);
+                    const ramps = made.filter(isRamp).length, spans = made.length - ramps;
+                    setAdminAlert(`OVERPASS GENERATED: ${spans} SPAN${spans > 1 ? 'S' : ''}${ramps ? ` / ${ramps} RAMPS` : ''}`);
                     refreshOverpasses?.(); setView('list'); setRoadTrail([]);
                     return;
                   }

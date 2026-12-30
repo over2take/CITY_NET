@@ -55,13 +55,13 @@ describe('what stands on and under an overpass', () => {
   it('is a ramp with one lane: one leg at each place, nothing down its middle, and a wall on along its outside to where it starts to widen', () => {
     const high = Array.from({ length: 26 }, (_, i) => ({ x: i * 3, y: 9, z: 0 })), look = { ...plain(false), lanes: 1 };
     for (const side of [1, -1]) {
-      const join = { off: side > 0, tip: { x: -30, z: -2.2 * side }, inner: { x: 0, z: -2.2 * side }, outer: { x: 0, z: 2.2 * side } } as RampJoin<OverpassRow>;
-      const { solid, lines } = overpassStructure({ path: high, width: 4.4, look, legs: { side: 0, at: [40] }, lamps: [], joined: [true, true], join }, theme), all = spots(solid);
+      const tip = { x: -30, y: 9, z: -2.2 * side }, joins = [{ off: side > 0, end: 0, edge: [tip, { x: 0, y: 9, z: -2.2 * side }], rim: [tip, { x: 0, y: 9, z: 2.2 * side }] } as RampJoin<OverpassRow>];
+      const { solid, lines } = overpassStructure({ path: high, width: 4.4, look, legs: { side: 0, at: [40] }, lamps: [], joined: [true, true], joins }, theme), all = spots(solid);
       expect(seen(lines)).toEqual([.55]);
       const feet = all.filter(p => p.y === 0);
       expect([...new Set(feet.map(p => p.z.toFixed(2)))].sort()).toEqual(['-0.65', '0.65']);
       // One, where wider roads have a pair.
-      const pair = spots(overpassStructure({ path: high, width: 4.4, look, legs: { side: 2, at: [40] }, lamps: [], joined: [true, true], join }, theme).solid).filter(p => p.y === 0);
+      const pair = spots(overpassStructure({ path: high, width: 4.4, look, legs: { side: 2, at: [40] }, lamps: [], joined: [true, true], joins }, theme).solid).filter(p => p.y === 0);
       expect(feet).toHaveLength(pair.length / 2);
       expect(all.filter(p => p.x > 0 && p.y > 9.26 && Math.abs(p.z) < 1.8)).toEqual([]);
       const before = all.filter(p => p.x < -.4), off = (p: { x: number; z: number }) => (p.z * side - 2.2 - p.x * 4.4 / 30) / Math.hypot(1, 4.4 / 30);

@@ -162,7 +162,9 @@ export class Traffic {
     if (!to || (street === from.street && dir !== from.dir)) return false;
     if (!from.hub.high) return true;
     const a = heading(from.line, true), b = heading(to.line, false);
-    return a.x * b.x + a.z * b.z > .5 && (!street.way || !from.street.lanes.some(l => l.dir === from.dir && l.slot > from.slot));
+    // Where the road itself ends in ramps, all of its lanes go down them.
+    const goesOn = from.hub.arms.some(arm => arm !== from.street && !arm.way);
+    return a.x * b.x + a.z * b.z > .5 && (!street.way || !goesOn || !from.street.lanes.some(l => l.dir === from.dir && l.slot > from.slot));
   }
 
   /** How much of the way in this direction is still free. Drivers keep away from a street that is full already. */

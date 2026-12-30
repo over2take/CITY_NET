@@ -440,6 +440,14 @@ describe('clampBuildingsUnderDecks', () => {
     expect(out.height).toBe(4);
   });
 
+  it('caps by the height of the road over it, where that has its own along the way', () => {
+    const points = [[0, 6], [100, 6], [140, 14], [200, 14]].map(([x, y]) => ({ x, z: 0, y }));
+    const [low, high] = [50, 170].map(x => clampBuildingsUnderDecks([building({ x, height: 50 })], [deck({ height: 6, points })])[0].height);
+    expect(low).toBeLessThan(6);
+    expect(high).toBeGreaterThan(10);
+    expect(high).toBeLessThan(14);
+  });
+
   it('drops a building where the deck is too low to build under', () => {
     // Near a ramp the deck is at ground level, which is just a road.
     const out = clampBuildingsUnderDecks([building({ x: 3, height: 20 })], [deck()]);

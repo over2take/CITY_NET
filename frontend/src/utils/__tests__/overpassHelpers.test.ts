@@ -13,6 +13,9 @@ import {
   bridgeLandings,
   parseOverpassPoints,
   wholeDecks,
+  isHighway,
+  rowElevation,
+  type BridgeLook,
 } from '../overpassHelpers';
 
 // ─── pointToSegmentDist ───────────────────────────────────────────────────────
@@ -733,4 +736,30 @@ it('a bent road meets its streets at its two ends only, where it comes down', ()
   const bent = { points: [{ x: 0, z: 0, eased: true }, { x: 40, z: 0 }, { x: 60, z: 20 }, { x: 60, z: 80 }], ramp_length: 20 };
   expect(bridgeLandings(bent).map(({ x, z }) => [x, z])).toEqual([[0, 0], [60, 80]]);
   expect(bridgeLandings({ ...bent, ramp_length_end: 0 }).map(({ x, z }) => [x, z])).toEqual([[0, 0]]);
+});
+
+describe('a road with heights of its own along the way', () => {
+  const look: BridgeLook = { style: 'plain', sky: 0, banks: [0, 100], walk: false, lanes: 4 };
+  const points = [[0, 4], [40, 4], [50, 10], [60, 4], [100, 2]].map(([x, y], i) => ({ x, z: 0, y, ...(i ? {} : { eased: true, look }) }));
+  const row = { id: 1, points, height: 4, width: 9, ramp_length: 30, pillar_spacing: 12 };
+  it('is as high as its points say, for what is drawn, for the cars and for what stands under it', () => {
+    for (const path of [savedOverpasses([row], [])[0].path, sampleOverpassPath(points, { height: 4, rampLength: 30 })]) {
+      expect([path[0].y, path[path.length - 1].y]).toEqual([4, expect.closeTo(2)]);
+      expect(path.reduce((best, p) => Math.max(best, p.y), 0)).toBeGreaterThan(9);
+      for (const p of path) if (p.x <= 40) expect(p.y).toBeCloseTo(4);
+    }
+    expect([-5, 0, 45, 50, 80, 120].map(rowElevation(points, row))).toEqual([4, 4, 7, 10, 3, 2].map(y => expect.closeTo(y)));
+    // One without them has its slopes, as before.
+    const plain = { ...row, points: [{ x: 0, z: 0 }, { x: 100, z: 0 }] };
+    expect([0, 15, 50, 85].map(rowElevation(plain.points, plain))).toEqual([0, 2, 4, 2]);
+  });
+  it('is never taken for a straight bridge, which has only its two ends', () => {
+    expect(straightEnds(points)).toBeNull();
+    expect(bridgePoints(row)).toBe(points);
+  });
+  it('is a highway if it was drawn as one, or made with a city, and a drawn street never is', () => {
+    const one = (first: object, ramp_length = 45) => isHighway({ points: JSON.stringify([{ x: 0, z: 0, ...first }, { x: 9, z: 0 }]), ramp_length });
+    expect([one({ look, highway: true }), one({ look }, 0), one({ look, joins: true }, 0), one({ look }), one({ look: { ...look, lanes: 1 } }, 0), one({}, 0)]).toEqual([true, true, false, false, false, false]);
+    expect(isHighway({ points: '[]' })).toBe(false);
+  });
 });
