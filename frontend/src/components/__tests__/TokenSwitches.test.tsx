@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TokenSwitches } from '../TokenSwitches';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
@@ -8,15 +8,19 @@ import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/custo
 
 afterEach(() => { cleanup(); clearCustomTemplates(); vi.unstubAllGlobals(); });
 
+const row = (name: string) => screen.getByRole('group', { name });
+/** The choice picked in a setting's row. */
+const picked = (name: string) => within(row(name)).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')?.textContent;
+
 const BOTH = [['TOKEN_HEALTH_BARS', 'show_health_bars'], ['TOKEN_CONDITIONS', 'show_token_conditions']];
 describe.each(BOTH)('%s', (label, key) => {
-  it('is ticked until switched off', () => {
+  it('is on until switched off', () => {
     const { rerender } = render(<TokenSwitches token="tok" globalSettings={{}} fetchGlobalSettings={vi.fn()} />);
-    expect(screen.getByLabelText(label)).toBeChecked();
+    expect(picked(label)).toBe('ON');
     rerender(<TokenSwitches token="tok" globalSettings={{ [key]: '0' }} fetchGlobalSettings={vi.fn()} />);
-    expect(screen.getByLabelText(label)).not.toBeChecked();
+    expect(picked(label)).toBe('OFF');
     rerender(<TokenSwitches token="tok" globalSettings={{ [key]: '1' }} fetchGlobalSettings={vi.fn()} />);
-    expect(screen.getByLabelText(label)).toBeChecked();
+    expect(picked(label)).toBe('ON');
   });
 
   it.each([[undefined, '0'], ['0', '1']])('clicked at %s, it is kept as %s and the settings read again', async (was, value) => {
@@ -25,7 +29,7 @@ describe.each(BOTH)('%s', (label, key) => {
     vi.stubGlobal('fetch', post);
     const again = vi.fn();
     render(<TokenSwitches token="tok" globalSettings={globalSettings} fetchGlobalSettings={again} />);
-    await userEvent.click(screen.getByLabelText(label));
+    await userEvent.click(within(row(label)).getByRole('button', { name: value === '1' ? 'ON' : 'OFF' }));
     expect(post).toHaveBeenCalledWith('/api/settings', expect.objectContaining({
       method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer tok' }), body: JSON.stringify({ key, value }),
     }));
@@ -39,12 +43,12 @@ describe('TOKEN_STYLE (2026-12-27)', () => {
     const post = vi.fn(async () => ({ ok: true })), again = vi.fn();
     vi.stubGlobal('fetch', post);
     const { rerender } = render(<TokenSwitches token="tok" globalSettings={{}} fetchGlobalSettings={again} />);
-    expect(screen.getByLabelText('TOKEN_STYLE')).toHaveValue('rhombus');
-    await userEvent.selectOptions(screen.getByLabelText('TOKEN_STYLE'), 'PHOTO');
+    expect(picked('TOKEN_STYLE')).toBe('RHOMBUS');
+    await userEvent.click(screen.getByRole('button', { name: 'PHOTO' }));
     expect(post).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'POST', body: JSON.stringify({ key: 'token_style', value: 'photo' }) }));
     await waitFor(() => expect(again).toHaveBeenCalledTimes(1));
     rerender(<TokenSwitches token="tok" globalSettings={{ token_style: 'photo' }} fetchGlobalSettings={again} />);
-    expect(screen.getByLabelText('TOKEN_STYLE')).toHaveValue('photo');
+    expect(picked('TOKEN_STYLE')).toBe('PHOTO');
   });
 });
 
@@ -53,13 +57,13 @@ describe('a game whose tokens have no health', () => {
     registerCustomTemplate({ id: 'sys_cccccccccccccccc', name: 'Talk', parts: { token_health: { on: false } }, derived: [], sheet: { sections: [] }, words: {} });
     render(<TokenSwitches token="tok" globalSettings={{ game_system: 'sys_cccccccccccccccc' }} fetchGlobalSettings={vi.fn()} />);
     expect(screen.queryByLabelText('TOKEN_HEALTH_BARS')).toBeNull();
-    expect(screen.getByLabelText('TOKEN_CONDITIONS')).toBeChecked();
+    expect(picked('TOKEN_CONDITIONS')).toBe('ON');
   });
 
   it('nor one whose SETUP says NO HEALTH', () => {
     registerCustomTemplate({ id: 'sys_dddddddddddddddd', name: 'Talk', parts: {}, no_health: true, derived: [], sheet: { sections: [] }, words: {} });
     render(<TokenSwitches token="tok" globalSettings={{ game_system: 'sys_dddddddddddddddd' }} fetchGlobalSettings={vi.fn()} />);
     expect(screen.queryByLabelText('TOKEN_HEALTH_BARS')).toBeNull();
-    expect(screen.getByLabelText('TOKEN_CONDITIONS')).toBeChecked();
+    expect(picked('TOKEN_CONDITIONS')).toBe('ON');
   });
 });

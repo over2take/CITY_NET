@@ -1845,6 +1845,20 @@ button.choice-off:disabled {
 .map-words { width: max-content; max-width: 300px; background: var(--black); font-size: .75rem; line-height: 1.6; text-align: center; }
 .map-words button { margin-top: 8px; }
 
+/* The GAME tab (2026-12-30, components/GameTab.tsx): the game at the top, its pages as CITY_GENERATOR's, a setting to a row. */
+.game-tab { font-size: .74rem; line-height: 1.4; text-align: left; }
+.game-running { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.game-page h5 { margin: 12px 0 4px; font-size: .68rem; font-weight: normal; letter-spacing: .08em; text-align: left; color: color-mix(in srgb, var(--green) 70%, transparent); }
+.game-page > h5:first-child { margin-top: 8px; }
+/* Side by side, an odd one out as wide as the panel. */
+.game-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.game-page h5 + .game-two { margin-top: 0; }
+.game-two > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.game-two > * { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.game-page select, .game-page .city-row input { box-sizing: border-box; min-width: 0; max-width: 100%; padding: 5px; background: var(--black); color: var(--green); border: 1px solid var(--green); font: inherit; font-size: .68rem; }
+.game-page .city-row input { width: 72px; text-align: center; }
+.game-said { margin: 10px 0 0; color: var(--cyan); letter-spacing: .06em; }
+
 /* The CITY tab (2026-12-27, components/CityTab.tsx). */
 .admin-panel input[type=range] { box-sizing: border-box; margin-inline: 0; }
 .admin-panel .city-gen-btn { display: block; width: 100%; padding: 16px 10px; background: var(--green); color: var(--black); border: 1px solid var(--green); box-shadow: var(--glow); font-family: inherit; font-size: 1.05rem; font-weight: bold; letter-spacing: 3px; cursor: pointer; }

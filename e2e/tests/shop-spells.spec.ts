@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, sheetTab, openGameSystem } from './helpers';
 import { playerToken, sheetOf, payPlayer } from './shops';
 
 // Spells in a shop (9d3e; approved mockup docs/mockups/spells-in-shops.html, 2026-12-16, all A). A Mage at the Inkwell: Mend Flesh is
@@ -88,6 +88,7 @@ test('a Mage buys only spells for them, sells back the one the GM lets them, and
   await sheetTab(mine, 'ACTIONS');
   await mine.getByRole('group', { name: 'SLOTS pool' }).getByRole('button', { name: / slot 1$/ }).click();
   await expect.poll(pools, { timeout: 15_000 }).toBe(1);
+  await openGameSystem(page);
   const rests = page.getByRole('button', { name: /RESTS$/ });
   if ((await rests.getAttribute('aria-expanded')) !== 'true') await rests.click();
   const refill = page.getByRole('region', { name: 'Refill POOLS' });

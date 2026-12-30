@@ -1384,6 +1384,12 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
+- **The GAME tab, a page at a time.** It had grown into one long column. Now the game you are running is at the top, with four pages under it: PLAY (paying,
+  giving, experience, rests, the NPC library), RULES (the System Builder, HOUSE RULES, CONDITIONS), MONEY (shops, catalogues, the bank) and TABLE (tokens,
+  who switches characters, clearing history). A setting is a row, with its explanation behind the ? and its choices as buttons. HOUSE RULES and CONDITIONS
+  fold away, HOUSE RULES saying how many are on, and one you switched but haven't applied waits while you look at another page. The tab opens on the page you
+  were on last. A battle map's GAME tab is now the same one, so AWARD_EXPERIENCE, SHOP_CATALOGUES and the rest are there too. Two settings have shorter
+  names: PLAYERS_SWITCH_CHARACTERS is PLAYERS_SWITCH, and BUY WITH MONEY YOU DO NOT HAVE is BUY ON CREDIT.
 - **Shorter damage and roll lines in the log.** A line now shows only the dice that counted, so parts that came to nothing, such as `+ 0` or dice another branch would have rolled, are left out.
 - **More room in a game you make.** A system can hold 600 items instead of 200, and 40 lists of choices instead of 20.
 - **The logo on the sign-in screen rocks from side to side** instead of turning all the way round, so CITY_NET never shows you its back.

@@ -10,6 +10,7 @@ vi.mock('../../utils/locationHelpers', () => ({
 
 import { AdminPanel } from '../AdminPanel';
 import { registerCustomTemplate, clearCustomTemplates, type CustomRender } from '../../sheets/customTemplates';
+import { gamePage, gameTab as inTab, openGameTab } from './helpers/gameTab';
 
 /**
  * GIVE ITEM in the GAME tab (4g4b): a GIVE_ITEM button beside PAY_PLAYERS, on the city's GAME tab
@@ -49,16 +50,16 @@ const gameTab = async (gameSystem: string, view = 'list') => {
     setIsGiveOpen, setIsCatalogueOpen, setIsAdminPayOpen: vi.fn(), setIsAdminXpOpen: vi.fn(),
   };
   render(<AdminPanel {...props} />);
-  await userEvent.click(screen.getByText('GAME'));
+  await openGameTab();
   return { setIsGiveOpen, setIsCatalogueOpen };
 };
-const has = (text: RegExp) => screen.queryByRole('button', { name: text }) !== null;
+const has = (text: RegExp) => inTab().queryByRole('button', { name: text }) !== null;
 
 describe('GIVE_ITEM', () => {
   it('is in the GAME tab of every built-in game, and opens GIVE.EXE', async () => {
     for (const s of BUILT_INS) {
       const { setIsGiveOpen } = await gameTab(s);
-      await userEvent.click(screen.getByRole('button', { name: 'GIVE_ITEM' }));
+      await userEvent.click(inTab().getByRole('button', { name: 'GIVE_ITEM' }));
       expect(setIsGiveOpen, s).toHaveBeenCalledWith(true);
       cleanup();
     }
@@ -74,7 +75,7 @@ describe('GIVE_ITEM', () => {
 
   it('is on a battle map\'s GAME tab too', async () => {
     const { setIsGiveOpen } = await gameTab('cities_without_number', 'battle_map');
-    await userEvent.click(screen.getByRole('button', { name: 'GIVE_ITEM' }));
+    await userEvent.click(inTab().getByRole('button', { name: 'GIVE_ITEM' }));
     expect(setIsGiveOpen).toHaveBeenCalledWith(true);
     cleanup();
     await gameTab(NOGIVE, 'battle_map');
@@ -85,7 +86,8 @@ describe('GIVE_ITEM', () => {
 describe('SHOP_CATALOGUES', () => {
   it('stays for a game with no shops while GIVE ITEM is on, without the buy-back rate', async () => {
     const { setIsCatalogueOpen } = await gameTab(NOSHOPS);
-    await userEvent.click(screen.getByRole('button', { name: /_CATALOGUES$/ }));
+    await gamePage('MONEY');
+    await userEvent.click(inTab().getByRole('button', { name: /_CATALOGUES$/ }));
     expect(setIsCatalogueOpen).toHaveBeenCalledWith(true);
     expect(screen.queryByText(/_BUY_BACK/)).toBeNull();
   });
@@ -95,6 +97,7 @@ describe('SHOP_CATALOGUES', () => {
       ['cities_without_number', true, true], [OPEN, true, true], [NOGIVE, true, true], [NEITHER, false, false],
     ] as const) {
       await gameTab(s);
+      await gamePage('MONEY');
       expect(has(/_CATALOGUES$/), `${s} catalogues`).toBe(catalogues);
       expect(screen.queryByText(/_BUY_BACK/) !== null, `${s} buy-back`).toBe(buyback);
       cleanup();

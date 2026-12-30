@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../../utils/locationHelpers', () => ({
@@ -15,6 +15,7 @@ import { AdminBankWindow, AdminPayWindow, BankWindow } from '../BankWindows';
 import { tokenActionKeys, type TokenViewer } from '../tokenActions';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
 import { OVERDRAFT_RULE } from '../../data/shopRules';
+import { gamePage, gameTab, openGameTab, openHouseRules, pick, settingRow } from './helpers/gameTab';
 
 /**
  * A custom system with the bank turned off, in the windows (3b2b). Every way to reach money
@@ -112,22 +113,22 @@ describe('the admin panel', () => {
     fetchGlobalSettings: vi.fn(), activeUsers: [], setIsAdminPayOpen: vi.fn(), handleSaveDefault: vi.fn(), handleLoadDefault: vi.fn(),
     globalSettings: { game_system: system }, gameSystem: system,
   });
-  /** The money controls each view's tabs show; by text, as a role lookup trips on a button style in jsdom. */
-  const money = () => ({
-    pay: screen.queryAllByText('PAY_PLAYERS').length,
-    currency: screen.queryAllByText('CURRENCY_ICON').length,
-    sounds: screen.queryAllByText(/ SOUNDS$/).length,
-  });
+  /** The money controls the GAME tab has: PAY_PLAYERS on PLAY, the rest on MONEY, where there is one. */
+  const money = async () => {
+    await openGameTab();
+    const pay = gameTab().queryAllByText('PAY_PLAYERS').length;
+    if (gameTab().queryByRole('tab', { name: 'MONEY' })) await gamePage('MONEY');
+    return { pay, currency: screen.queryAllByText('CURRENCY_ICON').length, sounds: screen.queryAllByText(/ SOUNDS$/).length };
+  };
 
   const listView = async (system: string) => {
     pickedSystem = system;
     render(<AdminPanel {...props(system, 'list')} />);
-    await userEvent.click(screen.getByText('GAME'));
-    const out = money();
-    await userEvent.click(screen.getByText(/TTRPG_SYSTEM$/));
-    await userEvent.click(screen.getByText('HOUSE RULES'));
-    await screen.findByText(/ FOLLOWS BUILDING /);
-    const overdraft = screen.queryByText('BUY WITH MONEY YOU DO NOT HAVE') !== null;
+    const out = await money();
+    await gamePage('RULES');
+    await userEvent.click(gameTab().getByRole('button', { name: 'HOUSE RULES' }));
+    await screen.findByText(/ FOLLOWS BUILDING$/);
+    const overdraft = screen.queryByText('BUY ON CREDIT') !== null;
     cleanup();
     return { ...out, overdraft };
   };
@@ -135,8 +136,7 @@ describe('the admin panel', () => {
   const battleView = async (system: string) => {
     render(<AdminPanel {...props(system, 'battle_map')} />);
     const map = screen.queryAllByText('PAY_PLAYERS').length;
-    await userEvent.click(screen.getByText('GAME'));
-    const out = { map, ...money() };
+    const out = { map, ...await money() };
     cleanup();
     return out;
   };
@@ -156,10 +156,9 @@ describe('the admin panel', () => {
   it('leaves the hidden overdraft rule as it was when the other house rules are applied', async () => {
     pickedSystem = NOBANK;
     render(<AdminPanel {...props(NOBANK, 'list')} />);
-    await userEvent.click(screen.getByText('GAME'));
-    await userEvent.click(screen.getByText(/TTRPG_SYSTEM$/));
-    await userEvent.click(screen.getByText('HOUSE RULES'));
-    fireEvent.click(await screen.findByText(/ FOLLOWS BUILDING /));
+    await openHouseRules();
+    await screen.findByText(/ FOLLOWS BUILDING$/);
+    await pick(settingRow('INITIATIVE FOLLOWS BUILDING'), 'ON');
     await userEvent.click(screen.getByText('APPLY'));
     await waitFor(() => expect(posted.length).toBeGreaterThan(0));
     expect(posted.map((p) => p.key)).not.toContain(OVERDRAFT_RULE);

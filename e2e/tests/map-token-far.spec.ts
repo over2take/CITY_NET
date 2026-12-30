@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, approvedPlayer, gmToken, asGm } from './helpers';
+import { signInAsGm, signInAsPlayer, approvedPlayer, gmToken, asGm, openGameSystem, gameChoice, gamePicked } from './helpers';
 
 // What is around a token on the city map, seen from far out (the user, 2026-12-22: "the icons and systems around tokens should always
 // be above the token no matter the camera angle"). A token is drawn larger the further out the camera is; its health bar and icons
@@ -77,31 +77,31 @@ test('TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab: off, the bar and t
   await signInAsPlayer(theirs, player);
   await expect.poll(() => limeDots(theirs), { timeout: 30_000 }).toBeGreaterThan(BAR);
 
-  await page.getByRole('button', { name: 'GAME', exact: true }).click();
-  const box = page.getByRole('checkbox', { name: 'TOKEN_HEALTH_BARS' });
-  await expect(box).toBeChecked();
-  await box.click();
-  await expect(box).not.toBeChecked({ timeout: 15_000 });
+  await openGameSystem(page, 'TABLE');
+  const bars = gamePicked(page, 'TOKEN_HEALTH_BARS');
+  await expect(bars).toHaveText('ON');
+  await gameChoice(page, 'TOKEN_HEALTH_BARS').getByRole('button', { name: 'OFF', exact: true }).click();
+  await expect(bars).toHaveText('OFF', { timeout: 15_000 });
   await expect.poll(() => limeDots(theirs), { timeout: 15_000 }).toBe(0);
   await page.getByRole('button', { name: 'HIDE_DASHBOARD', exact: true }).click();
   await expect.poll(() => limeDots(page), { timeout: 15_000 }).toBe(0);
 
   await page.getByRole('button', { name: 'SHOW_DASHBOARD', exact: true }).click();
-  await page.getByRole('button', { name: 'GAME', exact: true }).click();
-  await box.click();
-  await expect(box).toBeChecked({ timeout: 15_000 });
+  await openGameSystem(page, 'TABLE');
+  await gameChoice(page, 'TOKEN_HEALTH_BARS').getByRole('button', { name: 'ON', exact: true }).click();
+  await expect(bars).toHaveText('ON', { timeout: 15_000 });
   await expect.poll(() => limeDots(theirs), { timeout: 15_000 }).toBeGreaterThan(BAR);
 
   // The icons, the same way: the condition itself stays on.
   const icons = [page, theirs].map((p) => p.getByTestId('map-conditions'));
   for (const at of icons) await expect(at).toBeVisible({ timeout: 15_000 });
-  const conditions = page.getByRole('checkbox', { name: 'TOKEN_CONDITIONS' });
-  await expect(conditions).toBeChecked();
-  await conditions.click();
-  await expect(conditions).not.toBeChecked({ timeout: 15_000 });
+  const conditions = gamePicked(page, 'TOKEN_CONDITIONS');
+  await expect(conditions).toHaveText('ON');
+  await gameChoice(page, 'TOKEN_CONDITIONS').getByRole('button', { name: 'OFF', exact: true }).click();
+  await expect(conditions).toHaveText('OFF', { timeout: 15_000 });
   for (const at of icons) await expect(at).toHaveCount(0, { timeout: 15_000 });
-  await conditions.click();
-  await expect(conditions).toBeChecked({ timeout: 15_000 });
+  await gameChoice(page, 'TOKEN_CONDITIONS').getByRole('button', { name: 'ON', exact: true }).click();
+  await expect(conditions).toHaveText('ON', { timeout: 15_000 });
   for (const at of icons) await expect(at).toBeVisible({ timeout: 15_000 });
   await context.close();
 });

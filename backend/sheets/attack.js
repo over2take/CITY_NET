@@ -150,7 +150,7 @@ const isCriticalInjury = (rolls) =>
 //   default:  6 + DEX + Evasion (average-roll equivalent of the RAW opposed
 //             Evasion contest)
 //   take-10: 10 + DEX + Evasion (harder melee defense - the 'take 10'
-//             variant, toggled in ADMIN > TTRPG_SYSTEM)
+//             variant, toggled in GAME > RULES)
 const staticMeleeDv = (data, takeTen = false) =>
   (takeTen ? 10 : 6) + num(data.dex) + num(data.evasion);
 

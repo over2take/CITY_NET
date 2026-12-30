@@ -31,7 +31,7 @@ test('the tour walked down the rail: each step lights its place, the arrow at it
   // A small laptop's window: the rail scrolls, and the box sits at the bottom for the lower steps.
   await page.setViewportSize({ width: 1280, height: 720 });
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'RULES');
   await page.getByRole('button', { name: 'SYSTEM BUILDER', exact: true }).click();
   const tour = page.getByRole('dialog', { name: 'The builder tour' });
   await expect(tour).toBeVisible();
