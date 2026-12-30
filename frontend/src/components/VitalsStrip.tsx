@@ -10,6 +10,8 @@ import { createPlayerTokenRow } from './tokenActions';
 import { TokenConditions } from './TokenConditions';
 import { ArmorClassBox } from './ArmorClassBox';
 import type { SheetDefense } from '../sheets/sheetDefense';
+import type { ArmorShown } from '../sheets/armorTakes';
+import { ArmorLines } from './ArmorLines';
 import { TurnAskRolls } from './TurnAskRolls';
 import { WaitingHits } from './WaitingHits';
 import { DyingBox } from './DyingBox';
@@ -41,7 +43,7 @@ const button = (color: string): React.CSSProperties => ({ ...small, color, borde
 const label: React.CSSProperties = { fontSize: '0.55rem', letterSpacing: '2px', opacity: 0.7 };
 const big: React.CSSProperties = { fontSize: '1.6rem', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' };
 
-export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false, maxNote, defense, own = null, dying, gm = false }: {
+export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false, maxNote, defense, own = null, armor = null, dying, gm = false }: {
   vitals: SheetVitals; open: boolean; onToggle: () => void;
   /** The sheet's RESTS section, where there is a rest to take from here (8s3c); none otherwise. */
   rests?: React.ReactNode;
@@ -53,6 +55,8 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
   defense?: Defense;
   /** Its armor class on the sheet, and what the GM typed over it, where the game's is the sheet's (sheets/sheetDefense.ts). */
   own?: SheetDefense | null;
+  /** What its armor stops of a hit, where the game says it does (sheets/armorTakes.ts): under the numbers. */
+  armor?: ArmorShown | null;
   /** The game's rule for when health runs out (8c3), for the DYING box; none without. */
   dying?: DyingShown;
   /** The GM looking: A TURN GOES BY in the DYING box. */
@@ -348,6 +352,7 @@ export function VitalsStrip({ vitals, open, onToggle, rests, restCalled = false,
           )}
         </div>
       </div>
+      <ArmorLines armor={armor} />
       {downBox}
       {alert}
       {below}

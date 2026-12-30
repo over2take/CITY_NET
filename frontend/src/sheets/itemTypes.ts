@@ -450,7 +450,7 @@ export const withInShops = (def: Definition, itemId: string, on: boolean): Defin
 /** Whether shops buy a type's lines back (9d3e; backend itemTypes.js buysBack): as it says, else all but spells. */
 export const typeBuysBack = (type: ItemType): boolean => type.buy_back ?? type.cast !== 'pools';
 /** One thing an item says over its type; undefined, as its type. */
-const withOwn = (def: Definition, itemId: string, key: 'buy_back' | 'takes' | 'attacks' | 'animation' | 'critical', said: unknown): Definition =>
+const withOwn = (def: Definition, itemId: string, key: 'buy_back' | 'takes' | 'attacks' | 'animation' | 'critical' | 'armor_counts', said: unknown): Definition =>
   withPart(def, ownTypes(def) ? itemTypes(def) : [], storedItems(def).map((i) => {
     if (i.id !== itemId) return i;
     const next: Obj = { ...i, [key]: said };
@@ -467,6 +467,8 @@ export const withItemAttacks = (def: Definition, itemId: string, attacks: Way | 
 export const withItemAnimation = (def: Definition, itemId: string, animation: AnimationId | undefined): Definition => withOwn(def, itemId, 'animation', animation);
 /** An item's own THIS OR HIGHER for a critical; blank, the game's. */
 export const withItemCritical = (def: Definition, itemId: string, text: string): Definition => withOwn(def, itemId, 'critical', text.trim() ? text : undefined);
+/** How a target's armor counts against an item, HALF or NOT AT ALL; undefined, in full. */
+export const withItemArmorCounts = (def: Definition, itemId: string, counts: import('./armorTakes').ArmorCounts | undefined): Definition => withOwn(def, itemId, 'armor_counts', counts);
 
 // ─── WHAT ELSE GOES WITH A REST OR AN ITEM ──────────────────────────────────
 

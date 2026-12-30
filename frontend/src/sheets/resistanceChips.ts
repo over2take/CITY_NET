@@ -20,6 +20,8 @@ export interface HandRow { kind: Kind; type: string; by?: string }
 export interface TypeShown { id: string; name: string; icon?: string; drawn?: string[]; description?: string }
 export interface ResistanceView {
   on: boolean;
+  /** Its armor (2026-12-29, sheets/armorTakes.ts), where the game's takes something off a hit: an NPC's to players once revealed. */
+  armor?: import('./armorTakes').ArmorShown;
   types?: TypeShown[];
   means?: Record<Kind, string>;
   worked?: Record<string, Worked>;

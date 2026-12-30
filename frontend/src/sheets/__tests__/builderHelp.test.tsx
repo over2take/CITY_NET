@@ -54,7 +54,7 @@ describe('the HELP page\'s topics', () => {
     const pages = TOPICS.filter((t) => t.group === 'PAGES');
     expect(pages.map((t) => t.page)).toEqual(BUILDER_PAGES.map((p) => p.id));
     expect(pages.map((t) => t.title)).toEqual(BUILDER_PAGES.map((p) => p.label));
-    expect(TOPICS.filter((t) => t.group === 'REFERENCE').map((t) => t.title)).toEqual(['FORMULAS', 'THE MAP', 'DICE', 'A HIT, START TO FINISH', 'MAGIC, START TO FINISH', 'CHARACTERS AND NPCS', 'HEALTH MODELS', 'SHARING AND VERSIONS', 'WHO SEES THE TARGET', 'EXAMPLES']);
+    expect(TOPICS.filter((t) => t.group === 'REFERENCE').map((t) => t.title)).toEqual(['FORMULAS', 'THE MAP', 'DICE', 'A HIT, START TO FINISH', 'ARMOR, WITH EXAMPLES', 'MAGIC, START TO FINISH', 'CHARACTERS AND NPCS', 'HEALTH MODELS', 'SHARING AND VERSIONS', 'WHO SEES THE TARGET', 'EXAMPLES']);
     expect(new Set(TOPICS.map((t) => t.id)).size).toBe(TOPICS.length);
     for (const t of TOPICS) expect(t.body.length, t.id).toBeGreaterThan(0);
   });

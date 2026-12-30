@@ -356,6 +356,11 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // WHAT AN ATTACK MUST BEAT, FROM THE SHEET, so IT IS and AGAINST RANGED are there too.
       await page.getByRole('region', { name: 'What an attack must beat' }).getByRole('button', { name: 'FROM THE SHEET' }).click();
       await expect(page.getByRole('combobox', { name: 'AGAINST RANGED' })).toBeVisible();
+      // WHAT ARMOR TAKES OFF, both halves on, so every box of theirs is there (2026-12-29).
+      const armor = page.getByRole('region', { name: 'What armor takes off' });
+      await armor.getByRole('button', { name: 'SOME OF IT' }).click();
+      await armor.getByRole('button', { name: 'UNTIL IT RUNS OUT' }).click();
+      await expect(armor.getByRole('combobox', { name: 'HOW MUCH' })).toHaveCount(2);
       // One of the system's own, open with the pad drawn on, so DELETE, DRAW · EDIT and the pad with its preview are there (8b1b).
       await page.getByRole('button', { name: '+ TYPE' }).click();
       const own = page.getByRole('region', { name: 'New type damage type' });

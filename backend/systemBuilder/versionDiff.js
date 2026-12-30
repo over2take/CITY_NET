@@ -27,6 +27,8 @@
 
 const { effectiveSheet, fieldsOf } = require('./sheet');
 const { defenseRuleOf } = require('./sheetDefense');
+const { armorRuleOf } = require('./armorTakes');
+const { damageTypesOf } = require('./damageTypes');
 const { compileSystem } = require('./derived');
 const { rankedOf, sampleSheetOf } = require('./ranks');
 const { overlayOf } = require('./choices');
@@ -52,7 +54,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
  * walks every section a system may have, so a new one can't be left out.
  */
 const OTHER = ['name', 'description', 'author', 'license', 'words', 'buildings', 'bank', 'lookups', 'npc', 'rests', 'rolls', 'symbols', 'dice', 'target_seen', 'choices', 'creation', 'levels', 'spend', 'improve', 'damage', 'dying', 'luck', 'gauges', 'shared_slots', 'action_kinds', 'moves', 'ranks', 'resting', 'core', 'items', 'stats', 'sheet'];
-/** A section without what is said on its own: the setup's HEALTH, the damage types' defense, the items one by one, and CAN CARRY, a formula. */
+/** A section without what is said on its own: the setup's HEALTH, the damage types' defense and armor, the items one by one, and CAN CARRY, a formula. */
 const without = (section, key) => { const { [key]: said, ...rest } = isPlainObject(section) ? section : {}; return rest; };
 /** What a defense from the sheet is, by name: { is, ranged }, ranged null for the same; null where it is typed on the token. */
 const defenseSaid = (definition) => {
@@ -61,10 +63,20 @@ const defenseSaid = (definition) => {
   const named = (id) => (derivedMap(definition).has(id) ? derivedLabel(derivedMap(definition).get(id)) : statMap(definition).get(id)?.label || id);
   return { is: named(rule.is), ranged: rule.ranged ? named(rule.ranged) : null };
 };
+/** What armor does to a hit, by name (2026-12-29): { is, soak, each null for nothing, and how it counts }; null where it takes nothing off. */
+const armorSaid = (definition) => {
+  const rule = armorRuleOf(definition);
+  if (!rule) return null;
+  const stat = rule.stat && (derivedMap(definition).has(rule.stat) ? derivedLabel(derivedMap(definition).get(rule.stat)) : statMap(definition).get(rule.stat)?.label || rule.stat);
+  return {
+    is: rule.is ? rule.is.label : stat || null, soak: rule.soak ? rule.soak.label : null, best: rule.best, not: damageTypesOf(definition).filter((t) => rule.not.has(t.id)).map((t) => t.name),
+    least: rule.least, resistFirst: rule.resistFirst, wears: rule.wears, by: rule.by,
+  };
+};
 const sectionOf = (definition, section) => {
   const s = (definition || {})[section];
   if (section === 'core') return without(s, 'health');
-  if (section === 'damage') { const rest = without(s, 'defense'); return Object.keys(rest).length ? rest : undefined; }
+  if (section === 'damage') { const rest = without(without(s, 'defense'), 'armor'); return Object.keys(rest).length ? rest : undefined; }
   if (section !== 'items') return s;
   const { encumbrance, ...rest } = without(s, 'list');
   return encumbrance === undefined ? rest : { ...rest, encumbrance: without(encumbrance, 'capacity') };
@@ -161,6 +173,9 @@ const versionChanges = (before, after) => {
   // WHAT AN ATTACK MUST BEAT (2026-12-28): the tokens change with it, said before it is published.
   const defense = [defenseSaid(before), defenseSaid(after)];
   if (!same(defense[0], defense[1])) out.push({ kind: 'defense', change: defense[1] ? 'sheet' : 'token', id: 'defense', from: defense[0], to: defense[1] });
+  // WHAT ARMOR TAKES OFF (2026-12-29): hits do less from then on, or more.
+  const armor = [armorSaid(before), armorSaid(after)];
+  if (!same(armor[0], armor[1])) out.push({ kind: 'armor', change: armor[1] ? 'set' : 'off', id: 'armor', from: armor[0], to: armor[1] });
 
   const oldMoney = byId(currenciesOf(before));
   const newMoney = byId(currenciesOf(after));

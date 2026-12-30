@@ -49,7 +49,7 @@ const tableRolls = require('../systemBuilder/tableRolls');
 const { emitRoll, historyFor } = require('../utils/rollSeen');
 const { onThem } = require('../systemBuilder/conditionChanges');
 const { wornOn, NOTHING } = require('../sheets/npcConditions');
-const { hitOnTarget, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
+const { hitOnTarget, hitNow, useUp, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
 const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
 const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
 const { POOLS_KEY } = require('../systemBuilder/castingPools');
@@ -2135,7 +2135,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             } });
             if (aimed) return settle(made, { offered });
             if (!waiting) return send(made, { offered });
-            hitOnTarget(db, { system, definition: custom0, health: customSystems.health(system), targetId: waiting.targetId, made, from, save: made.save || null }, (hit) => {
+            hitOnTarget(db, { system, definition: custom0, health: customSystems.health(system), targetId: waiting.targetId, made, from, save: made.save || null, critical: !!struck.critical }, (hit) => {
               // Kept under CONFIRM (8b6b1): whoever shows the target's HEALTH reads it again.
               if (hit && hit.waiting) io.emit('waitingHitsChanged', { locationId: waiting.targetId });
               if (hit && hit.applied) {
@@ -3426,7 +3426,8 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (!info || !info.userName || !payload || typeof payload !== 'object') return ack({ ok: false, lines: [] });
       getGameSystem((err, system) => {
         if (err || !customSystems.definitionOf(system)) return ack({ ok: true, lines: [] });
-        waitingOnLines(db, payload.rollIds, system, callerOfSocket(info), (lines) => ack({ ok: true, lines }));
+        waitingOnLines(db, payload.rollIds, system, callerOfSocket(info), (lines) => ack({ ok: true, lines }),
+          (hit, done) => targetOf(db, hit.location_id, system, (target) => done(target ? hitNow(customSystems.definitionOf(system), target, hit) : hit)));
       });
     });
 
@@ -3440,7 +3441,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         targetOf(db, payload.locationId, system, (target) => {
           if (!target) return ack({ ok: false, error: 'No such token' });
           const caller = callerOfSocket(info);
-          hitsOn(db, target.row, system, (hits) => ack({ ok: true, ...shownTo(hits, { may: mayApply(target.row, caller), editor: isGmSocket(socket), user: info.userName }) }));
+          hitsOn(db, target.row, system, (hits) => ack({ ok: true, ...shownTo(hits.map((h) => hitNow(customSystems.definitionOf(system), target, h)), { may: mayApply(target.row, caller), editor: isGmSocket(socket), user: info.userName }) }));
         });
       });
     });
@@ -3577,24 +3578,30 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const changed = () => io.emit('waitingHitsChanged', { locationId: target.row.id });
             const step = (k, applied) => {
               if (k >= chosen.length) { changed(); return reply({ ok: true, done: applied }); }
-              const hit = chosen[k];
-              db.run('DELETE FROM waiting_hits WHERE id = ?', [hit.id], function taken(e) {
+              const kept = chosen[k];
+              db.run('DELETE FROM waiting_hits WHERE id = ?', [kept.id], function taken(e) {
                 // Already applied or dismissed by someone else: passed over.
                 if (e || this.changes !== 1) return step(k + 1, applied);
-                if (payload.act === 'dismiss') { sayDone(info, dismissedWords(hit, who)); return step(k + 1, applied + 1); }
+                if (payload.act === 'dismiss') { sayDone(info, dismissedWords(kept, who)); return step(k + 1, applied + 1); }
                 // Its token as it is now: the hit before it may have changed its health.
-                targetOf(db, hit.location_id, system, (now) => {
+                targetOf(db, kept.location_id, system, (now) => {
                   if (!now) return step(k + 1, applied);
                   const half = payload.act === 'half';
+                  // And its armor, which the hit before it may have used up.
+                  const definition = customSystems.definitionOf(system);
+                  const hit = hitNow(definition, now, kept, cryptoRng);
+                  const { spend, used } = (hit.uses && hit.uses[half ? 'half' : 'full']) || {};
                   takeOff(db, { system, health, target: now, amount: half ? hit.half_taken : hit.taken }, (done) => {
                     if (!done.ok) {
-                      const { id: _gone, created_at: _at, ...again } = hit;
+                      const { id: _gone, created_at: _at, ...again } = kept;
                       return keepHit(db, again, () => { changed(); reply({ ok: false, error: done.error, done: applied }); });
                     }
-                    sayDone(info, appliedWords(hit, who, { half }));
-                    emitUpdate({ isRhombusOnly: true });
-                    if (done.owner) io.emit('sheetUpdated', { username: done.owner });
-                    step(k + 1, applied + 1);
+                    useUp(db, { system, definition, sheet: now.sheet, spend }, () => {
+                      sayDone(info, appliedWords(hit, who, { half, used, known: hit.knownArmor }));
+                      emitUpdate({ isRhombusOnly: true });
+                      if (done.owner) io.emit('sheetUpdated', { username: done.owner });
+                      step(k + 1, applied + 1);
+                    });
                   });
                 });
               });

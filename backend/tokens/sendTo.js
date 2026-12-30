@@ -17,9 +17,11 @@ const SAVED = 'SAVED';
 /** A gear line's roll (systemBuilder/gearRolls.js rollGear) as it is kept to send, or null: only a DAMAGE that came to something. */
 const sendableGear = (made) => {
   if (!made || !made.ok || made.kind !== 'damage' || !(made.value > 0)) return null;
+  // How armor counts against it goes with its parts (2026-12-29).
+  const armor = made.armor ? { armor: made.armor } : {};
   const parts = Array.isArray(made.parts) && made.parts.length
-    ? made.parts.map((p) => ({ value: p.value, type: p.type || null, label: p.label || null }))
-    : [{ value: made.value, type: null, label: null }];
+    ? made.parts.map((p) => ({ value: p.value, type: p.type || null, label: p.label || null, ...armor }))
+    : [{ value: made.value, type: null, label: null, ...armor }];
   return { what: String(made.line || 'DAMAGE'), total: made.value, parts };
 };
 

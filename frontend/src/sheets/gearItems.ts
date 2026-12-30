@@ -39,6 +39,8 @@ export interface ItemShown {
   takes?: import('./actionsTab').TakesShown;
   /** MELEE or RANGED, where it says its own (2026-12-22). */
   attacks?: import('./attackWays').Way;
+  /** How a target's armor counts against it, where not in full (2026-12-29). */
+  armor_counts?: import('./armorTakes').ArmorCounts;
 }
 /** A feature that casts a spell free: its name, and the uses it has left (null where it costs nothing). */
 export interface FreeWay { feature: string; name: string; left: number | null }

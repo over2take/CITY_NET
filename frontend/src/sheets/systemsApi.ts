@@ -9,6 +9,7 @@ import type { ImportPreview } from './choicesImport';
 import type { ItemsImportPreview } from './itemsImport';
 import type { FormulaKind, FormulaRead } from './formulaBox';
 import type { Offer } from './rollOffers';
+import type { ArmorShown } from './armorTakes';
 import type { CustomRenderSheet } from './customTemplates';
 import type { GameCondition } from './tokenConditions';
 import type { TableEntry } from './tableConditions';
@@ -86,13 +87,18 @@ export interface TriedTurn {
 }
 /** A roll made on TRY IT's sheet, for ATTACK IT (8t5a): a field's ROLL, a gear line's one-d20 HIT, its DAMAGE (with its parts), other dice. */
 export interface TriedMade { kind: 'roll' | 'hit' | 'damage' | 'heal' | 'dice'; total: number; what?: string; parts?: { value: number; type?: string }[];
+  /** How a target's armor counts against it, where not in full (2026-12-29). */ armor?: string;
   /** A to-hit made against a defense, as the game's criticals judge it (backend systemBuilder/criticals.js). */ verdict?: { hit: boolean; critical: boolean; because: string | null; /** The target's condition that made it critical. */ by?: string };
   /** A spell's DAMAGE with no HIT before it (2026-12-16): ATTACK IT, waiting, takes it as it is. */ aimed?: boolean;
   /** One rolled again or added to (2026-12-29): the to-hit it made is judged anew. */ again?: boolean }
 /** APPLY DAMAGE (8t5b): AUTO taken off, CONFIRM kept waiting for APPLY or DISMISS, OFF only said. */
 export type ApplyDamage = 'auto' | 'confirm' | 'off';
 /** ATTACK IT's DAMAGE on the NPC (8t5a), under APPLY DAMAGE (8t5b): what it takes and the log's words. */
-export interface TriedStruck { rolled: number; taken: number; apply: ApplyDamage; words: string }
+export interface TriedStruck { rolled: number; taken: number; apply: ApplyDamage; words: string;
+  /** Where armor stood in its way (2026-12-29): the NPC's sheet and armor as a hit taken at once left them, and what works a kept one out again. */
+  sheet?: Record<string, unknown>; armor?: ArmorShown | null; again?: HitAgain }
+/** A hit kept waiting, as it is worked out again when it is applied: its parts, how armor counts, whether critical, what armor rolled. */
+export interface HitAgain { parts: { value: number; type?: string }[]; rolls: Record<string, unknown>; counts?: string; critical?: boolean }
 /** IT HITS BACK (8t5c): whether the NPC's attack hit the character, and what it takes under APPLY DAMAGE. */
 export type TriedBack = { hit: false } | ({ hit: true } & TriedStruck);
 /** TRY IT's character down (8t4b), as the table keeps a token's `dying` (backend systemBuilder/dying.js stateOf). */
@@ -109,7 +115,7 @@ export type TriedSheet =
     /** What the roll may be done with after it is seen (2026-12-29), and how it was made, handed back as it is to take one. */ offer?: { offers: Offer[]; redo: Record<string, unknown> } }
   | { ok: false; ask: { line: number; name: string; qty: number }[] };
 
-export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox> }
+export interface TriedTier { level: number; hp: TriedBox; defense: TriedBox; values: Record<string, TriedBox>; /** Its sheet and what its armor stops, where the game's does (2026-12-29). */ sheet?: Record<string, unknown>; armor?: ArmorShown | null }
 
 /** A draft's rest tried on a made-up character (backend/systemBuilder/tryRest.js, 4f6a). */
 export interface TriedRest {

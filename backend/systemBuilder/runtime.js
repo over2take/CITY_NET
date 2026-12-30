@@ -57,6 +57,7 @@ const hasPools = (definition) => {
 };
 const { damageRulesOf } = require('./damageTypes');
 const { ADJUST_KEY, defenseRuleOf, sheetDefense } = require('./sheetDefense');
+const { armorShown } = require('./armorTakes');
 const templates = require('../sheets/templates');
 const npcTiers = require('../sheets/npcTiers');
 
@@ -156,6 +157,9 @@ const metaOf = (definition) => {
         const guard = sheetDefense(definition, data);
         if (guard) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), defense: guard };
         else if (!defenseRuleOf(definition)) delete data[ADJUST_KEY];
+        // What their armor is, for the bar under their health (2026-12-29).
+        const armor = armorShown(definition, data);
+        if (armor) data[WORKED_KEY] = { ...(data[WORKED_KEY] || {}), armor };
         // Numbers in words (2026-12-22): what each {formula} in the words they may read comes to on them.
         const words = wordsWorked(definition, data);
         if (words) {

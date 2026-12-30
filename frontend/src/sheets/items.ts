@@ -42,6 +42,8 @@ export interface Item {
   animation?: import('./attackPlays').AnimationId;
   /** Its own THIS OR HIGHER for a critical, a number or a formula, over the game's (sheets/criticals.ts). */
   critical?: string;
+  /** How a target's armor counts against it, where not in full (sheets/armorTakes.ts). */
+  armor_counts?: import('./armorTakes').ArmorCounts;
 }
 /** An install (7e4): what each costs against, ADDING TO it (`adds`, as when it says nothing) or TAKING FROM it, and its limit, a formula. */
 export interface ItemInstall { id: string; label: string; against: string; way?: 'adds' | 'takes'; limit: string; weighs?: boolean }

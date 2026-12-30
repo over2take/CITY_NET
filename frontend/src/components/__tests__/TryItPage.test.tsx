@@ -49,6 +49,9 @@ const { tryRest } = req('../../../../backend/systemBuilder/tryRest.js');
 const { trySheet } = req('../../../../backend/systemBuilder/trySheet.js');
 const { renderOf } = req('../../../../backend/systemBuilder/runtime.js');
 const { withImprovements } = req('../../../../backend/systemBuilder/improvements.js');
+const { metaOf } = req('../../../../backend/systemBuilder/runtime.js');
+const { tierDataOf } = req('../../../../backend/systemBuilder/tierBrings.js');
+const { armorShown } = req('../../../../backend/systemBuilder/armorTakes.js');
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -741,6 +744,86 @@ describe('the players\' own sheet, every button tried on the server (8t2a)', () 
     await waitFor(() => expect(api!.trySheet.mock.calls.at(-1)![1]).toMatchObject({ action: { act: 'hitBack', attack: { guard: n + 3 } } }));
     fireEvent.click(character().getByRole('button', { name: 'BACK TO THE SHEET\'S' }));
     expect(await character().findByRole('button', { name: `AC ${n}` })).toBeTruthy();
+  });
+
+  it('armor that stops some of each hit (2026-12-29): the NPC\'s and the character\'s, worn down as they are hit, under AUTO and CONFIRM', async () => {
+    const count = (id: string, label: string) => ({ id, label, kind: 'count', button: 'USE' });
+    const GAME = {
+      ...PLAYED, npc: { tiers: [{ id: 'brute', label: 'BRUTE', hp: 40, defense: 5, brings: [{ item: 'vest' }] }] },
+      damage: { apply: 'auto', armor: { is: 'armor.plate', wears: 'through' } },
+      items: {
+        types: [{ id: 'weapons', label: 'WEAPONS', one: 'Weapon', columns: [{ id: 'damage', label: 'DAMAGE', kind: 'damage' }] }, { id: 'armor', label: 'ARMOR', one: 'Armor', columns: [count('plate', 'PLATE')] }],
+        list: [{ id: 'sword', label: 'Sword', type: 'weapons', needs: 'carried', values: { damage: '1d8+2' }, armor_counts: 'half' }, { id: 'vest', label: 'Vest', type: 'armor', needs: 'carried', values: { plate: 5 } }],
+      },
+    } as unknown as Definition;
+    const api = serverApi();
+    // As the route answers it (backend routes/systems.js): its sheet with what it brings, and what its armor stops.
+    const roll = api.tryTier.getMockImplementation()!;
+    api.tryTier.mockImplementation(async (def, tier, level) => {
+      const r = await roll(def, tier, level);
+      if (!r.ok) return r;
+      const game = withImprovements(def);
+      const sheet = tierDataOf(game, tierList(def).find((t) => t.id === tier), r.value, metaOf(game).recompute);
+      return { ok: true as const, value: { ...r.value, sheet, armor: armorShown(game, sheet) } };
+    });
+    open(GAME, api);
+    const npc = within(screen.getByRole('region', { name: 'An NPC to fight' }));
+    fireEvent.click(npc.getByRole('button', { name: 'MAKE AN NPC' }));
+    const target = within(await npc.findByRole('group', { name: 'As a target' }));
+    const its = () => within(target.getByRole('group', { name: 'Armor' })).getByText(/^ARMOR/).textContent;
+    expect(its()).toBe('ARMOR · PLATE 5 OF 5');
+    const log = () => screen.getByTestId('try-log').textContent;
+    fireEvent.click(within(screen.getByRole('region', { name: 'The GM\'s hand' })).getByRole('button', { name: 'ADD EVERY ITEM' }));
+    const strip = within(await character().findByRole('group', { name: 'Armor' }));
+    expect(strip.getByText('ARMOR · PLATE 5 OF 5')).toBeTruthy();
+    const swing = async () => {
+      fireEvent.click(target.getByRole('button', { name: 'ATTACK IT' }));
+      fireEvent.click(await character().findByRole('button', { name: 'Roll Check' }));
+      await waitFor(() => expect(target.getByTestId('try-attack-at').textContent).toMatch(/^HIT/));
+      fireEvent.click(character().getByRole('button', { name: 'ACTIONS', exact: true } as never));
+      fireEvent.click(await character().findByRole('button', { name: /^Roll .*DAMAGE/ }));
+      await waitFor(() => expect(target.queryByTestId('try-attack-at')).toBeNull());
+      fireEvent.click(character().getByRole('button', { name: 'STATS', exact: true } as never));
+    };
+    // 1d8 + 2 at its highest, 10: half of 5 is 3 stopped.
+    await swing();
+    await waitFor(() => expect(log()).toContain('BRUTE · ARMOR STOPS 3 (HALF OF 5) · TAKES 7 OF 10 · PLATE WEARS DOWN 5 → 4'));
+    expect([target.getByTestId('try-target-hp').textContent, its()]).toEqual(['33/40', 'ARMOR · PLATE 4 OF 5']);
+    // CONFIRM: three wait, each worked out when applied, as the one before left the armor.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Apply damage' })).getByRole('button', { name: 'CONFIRM' }));
+    await swing();
+    await target.findByRole('group', { name: 'Waiting hit 1' });
+    await swing();
+    await target.findByRole('group', { name: 'Waiting hit 2' });
+    await swing();
+    await target.findByRole('group', { name: 'Waiting hit 3' });
+    expect(its()).toBe('ARMOR · PLATE 4 OF 5');
+    fireEvent.click(within(target.getByRole('group', { name: 'Waiting hit 1' })).getByRole('button', { name: 'APPLY' }));
+    await waitFor(() => expect(log()).toContain('APPLIED BY GM · BRUTE TAKES 8 OF 10 · PLATE WEARS DOWN 4 → 3 (from SAMPLE CHARACTER'));
+    fireEvent.click(within(target.getByRole('group', { name: 'Waiting hit 1' })).getByRole('button', { name: 'APPLY' }));
+    await waitFor(() => expect(log()).toContain('APPLIED BY GM · BRUTE TAKES 8 OF 10 · PLATE WEARS DOWN 3 → 2 (from SAMPLE CHARACTER'));
+    // Half of 2 stops only 1: more gets through than when it was made.
+    fireEvent.click(within(target.getByRole('group', { name: 'Waiting hit 1' })).getByRole('button', { name: 'APPLY' }));
+    await waitFor(() => expect(log()).toContain('APPLIED BY GM · BRUTE TAKES 9 OF 10 · PLATE WEARS DOWN 2 → 1 (from SAMPLE CHARACTER'));
+    expect(target.getByTestId('try-target-hp').textContent).toBe('8/40');
+    // Back at the character: nothing worn down until APPLY.
+    const back = within(await npc.findByRole('group', { name: 'It hits back' }));
+    const hp = () => within(character().getByRole('group', { name: 'Vitals' })).getByLabelText('Current HP').textContent;
+    const mine = () => within(character().getByRole('group', { name: 'Armor' })).getByText(/^ARMOR/).textContent;
+    const before = Number(hp());
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    const kept = within(await npc.findByRole('group', { name: 'Waiting on the character 1' }));
+    expect(kept.getByText('ON THE CHARACTER: ARMOR STOPS 5 · WOULD TAKE 1 OF 6')).toBeTruthy();
+    expect(mine()).toBe('ARMOR · PLATE 5 OF 5');
+    fireEvent.click(back.getByRole('button', { name: 'IT HITS BACK' }));
+    await npc.findByRole('group', { name: 'Waiting on the character 2' });
+    fireEvent.click(kept.getByRole('button', { name: 'APPLY' }));
+    await waitFor(() => expect(log()).toContain('APPLIED BY GM · SAMPLE CHARACTER TAKES 1 OF 6 · PLATE WEARS DOWN 5 → 4 (from BRUTE'));
+    await waitFor(() => expect([hp(), mine()]).toEqual([String(before - 1), 'ARMOR · PLATE 4 OF 5']));
+    // The second, as the first left it: 2 get past 4.
+    fireEvent.click(within(npc.getByRole('group', { name: 'Waiting on the character 1' })).getByRole('button', { name: 'APPLY' }));
+    await waitFor(() => expect(log()).toContain('APPLIED BY GM · SAMPLE CHARACTER TAKES 2 OF 6 · PLATE WEARS DOWN 4 → 3 (from BRUTE'));
+    await waitFor(() => expect([hp(), mine()]).toEqual([String(before - 3), 'ARMOR · PLATE 3 OF 5']));
   });
 
   it('IT HITS BACK (8t5c): its TO HIT from its Attack against the character\'s AC, a HIT under APPLY DAMAGE into HEALTH, down at 0', async () => {

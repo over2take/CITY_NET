@@ -32,6 +32,8 @@ const KEYS = new Set(['kind', 'type']);
 const HAND_KEY = '_resistances';
 /** Where an NPC's sheet keeps which of its resistances the GM has shown the players (8b4a): type ids, or ALL. */
 const REVEALED_KEY = '_revealed';
+/** How that list names an NPC's armor (armorTakes.js): no damage type's id starts so. */
+const REVEAL_ARMOR = '_armor';
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -75,7 +77,8 @@ const revealedProblem = (definition, value) => {
   const ids = damageTypeIdsOf(definition);
   const seen = new Set();
   for (const v of value) {
-    if (v !== ALL && (typeof v !== 'string' || !ids.has(v))) return `${typeof v === 'string' ? v : 'That'} is not one of this system's damage types, or all`;
+    // Its armor too (2026-12-29), kept on while the game's armor takes nothing off.
+    if (v !== ALL && v !== REVEAL_ARMOR && (typeof v !== 'string' || !ids.has(v))) return `${typeof v === 'string' ? v : 'That'} is not one of this system's damage types, or all`;
     if (seen.has(v)) return `${v === ALL ? 'ALL' : v} is on the list twice`;
     seen.add(v);
   }
@@ -123,4 +126,4 @@ const resistancesWorked = (definition, sources) => {
   return out;
 };
 
-module.exports = { ALL, LIMIT, HAND_KEY, REVEALED_KEY, revealedIn, revealedProblem, handProblem, handIn, handAfter, checkResistances, resistancesIn, kindOf, resistancesWorked };
+module.exports = { ALL, REVEAL_ARMOR, LIMIT, HAND_KEY, REVEALED_KEY, revealedIn, revealedProblem, handProblem, handIn, handAfter, checkResistances, resistancesIn, kindOf, resistancesWorked };

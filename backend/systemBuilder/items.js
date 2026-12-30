@@ -64,7 +64,9 @@ const SLOT_KEYS = new Set(['id', 'label', 'count']);
 const INSTALL_KEYS = new Set(['id', 'label', 'against', 'way', 'limit', 'weighs']);
 // And (9d6e1b) a spell's hit and DC: from its caster's class, its own, or none (spellHit.js). And (2026-12-15) who a healing one heals
 // (healing.js).
-const ITEM_KEYS = new Set(['id', 'label', 'description', 'needs', 'cost', 'features', 'type', 'values', 'price', 'in_shops', 'spell_hit', 'spell_dc', 'heals', 'temp', 'higher_every', 'targets', 'buy_back', 'takes', 'attacks', 'animation', 'critical']);
+const ITEM_KEYS = new Set(['id', 'label', 'description', 'needs', 'cost', 'features', 'type', 'values', 'price', 'in_shops', 'spell_hit', 'spell_dc', 'heals', 'temp', 'higher_every', 'targets', 'buy_back', 'takes', 'attacks', 'animation', 'critical', 'armor_counts']);
+/** What a target's armor counts as against an item, where it isn't in full (armorTakes.js). */
+const ARMOR_COUNTS = ['half', 'none'];
 /** How an install's cost counts against what it costs (7e4): adding to it up to its limit, or taking from it down to it. */
 const WAYS = ['adds', 'takes'];
 /** What an item's features need, other than a slot. */
@@ -183,6 +185,8 @@ const checkItems = (definition, problems, { id, text, keys, named, checkFeature,
     if (playing) problems.push({ where: `${where}, animation`, message: playing });
     // Its own THIS OR HIGHER for a critical, over the game's (criticals.js).
     if (item.critical !== undefined && checkAt) checkAt(item.critical, `${where}, critical`);
+    // How the target's armor counts against it (armorTakes.js).
+    if (item.armor_counts !== undefined && !ARMOR_COUNTS.includes(item.armor_counts)) problems.push({ where: `${where}, armor_counts`, message: 'half, none, or nothing for in full' });
     if (item.in_shops !== undefined && typeof item.in_shops !== 'boolean') problems.push({ where: `${where}, in_shops`, message: 'On or off' });
     else if (item.in_shops === true && itemPrice(definition, item) === undefined) problems.push({ where: `${where}, price`, message: 'A price, to be sold in the shops; or turn IN SHOPS off' });
     if (item.features === undefined) return;
@@ -561,4 +565,4 @@ const itemWords = (definition, item) => {
 const itemsGivable = (definition) => itemsOf(definition).filter((i) => typeof i.label === 'string' && i.label.trim())
   .map((i) => ({ id: i.id, name: i.label.trim(), price: 0, holds: itemWords(definition, i) }));
 
-module.exports = { spellOf, heldItem, heldLine, itemsHeld, hasItems, alwaysReady, classesHeld, classPrepares, ITEM_KEYS, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, MATERIALS_KEY, usesMaterials, usingMaterials, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, carriedIn, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };
+module.exports = { ARMOR_COUNTS, spellOf, heldItem, heldLine, itemsHeld, hasItems, alwaysReady, classesHeld, classPrepares, ITEM_KEYS, LIMITS, NEEDS, WAYS, WORN_KEY, SLOTS_KEY, MATERIALS_KEY, usesMaterials, usingMaterials, slotsOf, installsOf, installOf, itemsOf, checkItems, carriedNames, carriedIn, gearNames, stateOf, slotCount, slotStandard, slotUsed, workingItems, workingFeatures, itemsOwned, itemsShown, installedCost, installedNames, itemAction, itemWords, itemsGivable };

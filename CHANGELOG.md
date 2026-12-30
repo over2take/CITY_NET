@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A hit that comes to nothing can be applied.** In a game whose health isn't one pool of hit points, a hit waiting under CONFIRM that came to 0 was refused with "An amount above 0" and stayed waiting. Now it is applied, and the log says it took 0.
 - **No health bars in a game with no health.** In a game made in the System Builder with NO HEALTH picked in SETUP, every token still had a full health bar over it, and the stream overlay a heart monitor. Neither shows there now, nor TOKEN_HEALTH_BARS on the GAME tab, nor
   hit points on MY_CHARACTERS' cards. A token's conditions still show, as they are its harm.
 - **A new player is asked to make a character in every game.** In a game made in the System Builder, NEW_CHARACTER.EXE never opened by itself, and its buttons didn't blink, when a worked-out number wasn't on the sheet: a formula the GM took off it, what a character can
@@ -328,6 +329,16 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Armor can stop some of the damage.** In a game made in the System Builder, armor could only make somebody harder to hit. WHAT ARMOR TAKES OFF, last under IN THIS GAME on DAMAGE TYPES, now lets it stop some of each hit too. It is off
+  until a GM turns it on, and every game made so far plays as it did.
+  - OFF EACH HIT is a column of what is worn (what is left of it, a number, or dice rolled for each hit) or a stat or formula. Several pieces add up, or only the best counts. Some kinds of damage can go past it, some of a hit can always get
+    through, and it comes before resistances or after.
+  - It can wear down by itself, each time any gets through or on a critical. The log says so (PLATE WEARS DOWN 11 → 10), and the number on the sheet goes down with it.
+  - SOAKS FIRST is for a shield or force field that takes the whole hit until it runs out.
+  - Every choice shows a worked example with the words the log will say, and the whole rule is written out in plain words under them. HELP has ARMOR, WITH EXAMPLES.
+  - On an item's card, ARMOR COUNTS lets a weapon halve armor or ignore it. ACTIONS and GEAR tag it HALVES ARMOR or IGNORES ARMOR.
+  - A sheet and a token's HEALTH show what soaks as a thin bar under the health, and what armor stops. An NPC's is the GM's to see until they press REVEAL ARMOR.
+  - It works for hits from the map, SEND TO, hits waiting under CONFIRM, and TRY IT. A hit that waited meets the armor as it is when it is applied, so two never use up the same shield. The ITEMS file carries a weapon's ARMOR COUNTS.
 - **Dice that roll again.** In a game made in the System Builder, a feature's CHANGES A ROLL can now make a die ROLL AGAIN by itself, once, when it shows so much or less: on a check, a save or every HIT, or on DAMAGE, all of it, melee or ranged,
   or one type of item's, or only what a weapon does in two hands. It keeps the new one, or the better one, and the log says both: 1 → 14 + 7 = 21.
 - **Roll it again, after seeing it.** A feature with uses can OFFER A REROLL, or ADD A DIE, to a roll its player has just made. A button under the dice tray's board says which and how many are left, for the one who rolled alone, until they roll

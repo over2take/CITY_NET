@@ -47,6 +47,7 @@ const { HOWS, canHeal } = require('./healing');
 const { TAKES, takesHeads, takesFrom, writeTakes } = require('./actionKinds');
 const { attacksHeads, playsFrom, writePlays } = require('./attackWays');
 const { CRITICAL, criticalHeads, writeCritical } = require('./criticals');
+const { ARMOR_COUNTS, armorHeads, armorCellProblem, writeArmorCounts } = require('./armorTakes');
 const { higherHeads, higherFrom, writeHigher } = require('./castHigher');
 const { backFrom, alsoFrom, alsoParts, usesMade } = require('./usesBack');
 const { idFrom, same, sameWords, refillsOf, formulaProblem, CLEAR, MAX_BYTES } = require('./choicesImport');
@@ -76,7 +77,7 @@ const spellColumnsOf = (type) => (CASTS.includes(type.cast) ? SPELL_HEADS : []);
 const HEALS = 'heals';
 const healHeads = (type) => (type.columns.some((c) => c.kind === 'heal') && !type.columns.some((c) => same(c.label || c.id, HEALS)) ? [HEALS] : []);
 const takesColumnsOf = (definition, type) => takesHeads(definition, type.columns.map((c) => c.label || c.id));
-const itemColumnsOf = (definition, type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), ...higherHeads(definition, type), ...takesColumnsOf(definition, type), ...attacksHeads(type), ...criticalHeads(definition, type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
+const itemColumnsOf = (definition, type, installs, own) => [...type.columns.map((c) => (c.label || c.id).toLowerCase()), ...shopColumnsOf(type, own), ...spellColumnsOf(type), ...healHeads(type), ...higherHeads(definition, type), ...takesColumnsOf(definition, type), ...attacksHeads(type), ...criticalHeads(definition, type), ...armorHeads(definition, type), 'needs', ...(installs ? installHeads(type) : []), 'words'];
 
 /** A spell's hit and DC as a file says them (9d6e1b): "class +8", "own", "no"; "class", "own"; blank for unsaid. */
 const sign = (n) => (n >= 0 ? `+${n}` : String(n));
@@ -371,6 +372,10 @@ const readItemsFile = (definition, input) => {
       const critical = criticalHeads(definition, type).length ? row.get(CRITICAL) || '' : '';
       const unread = critical && !clearing(critical) ? formulaProblem(critical, knownNames, tableOf) : null;
       if (unread) { skip(row.line, `${name}: critical is a number or a formula: ${unread}`); continue; }
+      // How a target's armor counts against it.
+      const armorCounts = armorHeads(definition, type).length ? row.get(ARMOR_COUNTS) || '' : '';
+      const armorWrong = armorCellProblem(armorCounts);
+      if (armorWrong) { skip(row.line, `${name}: ${armorWrong}`); continue; }
 
       let item = matches[0];
       const typeWas = item ? typeNamed(definition, item.type).id : null;
@@ -396,6 +401,7 @@ const readItemsFile = (definition, input) => {
         writeTakes(definition, item, taking.takes);
         writePlays(item, attacking);
         writeCritical(item, critical);
+        writeArmorCounts(item, armorCounts);
         part.list.push(item);
         added.items.push({ line: row.line, item: name, type: (type.one || type.label || type.id) });
         continue;
@@ -473,6 +479,8 @@ const readItemsFile = (definition, input) => {
       parts.push(...writePlays(item, attacking));
       const keener = writeCritical(item, critical);
       if (keener) parts.push(keener);
+      const pierces = writeArmorCounts(item, armorCounts);
+      if (pierces) parts.push(pierces);
       if (parts.length) changed.items.push({ line: row.line, item: item.label, parts });
       else unchanged += 1;
     }
