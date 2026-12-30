@@ -50,6 +50,8 @@ const { emitRoll, historyFor } = require('../utils/rollSeen');
 const { onThem } = require('../systemBuilder/conditionChanges');
 const { wornOn } = require('../sheets/npcConditions');
 const { numbersIn, shownWith } = require('../sheets/tokenNumbers');
+const { settleChange } = require('../sheets/gaugePoints');
+const { moveAfter, movesAnything } = require('../systemBuilder/afterRoll');
 const { hitOnTarget, hitNow, useUp, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
 const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
 const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
@@ -1995,6 +1997,30 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       });
     });
 
+    /**
+     * What the roll `id`, come to `result`, moves on the sheet it was made from (afterRoll.js), written at once: `say(words, moved)`, straight away
+     * where it moves nothing. `on` is that sheet as rollSheetOf found it, `back` what the one before it moved, where this is one taken again.
+     */
+    const movedBy = ({ definition, system, row, worn, updated }, id, result, back, say) => {
+      const npc = !updated.username;
+      if (!movesAnything(definition, id, result, { npc, back })) { say([], []); return; }
+      let done = null;
+      let before = null;
+      mutateSheet(db, row.id, (stored) => {
+        before = { ...stored };
+        done = moveAfter(definition, worn.wear(stored), id, result, { rng: cryptoRng, npc, back });
+        const bare = worn.bare(done.data);
+        sheetTemplates.applyDerived(system, bare);
+        return bare;
+      }, (e, stored) => {
+        if (e || !stored) { say([], back); return; }
+        io.emit('sheetUpdated', updated);
+        // Its points do what they are set to: one it REACHES as any write's (sheets/mutate.js), one it CHANGES BY here, as − and + do.
+        settleChange(db, { io, runtime: customSystems, sheetId: row.id, before, after: stored });
+        say(done.words, done.moved);
+      });
+    };
+
     /** Who is behind a socket, for what a roll tells one person alone. */
     const nameOfSocket = (s) => (userSockets.get(s.id) || {}).userName ?? null;
     /**
@@ -2060,7 +2086,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         const custom0 = customSystems.definitionOf(system);
         if (gear) {
           if (!custom0) return;
-          rollSheetOf(info, payload, system, ({ row, forName, tokenId, updated, conditions }) => {
+          rollSheetOf(info, payload, system, ({ row, forName, tokenId, updated, conditions, worn }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
             // A spell's DAMAGE rolled after a cast higher (9d6a2): how many levels above, as CAST answered it.
@@ -2102,8 +2128,16 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const character = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
             const from = { name: forName || character || identity.displayName(info.userName), what: made.line, user: info.userName };
             // `made` said: `hit`, what its damage did; `settled`, the attack it answered; `offered`, what may be done with it now, and `extra` the dice added;
-            // `stands` false for one rolled again that the one before was kept over.
-            const send = (made, { hit = null, settled = null, offered = {}, extra = null, stands = true } = {}) => {
+            // `stands` false for one rolled again that the one before was kept over; `words`, what it moved.
+            let moved = [];
+            const send = (made, how = {}) => {
+              if (!made.skill || how.stands === false) return sendNow(made, how);
+              const { result, roll } = made.skill;
+              return movedBy({ definition: custom0, system, row, worn, updated }, roll, how.settled ? { ...result, success: how.settled.hit } : result, moved,
+                (words, now) => { moved = now; sendNow(made, { ...how, words }); });
+            };
+            const sendNow = (made, { hit = null, settled = null, offered = {}, extra = null, stands = true, words = [] } = {}) => {
+              const tail = words.map((w) => ` · ${w}`).join('');
               if (made.toHit && stands) hitsWaiting.remember(roller, characterKey(tokenId), own.key, settled ? settled.won : hitKept(made));
               // IMPROVE BY USE, of the skill it was rolled with: what it was aimed at says whether it worked.
               if (made.skill && stands && updated.username) {
@@ -2115,9 +2149,10 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               // A HIT's damage (8b5c): what it did, said after the roll; the players' words where they differ.
               // After a SAVE's own line (9d6c3a), where it went goes on a line of its own.
               const to = made.history.includes('\n') ? '\n→ ' : ' → ';
-              const history = settled ? `${made.history}${settled.gmTail}` : hit ? `${made.history}${to}${hit.words}` : made.history;
-              const players = settled ? { historyText: `${made.players ? made.players.historyText : made.history}${settled.playersTail}`, board: settled.board }
+              const history = `${settled ? `${made.history}${settled.gmTail}` : hit ? `${made.history}${to}${hit.words}` : made.history}${tail}`;
+              const theirs = settled ? { historyText: `${made.players ? made.players.historyText : made.history}${settled.playersTail}`, board: settled.board }
                 : hit && hit.players ? { historyText: `${made.history}${to}${hit.players}` } : made.players || null;
+              const players = theirs && tail ? { ...theirs, historyText: `${theirs.historyText}${tail}` } : theirs;
               const broadcastData = {
                 userName: identity.displayName(info.userName),
                 account: info.userName,
@@ -2225,7 +2260,11 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             };
             // What the one taken after seeing it is said and written with: its line's end, and IMPROVE BY USE's mark.
             const source = keeping(cryptoRng);
-            const again = { system, info, payload, say: (taken, offered) => sayMade(saidWith(taken.made, taken.words), { offered, extra: taken.extra }),
+            // What it moves on the sheet (afterRoll.js) is moved before it is said; taken again, what the one before moved is given back.
+            let moved = [];
+            const sayMoved = (made, words, how) => movedBy({ definition: custom, system, row, worn, updated }, made.roll, made.result, moved,
+              (more, now) => { moved = now; sayMade(saidWith(made, [...words, ...more]), how); });
+            const again = { system, info, payload, say: (taken, offered) => (taken.counts ? sayMoved : (one, words, how) => sayMade(saidWith(one, words), how))(taken.made, taken.words, { offered, extra: taken.extra }),
               after: (d, made) => (updated.username && payload.fieldId && markedByRoll(custom, d, payload.fieldId, made.result.success)) || d };
             // A roll a feature gives (2026-12-28, givenRoll.js): paid for in the same write, off the sheet as it is now.
             if (payload.given && typeof payload.given === 'object') {
@@ -2250,7 +2289,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 const whose = updated.npc_id ? { npc: { id: updated.npc_id }, locationId: tokenId } : { username: updated.username };
                 const on = given.putsOn && !given.putsOn.picked
                   ? await putOnThemselves(db, { io, runtime: customSystems, system, who: whose }, given.putsOn).catch((e7) => { console.error('[sheet roll] condition not put on:', e7.message); return null; }) : null;
-                sayMade(saidWith(given.made, [given.paid, on]), { sends: keptToSend(given, null), offered: offeredOn(custom, given.data, roller, keptRoll(given.made, remake, source.draws), again) });
+                sayMoved(given.made, [given.paid, on], { sends: keptToSend(given, null), offered: offeredOn(custom, given.data, roller, keptRoll(given.made, remake, source.draws), again) });
               });
               return;
             }
@@ -2287,7 +2326,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
               );
             }
             const remake = (rng, how) => { const r = make(rng, how); return r.ok ? r.made : r; };
-            sayMade(made, { offered: offeredOn(custom, data, roller, keptRoll(made, remake, source.draws), again) });
+            sayMoved(made, [], { offered: offeredOn(custom, data, roller, keptRoll(made, remake, source.draws), again) });
           });
           return;
         }

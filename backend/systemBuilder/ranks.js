@@ -171,4 +171,4 @@ const ranksAmountsRead = (definition) => {
   return read;
 };
 
-module.exports = { ranksAmountsRead, LIMITS, STEP_SUFFIX, stepFieldOf, rankListsOf, rankedStatsOf, rankedOf, sampleSheetOf, tierSheetOf, stepFieldsOf, checkRanks, rankNameAt, withRankFields };
+module.exports = { statsOf, ranksAmountsRead, LIMITS, STEP_SUFFIX, stepFieldOf, rankListsOf, rankedStatsOf, rankedOf, sampleSheetOf, tierSheetOf, stepFieldsOf, checkRanks, rankNameAt, withRankFields };

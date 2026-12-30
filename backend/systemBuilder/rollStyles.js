@@ -31,6 +31,7 @@
 //     zero:    { count: 2, read: 'lowest' },       no dice to roll: roll these and keep one     Blades
 //     changes: [{ id: 'push', label: 'Push', extra: { dice: 1, keep: 'highest' }, cost: { from: 'stress', amount: 2 } },
 //               { id: 'invoke', label: 'Invoke', add: '2', cost: { from: 'fate_points', amount: 1 } }],   5 CHANGE
+//     after:   [{ when: 'failure', way: 'adds', amount: '1', to: 'stress' }],                 6 AFTER, afterRoll.js
 //   }
 //
 // Exploding can also take one away (`low`: CP:R's natural 1 rolls another d10 and subtracts it) and
@@ -55,6 +56,7 @@
 
 const { parse, NAME } = require('./expression');
 const { thrownAgain } = require('./rollAgain');
+const { checkAfter } = require('./afterRoll');
 
 const LIMITS = {
   /** Kinds of dice in one roll. */
@@ -83,7 +85,7 @@ const LIMITS = {
 /** A Fate die: −1, 0 or +1. */
 const FATE = 'F';
 const READS = ['sum', 'highest', 'lowest', 'count', 'symbols'];
-const ROLL_KEYS = new Set(['id', 'label', 'dice', 'read', 'keep', 'at', 'on', 'add', 'against', 'under', 'seen', 'bands', 'explode', 'natural', 'matches', 'cancel', 'glitch', 'effects', 'zero', 'changes', 'by', 'hits']);
+const ROLL_KEYS = new Set(['id', 'label', 'dice', 'read', 'keep', 'at', 'on', 'add', 'against', 'under', 'seen', 'bands', 'explode', 'natural', 'matches', 'cancel', 'glitch', 'effects', 'zero', 'changes', 'by', 'hits', 'after']);
 /**
  * How much of a roll's target players see (6c4h; approved mockup docs/mockups/players-see-target.html,
  * 2026-10-24): SHOWN "vs 12: SUCCESS", VERDICT ONLY "SUCCESS", GM ONLY nothing of it. The GM sees all.
@@ -509,6 +511,7 @@ const checkRolls = (definition, problems) => {
     const where = isPlainObject(roll) && typeof roll.id === 'string' && NAME.test(roll.id) ? `roll ${roll.id}` : `roll ${i + 1}`;
     problems.push(...checkRoll(roll, where, (name) => tables.has(name), own));
     if (!isPlainObject(roll)) return;
+    checkAfter(definition, roll, (at, message) => problems.push({ where: `${where}, ${at}`, message }));
     if (typeof roll.id === 'string') {
       if (ids.has(roll.id)) problems.push({ where, message: 'Defined twice' });
       ids.add(roll.id);
