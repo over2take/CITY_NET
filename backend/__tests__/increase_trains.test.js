@@ -9,6 +9,7 @@ const require_ = createRequire(import.meta.url);
 const { checkDefinition } = require_('../systemBuilder/definition');
 const { levelAction } = require_('../systemBuilder/levelUp');
 const { choicesShown, workedOf } = require_('../systemBuilder/choices');
+const { trySheet } = require_('../systemBuilder/trySheet');
 
 const { trainsOf } = require_('../systemBuilder/increaseTrains');
 
@@ -86,6 +87,20 @@ describe('spent while making the character', () => {
     expect(clear(made)).toEqual({ ok: false, error: 'That is the GM\'s to do' });
     expect(clear(made, true).ok).toBe(true);
     expect(levelAction(GAME(), spent.data, { kind: 'clearLevel', level: 1 })).toEqual({ ok: false, error: 'That is the GM\'s to do' });
+  });
+  it('in a game where nobody goes up a level too, which has nothing else of LEVEL UP', () => {
+    const flat = GAME({}, (d) => { delete d.core.advancement; d.choices = [d.choices[1]]; d.creation = undefined; });
+    expect(checkDefinition(flat).problems).toEqual([]);
+    const sheet = { ...WREN, _choices: { bloods: [{ option: 'clever' }] } };
+    expect(workedOf(flat, sheet).increasesOpen).toEqual(['clever_blood']);
+    const done = levelAction(flat, sheet, { kind: 'spendIncrease', feature: 'clever_blood', spread: { nerve: 1 } });
+    expect(done.data._increases).toEqual({ clever_blood: { nerve: 1 } });
+    expect(levelAction(flat, done.data, { kind: 'spendIncrease', feature: 'clever_blood', spread: { nerve: 1 } }).error).toBe('Already spent: your GM can clear it');
+    expect(levelAction(flat, done.data, { kind: 'clearIncrease', feature: 'clever_blood' }).error).toBe('That is the GM\'s to do');
+    expect(levelAction(flat, done.data, { kind: 'clearIncrease', feature: 'clever_blood' }, { gm: true }).ok).toBe(true);
+    expect(levelAction(flat, sheet, { kind: 'give' }, { gm: true }).error).toBe('Levels here are typed in');
+    const tried = trySheet(flat, { sheet, action: { act: 'level', kind: 'spendIncrease', feature: 'clever_blood', spread: { wits: 1 } } });
+    expect([tried.sheet._worked.adds?.wits ?? tried.sheet._worked.from.wits, tried.sheet._worked.increasesOpen]).toEqual([expect.anything(), undefined]);
   });
   it('told as open until they are', () => {
     expect(workedOf(GAME(), MAKING).increasesOpen).toEqual(['clever_blood']);

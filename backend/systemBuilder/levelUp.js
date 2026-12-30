@@ -333,7 +333,8 @@ const pickTarget = (definition, data, action) => {
 const levelAction = (definition, data, action, { gm = false, rng = cryptoRng } = {}) => {
   const sheet = isPlainObject(data) ? data : {};
   const kind = isPlainObject(action) ? action.kind : null;
-  if (!advances(definition)) return { ok: false, error: 'Levels here are typed in' };
+  // An increase's points are the pick's that gives them, whatever the game does with levels (2026-12-29).
+  if (!advances(definition) && !['spendIncrease', 'clearIncrease'].includes(kind)) return { ok: false, error: 'Levels here are typed in' };
   const level = characterLevel(definition, sheet);
   const owed = owedOf(sheet);
   const said = (next) => ({ ok: true, data: next, level: characterLevel(definition, next), owed: owedOf(next) });

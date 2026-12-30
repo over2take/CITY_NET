@@ -11,6 +11,7 @@ import type { BuilderPage } from './builderSession';
 import { idFor } from './setup';
 import { conditionList, STANDARD } from './conditions';
 import { criticalOf, withCritical } from './criticals';
+import { diceCriticalOf, withDiceCritical } from './diceCriticals';
 import { formulaList } from './statsRules';
 import { PART_ROWS } from './wordsFeatures';
 import { customTemplate, useCustomTemplate } from './customTemplates';
@@ -92,6 +93,7 @@ export const withoutHouseRule = (def: Definition, id: string): Definition => {
     const kept = (rule: string) => (rule === id ? '' : rule);
     next.damage = withCritical(def, { with: kept(critical.with), moreWith: kept(critical.moreWith), conditionsWith: kept(critical.conditionsWith) }).damage;
   }
+  if (diceCriticalOf(def).with === id) next.damage = withDiceCritical({ ...def, damage: next.damage }, { with: '' }).damage;
   if (Array.isArray(def.derived)) {
     next.derived = (def.derived as unknown[]).map((d) => (isObject(d) && isObject(d.alternative) && d.alternative.rule === id
       ? (({ alternative: _gone, ...rest }) => rest)(d) : d)) as Definition['derived'];
@@ -147,6 +149,8 @@ export const withHouseRules = (def: Definition, on: Set<string>): Definition => 
       next.conditions = Object.fromEntries(Object.entries(next.conditions).map(([id, c]) => [id, isObject(c) && c.critical !== undefined ? { ...c, critical: undefined } : c]));
     }
   }
+  const fromDice = isObject(def.damage) && isObject(def.damage.dice_critical) ? def.damage.dice_critical : null;
+  if (fromDice && off(fromDice.only_with)) next.damage = { ...(next.damage as Obj), dice_critical: { ...fromDice, on: false } };
   if (Array.isArray(def.derived)) {
     next.derived = (def.derived as unknown[]).map((d) => (isObject(d) && isObject(d.alternative) && on.has(d.alternative.rule as string) && typeof d.alternative.formula === 'string'
       ? { ...d, formula: d.alternative.formula } : d)) as Definition['derived'];
@@ -193,7 +197,8 @@ export const waitingOn = (def: Definition, id: string): Waiting[] => {
   const parts = isObject(def.parts) ? def.parts : {};
   const conditions = isObject(def.conditions) ? def.conditions : {};
   const critical = criticalOf(def);
-  const criticals: [string, string, string][] = [['is', 'Critical hits', critical.with], ['more', 'Its extra dice', critical.moreWith], ['conditions', 'Critical by a condition', critical.conditionsWith]];
+  const criticals: [string, string, string][] = [['is', 'Critical hits', critical.with], ['more', 'Its extra dice', critical.moreWith], ['conditions', 'Critical by a condition', critical.conditionsWith],
+    ['dice', 'From the damage dice', diceCriticalOf(def).with]];
   return [
     ...PART_ROWS.filter((row) => isObject(parts[row.id]) && (parts[row.id] as Obj).only_with === id)
       .map((row): Waiting => ({ kind: 'PART', id: row.id, label: row.label, page: 'features' })),
