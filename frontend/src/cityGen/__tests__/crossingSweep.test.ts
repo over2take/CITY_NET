@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { Euler, Matrix3, Matrix4, Vector3 } from 'three';
 import { OBB } from 'three/examples/jsm/math/OBB.js';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { approachTraffic } from './bridgeApproach';
 import { buildOverpassGeometry, pointToSegmentDist, sampleOverpassPath } from '../../utils/overpassHelpers';
 import { streetSurfaces } from '../../utils/junctions';
@@ -205,4 +205,21 @@ it('runs a blank seed through the same crossing rules and replays its displayed 
   for (const [x, z] of [[-220.5, -21.8], [103.6, 101.3]]) {
     expect(patches.some(p => p.sidewalks.length === 4 && Math.hypot(p.center.x - x, p.center.z - z) < 1)).toBe(true);
   }
+});
+
+describe('a token on the map', () => {
+  const bounds = { min: { x: -100, z: -90 }, max: { x: 100, z: 90 } };
+  const city = (locations: Obstacle[]) => generateCity(bounds, { sectionType: 'MIXED', layout: 'METROPOLIS', water: 'RIVER', overpassDensity: 'normal' },
+    { roads: [], locations, waterBodies: [] }, seededRng(731));
+  const plain = city([]), [{ points: [a, b] }] = plain.overpasses, at = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, width: 3.75, depth: 3.75 };
+  it('takes no bridge and no street from a new city, a player\'s or an NPC\'s', () => {
+    for (const shape of ['rhombus', 'enemy_rhombus', 'friendly_rhombus']) {
+      const { overpasses, roads } = city([{ ...at, shape }]);
+      expect(overpasses).toEqual(plain.overpasses);
+      expect(roads).toEqual(plain.roads);
+    }
+  });
+  it('is not a building, and one already there is still in the way of a bridge', () => {
+    expect(city([{ ...at, shape: 'box' }]).overpasses).not.toEqual(plain.overpasses);
+  });
 });

@@ -81,6 +81,8 @@ export interface Obstacle {
   depth: number;
   /** How it is turned, as on the map. Only checks that say so look at it. */
   rotation?: number;
+  /** What it is on the map. Players and NPCs are in the same list as buildings. */
+  shape?: string;
 }
 
 export interface GenerateCityOptions {

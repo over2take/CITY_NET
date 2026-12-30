@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A token no longer takes a bridge from a new city.** With CITY_GENERATOR's METROPOLIS, a player's or an NPC's token standing where a bridge or a
+  street would go counted as a building there, and the city was made without it. Streets and bridges now go where
+  they should. A building already there is still kept clear of.
 - **A formula that reads hit points reads the character's own.** In a game made in the System Builder, a roll, bonus or penalty worked out from
   hit points, such as "2 less while hurt" or "+1 for every 10 lost", read 0 at the table, so it was always or never on. It now reads the health
   of the token, a player's or an NPC's. TRY IT already had it right.
