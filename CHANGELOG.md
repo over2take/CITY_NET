@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.1.0] - In progress
+
+### Under the hood
+
+- **Neighborhoods, the plan.** The first part of streets that lean in METROPOLIS: where a city is cut into neighborhoods, each with a wide street
+  around it, and which way the streets of each will run. A river always divides two, and the main street crosses it where it meets the banks most
+  squarely. The generator doesn't use it yet, so every city is made as before.
+
+---
+
 ## [Unreleased]
 
 ### Fixed
