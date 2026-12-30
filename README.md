@@ -1009,6 +1009,9 @@ CITY_NET/
 │   │   │   │   │   ├── ramp.ts        # A ramp between a raised road and a street that passes under it: where it leaves the one and meets the other, clear of streets, water and buildings, the streets that move to pass under it, and how far the blocks beside it stand back
 │   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the highway's or else the longest, gates on short ones, cable towers on the rest, plain where they don't fit, lanes for an overpass; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
+│   │   │   │   ├── neighborhoods/
+│   │   │   │   │   ├── plan.ts        # The city cut into neighborhoods along wide streets, a river always between two of them, and the way the streets of each run: along its water or one of its own wide streets, and another way than next door's
+│   │   │   │   │   └── shapes.ts      # Rings of sides cut by a line, their middle and size, and angles where a quarter turn is the same grid
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
 │   │   │   │   │   ├── clearSidewalks.ts # Pull back building walls that stand on a sidewalk, with everything on them
@@ -1119,6 +1122,7 @@ CITY_NET/
 │   │   │       ├── commercial.test.ts # Storefront orientation, access, selection and editor compatibility
 │   │   │       ├── industrial.test.ts # Industrial pad geometry, shoreline rules, editor slots and seed isolation
 │   │   │       ├── streetPlan.test.ts # Shared presets, legacy draw order, optional infrastructure and stream isolation
+│   │   │       ├── neighborhoods.test.ts # Where the city is cut, room in each, how many, a wide street between two, the river and its main street, streets along the water, directions next door
 │   │   │       ├── districts.test.ts # Land value, waterfront industry, road access, zone overrides and height scaling
 │   │   │       ├── plazas.test.ts # Corporate site selection, street access and token clearance on dry and river maps
 │   │   │       ├── campusLayouts.test.ts # Corporate template fit, custom roles, fallback and repeat avoidance
