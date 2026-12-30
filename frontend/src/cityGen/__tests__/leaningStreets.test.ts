@@ -10,6 +10,7 @@ import { distance, gridsApart, heading, middleOf, sidesOf } from '../v2/neighbor
 import { neighborhoodStreets } from '../v2/neighborhoods/streets';
 import { finishLocalEnds, meetBends } from '../v2/roads/junctions';
 
+const streetsIn = (input: Parameters<typeof neighborhoodStreets>[0]) => { const { roads: local, cells } = neighborhoodStreets(input); return { local, cells }; };
 const box = (w: number, d: number) => ({ min: { x: -w / 2, z: -d / 2 }, max: { x: w / 2, z: d / 2 } });
 const ends = (r: RoadSegment) => [{ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 }];
 const gap = (p: { x: number; z: number }, r: RoadSegment) => pointToSegmentDist(p.x, p.z, r.x1, r.z1, r.x2, r.z2);
@@ -19,7 +20,7 @@ const seeds = Array.from({ length: 25 }, (_, i) => 977 * i + 11);
 function lay(seed: number, kind: WaterType = 'NONE', amount: NeighborhoodAmount = 'normal', [w, d] = [640, 520]) {
   const bounds = box(w, d), water = generateWater(kind, bounds, seededRng(seed));
   const plan = planNeighborhoods({ bounds, water, river: kind === 'RIVER' ? water[0] : undefined, amount, seed, widths: { main: 9, between: 7, edge: 5 } });
-  return { ...plan, water, local: neighborhoodStreets({ bounds, ...plan, seed, widths: { row: 5, column: 4 }, blocks: { central: { w: 82, d: 88 }, outer: { w: 61, d: 64 } } }) };
+  return { ...plan, water, ...streetsIn({ bounds, ...plan, seed, widths: { row: 5, column: 4 }, blocks: { central: { w: 82, d: 88 }, outer: { w: 61, d: 64 } } }) };
 }
 
 describe('the streets inside neighborhoods', () => {

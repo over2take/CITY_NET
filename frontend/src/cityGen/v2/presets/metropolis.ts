@@ -7,6 +7,7 @@ import { fitShore } from '../roads/shoreline';
 import { dryStreets, joinEnds, mergeHooks } from '../roads/deadEnds';
 import { planRoundabouts } from '../roads/roundabouts';
 import { dividingWater, planNeighborhoods, type NeighborhoodAmount } from '../neighborhoods/plan';
+import { neighborhoodLots } from '../neighborhoods/lots';
 import { neighborhoodStreets } from '../neighborhoods/streets';
 import { footprintOnRoad } from '../../collision';
 import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns, meetBank, meetBends } from '../roads/junctions';
@@ -504,12 +505,14 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
 
 export const metropolisLayout = metropolisWithSites();
 
+/** What its lots are cut from, once the streets are final. */
+export type HoodPlan = Pick<Parameters<typeof neighborhoodLots>[0], 'neighborhoods' | 'cells' | 'seed'> & { roads: RoadSegment[] };
+
 /** A city in neighborhoods, each with streets that run its own way and a wide street wherever two meet. The main street
- * goes where it gets its bridge. Only the streets so far: nothing is built in them yet. */
+ * goes where it gets its bridge. Without roads there is still room for them. */
 export const metropolisNeighborhoods = (amount: NeighborhoodAmount, sidewalk: number, existing: GenerateCityContext,
-  city: CityWater, density?: OverpassDensity): LayoutFn => (bounds, excludeRoads, rng, closed = [], boundary) => {
+  city: CityWater, density?: OverpassDensity, planned?: (plan: HoodPlan) => void): LayoutFn => (bounds, excludeRoads, rng, closed = [], boundary) => {
   const seed = Math.floor(rng() * 2 ** 32), { water, waterfront: bank = [] } = city;
-  if (excludeRoads) return { roads: [], blocks: [] };
   const dry = (streets: RoadSegment[]) => streets.flatMap(r => clipSegmentToLand(r, closed)).flatMap(r => clipSegmentToBoundary(r, boundary));
   const junctions = metropolisJunctions(sidewalk, water, existing, density, boundary, closed, true);
   const bridged = (main: RoadSegment) => {
@@ -519,7 +522,13 @@ export const metropolisNeighborhoods = (amount: NeighborhoodAmount, sidewalk: nu
   };
   const { neighborhoods, streets: wide, landings } = planNeighborhoods({ bounds, water, river: dividingWater(bounds, water), bridged, amount, seed,
     widths: { main: BOULEVARD_WIDTH, between: AVENUE_WIDTH, edge: 5 } });
-  const local = neighborhoodStreets({ bounds, neighborhoods, landings, seed, widths: { row: 5, column: LOCAL_STREET_WIDTH },
+  const { roads: local, cells } = neighborhoodStreets({ bounds, neighborhoods, landings, seed, widths: { row: 5, column: LOCAL_STREET_WIDTH },
     blocks: { central: { w: 82, d: 88 }, outer: { w: 61, d: 64 } } });
-  return { roads: dry([...wide, ...local]), blocks: [] };
+  const roads = dry([...wide, ...local]);
+  planned?.({ neighborhoods, cells, seed, roads });
+  return { roads: excludeRoads ? [] : roads, blocks: [] };
 };
+
+/** Where buildings stand in them, for each way they stand. */
+export const metropolisLots = ({ neighborhoods, cells, seed }: HoodPlan, around: Omit<Parameters<typeof neighborhoodLots>[0], 'neighborhoods' | 'cells' | 'seed'>) =>
+  neighborhoodLots({ neighborhoods, cells, seed, ...around });

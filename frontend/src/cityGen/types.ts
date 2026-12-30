@@ -31,6 +31,8 @@ export interface Block {
    * street wall that was the point of subdividing.
    */
   lot?: boolean;
+  /** How it is turned, as a building on the map is. Only where streets lean, and only code that says so looks at it. */
+  rotation?: number;
 }
 
 // Roads reuse the canonical shape from roadHelpers so consolidateRoads and

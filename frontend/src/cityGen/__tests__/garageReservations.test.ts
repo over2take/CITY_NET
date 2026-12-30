@@ -1,7 +1,7 @@
 import { garageDesigns, type GarageDesign } from '../v2/parking/garageSites';
 import { standaloneGarage } from '../v2/parking/garageCatalog';
 import { expect, it } from 'vitest';
-import { reserveGarages } from '../v2/parking/garageReservations';
+import { chooseGarages, garageCandidates } from '../v2/parking/garageReservations';
 import { generateCity, seededRng } from '../index';
 import { ZONE } from '../zoning';
 import { envelope } from '../frontage';
@@ -13,13 +13,16 @@ const groups = Array.from({ length: 15 }, (_, first) => ({
   first, end: first + 1, site: { x: first * 65, z: 0, w: 55, d: 50 },
 }));
 const input = {
-  area: 135000, groups, water: [], decks: [], reserved: [], existing: [],
+  groups, water: [], decks: [], reserved: [], existing: [],
   streets: [{ x1: -100, x2: 1100, z1: 30, z2: 30, width: 4 }],
   districts: groups.map(({ first }) => ({
     zone: first === 1 ? ZONE.CORPO : first === 3 ? ZONE.URBAN : ZONE.INDUSTRIAL,
     value: first === 1 ? .9 : .6,
   })),
 };
+type Input = Parameters<typeof garageCandidates>[0];
+type Options = Parameters<typeof garageCandidates>[1];
+const reserveGarages = (own: Input, settings: Options, area = 135000) => chooseGarages([garageCandidates(own, settings)], area, settings)[0];
 const options = { garages: true, garageDensity: 100, designs: ['West Deck'] as const, bays: true, streetDensity: 80 };
 
 it('caps small layouts and honors disabled and zero-density settings', () => {
@@ -42,6 +45,23 @@ it('starts near offices, favors commercial frontage and spreads later picks', ()
   expect(reserveGarages({ ...input, streets: [] }, options)).toEqual([]);
   expect(reserveGarages({ ...input, existing: [{ x: 65, z: 0, width: 55, depth: 50 }] }, options)
     .some(p => p.site === groups[1].site)).toBe(false);
+});
+
+it('shares the same number out over a city in several pieces, by where they are in the city', () => {
+  const list = garageCandidates(input, options), [one, two] = [list.slice(0, 8), list.slice(8)];
+  const whole = reserveGarages(input, options), split = chooseGarages([one, two], 135000, options);
+  expect(split.map(l => l.length).reduce((a, b) => a + b)).toBe(whole.length);
+  expect(new Set(split.flat())).toEqual(new Set(whole));
+  // Two pieces with the same ground of their own, far apart in the city: neither is in the way of the other.
+  const near = chooseGarages([list.slice(0, 1), list.slice(0, 1)], 1e6, options);
+  const far = chooseGarages([list.slice(0, 1), list.slice(0, 1), [], list.slice(0, 1), list.slice(0, 1), list.slice(0, 1), list.slice(0, 1), list.slice(0, 1), list.slice(0, 1), list.slice(0, 1)], 1e6, options, (site, i) => ({ x: site.x + i * 400, z: 0 }));
+  expect(near.flat()).toHaveLength(1);
+  expect(far.flat()).toHaveLength(2);
+  expect(Math.max(...far.map(l => l.length))).toBe(1);
+  expect(far[2]).toEqual([]);
+  // Side by side in the city, wherever that is, only one of them gets a garage.
+  expect(chooseGarages(Array.from({ length: 10 }, () => list.slice(0, 1)), 1e6, options, () => ({ x: 1000, z: 0 })).flat()).toHaveLength(1);
+  expect(chooseGarages([[], []], 1e6, options)).toEqual([[], []]);
 });
 
 function run(garageDensity: number, water: 'NONE' | 'RIVER' = 'NONE') {

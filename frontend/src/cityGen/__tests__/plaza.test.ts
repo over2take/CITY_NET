@@ -184,6 +184,10 @@ describe('a block gets a plaza', () => {
   it('only in the area the city is made in, off kept ground, water and raised roads', () => {
     expect(plan(block(90, 80), { within: p => p.x > 5 })).toEqual([]);
     expect(plan(block(90, 80), { reserved: [{ x: 0, z: 0, w: 6, d: 6 }] })).toEqual([]);
+    // One that is turned reaches the middle where the same one straight does not.
+    const beside = { x: 0, z: 28, w: 60, d: 4 };
+    expect(plan(block(90, 80), { reserved: [beside] })).toHaveLength(1);
+    expect(plan(block(90, 80), { reserved: [{ ...beside, rotation: Math.PI / 2 }] })).toEqual([]);
     expect(plan(block(90, 80), { water: [{ points: [{ x: -5, z: -5 }, { x: 5, z: -5 }, { x: 5, z: 5 }, { x: -5, z: 5 }] }] })).toEqual([]);
     expect(plan(block(90, 80), { decks: [{ x1: -90, z1: 0, x2: 90, z2: 0, width: 8 }] })).toEqual([]);
   });

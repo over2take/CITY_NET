@@ -234,7 +234,7 @@ export function dock({ ring, ground, rng, id }: Site, q: Quayside): RawBuilding[
  * and overlooks. One list for each, all from the block as the map draws it. */
 export function waterside(walks: Pick<Loop, 'points'>[], profile: WatersideProfile, { buildings, decks, reserved, water, within }: WatersideSurroundings) {
   const bodies = water.map(w => w.points), roads = decks.map(({ x1, z1, x2, z2, width }) => ({ x: (x1 + x2) / 2, z: (z1 + z2) / 2, width: Math.hypot(x2 - x1, z2 - z1) + 2, depth: (width ?? 4) + 3, rotation: Math.atan2(z1 - z2, x2 - x1) }));
-  const obstacles: Obstacle[] = [...buildings, ...roads, ...reserved.map(({ x, z, w, d }) => ({ x, z, width: w, depth: d }))], tall = buildings.filter(b => b.height > 5 && b.y < 1);
+  const obstacles: Obstacle[] = [...buildings, ...roads, ...reserved.map(({ x, z, w, d, rotation }) => ({ x, z, width: w, depth: d, rotation }))], tall = buildings.filter(b => b.height > 5 && b.y < 1);
   const sites = walks.flatMap(({ points: ring }, i) => {
     const area = -areaOf(ring);
     if (area < 60 || bodies.some(w => ring.some(p => inside(w, p)) || w.some(p => inside(ring, p)))) return [];

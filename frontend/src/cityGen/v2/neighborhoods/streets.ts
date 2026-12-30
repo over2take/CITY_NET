@@ -18,6 +18,17 @@ interface StreetsInput {
   blocks: Record<'central' | 'outer', { w: number; d: number }>;
 }
 
+/** A block between four corners of a grid, in the frame turned with its neighborhood. */
+export interface Cell {
+  /** Its neighborhood, and its place in the grid there. */
+  owner: number; column: number; row: number;
+  x0: number; x1: number; z0: number; z1: number;
+  /** Streets on all four sides. */
+  whole: boolean;
+  /** For one large building or a campus. */
+  large: boolean;
+}
+
 /** How near the middle counts as central, as a share of the way to the edge. The nearest neighborhood always does. */
 const CENTRAL = .45;
 /** From a corner of the grid to the wide streets, and to the other sides from one that is on a wide street itself. */
@@ -49,10 +60,10 @@ function linesBetween(low: number, high: number, step: number, rng: Rng) {
 
 /** The streets inside each neighborhood, on a grid that runs its own way. Those that reach a wide street meet the ones
  * across it where they nearly do already, and those beside a river end at its bank. Pure, with a stream of its own for each. Other water
- * is still to be cut out. */
-export function neighborhoodStreets({ bounds, neighborhoods, landings, seed, widths, blocks }: StreetsInput): RoadSegment[] {
+ * is still to be cut out. The blocks between them come along. */
+export function neighborhoodStreets({ bounds, neighborhoods, landings, seed, widths, blocks }: StreetsInput): { roads: RoadSegment[]; cells: Cell[] } {
   const { width, depth, centerX, centerZ } = normalizeBounds(bounds), radius = Math.max(width, depth) / 2;
-  const roads: RoadSegment[] = [];
+  const roads: RoadSegment[] = [], cells: Cell[] = [];
   /** Where streets meet a wide one, from both sides of it. */
   const mouths: { street: number | string; at: Point; owner: number }[] = [];
 
@@ -102,6 +113,11 @@ export function neighborhoodStreets({ bounds, neighborhoods, landings, seed, wid
       if (typeof side === 'number') mouths.push({ street: streetOf(side), at: turn({ x: xs[i], z: zs[j] }, angle), owner });
     }));
 
+    for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) cells.push({
+      owner, column: i, row: j, x0: xs[i - 1], x1: xs[i], z0: zs[j - 1], z1: zs[j],
+      whole: [corners[i - 1][j - 1], corners[i][j - 1], corners[i - 1][j], corners[i][j]].every(c => c !== undefined), large: off[owner] <= central && (i + j) % 2 === 1,
+    });
+
     /** On from the last corner to the wide street, where there is room for one more corner on it. */
     const reachOut = (p: Point, way: Point, width: number, most: number) => {
       const [hit] = ring.flatMap(({ from, to }, i) => {
@@ -137,5 +153,5 @@ export function neighborhoodStreets({ bounds, neighborhoods, landings, seed, wid
     }));
   });
   lay.forEach(run => run());
-  return roads;
+  return { roads, cells };
 }
