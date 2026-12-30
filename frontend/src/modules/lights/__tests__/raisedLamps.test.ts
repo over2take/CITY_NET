@@ -1,3 +1,4 @@
+import { drawnOverpasses } from '../../../utils/drawnOverpass';
 // @vitest-environment node
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
@@ -75,4 +76,13 @@ it('lights a road around its bend: over its lanes, and the way it runs there', (
     const out = Math.atan2(z - 100, x);
     expect(Math.abs(Math.cos(out) * Math.cos(yaw) - Math.sin(out) * Math.sin(yaw))).toBeLessThan(.03);
   }
+});
+
+it('has no light in the middle of a junction with another raised road, where no lamp stands', () => {
+  const line = (points: [number, number][]) => points.map(([x, z]) => ({ x, z })), saved = (lines: { x: number; z: number }[][]) =>
+    drawnOverpasses(lines, { height: 8, width: 9, ramp: 40 }, { roads: [], overpasses: [] }).rows.map((r, i) => ({ ...r, id: i + 1 }));
+  // Three lamps along it, and the one in its middle is where the other one ends.
+  const one = line([[-78, 0], [78, 0]]), other = line([[0, 78], [0, 1]]);
+  expect(raisedLamps(saved([one])).filter(l => Math.abs(l.x) < 1)).toHaveLength(2);
+  expect(raisedLamps(saved([one, other])).filter(l => Math.hypot(l.x, l.z) < 12)).toEqual([]);
 });

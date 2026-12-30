@@ -1,4 +1,6 @@
 import { deckAt, mapDecks } from './decks';
+import { courseOf } from './deckCourse';
+import { crossings, raisedJunctions, raisedPath } from './raisedJunctions';
 import { pointToSegmentDist, snapToOverpassEdge, DECK_THICKNESS, parseOverpassPoints, type OverpassPoint, type OverpassRow } from './overpassHelpers';
 
 // An overpass drawn by hand with the look of City Gen 2.0: the line the hand made, smoothed into bends that a road this wide can take, on one eased
@@ -8,6 +10,11 @@ export const DRAWN_LOOKS = ['2.0', 'LEGACY'] as const;
 export type DrawnLook = typeof DRAWN_LOOKS[number];
 /** RAMP_LENGTH until someone moves the slider. An eased slope is steeper halfway up than a straight one as long. */
 export const FIRST_RAMP: Record<DrawnLook, number> = { '2.0': 50, LEGACY: 20 };
+
+/** Two raised roads this near in height are the same height: the drawn one takes that of the other. */
+const SAME = .5;
+/** From the top of one road to that of the one going over it, at least. */
+export const OVER = 5;
 
 interface Spot { x: number; z: number }
 
@@ -74,19 +81,23 @@ export interface DrawnSettings {
   /** With SPLIT, each end's own. */
   split?: [start: number, end: number];
 }
+interface DrawnMap { roads: { x1: number; z1: number; x2: number; z2: number }[]; overpasses: OverpassRow[] }
+
+const flat = (line: Spot[]) => line.map(p => ({ ...p, y: 0 }));
+const meetsAt = (a: Spot[], b: Spot[]) => crossings(courseOf(flat(a)), a, courseOf(flat(b)), b).length > 0;
 
 type Drawn = Pick<OverpassRow, 'points' | 'height' | 'width' | 'ramp_length' | 'ramp_length_start' | 'ramp_length_end' | 'pillar_spacing'> & { points: OverpassPoint[] };
 
 /** The overpass a drawn line makes, as it is saved; null for a line too short to be one. An end near the end of a street starts there. One
- * that comes to another raised road as high as this one stops at its edge and stays up. */
-export function drawnOverpass(line: Spot[], { height, width, ramp, split }: DrawnSettings, map: { roads: { x1: number; z1: number; x2: number; z2: number }[]; overpasses: OverpassRow[] }): Drawn | null {
+ * that comes to another raised road as high as this one stops at its edge and stays up, and the two join. */
+export function drawnOverpass(line: Spot[], { height, width, ramp, split }: DrawnSettings, map: DrawnMap): Drawn | null {
   if (line.length < 2) return null;
   const ends = map.roads.flatMap(r => [{ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 }]);
   const others = map.overpasses.map(row => ({ row, points: parseOverpassPoints(row.points), width: row.width || 4 }));
   const start = (p: Spot): { at: Spot; joins?: typeof others[number] } => {
     for (const other of others) {
       const on = snapToOverpassEdge(p, [other]), top = on && deckAt(mapDecks([other.row]), on.x, on.z);
-      if (on && top != null && Math.abs(top - DECK_THICKNESS / 2 - height) < .5) return { at: on, joins: other };
+      if (on && top != null && Math.abs(top - DECK_THICKNESS / 2 - height) < SAME) return { at: on, joins: other };
     }
     const near = ends.reduce<Spot | null>((best, e) => (gap(e, p) < REACH && (!best || gap(e, p) < gap(best, p)) ? e : best), null);
     return { at: near ?? p };
@@ -104,6 +115,51 @@ export function drawnOverpass(line: Spot[], { height, width, ramp, split }: Draw
   if (points.length < 2 || long(points) < 4) return null;
   const lanes = lanesFor(width), length = cents(long(points)), [a, b] = split ?? [null, null];
   const saved = points.map((p): OverpassPoint => ({ x: cents(p.x), z: cents(p.z) }));
-  saved[0] = { ...saved[0], eased: true, look: { style: 'plain', sky: 0, banks: [0, length], walk: false, ...(lanes ? { lanes } : {}) } };
-  return { points: saved, height, width, ramp_length: ramp, ramp_length_start: from.joins ? 0 : a, ramp_length_end: to.joins ? 0 : b, pillar_spacing: 12 };
+  // As high as what it joins, so there is no step between them.
+  const meets = from.joins ?? to.joins ?? others.find(o => o.points[0]?.look && Math.abs(o.row.height - height) < SAME && meetsAt(o.points, points));
+  saved[0] = { ...saved[0], eased: true, joins: true, look: { style: 'plain', sky: 0, banks: [0, length], walk: false, ...(lanes ? { lanes } : {}) } };
+  return { points: saved, height: meets ? meets.row.height : height, width, ramp_length: ramp, ramp_length_start: from.joins ? 0 : a ?? ramp, ramp_length_end: to.joins ? 0 : b ?? ramp, pillar_spacing: 12 };
+}
+
+export interface DrawnRoads {
+  /** As they are saved, with an id of their own under zero until then. */
+  rows: (Drawn & { id: number })[];
+  /** Those already on the map that a drawn one joins. */
+  joined: number[];
+  /** What is wrong with where one crosses another, in words; null if nothing is. */
+  problem: string | null;
+}
+
+/** Up to the next half, as the HEIGHT slider goes. */
+const halves = (n: number) => `${Math.ceil(n * 2 - .01) / 2}`;
+
+/** All the overpasses drawn so far, each one with those before it on the map. Where two cross at the same height they join, and at others one goes over. */
+export function drawnOverpasses(lines: Spot[][], settings: DrawnSettings, { roads, overpasses }: DrawnMap): DrawnRoads {
+  const rows: DrawnRoads['rows'] = [], joined = new Set<number>();
+  let problem: string | null = null;
+  lines.forEach((line, i) => {
+    const before = [...overpasses, ...rows], made = drawnOverpass(line, settings, { roads, overpasses: before });
+    if (!made) return;
+    const row = { ...made, id: -1 - i }, path = raisedPath(row), course = courseOf(path);
+    const junctions = raisedJunctions([...before, row]).filter(j => j.side === row.id || j.through === row.id);
+    rows.push(row);
+    for (const j of junctions) joined.add(j.side === row.id ? j.through : j.side);
+    for (const other of before) {
+      const points = parseOverpassPoints(other.points), top = mapDecks([other]), same = Math.abs(other.height - row.height) < .01 && !!points[0]?.look;
+      const mine = junctions.filter(j => j.side === other.id || j.through === other.id);
+      /** Where one of its ends stops at the other but can't join it. */
+      const stuck = same && [0, path.length - 1].some(k => (k ? made.ramp_length_end : made.ramp_length_start) === 0
+        && points.slice(1).some((q, n) => pointToSegmentDist(path[k].x, path[k].z, points[n].x, points[n].z, q.x, q.z) < (other.width || 4) / 2 + 1) && !mine.some(j => gap(j.at, path[k]) < 2 * (other.width || 4)));
+      const near = points.length > 1 ? crossings(course, path, courseOf(flat(points)), points).filter(({ at }) => !mine.some(j => gap(j.at, at) < 1)).flatMap(({ a, at }) => {
+        const there = deckAt(top, at.x, at.z);
+        return there !== null && Math.abs(there - course.on(a).y - DECK_THICKNESS / 2) < OVER - .01 ? [there - DECK_THICKNESS / 2] : [];
+      }) : [];
+      if (!near.length && !stuck) continue;
+      const over = halves(Math.max(other.height, ...near) + OVER);
+      problem ??= same
+        ? `IT CAN'T JOIN THE OVERPASS IT MEETS THERE. CROSS IT MORE SQUARELY, WHERE BOTH ARE LEVEL AND AWAY FROM ENDS, RAMPS AND OTHER JUNCTIONS, OR SET HEIGHT TO ${over} OR MORE TO GO OVER IT.`
+        : `TOO CLOSE TO THE OVERPASS IT CROSSES. SET HEIGHT TO ${over} OR MORE TO GO OVER IT${points[0]?.look ? `, OR TO ${other.height} TO JOIN IT` : ''}. A SHORTER RAMP_LENGTH HELPS WHERE IT CROSSES ON A SLOPE.`;
+    }
+  });
+  return { rows, joined: [...joined].filter(id => id >= 0), problem };
 }

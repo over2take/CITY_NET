@@ -52,7 +52,14 @@ export function rampJoins<T extends Row>(rows: T[]): RampJoin<T>[] {
 }
 
 /** A stretch of one side of a raised road that is open, as a ramp leaves it there. Of its two sides 1 is on the right. */
-export interface Opening { from: number; to: number; side: number }
+export interface Opening {
+  from: number;
+  to: number;
+  /** 0 is its middle, where another road joins it. */
+  side: number;
+  /** Another road joins it there, with no line across. */
+  mouth?: boolean;
+}
 
 /** Where the sides of a straight raised road are open. A piece of a highway has its own part of each. */
 export function openings(row: Row, joins: RampJoin<Row>[]): Opening[] {

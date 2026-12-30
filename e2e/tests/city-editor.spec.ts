@@ -214,3 +214,45 @@ test('an overpass drawn around a bend: smooth, with lanes, and LEGACY as it was'
   await expect.poll(async () => (await fresh()).length).toBe(1);
   expect(JSON.parse((await fresh())[0].points)[0].look).toBeUndefined();
 });
+
+// CG/raised-junctions (2026-12-30): HEIGHT decides where two overpasses cross. At the same height they join, and between that and going
+// well over it the page says so and builds nothing.
+test('an overpass drawn across another: too close is said and not built, and at the same height the two join', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  type Raised = { id: number; points: string; height: number };
+  const gm = await gmToken(request), all = async (): Promise<Raised[]> => asGm(request, gm, 'get', '/api/overpasses');
+  // Nothing of an earlier test for these to cross.
+  for (const { id } of await all()) await asGm(request, gm, 'delete', `/api/overpasses/${id}`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  const open = async () => {
+    await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+    await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+    await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
+    // Short slopes, so both are level where they cross.
+    await page.getByText('RAMP_LENGTH', { exact: true }).locator('../..').getByRole('slider').fill('15');
+  };
+  const height = (n: string) => page.getByText(/^HEIGHT:/).locator('..').getByRole('slider').fill(n);
+  const generate = page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true });
+  await open();
+  await drag(page, 420, 160, 760);
+  await generate.click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
+
+  await open();
+  await height('10');
+  await page.mouse.move(460, 200);
+  await page.mouse.down();
+  await page.mouse.move(460, 700, { steps: 24 });
+  await page.mouse.up();
+  await expect(page.getByRole('status').filter({ hasText: 'TOO CLOSE TO THE OVERPASS IT CROSSES' })).toContainText('OR TO 8 TO JOIN IT');
+  await generate.click();
+  await alertSays(page, /SET HEIGHT TO 13 OR MORE TO GO OVER IT/);
+  expect(await all()).toHaveLength(1);
+
+  await height('8');
+  await expect(page.getByRole('status').filter({ hasText: /JOIN/ })).toHaveCount(0);
+  await generate.click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
+  await expect.poll(async () => (await all()).map((o) => [o.height, JSON.parse(o.points)[0].joins])).toEqual([[8, true], [8, true]]);
+});

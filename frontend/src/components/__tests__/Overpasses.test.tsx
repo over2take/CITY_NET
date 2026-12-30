@@ -23,6 +23,8 @@ import { ThemeContext, THEMES } from '../../theme/themes';
 import { mapBridges, type BridgeRow } from '../../utils/bridges';
 import { OverpassPreview, Overpasses } from '../Overpasses';
 import { Vector3 } from 'three';
+import { drawnOverpasses } from '../../utils/drawnOverpass';
+import type { OverpassRow } from '../../utils/overpassHelpers';
 
 const look = { style: 'needle', sky: 80, banks: [3, 57], walk: true };
 const row = (id: number, more: object = {}, z = 0) => ({ id, points: JSON.stringify([{ x: 0, z, ...more }, { x: 60, z }]),
@@ -254,27 +256,60 @@ describe('a bridge as something to pick', () => {
 
 describe('an overpass while it is drawn', () => {
   const trail = [[0, 0], [80, 0], [80, 80]].map(([x, z]) => new Vector3(x, 0, z));
-  const shown = (more: object = {}) => {
+  const shown = ({ look = '2.0', lines = [trail], split, overpasses = [] }: { look?: string; lines?: Vector3[][]; split?: [number, number]; overpasses?: OverpassRow[] } = {}) => {
     structure.mockClear(); deck.mockClear();
-    const { container } = render(<OverpassPreview trail={[trail]} height={8} width={9} rampLength={50} roads={[]} {...more} />);
+    const roads = look === 'LEGACY' ? null : drawnOverpasses(lines, { height: 8, width: 9, ramp: 50, split }, { roads: [], overpasses });
+    const { container } = render(<OverpassPreview drawn={roads} overpasses={overpasses} trail={lines} height={8} width={9} rampLength={50} roads={[]} />);
     return { models: container.querySelectorAll('group[name="bridge"]').length, ghost: container.querySelectorAll('boxgeometry').length };
   };
   it('is the very road that will be built in 2.0, with its bend, height and slopes', () => {
     expect(shown({ look: '2.0' })).toEqual({ models: 1, ghost: 0 });
     const [path] = deck.mock.calls[0];
     expect(Math.max(...path.map((p: Vector3) => p.y))).toBeCloseTo(8, 1);
-    shown({ look: '2.0', rampLengthStart: 0, rampLengthEnd: 50 });
+    shown({ look: '2.0', split: [0, 50] });
     expect(deck.mock.calls[0][0][0].y).toBeCloseTo(8, 1);
   });
-  it('stops at another raised road as high as it is', () => {
-    const other = { ...row(5), points: JSON.stringify([{ x: 0, z: 80 }, { x: 160, z: 80 }]), height: 8, width: 10 };
-    shown({ look: '2.0', overpasses: [other] });
-    const [path] = deck.mock.calls[0], last = path[path.length - 1];
-    expect([last.z, last.y]).toEqual([expect.closeTo(75, 0), expect.closeTo(8, 1)]);
+  it('is drawn with those it joins, open where they meet, and no others', () => {
+    const save = (line: [number, number][], id: number) => ({ ...drawnOverpasses([line.map(([x, z]) => ({ x, z }))], { height: 8, width: 9, ramp: 50 }, { roads: [], overpasses: [] }).rows[0], id }) as OverpassRow;
+    const other = save([[-80, 80], [240, 80]], 5), far = save([[-80, 300], [240, 300]], 6);
+    expect(shown({ overpasses: [other, far] }).models).toBe(2);
+    const [old, mine] = structure.mock.calls.map(([part]) => part);
+    expect(old.open!.map(o => o.side).sort()).toEqual([-1, 0]);
+    expect([mine.mouths!.length, mine.joined, mine.path[mine.path.length - 1].y]).toEqual([1, [false, true], expect.closeTo(8, 1)]);
+    expect(mine.path[mine.path.length - 1].z).toBeLessThan(76);
+    // Meanwhile the map leaves those out.
+    const { container } = render(<Overpasses overpasses={[other, far]} roads={[]} hidden={[5]} />);
+    expect(container.querySelectorAll('group[name="bridge"]')).toHaveLength(1);
   });
   it('is a ghost in LEGACY, and nothing before there is a line', () => {
     expect(shown({ look: 'LEGACY' }).models).toBe(0);
     expect(shown({ look: 'LEGACY' }).ghost).toBeGreaterThan(10);
-    expect(shown({ look: '2.0', trail: [] })).toEqual({ models: 0, ghost: 0 });
+    expect(shown({ look: '2.0', lines: [] })).toEqual({ models: 0, ghost: 0 });
+  });
+});
+
+describe('two overpasses that cross at the same height', () => {
+  const pair = (width = 9) => {
+    const lines = [[[-150, 0], [150, 0]], [[0, -150], [0, 150]]].map(l => l.map(([x, z]) => ({ x, z })));
+    return drawnOverpasses(lines, { height: 8, width, ramp: 50 }, { roads: [], overpasses: [] }).rows.map((r, i) => ({ ...r, id: i + 1 })) as OverpassRow[];
+  };
+  it('are drawn as one that goes through and one in two parts, each with its own legs and lamps', () => {
+    structure.mockClear();
+    const { container } = render(<Overpasses overpasses={pair()} roads={[]} />), parts = structure.mock.calls.map(([part]) => part);
+    expect(container.querySelectorAll('group[name="bridge"]')).toHaveLength(3);
+    expect(parts.map(p => p.mouths!.length)).toEqual([0, 1, 1]);
+    expect(parts.map(p => p.joined)).toEqual([[false, false], [false, true], [true, false]]);
+    for (const { path, legs, lamps } of parts.slice(1)) {
+      const long = path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - path[i].x, p.z - path[i].z), 0);
+      expect(legs.at.length).toBeGreaterThan(2);
+      for (const s of [...legs.at, ...lamps]) expect(s > 0 && s < long).toBe(true);
+    }
+  });
+  it('that are too narrow for walls stand on their own pillars, none twice', () => {
+    towers.mockClear();
+    render(<Overpasses overpasses={pair(3)} roads={[]} />);
+    const all = towers.mock.calls.slice(1).flatMap(([part]) => part.pillars.map(p => `${p.x} ${p.z}`));
+    expect(all.length).toBeGreaterThan(4);
+    expect(new Set(all).size).toBe(all.length);
   });
 });

@@ -6,6 +6,7 @@ import { SIDEWALK_WIDTH } from './junctions';
 import { DECK_THICKNESS } from './overpassHelpers';
 import { BARRIER, laneLines, risen } from './overpassLook';
 import { closedParts, placesIn, type Opening, type RampJoin } from './ramps';
+import type { Mouth } from './raisedJunctions';
 
 /** A color and how much of it shows. */
 type Paint = [red: number, green: number, blue: number, opacity: number];
@@ -67,18 +68,44 @@ function strips(stations: Station[], onto?: Mesh) {
  * the same stations, so a car never leaves the road. Its colors are the streets' own, partly see-through as
  * theirs are, to be painted over the same shape in the color of the ground. `mark` is for the edges alone.
  * With `lanes` it is an overpass: lines between them, and no rails, as walls stand along it (overpassStructure.ts). Where ramps leave it, its edge
- * is `open`: dashes, as between two lanes. One lane is a ramp, with arrows the way it goes, and it widens beside the road it `join`s. */
+ * is `open`: dashes, as between two lanes. Where another road joins it nothing is painted, and where it stops at one itself its `mouths` are part of it. One lane is a ramp, with arrows the way it goes, and it widens beside the road it `join`s. */
 export function continuousDeck(stations: Station[], width: number, sidewalks: boolean, theme: ThemeColors, mark?: string, lanes = 0,
-  { open = [], join }: { open?: Opening[]; join?: RampJoin } = {}) {
+  { open = [], join, mouths = [] }: { open?: Opening[]; join?: RampJoin; mouths?: Mouth[] } = {}) {
   const { path, length, places, mesh, strip, face, at, geometry } = strips(stations);
   const pavement = paint(theme.border, .7), concrete = paint(theme.border, .28), shadow = paint(theme.border, .15);
   // As dim as the edges of the sidewalks, but for a mark.
   const edge = paint(mark ?? theme.primary, mark ? 1 : FAINT), line = paint(theme.highlight, .75);
 
-  function girder(left: number, right: number, bottom: number, top: number, color: Paint, along = path, taper = false) {
-    strip(left, top, right, top, color, along, taper);
-    strip(left, bottom, right, bottom, shadow, along, taper);
-    for (const x of [left, right]) strip(x, bottom, x, top, color, along, taper);
+  function girder(left: number, right: number, bottom: number, top: number, color: Paint, along = path, taper = false, on = strip) {
+    on(left, top, right, top, color, along, taper);
+    on(left, bottom, right, bottom, shadow, along, taper);
+    for (const x of [left, right]) on(x, bottom, x, top, color, along, taper);
+  }
+
+  /** A rail on posts along the edge at `rim`, which has the road to its left if `sign` is 1. */
+  function rails(rim: number, sign: number, foot: number, along: Bound[], on = strip) {
+    girder(rim, rim - sign * .08, foot, .43, concrete, along, true, on);
+    for (const p of along.slice(1, -1)) {
+      const post = [-.05, .05].map(s => ({ ...p, x: p.x + p.way.x * s, z: p.z + p.way.z * s }));
+      girder(rim, rim - sign * .08, .42, .88, edge, post, false, on);
+    }
+    girder(rim, rim - sign * .08, .86, .93, edge, along, true, on);
+  }
+
+  for (const { y, rows, edges, walls } of mouths) {
+    const up = (p: { x: number; z: number }): Station => ({ ...p, y });
+    rows.slice(1).forEach((row, i) => row.slice(1).forEach((q, k) => {
+      const [a, b, c, d] = [rows[i][k], rows[i][k + 1], q, row[k]].map(up);
+      for (const [height, color] of [[.25, pavement], [-.06, shadow]] as const) { face([a, b, c], height, color); face([a, c, d], height, color); }
+    }));
+    for (const { line, inward } of edges) {
+      const side = strips(line.map(up), mesh);
+      side.strip(0, -.25, 0, .25, pavement);
+      side.strip(inward * .16, .265, inward * .1, .265, edge);
+      side.strip(0, -.25, inward * .24, -.25, shadow);
+      side.strip(-inward * .002, -.23, -inward * .002, -.16, edge);
+      if (!walls) rails(0, -inward, .24, side.path, side.strip);
+    }
   }
 
   // Flush with the street's sidewalk at each end.
@@ -88,7 +115,7 @@ export function continuousDeck(stations: Station[], width: number, sidewalks: bo
   for (const sign of [-1, 1]) {
     const curb = sign * half, rim = sign * outer;
     for (const part of closedParts(length, open, sign)) strip(curb - sign * .16, .265, curb - sign * .1, .265, edge, placesIn(places, part).map(at));
-    for (const { from, to } of open.filter(o => o.side === sign)) {
+    for (const { from, to } of open.filter(o => o.side === sign && !o.mouth)) {
       for (let s = from; s < to; s += 2 * DASH) strip(curb - .07, .265, curb + .07, .265, line, [s, Math.min(to, s + DASH)].map(at));
     }
     if (sidewalks) {
@@ -101,16 +128,12 @@ export function continuousDeck(stations: Station[], width: number, sidewalks: bo
       // Dashes, one stretch of the deck in two, between the walls.
       for (const middle of laneLines(width, lanes)) path.forEach((p, i) => {
         const next = path[i + 1];
-        if (i % 2 && next && standing(p) === 1 && standing(next) === 1) strip(sign * middle - .07, .265, sign * middle + .07, .265, line, [p, next]);
+        if (i % 2 && next && standing(p) === 1 && standing(next) === 1 && !open.some(o => !o.side && o.from < places[i + 1] && o.to > places[i])) strip(sign * middle - .07, .265, sign * middle + .07, .265, line, [p, next]);
       });
       continue;
     }
-    girder(rim, rim - sign * .08, sidewalks ? .31 : .24, .43, concrete, path, true);
-    for (const p of path.slice(1, -1)) {
-      const post = [-.05, .05].map(s => ({ ...p, x: p.x + p.way.x * s, z: p.z + p.way.z * s }));
-      girder(rim, rim - sign * .08, .42, .88, edge, post);
-    }
-    girder(rim, rim - sign * .08, .86, .93, edge, path, true);
+    if (!open.some(o => o.side === sign)) rails(rim, sign, sidewalks ? .31 : .24, path);
+    else for (const part of closedParts(length, open, sign)) rails(rim, sign, .24, placesIn(places, part).map(at));
   }
   if (lanes !== 1) return geometry();
 
@@ -135,12 +158,17 @@ export function continuousDeck(stations: Station[], width: number, sidewalks: bo
 }
 
 /** The line down the middle of the road, as wide as the streets' own. Where an overpass has a wall there, it runs on top of it. A ramp has none. */
-export function deckLine(path: Station[], width: number, lanes = 0) {
-  const { strip, geometry } = strips(path);
-  const up = path.map(p => (lanes ? standing(p) : 0));
-  const half = up.map(u => width * .04 + (BARRIER.wide * .36 - width * .04) * u), high = up.map(u => .265 + BARRIER.tall * u);
-  strip(i => -half[i], i => high[i], i => half[i], i => high[i], paint('#ffffff'));
+export function deckLine(path: Station[], width: number, lanes = 0, open: Opening[] = []) {
+  const { length, places, at, strip, geometry } = strips(path);
+  // Not over a junction with another raised road.
+  for (const part of open.some(o => !o.side) ? closedParts(length, open, 0) : [null]) line(part ? placesIn(places, part).map(at) : undefined);
   return geometry();
+
+  function line(along: Bound[] | undefined) {
+  const up = (along ?? path).map(p => (lanes ? standing(p) : 0));
+  const half = up.map(u => width * .04 + (BARRIER.wide * .36 - width * .04) * u), high = up.map(u => .265 + BARRIER.tall * u);
+  strip(i => -half[i], i => high[i], i => half[i], i => high[i], paint('#ffffff'), along);
+  }
 }
 
 /** The edges of the sidewalks and the seams between their slabs, as along the streets. */

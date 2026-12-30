@@ -300,7 +300,7 @@ panel), so a control that looks fine but does nothing is caught for all of them.
 | Option | Variants | Component tests | Browser test | Status |
 |---|---|---|---|---|
 | A city from start to finish | METROPOLIS, RIVER, PARKING with a cog's details, a typed seed and size; generate and its RESULT, look around, regenerate, undo, save and load, a player watching | AdminPanel.test.tsx, purge_region.test.js | `city-generator` | **AT THE TABLE** |
-| DRAW_ROADS and PURGE_ROADS | FREE_DRAW, STRAIGHT, OVERPASS and its LOOK (2.0 around a bend, LEGACY); ERASER, SELECTOR, PURGE_ALL_OVERPASSES | AdminPanel.test.tsx | `city-editor` | **AT THE TABLE** |
+| DRAW_ROADS and PURGE_ROADS | FREE_DRAW, STRAIGHT, OVERPASS and its LOOK (2.0 around a bend, LEGACY), and its HEIGHT where it crosses another (too close, joined); ERASER, SELECTOR, PURGE_ALL_OVERPASSES | AdminPanel.test.tsx | `city-editor` | **AT THE TABLE** |
 | A bridge's window and form | BRIDGE.EXE, name, description, who's here, ★ or !, photo, GM notes, DEL; the GM, a player, the stream | BridgeWindow.test.tsx, BridgeEditor.test.tsx, AdminPanel.test.tsx, Sidebar.test.tsx | `bridge-window` | **AT THE TABLE** |
 | A bridge's battle maps | BATTLE MAPS, several levels, ENTER_BATTLE_MAP and ENTER BATTLE MAP, MAP SCALE of a level, tokens, a fight, the stream; UNDO and saved cities | battlePlaces.test.ts, useBattleMaps.test.ts, BattleMapManager.test.tsx, AdminPanel.test.tsx, bridge_battle_maps.test.js | `bridge-battle-maps` | **AT THE TABLE** (UNDO and saved cities in the server's tests) |
 | A battle map's picture | on its way, missing, TRY AGAIN; a still one and an animated one | BattleMapScene.test.tsx | `battle-map-enter` | **AT THE TABLE** (a still one) |
