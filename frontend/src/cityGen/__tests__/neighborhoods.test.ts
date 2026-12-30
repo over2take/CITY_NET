@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { pointToSegmentDist } from '../../utils/overpassHelpers';
 import { seededRng } from '../rng';
 import type { RoadSegment } from '../types';
+import { pointInPolygon } from '../water';
 import { generateWater, type WaterType } from '../waterGen';
-import { planNeighborhoods, type Neighborhood, type NeighborhoodAmount } from '../v2/neighborhoods/plan';
+import { dividingWater, planNeighborhoods, type Neighborhood, type NeighborhoodAmount } from '../v2/neighborhoods/plan';
 import { beside, cutRing, distance, gridAngle, gridsApart, heading, lineAlong, middleOf, sidesOf, size, turn, type Side } from '../v2/neighborhoods/shapes';
 
 const widths = { main: 9, between: 7, edge: 5 };
@@ -140,15 +142,60 @@ describe('neighborhoods', () => {
       const { neighborhoods, streets, water } = plan(w, d, seed, 'normal', 'RIVER');
       const main = of(streets, 9), dry = neighborhoods.flatMap(({ sides }) => sidesOf(sides)).filter(({ from }) => !from.width);
       expect(dry.length).toBeGreaterThanOrEqual(4);
-      expect(main).toHaveLength(2);
+      // One straight street from edge to edge.
+      expect(main).toHaveLength(1);
+      for (const p of [{ x: main[0].x1, z: main[0].z1 }, { x: main[0].x2, z: main[0].z2 }]) expect(Math.min(w / 2 - Math.abs(p.x), d / 2 - Math.abs(p.z))).toBeCloseTo(0, 6);
       expect(streets.every(r => r.width! > 0)).toBe(true);
-      // One straight street, in a stretch for each bank.
-      const [a, b] = main.map(r => gridAngle(heading({ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 })));
-      expect(gridsApart(a, b)).toBeCloseTo(0, 6);
       const course = lineAlong(water[0].points).along, cross = heading({ x: main[0].x1, z: main[0].z1 }, { x: main[0].x2, z: main[0].z2 });
       expect(degrees(gridsApart(cross, heading({ x: 0, z: 0 }, course)))).toBeLessThan(20.1);
-      const ends = main.flatMap(r => [{ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 }]);
-      expect(ends.some((p, i) => ends.some((q, j) => i < 2 && j > 1 && distance(p, q) < .01))).toBe(true);
+    }
+  });
+
+  it('gives each neighborhood by a river its own bank, and ends the wide streets there', () => {
+    let landed = 0;
+    for (const seed of seeds) {
+      const { neighborhoods, streets, landings, water: [river] } = plan(640, 520, seed, 'many', 'RIVER');
+      const lands = neighborhoods.flatMap(({ bank }) => bank ? [bank.land] : []);
+      expect(new Set(lands).size).toBe(2);
+      for (const { sides, bank } of neighborhoods) {
+        expect(!!bank).toBe(sides.some(s => !s.width));
+        if (!bank) continue;
+        // Its land is on the side it is on, and none of it is across the river.
+        const off = (p: { x: number; z: number }) => Math.min(...river.points.map(r => distance(p, r))), middle = middleOf(sides);
+        const corner = [...sides].sort((p, q) => off(q) - off(p))[0], inland = [corner.x * .99 + middle.x * .01, corner.z * .99 + middle.z * .01] as const;
+        expect(pointInPolygon(bank.land, ...inland)).toBe(true);
+        expect(pointInPolygon(lands.find(land => land !== bank.land)!, ...inland)).toBe(false);
+        expect(bank.sides).toHaveLength(sides.length);
+        expect(size(bank.sides)).toBeGreaterThan(size(sides));
+      }
+      // Each comes to the bank of the river or to another street, however far the water winds.
+      const bank = sidesOf(river.points).map(({ from, to }) => ({ x1: from.x, z1: from.z, x2: to.x, z2: to.z, width: 0 }));
+      for (const r of of(streets, 7)) for (const p of [{ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 }])
+        expect(Math.min(...[...bank, ...streets.filter(o => o !== r)].map(o => pointToSegmentDist(p.x, p.z, o.x1, o.z1, o.x2, o.z2)))).toBeLessThan(.1);
+      for (const r of of(streets, 7).filter(r => landings.some(l => distance(l, { x: r.x2, z: r.z2 }) < .1))) for (const t of [.02, .25, .5, .75, .98]) expect(pointInPolygon(river, r.x1 + (r.x2 - r.x1) * t, r.z1 + (r.z2 - r.z1) * t)).toBe(false);
+      const [main] = streets, at = (p: { x: number; z: number }) => Math.abs(beside({ at: { x: main.x1, z: main.z1 }, along: { x: (main.x2 - main.x1) / long(main), z: (main.z2 - main.z1) / long(main) } }, p));
+      expect(landings.filter(p => at(p) < .01).length).toBeGreaterThanOrEqual(2);
+      landed += landings.length - 2;
+    }
+    expect(landed).toBeGreaterThan(seeds.length);
+  });
+
+  it('puts the main street where it gets its bridge, and somewhere all the same when it gets none', () => {
+    for (const seed of seeds) {
+      const bounds = box(640, 520), water = generateWater('RIVER', bounds, seededRng(seed)), input = { bounds, water, river: water[0], amount: 'normal' as const, widths, seed };
+      const asked: RoadSegment[] = [], [first] = planNeighborhoods({ ...input, bridged: main => { asked.push(main); return asked.length === 5; } }).streets;
+      expect(asked).toHaveLength(5);
+      expect(first).toEqual(asked[4]);
+      expect(planNeighborhoods({ ...input, bridged: () => false }).streets[0]).toEqual(planNeighborhoods(input).streets[0]);
+    }
+  });
+
+  it('knows a river that divides the city from a coast and a lake', () => {
+    for (const seed of seeds.slice(0, 10)) {
+      const bounds = box(640, 520), of = (kind: WaterType) => generateWater(kind, bounds, seededRng(seed));
+      const [river] = of('RIVER'), [coast] = of('COAST'), [lake] = of('LAKE');
+      expect(dividingWater(bounds, [coast, lake, river])).toBe(river);
+      expect(dividingWater(bounds, [coast, lake])).toBeUndefined();
     }
   });
 

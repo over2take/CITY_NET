@@ -12,6 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Neighborhoods, the plan.** The first part of streets that lean in METROPOLIS: where a city is cut into neighborhoods, each with a wide street
   around it, and which way the streets of each will run. A river always divides two, and the main street crosses it where it meets the banks most
   squarely. The generator doesn't use it yet, so every city is made as before.
+- **Neighborhoods, their streets.** Each neighborhood gets streets that run its own way. They meet the wide streets around it at crossings,
+  stop at their own bank of a river, and leave no dead ends. The main street now goes where its bridge fits. Blocks are larger in the middle of
+  the city. Nothing is raised over a street that leans yet, and nothing in the app turns neighborhoods on, so every city is made as before.
 
 ---
 

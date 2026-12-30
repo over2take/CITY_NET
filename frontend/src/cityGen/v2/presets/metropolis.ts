@@ -6,8 +6,10 @@ import { calmShores, clearBanks, endAt, joinShores, landWithin, outsideOf, water
 import { fitShore } from '../roads/shoreline';
 import { dryStreets, joinEnds, mergeHooks } from '../roads/deadEnds';
 import { planRoundabouts } from '../roads/roundabouts';
+import { dividingWater, planNeighborhoods, type NeighborhoodAmount } from '../neighborhoods/plan';
+import { neighborhoodStreets } from '../neighborhoods/streets';
 import { footprintOnRoad } from '../../collision';
-import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns, meetBank } from '../roads/junctions';
+import { overlaps, finishLocalEnds, fitLandingSpurs, fitLandingStreets, fitBankJunctions, fitSurfaceTurns, meetBank, meetBends } from '../roads/junctions';
 import { bridgeAccess, fitBridges, planBridges } from '../crossings/bridge';
 import type { OverpassDensity } from '../../types';
 import type { Polygon } from '../../water';
@@ -43,20 +45,21 @@ const HIGHWAY_SETBACK = HIGHWAY_WIDTH / 2 + BESIDE;
 const RAMP_WIDTH = 4.4, RAMP_OUT = 16.5;
 
 export function metropolisJunctions(sidewalk: number, water: Polygon[], existing: GenerateCityContext,
-  density?: OverpassDensity, boundary?: Polygon, closed = water) {
+  density?: OverpassDensity, boundary?: Polygon, closed = water, leaning = false) {
   const banks = closed.flatMap(({ points }) => points.map((p, i) => segment(p, points[(i + 1) % points.length], 0)));
   return (streets: RoadSegment[], bank: RoadSegment[]) => {
     if (!bank.length) return streets;
     const roads = meetBank(streets, bank, p => Math.min(...banks.map(r => gap(p, r))));
     const bridges = metropolisWaterBridges([...roads, ...bank], water, sidewalk, existing, density, boundary);
     const mouths = bridges.flatMap(({ links: [a, b] }) => [{ x: a.x1, z: a.z1 }, { x: b.x2, z: b.z2 }]);
-    return fitBankJunctions(roads, bank, { sidewalk, maxLocalWidth: 5, minSpacing: 16 }, mouths);
+    const fitted = fitBankJunctions(roads, bank, { sidewalk, maxLocalWidth: 5, minSpacing: 16 }, mouths);
+    return leaning ? meetBends(fitted, bank, 3) : fitted;
   };
 }
 
 export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: Polygon[],
   existing: GenerateCityContext, bridges: ReturnType<typeof metropolisWaterBridges>, bounds: Bounds,
-  { flyover, highway, ramps = [] }: Raised = {}, fit?: JunctionFit, lots: Block[] = [], firm: Polygon[] = []) {
+  { flyover, highway, ramps = [] }: Raised = {}, fit?: JunctionFit, lots: Block[] = [], firm: Polygon[] = [], leaning = false) {
   // A street over a street stands on the ground like a bridge between two banks: its links and
   // its deck stay clear, and the streets lead up to it. So do the two ends of a highway, and its ramps.
   const raised = flyover ?? highway;
@@ -75,7 +78,7 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
   const inside = within(bounds);
   // The boulevard stays right below its highway, and the streets it meets do the fitting.
   const still = (r: RoadSegment) => !!highway && r.width === BOULEVARD_WIDTH;
-  const rules = { history: 25, sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, maxGap: 26, inside, reserved, blocked, still };
+  const rules = { history: 25, sidewalk, bankWidth: 6, maxLocalWidth: 5, minSpacing: 16, maxGap: 26, inside, reserved, blocked, still, leaning };
   // Value districts against the original frontage. Reserve the joined roads
   // for buildings before trimming local pavement within that space.
   function plan(districtRoads: RoadSegment[]) {
@@ -109,7 +112,7 @@ export function metropolisTurns(roads: RoadSegment[], sidewalk: number, water: P
   const placed = raised ? [...flyover ? besideFlyover(roads, flyover) : underHighway(roads, highway!, BOULEVARD_WIDTH).roads, ...leads] : roads;
   const connected = finishLocalEnds(placed, rules, water, mouths, streetClearance(rules, water).clear);
   const spurs = fitLandingSpurs(connected, links, rules, water);
-  const fitted = fitSurfaceTurns(spurs, [], rules, water, mouths);
+  const fitted = leaning ? spurs : fitSurfaceTurns(spurs, [], rules, water, mouths);
   const landed = fitLandingStreets(fitted, links, rules.bankWidth, rules, water);
   return plan(raised ? landed.filter(r => !leads.includes(r)) : landed);
 }
@@ -500,3 +503,23 @@ export const metropolisWithSites = (groups?: SiteGroup[], raise?: (wide: RoadSeg
 };
 
 export const metropolisLayout = metropolisWithSites();
+
+/** A city in neighborhoods, each with streets that run its own way and a wide street wherever two meet. The main street
+ * goes where it gets its bridge. Only the streets so far: nothing is built in them yet. */
+export const metropolisNeighborhoods = (amount: NeighborhoodAmount, sidewalk: number, existing: GenerateCityContext,
+  city: CityWater, density?: OverpassDensity): LayoutFn => (bounds, excludeRoads, rng, closed = [], boundary) => {
+  const seed = Math.floor(rng() * 2 ** 32), { water, waterfront: bank = [] } = city;
+  if (excludeRoads) return { roads: [], blocks: [] };
+  const dry = (streets: RoadSegment[]) => streets.flatMap(r => clipSegmentToLand(r, closed)).flatMap(r => clipSegmentToBoundary(r, boundary));
+  const junctions = metropolisJunctions(sidewalk, water, existing, density, boundary, closed, true);
+  const bridged = (main: RoadSegment) => {
+    const streets = [...junctions(dry([main]), bank), ...bank];
+    const routes = metropolisWaterBridges(streets, water, sidewalk, existing, density, boundary, bounds);
+    return metropolisLandings(routes, streets, water, sidewalk, existing).some(({ deck }) => deck.width === BOULEVARD_WIDTH);
+  };
+  const { neighborhoods, streets: wide, landings } = planNeighborhoods({ bounds, water, river: dividingWater(bounds, water), bridged, amount, seed,
+    widths: { main: BOULEVARD_WIDTH, between: AVENUE_WIDTH, edge: 5 } });
+  const local = neighborhoodStreets({ bounds, neighborhoods, landings, seed, widths: { row: 5, column: LOCAL_STREET_WIDTH },
+    blocks: { central: { w: 82, d: 88 }, outer: { w: 61, d: 64 } } });
+  return { roads: dry([...wide, ...local]), blocks: [] };
+};

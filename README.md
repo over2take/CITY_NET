@@ -1010,8 +1010,9 @@ CITY_NET/
 │   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the highway's or else the longest, gates on short ones, cable towers on the rest, plain where they don't fit, lanes for an overpass; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
 │   │   │   │   ├── neighborhoods/
-│   │   │   │   │   ├── plan.ts        # The city cut into neighborhoods along wide streets, a river always between two of them, and the way the streets of each run: along its water or one of its own wide streets, and another way than next door's
-│   │   │   │   │   └── shapes.ts      # Rings of sides cut by a line, their middle and size, and angles where a quarter turn is the same grid
+│   │   │   │   │   ├── plan.ts        # The city cut into neighborhoods along wide streets, a river always between two of them, and the way the streets of each run: along its water or one of its own wide streets, and another way than next door's, with the main street where it gets its bridge and the land each has on its own side of the river
+│   │   │   │   │   ├── shapes.ts      # Rings of sides cut by a line, their middle and size, and angles where a quarter turn is the same grid
+│   │   │   │   │   └── streets.ts     # The streets inside each neighborhood: on a grid that runs its own way, larger blocks in the middle of the city, meeting the ones across a wide street where they nearly do already, and ending at their own bank of the river
 │   │   │   │   ├── blocks/
 │   │   │   │   │   ├── alignFrontages.ts # Rotate and validate grouped frontage buildings along the boulevard
 │   │   │   │   │   ├── clearSidewalks.ts # Pull back building walls that stand on a sidewalk, with everything on them
@@ -1121,6 +1122,7 @@ CITY_NET/
 │   │   │       ├── residential.test.ts # Home orientations, lot fit, token clearance, style selection and compatibility
 │   │   │       ├── commercial.test.ts # Storefront orientation, access, selection and editor compatibility
 │   │   │       ├── industrial.test.ts # Industrial pad geometry, shoreline rules, editor slots and seed isolation
+│   │   │       ├── leaningStreets.test.ts # Streets inside neighborhoods: their own way, their distance along a wide street, blocks in the middle, their own bank; whole cities of them joined, dry and with a main bridge
 │   │   │       ├── streetPlan.test.ts # Shared presets, legacy draw order, optional infrastructure and stream isolation
 │   │   │       ├── neighborhoods.test.ts # Where the city is cut, room in each, how many, a wide street between two, the river and its main street, streets along the water, directions next door
 │   │   │       ├── districts.test.ts # Land value, waterfront industry, road access, zone overrides and height scaling

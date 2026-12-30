@@ -140,7 +140,8 @@ export function stitchStreets(roads: RoadSegment[], profile: StitchProfile, wate
   // A nearly straight bank can still have a vertex at the mouth. Two
   // separate bank arms leave no straight back for a T. Replace only a
   // shallow, unobstructed bend and aim the last approach at its chord.
-  for (const road of network.slice()) {
+  // Where streets lean they go straight to the bend instead.
+  if (!profile.leaning) for (const road of network.slice()) {
     if (!road.width || road.width === bankWidth || !network.includes(road) || profile.still?.(road)) continue;
     for (const arm of arms(road)) {
       const { tip, far, start } = arm;
