@@ -7,6 +7,7 @@ import { equippedLine, itemLines, itemsWorkedOn, slotCounters, spellSlots, withK
 import { workedOn, type ChoicesAction, spentAfterClick } from '../sheets/choicesShown';
 import { isHitColumn, shownCells, diceRead, valueText, type Cell, type GearCount, type LineColumns } from '../sheets/gearTypes';
 import { wayOfLine } from '../sheets/attackWays';
+import { ArmorTag } from './ArmorTag';
 import { aimedReasons, joined, pickedWords, pressed, sentOf, turnedOn, type AimedAt } from '../sheets/rollChanges';
 import { useHitPicks } from '../hooks/useHitPicks';
 import { HitChanges } from './HitChanges';
@@ -269,6 +270,7 @@ export function ActionsTab({ conditionsOn, aimedAt, template, data, readOnly, us
                   <span style={{ ...first, overflowWrap: 'anywhere' }}>{name}</span>
                   {columns.marks.map((m) => <span key={m} style={{ ...tag, color: 'var(--warning)' }}>{m}</span>)}
                   <WayTag columns={columns} of={name} />
+                  <ArmorTag columns={columns} of={name} />
                   <Takes kinds={kinds} takes={takesOfLine(row, type)} of={name} stopped={isStopped(takesOfLine(row, type))} />
                   {/* How many, to change where they are used up; a weapon's only said. One installed stays as it is until REMOVE. */}
                   {steps && !readOnly && !stateOf(i)?.installed

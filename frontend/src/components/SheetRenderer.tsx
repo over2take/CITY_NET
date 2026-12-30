@@ -48,6 +48,7 @@ import { GaugeBox } from './GaugeBox';
 import { gaugesNowOf, type GaugeNow } from '../sheets/gaugeBox';
 import { defenseOf, marksFor, MOST_BAR_SEGMENTS, type SheetVitals } from '../sheets/vitals';
 import { sheetDefenseOf } from '../sheets/sheetDefense';
+import { armorOn } from '../sheets/armorTakes';
 import { parseOnToken } from '../sheets/tokenConditions';
 import { turnedOn } from '../sheets/rollChanges';
 import { choiceEffects, effectsWorked, restSection, workedOn, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
@@ -629,7 +630,7 @@ function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, portraitCrop
         })()}
         {vitals && <VitalsStrip vitals={vitals} open={healthOpen} onToggle={() => setHealthOpen((o) => !o)} rests={rests} restCalled={restCalled} maxNote={maxNote}
           // The token's armor class as this game has it: one, two or none (sheets/vitals.ts defenseOf).
-          defense={defenseOf(template) ?? undefined} own={sheetDefenseOf(data)}
+          defense={defenseOf(template) ?? undefined} own={sheetDefenseOf(data)} armor={armorOn(data)}
           // Down under the game's dying rule (8c3): the DYING box; the GM's A TURN GOES BY.
           dying={template.dying} gm={!!gm} />}
         {template.deathSave && h.hpField && (hpMax ?? 0) > 0 && (hp ?? 1) <= 0 && (() => {

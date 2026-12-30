@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Definition, systemsApi } from '../sheets/systemsApi';
 import {
   itemTypes, ownTypes, typeOf, itemValues, withNewType, withType, withoutType, withDefaultType, withNewColumn, withColumn, withoutColumn,
-  withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, withItemAttacks, withItemAnimation, withItemCritical, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
+  withItemType, withItemValue, withHeals, withBuyBack, withItemTakes, withItemAttacks, withItemAnimation, withItemCritical, withItemArmorCounts, typeBuysBack, wordsFrom, KINDS, kindsFor, PRESETS, LIMITS, type ItemColumn, type ItemType, type ColumnKind,
   priceColumnOf, itemPriceOf, inShopsOf, priceNeeded, withItemPrice, withInShops, MOST_PRICE, BANDS, bandOf, PRESET_NEW_SHOP, classesOf,
   needsOf, needChoices, needsWords, type Need, nameOf, columnName,
 } from '../sheets/itemTypes';
@@ -25,6 +25,7 @@ import { TakesPicker } from './TakesPicker';
 import { canAttack } from '../sheets/attackWays';
 import { criticalOf, itemsSay, MOST_TEXT as CRITICAL_TEXT, START as CRITICAL_START } from '../sheets/criticals';
 import { AnimationPicker, ItemAttacks, TypeAttacks } from './AttacksPicker';
+import { armorTakes, countsWords, COUNTS_WORDS, type ArmorCounts } from '../sheets/armorTakes';
 import { HealsPicker } from './HealsPicker';
 import { NeedsPicker } from './NeedsPicker';
 import { useBuilderPlace } from '../hooks/useBuilderPlace';
@@ -698,6 +699,16 @@ export function ItemValues({ definition, edit, api, item, inline }: Props & { ap
           <FieldName beside htmlFor={id('critical')} hint={HINTS['items.critical']} style={small}>CRITICAL ON</FieldName>
           <ItemCritical key={item.id} definition={definition} edit={edit} api={api} item={item} id={id('critical')} />
         </>}
+      </>}
+      {/* Only where the game's armor takes something off a hit (2026-12-29); shown too where one was left, to be cleared. */}
+      {((armorTakes(definition) && type.columns.some((c) => c.kind === 'damage')) || item.armor_counts !== undefined) && <>
+        <FieldName beside htmlFor={id('armor')} hint={HINTS['items.armorCounts']} style={small}>ARMOR COUNTS</FieldName>
+        <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select id={id('armor')} value={item.armor_counts ?? ''} style={input} onChange={(e) => edit(withItemArmorCounts(definition, item.id, (e.target.value || undefined) as ArmorCounts | undefined))}>
+            {COUNTS_WORDS.map(([v, words]) => <option key={words} value={v ?? ''}>{words}</option>)}
+          </select>
+          <span style={{ fontSize: 11, lineHeight: 1.45, opacity: 0.85 }}>{countsWords(item.armor_counts)}</span>
+        </span>
       </>}
       {type.cast === 'pools' && <>
         <FieldName beside htmlFor={id('targets')} hint={HINTS['items.targets']} style={small}>TARGETS</FieldName>

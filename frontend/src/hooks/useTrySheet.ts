@@ -133,8 +133,8 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   const gmDoes = async (action: TrySheetAction) => (await send(action, true)).error === null;
 
   /** What a typed hit would take through the character's resistances (8t3b); none when the server says no. */
-  const workOut = async (parts: { value: number; type?: string }[]) => {
-    const { tried } = await send({ act: 'taken', parts });
+  const workOut = async (parts: { value: number; type?: string }[], how: { rolls?: Record<string, unknown>; critical?: boolean } = {}) => {
+    const { tried } = await send({ act: 'taken', parts, ...how });
     return tried && tried.ok ? tried.hit ?? null : null;
   };
 
@@ -158,10 +158,11 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
 
   /**
    * ATTACK IT's DAMAGE (8t5a) on the NPC to fight, `target` its name and resistances by hand, under THE TABLE's APPLY DAMAGE (8t5b,
-   * the draft's where not given): what it takes, or the refusal.
+   * the draft's where not given): what it takes, or the refusal. `how` what its armor needs to know of the hit (2026-12-29).
    */
-  const strike = async (target: { name: string; hand: unknown[] }, parts: { value: number; type?: string }[], apply?: string) => {
-    const { tried, error } = await send({ act: 'strike', target, parts, ...(apply ? { apply } : {}) }, gm, true);
+  const strike = async (target: { name: string; hand: unknown[]; sheet?: Record<string, unknown> }, parts: { value: number; type?: string }[], apply?: string,
+    how: { armor?: string; critical?: boolean; rolls?: Record<string, unknown> } = {}) => {
+    const { tried, error } = await send({ act: 'strike', target, parts, ...how, ...(apply ? { apply } : {}) }, gm, true);
     return tried && tried.ok && tried.struck ? { struck: tried.struck, error: null } : { struck: null, error: error ?? 'NOT DONE' };
   };
 

@@ -9,11 +9,15 @@
 // it too, to read (`'watch'`); a player looking at an NPC only what the GM has REVEALED, each type's kind as its revealed
 // parts come to and never where it comes from (`'revealed'`), and nothing until something is.
 //
+// Its armor with them (2026-12-29; armorTakes.js armorShown): what soaks and what comes off each hit, to a player looking at an NPC only once
+// the GM reveals it.
+//
 // Pure: the route hands in the sheet, the token's conditions, who is asking and how much they see.
 
 const { resistancesOf } = require('./choices');
 const { damageTypesOf, meaningsOf } = require('./damageTypes');
-const { HAND_KEY, REVEALED_KEY, ALL, handIn, revealedIn, kindOf } = require('./resistances');
+const { armorShown } = require('./armorTakes');
+const { HAND_KEY, REVEALED_KEY, REVEAL_ARMOR, ALL, handIn, revealedIn, kindOf } = require('./resistances');
 
 /** What a player sees of an NPC (8b4a): the types revealed, ALL's parts where ALL is; each kind as those parts come to. */
 const revealedOnly = (worked, revealed) => {
@@ -32,7 +36,9 @@ const revealedOnly = (worked, revealed) => {
  */
 const resistancesShown = (definition, data, conditionIds, who, { look = 'full', npc = false } = {}) => {
   const worked = resistancesOf(definition, data || {}, conditionIds);
+  const armor = data && (look !== 'revealed' || revealedIn(data[REVEALED_KEY]).includes(REVEAL_ARMOR)) ? armorShown(definition, data) : null;
   const base = {
+    ...(armor ? { armor } : {}),
     // Each type's own words too, for a chip's helper (8b4b).
     types: damageTypesOf(definition).map(({ id, name, icon, drawn, description }) => ({ id, name, ...(drawn ? { drawn } : { icon }), ...(description ? { description } : {}) })),
     means: meaningsOf(definition),

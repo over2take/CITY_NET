@@ -148,6 +148,7 @@ const { isFloor, checkFloor } = require('./rollFloor');
 const { isAgain, isOffer, isDamage, checkAgain, damageColumns } = require('./rollAgain');
 const { againShown } = require('./rollAgainShown');
 const { checkSheetDefense } = require('./sheetDefense');
+const { checkArmor, armorCountsOf } = require('./armorTakes');
 const { fieldsOf } = require('./sheet');
 const { checkEncumbrance, encumbranceOf, carriedOf, capacityText, CARRIED, CAPACITY } = require('./encumbrance');
 const { conditionsOf } = require('./conditions');
@@ -671,6 +672,8 @@ const checkChoices = (definition, problems) => {
   // A defense worked out on the sheet: never a box that only shows the token's, on either sheet.
   const shown = new Set([...fieldsOf(definition.sheet), ...fieldsOf(isPlainObject(definition.npc) ? definition.npc.sheet : null)].filter((f) => isPlainObject(f) && f.source).map((f) => f.id));
   checkSheetDefense(definition, problems, { known: critical.known, linked: (n) => shown.has(n) });
+  // And what armor takes off a hit.
+  checkArmor(definition, problems, { known: critical.known });
   checkItems(definition, problems, {
     checkAt: (value, where) => checkNumber(value, where, problems, critical),
     id, text, keys, named, labelMost: LIMITS.label, descriptionMost: LIMITS.description,
@@ -1476,6 +1479,8 @@ const itemsRenderedOf = (definition) => {
       ...takesShown(definition, i.takes, typeNamed(definition, i.type).takes),
       // MELEE or RANGED, only its own (attackWays.js).
       ...(WAYS.includes(i.attacks) ? { attacks: i.attacks } : {}),
+      // How a target's armor counts against it, for its tag (armorTakes.js), while the game's armor takes something off.
+      ...(armorCountsOf(definition, i) ? { armor_counts: i.armor_counts } : {}),
     })),
     // The item types and their columns (8a1).
     // The types only where the system makes its own (8a3a): a sheet then draws a table per type; else the one list, as before.

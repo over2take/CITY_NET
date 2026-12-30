@@ -5,8 +5,10 @@
 // conditions. Pure but for the dice.
 
 const { rollAmount } = require('./tierRolls');
+const { ARMOR_COUNTS } = require('./items');
 const { moreIn, workingOf } = require('./gearRolls');
 const { resistancesOf } = require('./choices');
+const { guardOf, spentOn } = require('./armorTakes');
 const { damageTaken, takenWords, NOT_APPLIED } = require('./damageTaken');
 const { becauseOf, criticalFor, criticalOn, judgeHit, struckBy, verdictOf, doesSaid } = require('./criticals');
 const { hitRollOf, onThem } = require('./conditionChanges');
@@ -25,13 +27,21 @@ const NO_NAMES = { known: () => false, refused: (n) => `@${n}: numbers and dice 
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** A hit's parts ([{ value, type? }], the most MOST_PARTS, a type the draft's own) worked out through `worked` resistances. */
-const workedThrough = (definition, given, worked) => {
+/**
+ * A hit's parts ([{ value, type? }], the most MOST_PARTS, a type the draft's own) worked out through `worked` resistances, and the armor on
+ * `data`, the sheet of who it hits: `counts` how armor counts against it, `rolls` what armor rolled for it before. With armor in the way,
+ * `rolls` answered hands those back, for a hit kept waiting and worked out again.
+ */
+const workedThrough = (definition, given, worked, { data = {}, counts = null, critical = false, rolls = {}, rng } = {}) => {
   const names = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
   const parts = (Array.isArray(given) ? given : []).slice(0, MOST_PARTS).filter(isPlainObject)
     .map((p) => ({ value: p.value, ...(typeof p.type === 'string' && names.has(p.type) ? { type: p.type, label: names.get(p.type) } : {}) }));
-  return damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: damageRulesOf(definition).workOut });
+  const guard = guardOf(definition, data, { counts: ARMOR_COUNTS.includes(counts) ? counts : null, critical, rolls: isPlainObject(rolls) ? rolls : {}, rng });
+  const taken = damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: damageRulesOf(definition).workOut }, guard);
+  return guard ? { ...taken, rolls: guard.rolls } : taken;
 };
+/** What is kept of a hit to work it out again, where armor is in its way: its parts, how armor counts, and what armor rolled. */
+const againOf = (parts, taken, { counts = null, critical = false } = {}) => (taken.rolls ? { again: { parts, rolls: taken.rolls, ...(counts ? { counts } : {}), ...(critical ? { critical: true } : {}) } } : {});
 
 /**
  * What a hit worked out comes to on `name`, under APPLY DAMAGE (`apply`, the table's, else the draft's): { apply, words }, AUTO
@@ -87,10 +97,13 @@ const hitBack = (definition, data, { attack, on = [], who, rng }) => {
   const types = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
   const type = typeof a.type === 'string' && types.has(a.type) ? a.type : null;
   const damage = rollAmount(text, {}, NO_NAMES, rng, critical, more);
-  const taken = workedThrough(definition, [{ value: damage.value, ...(type ? { type } : {}) }], resistancesOf(definition, data, on.map((c) => c.id)));
+  const parts = [{ value: damage.value, ...(type ? { type } : {}) }];
+  const taken = workedThrough(definition, parts, resistancesOf(definition, data, on.map((c) => c.id)), { data, critical: !!critical, rng });
   const said = underApply(definition, who, taken, a.apply);
   rolls.push({ line: `${name} rolled ${critical ? 'CRITICAL ' : ''}DAMAGE${critical ? doesSaid(critical, moreIn(damage.dice)) : ''} ${text}${type ? ` ${String(types.get(type)).toUpperCase()}` : ''} [${workingOf(damage.dice, damage.value, critical)} = ${damage.value}] → ${said.words}`, value: damage.value, dice: damage.dice });
-  return { ok: true, hit: true, rolls, taken: taken.taken, rolled: taken.rolled, apply: said.apply, words: said.words };
+  return { ok: true, hit: true, rolls, taken: taken.taken, rolled: taken.rolled, apply: said.apply, words: said.words, ...againOf(parts, taken, { critical: !!critical }),
+    // Taken at once, what it used up of their armor comes off their gear with it.
+    ...(said.apply === 'auto' && taken.spend && taken.spend.length ? { data: spentOn(definition, data, taken.spend) } : {}) };
 };
 
-module.exports = { hitBack, workedThrough, underApply, TRY_WAITING, MOST_PARTS, BONUS, DAMAGE_TEXT };
+module.exports = { hitBack, workedThrough, againOf, underApply, TRY_WAITING, MOST_PARTS, BONUS, DAMAGE_TEXT };

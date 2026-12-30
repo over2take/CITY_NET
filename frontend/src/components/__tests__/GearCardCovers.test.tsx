@@ -23,6 +23,7 @@ const BUILDER_ONLY: Record<string, string> = {
   attacks: 'MELEE or RANGED, the GM\'s to say (the user, 2026-12-22)', animation: 'only the GM picks it, and the sheet never names it (the user, 2026-12-22)',
   temp: 'the game\'s to say of its HEALING; the cell says TEMPORARY HEALTH', higher_every: 'how a spell of the game\'s grows', targets: 'the same; its CAST says them',
   critical: 'the game\'s rule for it; its HIT says CRITICAL by itself',
+  armor_counts: 'how the game\'s own weapon meets armor; ACTIONS and GEAR tag it. One written by hand meets all of it',
 };
 const BUILDER_ONLY_KINDS: Record<string, string> = { classes: 'a spell written by hand is already theirs' };
 

@@ -13,6 +13,7 @@ import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
 import { CriticalHits } from './CriticalHits';
 import { AttackMustBeat } from './AttackMustBeat';
+import { ArmorTakesOff } from './ArmorTakesOff';
 
 // The builder's DAMAGE TYPES page (8b1b; approved mockup docs/mockups/damage-pipeline.html, section 1, answered 2026-11-23):
 // what kind of hurt a hit is. At the top, what RESIST, IMMUNE and VULNERABLE mean in this game; below, the starter set with a
@@ -20,7 +21,7 @@ import { AttackMustBeat } from './AttackMustBeat';
 // (what a hit says: "2d6 FIRE DMG"), its picture (a drawn icon, an upload, or a drawing on the 16 x 16 pad), and what it is.
 // What a hit does (8b5b; the mockup's answers 3 and 5): beside each word, what it WORKS OUT AS (HALF, NONE, DOUBLE, WORDS
 // ONLY); under them WORK IT OUT, and APPLY DAMAGE (AUTO, CONFIRM, OFF), each the system's start, a table's to overrule.
-// Under them CRITICAL HITS (CriticalHits.tsx). What it reads and writes is sheets/damageTypes.ts; every change goes through the builder's `edit`.
+// Under them CRITICAL HITS (CriticalHits.tsx), WHAT AN ATTACK MUST BEAT and WHAT ARMOR TAKES OFF (ArmorTakesOff.tsx). What it reads and writes is sheets/damageTypes.ts; every change goes through the builder's `edit`.
 
 interface Props {
   definition: Definition;
@@ -92,6 +93,7 @@ function Meanings({ definition, edit, api, published }: Props) {
       <p style={{ ...why, fontSize: 11 }}>The words show with a character&apos;s resistances on the HEALTH page. WORK IT OUT and APPLY DAMAGE are where your game starts: a table changes them in the GAME tab&apos;s HOUSE RULES.</p>
       <CriticalHits definition={definition} edit={edit} api={api} />
       <AttackMustBeat definition={definition} edit={edit} />
+      <ArmorTakesOff definition={definition} edit={edit} />
     </section>
   );
 }

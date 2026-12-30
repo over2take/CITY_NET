@@ -1332,6 +1332,29 @@ describe('ATTACKS (approved mockup weapon-animations, section 3)', () => {
     expect(last().items.list[0]).not.toHaveProperty('critical');
   });
 
+  it('ARMOR COUNTS, only where the game\'s armor stops some of a hit: IN FULL to start, what HALF comes to said beside it; one left behind shown to be cleared', async () => {
+    const knife = async (more: object, item: object = {}) => {
+      const last = open({ ...game({ columns: [HIT, { id: 'harm', label: 'DAMAGE', kind: 'damage' }] }, item), stats: [{ id: 'main', label: 'MAIN', stats: [{ id: 'tough', label: 'Tough' }] }], ...more } as never) as unknown as Kept;
+      await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
+      await userEvent.click(within(screen.getByRole('region', { name: 'Items' })).getByRole('button', { name: /^Knife/i }));
+      return last;
+    };
+    const box = () => screen.queryByRole('combobox', { name: 'ARMOR COUNTS' }) as HTMLSelectElement | null;
+    await knife({});
+    expect(box()).toBeNull();
+    cleanup();
+    const last = await knife({ damage: { armor: { is: 'tough' } } });
+    expect([...box()!.options].map((o) => o.textContent)).toEqual(['IN FULL', 'HALF, ROUNDED UP', 'NOT AT ALL']);
+    await userEvent.selectOptions(box()!, 'HALF, ROUNDED UP');
+    expect((last().items.list[0] as { armor_counts?: string }).armor_counts).toBe('half');
+    expect(screen.getByText('Armor that would stop 11 stops 6 of a hit with this.')).toBeTruthy();
+    await userEvent.selectOptions(box()!, 'IN FULL');
+    expect(last().items.list[0]).not.toHaveProperty('armor_counts');
+    cleanup();
+    await knife({}, { armor_counts: 'none' });
+    expect(box()!.value).toBe('none');
+  });
+
   it('on an item: AS ITS TYPE, or its own', async () => {
     const last = open(game({ attacks: 'ranged' })) as unknown as Kept;
     await userEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));

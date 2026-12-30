@@ -4,6 +4,7 @@ import type { ItemsShown } from '../sheets/gearItems';
 import { gearTables, gearBands, foundIn, isUnique, uniqueTitle, newLineOf, shownCells, type Cell, type TableRow, type TypeShown } from '../sheets/gearTypes';
 import { useGearBands } from '../hooks/useGearBands';
 import { GearCell } from './GearCell';
+import { ArmorTag } from './ArmorTag';
 import { GearStepper } from './GearStepper';
 import type { GearDiceRead } from '../sheets/gearDice';
 import { GearCard } from './GearCard';
@@ -189,7 +190,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
     const tableRow = plan && (
       <>
         <div onClick={opens} style={{ ...rowCell, display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
-          <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{nameView}{marksView}{qtyView}{uniqueView}</span>
+          <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{nameView}{marksView}<ArmorTag columns={lc} of={name} />{qtyView}{uniqueView}</span>
           <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>{carrySelect}{equip}{pencil}{stepper}{fillIn}{stashedView}</span>
         </div>
         {plan.heads.map((h) => {
@@ -226,6 +227,7 @@ export function GearTypeTables({ items, itemsShown, readOnly, columnsLocked = fa
           <div onClick={opens} style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 12px', alignItems: 'center', fontSize: '0.7rem', minWidth: 0, cursor: readOnly ? 'default' : 'pointer' }}>
             {nameView}
             {marksView}
+            <ArmorTag columns={lc} of={name} />
             {qtyView}
             {uniqueView}
             {/* Only the columns it has, as words: its item's faint, ROLL beside a DAMAGE or DICE (8a3b). */}

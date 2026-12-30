@@ -568,6 +568,8 @@ db.serialize(() => {
   // the GM's ALL / HALF / NONE.
   db.run('ALTER TABLE waiting_hits ADD COLUMN save TEXT', () => {});
   db.run('ALTER TABLE waiting_hits ADD COLUMN half_taken INTEGER', () => {});
+  // How it was worked out against its target's armor (2026-12-29), as JSON: worked out again on APPLY, as a hit before it may have used the armor up.
+  db.run('ALTER TABLE waiting_hits ADD COLUMN armor TEXT', () => {});
   db.run(`CREATE TRIGGER IF NOT EXISTS waiting_hits_token_gone AFTER DELETE ON locations
     BEGIN DELETE FROM waiting_hits WHERE location_id = OLD.id; END`);
 

@@ -9,7 +9,7 @@ import { PART_ROWS } from './wordsFeatures';
 
 /** One change, as the server lists it (versionDiff.js). */
 export interface Change {
-  kind: 'sheet' | 'formula' | 'stat' | 'health' | 'defense' | 'currency' | 'part' | 'condition' | 'item' | 'house_rule' | 'other';
+  kind: 'sheet' | 'formula' | 'stat' | 'health' | 'defense' | 'armor' | 'currency' | 'part' | 'condition' | 'item' | 'house_rule' | 'other';
   change: string;
   id: string;
   label?: string;
@@ -29,6 +29,16 @@ export type PublishPreview =
   | { first: true; problems: number }
   | { first: false; from: number; to: number; changes: Change[]; characters: PreviewCharacter[]; sample: Change[] | null; problems: number };
 
+/** What armor does to a hit, by name, as the server says it (versionDiff.js armorSaid). */
+interface ArmorSaid { is: string | null; soak: string | null; best: boolean; not: string[]; least: number; resistFirst: boolean; wears: 'through' | 'crit' | null; by: number }
+const armorSaid = (a: ArmorSaid): string => [
+  ...(a.soak ? [`${a.soak.toUpperCase()} takes the whole hit until it runs out.`] : []),
+  ...(a.is ? [`${a.is.toUpperCase()} comes off each hit${a.best ? ', the best one worn' : ''}${a.not.length ? `, but not ${a.not.map((t) => t.toUpperCase()).join(' or ')}` : ''}.`] : []),
+  ...(a.least > 0 ? [`At least ${a.least} gets through.`] : []),
+  ...(a.resistFirst ? ['Resistances count first.'] : []),
+  ...(a.wears ? [`It wears down by ${a.by} ${a.wears === 'crit' ? 'on a critical' : 'each time any gets through'}.`] : []),
+].join(' ');
+
 /** The groups BY CHANGE, in the page's order. */
 export const GROUPS: { id: string; label: string; kinds: Change['kind'][] }[] = [
   { id: 'sheet', label: 'ON THE SHEET', kinds: ['sheet'] },
@@ -36,6 +46,7 @@ export const GROUPS: { id: string; label: string; kinds: Change['kind'][] }[] = 
   { id: 'stats', label: 'STATS', kinds: ['stat'] },
   { id: 'health', label: 'HEALTH', kinds: ['health'] },
   { id: 'defense', label: 'DEFENSE', kinds: ['defense'] },
+  { id: 'armor', label: 'ARMOR', kinds: ['armor'] },
   { id: 'money', label: 'MONEY', kinds: ['currency'] },
   { id: 'features', label: 'PARTS', kinds: ['part'] },
   { id: 'conditions', label: 'CONDITIONS', kinds: ['condition'] },
@@ -102,6 +113,8 @@ export const changeLine = (c: Change): Line | null => {
         : `Now from the sheet: a token with a sheet takes ${what}, in place of the number typed on it. A token with no sheet keeps its own.` };
     }
     case 'defense:token': return { key, what: 'WHAT AN ATTACK MUST BEAT', how: 'Typed on the token again. Each keeps the number it has now, and no longer follows its sheet.' };
+    case 'armor:set': return { key, what: 'WHAT ARMOR TAKES OFF', how: `${c.from ? 'Now' : 'New: armor stops some of the damage of each hit.'} ${armorSaid(c.to as ArmorSaid)}` };
+    case 'armor:off': return { key, what: 'WHAT ARMOR TAKES OFF', how: 'Nothing again: hits are taken whole, whatever is worn. What armor has left stays on each sheet.' };
     case 'currency:removed': return { key, what: upper(c.label), how: 'No longer one of the system\'s currencies. Balances are kept, hidden, and come back if it does.', kept: true };
     case 'currency:added': return { key, what: upper(c.label), how: 'A new currency: everyone starts with none.' };
     case 'part:off': return { key, what: `${partLabel(c.id)} OFF`, how: 'It stops showing. Everything it holds is kept, and comes back when it is turned on.', kept: true };

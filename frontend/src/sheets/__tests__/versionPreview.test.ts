@@ -62,12 +62,24 @@ describe('held to the server', () => {
     expect(Object.keys(OTHER_NAMES).sort()).toEqual([...OTHER].sort());
   });
 
+  it('says what armor takes off, set, changed and switched off, by the names on the page', () => {
+    const items = { types: [{ id: 'armor', label: 'Armor', columns: [{ id: 'plate', label: 'PLATE', kind: 'count', most: 20 }] }, { id: 'shields', label: 'Shields', columns: [{ id: 'left', label: 'SHIELD', kind: 'count', most: 20 }] }], list: [] };
+    const game = (armor?: object) => ({ ...V2, damage: { types: [{ id: 'poison', name: 'Poison' }], ...(armor ? { armor } : {}) }, items });
+    const said = (a?: object, b?: object) => versionChanges(game(a), game(b)).map((c: Change) => changeLine(c));
+    const full = { is: 'armor.plate', several: 'best', not: ['poison'], least: 1, order: 'resist', wears: 'crit', by: 2, soak: 'shields.left' };
+    const words = 'SHIELD takes the whole hit until it runs out. PLATE comes off each hit, the best one worn, but not POISON. At least 1 gets through. Resistances count first. It wears down by 2 on a critical.';
+    expect(said(undefined, full)).toMatchObject([{ what: 'WHAT ARMOR TAKES OFF', how: `New: armor stops some of the damage of each hit. ${words}` }]);
+    expect(said({ is: 'armor.plate', wears: 'through' }, full)).toMatchObject([{ how: `Now ${words}` }]);
+    expect(said(full, { is: 'armor.plate', wears: 'through' })).toMatchObject([{ how: 'Now PLATE comes off each hit. It wears down by 1 each time any gets through.' }]);
+    expect(said(full, undefined)).toMatchObject([{ how: 'Nothing again: hits are taken whole, whatever is worn. What armor has left stays on each sheet.' }]);
+  });
+
   it('has words for everything one character can have', () => {
     for (const c of preview([VEX]).characters[0].changes) expect(characterLine(c), `${c.kind} ${c.change}`).not.toBe('');
   });
 
   it('has a group for every kind but the one-line ones', () => {
-    expect(GROUPS.flatMap((g) => g.kinds).sort()).toEqual(['condition', 'currency', 'defense', 'formula', 'health', 'house_rule', 'item', 'part', 'sheet', 'stat']);
+    expect(GROUPS.flatMap((g) => g.kinds).sort()).toEqual(['armor', 'condition', 'currency', 'defense', 'formula', 'health', 'house_rule', 'item', 'part', 'sheet', 'stat']);
   });
 });
 

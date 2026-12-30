@@ -18,6 +18,7 @@ const shopPrices = require('../shops/catalogueStore');
 const { checkDefinition, NEW_SYSTEM_SEEN } = require('../systemBuilder/definition');
 const { rankedOf, sampleSheetOf } = require('../systemBuilder/ranks');
 const { tierDataOf } = require('../systemBuilder/tierBrings');
+const { armorRuleOf, armorShown } = require('../systemBuilder/armorTakes');
 const { previewFormulas, valuesWith, SAMPLE_LEVEL } = require('../systemBuilder/formulaPreview');
 const tableRolls = require('../systemBuilder/tableRolls');
 const { conditionsOf } = require('../systemBuilder/conditions');
@@ -472,7 +473,8 @@ module.exports = (db, io = null) => {
     const game = withImprovements(definition);
     const data = tierDataOf(game, tier, rolled, runtime.metaOf(game).recompute);
     const guard = sheetDefense(game, data);
-    res.json(guard ? { ...rolled, defense: { value: guard.melee, dice: [] } } : rolled);
+    // And its sheet, where its armor takes something off a hit (armorTakes.js): what it brings and wears, for ATTACK IT.
+    res.json({ ...rolled, ...(guard ? { defense: { value: guard.melee, dice: [] } } : {}), ...(armorRuleOf(game) ? { sheet: data, armor: armorShown(game, data) } : {}) });
   });
 
   /**

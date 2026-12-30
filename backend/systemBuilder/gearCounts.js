@@ -106,4 +106,4 @@ const refillCounts = (definition, data, ends) => {
   return { inventory: refilled.length ? written(data, next) : null, refilled };
 };
 
-module.exports = { spendCount, reloadCount, refillCounts, qtyOf, carried, written };
+module.exports = { spendCount, reloadCount, refillCounts, qtyOf, carried, withCount, written };

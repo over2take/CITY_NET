@@ -181,6 +181,18 @@ describe('MELEE or RANGED on a line (the user, 2026-12-22)', () => {
     expect(said({})).toEqual([['Pistol is ranged', 'RANGED']]);
     expect(said({ attacks: 'melee' })).toEqual([['Pistol is melee', 'MELEE']]);
   });
+  it('and HALVES ARMOR or IGNORES ARMOR beside it, where armor doesn\'t count in full (2026-12-29)', () => {
+    const items = TEMPLATE.items!;
+    const said = (own: object) => {
+      open({}, DATA, { ...TEMPLATE, items: { ...items, list: [{ ...items.list[0], ...own }, ...items.list.slice(1)] } } as unknown as SheetTemplate);
+      const notes = screen.queryAllByRole('note', { name: / armor$/ }).map((n) => [n.getAttribute('aria-label'), n.textContent]);
+      cleanup();
+      return notes;
+    };
+    expect(said({})).toEqual([]);
+    expect(said({ armor_counts: 'half' })).toEqual([['Pistol halves armor', 'HALVES ARMOR']]);
+    expect(said({ armor_counts: 'none' })).toEqual([['Pistol ignores armor', 'IGNORES ARMOR']]);
+  });
 });
 
 describe('shown by kind of action (the user, 2026-12-17)', () => {

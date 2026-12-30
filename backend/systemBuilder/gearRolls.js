@@ -204,6 +204,7 @@ const withHigher = (text, dice, by) => {
   return damageParts(text).map((p, i) => `${i === 0 ? `${p.text} + ${extra}` : p.text}${p.label ? ` ${p.label}` : ''}`).join(' + ');
 };
 const { damageTypesOf } = require('./damageTypes');
+const { armorCountsOf } = require('./armorTakes');
 
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -233,7 +234,7 @@ const workingOf = (dice, value, critical = null) => {
 };
 
 /** A DAMAGE that names its types, rolled part by part (8b2a): as rollGear answers, with `parts`. `values` the sheet, worked out. */
-const rollTyped = (definition, values, text, names, rng, { who, forName, line, type, col, save = null, critical = null, more = 0, again = null }) => {
+const rollTyped = (definition, values, text, names, rng, { who, forName, line, type, col, save = null, critical = null, more = 0, again = null, armor = null }) => {
   const rolled = rollDamage(text, values, names, rng, damageTypesOf(definition), critical, more, again);
   if ('error' in rolled) return { ok: false, error: rolled.error };
   const name = typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id);
@@ -246,6 +247,7 @@ const rollTyped = (definition, values, text, names, rng, { who, forName, line, t
   return {
     ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add: rolled.value - sum, history,
     parts: rolled.parts.map((p) => ({ value: p.value, label: p.label, type: p.type })),
+    ...(armor ? { armor } : {}),
     ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}),
   };
 };
@@ -321,7 +323,9 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const save = dc !== null ? saveSays(saveWords, dc) : saveWords;
   // A type after the dice is a DAMAGE's alone: a HEALING's words are refused before they get here, as a DICE's are.
   const again = col.kind === 'damage' ? damageAgain(featuresHad(definition, data), { way: linePlays(definition, data, index).attackType, type: type.id, column: col.id }, (t) => valueOn(definition, data, t)) : null;
-  if (typeof text === 'string' && typed(text)) return rollTyped(definition, valuesFor(definition, data, spell), text, names, rng, { who, forName, line, type, col, save, critical, more, again });
+  // How its target's armor counts against it, where that isn't in full (armorTakes.js).
+  const armor = col.kind === 'damage' ? armorCountsOf(definition, item) : null;
+  if (typeof text === 'string' && typed(text)) return rollTyped(definition, valuesFor(definition, data, spell), text, names, rng, { who, forName, line, type, col, save, critical, more, again, armor });
   const values = valuesFor(definition, data, spell);
   const picks = isHit(col) ? list(changes) : [];
   const hitRoll = isHit(col) ? hitRollOf(definition) : null;
@@ -340,7 +344,7 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
     ...(col.kind === 'heal' ? { heals: healsOfLine(line, item), ...(temp ? { temp } : {}) } : {}),
     // Its SAVE's words (9d6c3a), for a hit on a target to wait for the GM's ALL / HALF / NONE.
-    ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}) };
+    ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}), ...(armor ? { armor } : {}) };
 };
 
 /**

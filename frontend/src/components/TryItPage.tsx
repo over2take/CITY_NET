@@ -38,6 +38,7 @@ import { HINTS } from '../sheets/builderHelp';
 import { problemWhere } from '../sheets/problemNames';
 import { FieldName } from './HelpHint';
 import { ToggleSwitch } from './ToggleSwitch';
+import { ArmorLines } from './ArmorLines';
 
 // The builder's TRY IT page (4c3; approved mockup docs/mockups/builder-try-it.html, 2026-10-08):
 // the draft as a player would meet it, unsaved changes included. A made-up character on the
@@ -445,11 +446,27 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   };
   /** APPLY or DISMISS on a hit kept on the character (8t5c): APPLY takes it into HEALTH. */
   const settleWaitingBack = async (index: number, apply: boolean) => {
-    const done = settleBack(backWaiting, index, String(played.sheet.name ?? '').trim() || 'SAMPLE', apply);
+    // Where armor stood in its way, worked out again as it is now, and what it uses up taken.
+    const again = apply ? backWaiting[index]?.again : undefined;
+    const now = again ? await played.workOut(again.parts, { rolls: again.rolls, ...(again.critical ? { critical: true } : {}) }) ?? undefined : undefined;
+    const done = settleBack(backWaiting, index, String(played.sheet.name ?? '').trim() || 'SAMPLE', apply, now);
     if (!done) return;
     setBackWaiting(done.list);
     logged('IT HITS BACK', done.line);
     if (done.taken > 0) await send('damage', { amount: done.taken });
+  };
+
+  /** The NPC as a hit is worked out on it: its name, resistances by hand, and the sheet its armor is on. */
+  const struckAt = (t: TryTarget) => ({ name: t.name, hand: t.hand, ...(t.sheet ? { sheet: t.sheet } : {}) });
+  /** APPLY on a hit waiting on the NPC (8t5b): where armor stood in its way, worked out again as it is now. */
+  const applyHit = async (index: number) => {
+    const aimed = targetNow.current;
+    const again = aimed?.waiting[index]?.again;
+    const { struck } = aimed && again
+      ? await played.strike(struckAt(aimed), again.parts, 'auto', { rolls: again.rolls, ...(again.counts ? { armor: again.counts } : {}), ...(again.critical ? { critical: true } : {}) }) : { struck: null };
+    const now = targetNow.current;
+    const done = now && applyWaiting(now, index, struck ?? undefined);
+    if (done) { setTarget(done.target); logged('ATTACK', done.line); }
   };
 
   /**
@@ -468,7 +485,7 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
     setAttack(out.stage);
     if (out.line) logged('ATTACK', out.line);
     if (!out.strike) return aiming ? { hit: out.stage !== null } : undefined;
-    const { struck, error } = await played.strike({ name: aimed.name, hand: aimed.hand }, out.strike, applyDamage ?? undefined);
+    const { struck, error } = await played.strike(struckAt(aimed), out.strike, applyDamage ?? undefined, { ...(made.armor ? { armor: made.armor } : {}), ...(stage === 'critical' ? { critical: true } : {}) });
     if (!struck) { logged('ATTACK', `NOT TAKEN: ${error}`); return undefined; }
     logged('ATTACK', struck.words);
     // As APPLY DAMAGE says (8t5b): taken off, kept waiting for APPLY or DISMISS, or only said.
@@ -878,11 +895,12 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
                       <span style={{ flex: 1 }} />
                       <span data-testid="try-target-hp" style={{ color: target.current > 0 ? 'var(--green)' : 'var(--danger)' }}>{target.current}/{target.max}{target.current > 0 ? '' : ' · DOWN'}</span>
                     </div>
+                    <ArmorLines armor={target.armor} />
                     {target.waiting.map((h, i) => (
                       <div key={i} role="group" aria-label={`Waiting hit ${i + 1}`} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 11, color: 'var(--warning)' }}>
                         <span style={{ flex: 1, minWidth: 0 }}>{h.what}: {h.row}</span>
                         <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }}
-                          onClick={() => { const done = applyWaiting(target, i); if (done) { setTarget(done.target); logged('ATTACK', done.line); } }}>APPLY</button>
+                          onClick={() => { void applyHit(i); }}>APPLY</button>
                         <button type="button" className="utility-btn" style={{ ...btn, fontSize: 9, padding: '1px 6px' }}
                           onClick={() => { const done = dismissWaiting(target, i); if (done) { setTarget(done.target); logged('ATTACK', done.line); } }}>DISMISS</button>
                       </div>

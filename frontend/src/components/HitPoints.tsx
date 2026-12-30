@@ -12,6 +12,7 @@ import { amountOf } from '../sheets/vitals';
 /** The game's connection, as the HEALTH window's parts hear it; methods, so socket.io's own fits. */
 type PanelSocket = { emit(event: string, ...args: unknown[]): unknown; on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
 import { TokenResistances } from './TokenResistances';
+import { TokenArmor } from './TokenArmor';
 import { TokenConditions } from './TokenConditions';
 import { DyingBox, DownWord, StabilizeOffer } from './DyingBox';
 import { customTemplate, useCustomTemplate } from '../sheets/customTemplates';
@@ -234,6 +235,10 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
   const resistances = (
     <TokenResistances locationId={target.id} authToken={token || undefined} socket={socket} conditionsKey={String((target as unknown as { conditions?: string }).conditions ?? '')} />
   );
+  // What its armor stops, right under its health; under the sheet's strip, which draws it, only the GM's REVEAL of an NPC's.
+  const armorLines = (
+    <TokenArmor locationId={target.id} authToken={token || undefined} socket={socket} conditionsKey={String((target as unknown as { conditions?: string }).conditions ?? '')} revealOnly={underStrip} />
+  );
   const tempRow = (
     <div>
       <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>TEMP_{asLabel(hp)}</label>
@@ -262,6 +267,7 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
             <InjuryToggle open={injuriesOpen} onClick={() => setInjuriesOpen((o) => !o)} size={18} />
           </div>
         </>}
+        {armorLines}
         {waitingBox}
         {injuryMap}
         {!underStrip && conditions}
@@ -294,6 +300,7 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
         )}
       </div>}
 
+      {armorLines}
       {waitingBox}
       {injuryMap}
       {!underStrip && conditions}
@@ -500,6 +507,7 @@ export function HealthReviewPanel({ location, socket, gameSystem, onRolled, auth
       <DownWord rule={dyingRule} dying={location.dying} />
       {/* Stabilize them (8c4b2): as your own character, where the game says how. */}
       <StabilizeOffer rule={dyingRule} dying={location.dying} locationId={location.id} socket={socket ?? null} />
+      <TokenArmor locationId={location.id} authToken={authToken} socket={socket} conditionsKey={String((location as unknown as { conditions?: string }).conditions ?? '')} />
       <TokenConditions location={location} gameSystem={gameSystem} socket={socket} canChange={false} />
       {/* Its resistances, to read (8b4b): another player's character's all of them, an NPC's only as the GM revealed them. */}
       <TokenResistances locationId={location.id} authToken={authToken} socket={socket} conditionsKey={String((location as unknown as { conditions?: string }).conditions ?? '')} />
