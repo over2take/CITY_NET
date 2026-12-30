@@ -1,7 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 
 vi.mock('../../utils/locationHelpers', () => ({
   isUserDefinedName: (name: string) => !!name && name.trim() !== '',
@@ -14,6 +13,7 @@ import { refusalText } from '../../data/shopRules';
 import { slotsOf } from '../../sheets/sheetSlots';
 import { rowGroupsOf, columnsFor } from '../../sheets/catalogueSchema';
 import { registerCustomTemplate, clearCustomTemplates, type CustomRender } from '../../sheets/customTemplates';
+import { gamePage, gameTab, openGameTab } from './helpers/gameTab';
 
 /**
  * Shops under custom systems, in the browser (3b3a). A custom system has shops, as the generic
@@ -88,13 +88,14 @@ describe('the buy-back rate in the GAME tab', () => {
       fetchGlobalSettings: vi.fn(), activeUsers: [], globalSettings: { game_system: gameSystem }, gameSystem,
     };
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('GAME'));
-    const box = screen.queryByRole('spinbutton', { name: /buy-back percentage$/ });
+    await openGameTab();
+    if (gameTab().queryByRole('tab', { name: 'MONEY' })) await gamePage('MONEY');
+    const box = gameTab().queryByRole('spinbutton', { name: /buy-back percentage$/ });
     const out = {
       // The label holds its hint's '?' too.
       label: screen.queryByText(/_BUY_BACK$/)?.textContent?.replace(/\?$/, '') ?? null,
       aria: box?.getAttribute('aria-label') ?? null,
-      hint: screen.queryByRole('note', { name: /sold back to it/ })?.getAttribute('title')?.split(' pays')[0] ?? null,
+      hint: gameTab().queryByRole('note', { name: /sold back to it/ })?.getAttribute('aria-label')?.split(' pays')[0] ?? null,
     };
     cleanup();
     return out;

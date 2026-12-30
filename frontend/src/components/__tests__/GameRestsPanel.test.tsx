@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { GameRestsPanel } from '../GameRestsPanel';
 import { AdminPanel } from '../AdminPanel';
 import type { CalledRest, CalledPlayer } from '../../sheets/restCalls';
+import { gameTab as inTab, openGameTab } from './helpers/gameTab';
 
 /**
  * The GAME tab's RESTS panel under a custom game (4f5). Approved mockup builder-rests, stage 3
@@ -364,8 +365,7 @@ describe('the GAME tab', () => {
   const gameTab = async (system: string, view?: string) => {
     running = system;
     render(<AdminPanel {...props(system, view)} />);
-    await userEvent.click(screen.getByText('GAME'));
-    await userEvent.click(screen.getByText(/TTRPG_SYSTEM$/));
+    await openGameTab();
   };
 
   it('has the rests under a custom game, for a granted editor too, with the city map\'s NPCs', async () => {
@@ -374,18 +374,16 @@ describe('the GAME tab', () => {
     await waitFor(() => expect(previews().at(-1)?.body.npcs).toEqual([7]));
   });
 
-  it('in a RESTS folder of the GAME tab\'s own, out of TTRPG_SYSTEM: there with it shut (R2b)', async () => {
-    window.localStorage.clear();
+  it('in a RESTS folder of the PLAY page, there till it is shut (R2b)', async () => {
     running = HEARTH;
     render(<AdminPanel {...props(HEARTH)} />);
-    await userEvent.click(screen.getByText('GAME'));
-    expect(screen.getByText(/TTRPG_SYSTEM$/).textContent).toMatch(/^▸/);
-    const folder = screen.getByRole('button', { name: '▾ RESTS' });
+    await openGameTab();
+    const folder = inTab().getByRole('button', { name: 'RESTS' });
     expect(folder.getAttribute('aria-expanded')).toBe('true');
     expect(await screen.findByRole('region', { name: 'Rests' })).toBeTruthy();
     await userEvent.click(folder);
     expect(screen.queryByRole('region', { name: 'Rests' })).toBeNull();
-    expect(screen.getByRole('button', { name: '▸ RESTS' }).getAttribute('aria-expanded')).toBe('false');
+    expect(inTab().getByRole('button', { name: 'RESTS' }).getAttribute('aria-expanded')).toBe('false');
     window.localStorage.clear();
   });
 

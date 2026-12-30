@@ -62,7 +62,7 @@ function Detail({ rule, definition, edit, onGoTo }: Props & { rule: HouseRule })
           <button type="button" aria-pressed={rule.starts !== true} style={seg(rule.starts !== true)} onClick={() => set({ starts: false })}>OFF</button>
         </span>
       </div>
-      <p style={{ ...why, fontSize: 11, opacity: 0.7 }}>Shown to the GM beside its checkbox in the GAME tab. STARTS is how a game begins with it, and how a copy installed from a file arrives.</p>
+      <p style={{ ...why, fontSize: 11, opacity: 0.7 }}>Shown to the GM beside its OFF and ON in the GAME tab. STARTS is how a game begins with it, and how a copy installed from a file arrives.</p>
       <span style={small}>WHAT WAITS ON IT</span>
       {waiting.length ? (
         <ul aria-label="What waits on it" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>

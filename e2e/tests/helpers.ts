@@ -150,16 +150,19 @@ export const equipAndAct = async (page: Page, name: string) => {
 /** A spell's line on ACTIONS, where spells are (2026-12-17): its buttons, PAY WITH and card. It has no box of its own, so look at what is in it. */
 export const spellLine = (page: Page, name: string) => page.getByTestId(/^action-line-/).filter({ has: page.getByText(name, { exact: true }) });
 
-/** The dashboard's GAME tab, open at TTRPG_SYSTEM. */
-export const openGameSystem = async (page: Page) => {
+/** The dashboard's GAME tab, open at one of its pages. The game picker is at the top of each. */
+export const openGameSystem = async (page: Page, at: 'PLAY' | 'RULES' | 'MONEY' | 'TABLE' = 'PLAY') => {
   await page.getByRole('button', { name: 'GAME', exact: true }).click();
-  const section = page.getByRole('button', { name: /TTRPG_SYSTEM$/ });
-  if (!(await section.textContent())?.startsWith('▾')) await section.click();
+  await page.getByRole('tablist', { name: 'GAME', exact: true }).getByRole('tab', { name: at, exact: true }).click();
 };
+
+/** A choice of buttons on the GAME tab, by its setting's name, and which is picked. */
+export const gameChoice = (page: Page, setting: string) => page.getByRole('group', { name: setting, exact: true });
+export const gamePicked = (page: Page, setting: string) => gameChoice(page, setting).locator('button[aria-pressed="true"]');
 
 /** From the GAME tab into the System Builder, past the first-time tour if it shows. */
 export const openBuilder = async (page: Page) => {
-  await openGameSystem(page);
+  await openGameSystem(page, 'RULES');
   await page.getByRole('button', { name: 'SYSTEM BUILDER', exact: true }).click();
   await expect(page.getByRole('main', { name: 'System builder' })).toBeVisible();
   const tour = page.getByRole('dialog', { name: 'The builder tour' });

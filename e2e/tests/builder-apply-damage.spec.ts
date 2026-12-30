@@ -52,7 +52,7 @@ test('DAMAGE TYPES: WORKS OUT AS, WORK IT OUT and APPLY DAMAGE saved; the GAME t
   // The table's own, on the GAME tab: as the running system says to start, kept as picked.
   await page.getByRole('button', { name: 'Exit the builder and go back to the map' }).click();
   await expect(page.getByRole('main', { name: 'System builder' })).toBeHidden();
-  await openGameSystem(page);
+  await openGameSystem(page, 'RULES');
   await page.getByRole('button', { name: /^HOUSE RULES/ }).click();
   const applyBox = page.getByRole('combobox', { name: 'APPLY DAMAGE' });
   await expect(applyBox).toHaveValue('');

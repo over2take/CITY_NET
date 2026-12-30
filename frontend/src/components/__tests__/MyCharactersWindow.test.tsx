@@ -288,22 +288,23 @@ describe('VIEW', () => {
   });
 });
 
-describe('PLAYERS_SWITCH_CHARACTERS on the GAME tab', () => {
+describe('PLAYERS_SWITCH on the GAME tab', () => {
   it('any time to start, kept for the table as picked', async () => {
     const post = vi.fn(async () => ({ ok: true }));
     vi.stubGlobal('fetch', post);
     const again = vi.fn();
     const show = (globalSettings: Record<string, string>) => <CharacterSwitching token="tok" globalSettings={globalSettings} fetchGlobalSettings={again} />;
     const { rerender } = render(show({}));
-    const box = () => screen.getByLabelText('PLAYERS_SWITCH_CHARACTERS') as HTMLSelectElement;
-    expect([box().value, [...box().options].map((o) => o.text)]).toEqual(['any', ['ANY TIME', 'ONCE DEAD', 'ONLY THE GM']]);
-    await userEvent.selectOptions(box(), 'ONCE DEAD');
+    const choices = () => within(screen.getByRole('group', { name: 'PLAYERS_SWITCH' })).getAllByRole('button', { name: /^[A-Z ]+$/ });
+    const picked = () => choices().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+    expect([picked(), choices().map((b) => b.textContent)]).toEqual([['ANY TIME'], ['ANY TIME', 'ONCE DEAD', 'ONLY THE GM']]);
+    await userEvent.click(screen.getByRole('button', { name: 'ONCE DEAD' }));
     expect(post).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer tok' }), body: JSON.stringify({ key: 'character_switching', value: 'dead' }) }));
     await waitFor(() => expect(again).toHaveBeenCalledTimes(1));
     rerender(show({ character_switching: 'gm' }));
-    expect(box().value).toBe('gm');
+    expect(picked()).toEqual(['ONLY THE GM']);
     expect(screen.getByText(/^Only you make, switch and delete them, from PLAYER CHARACTERS/)).toBeTruthy();
     rerender(show({ character_switching: 'odd' }));
-    expect(box().value).toBe('any');
+    expect(picked()).toEqual(['ANY TIME']);
   });
 });

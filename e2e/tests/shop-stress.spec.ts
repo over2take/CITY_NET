@@ -30,7 +30,7 @@ test('a 1000-line shelf: saved, opened, filtered as typed and sorted both ways, 
   // The GM saves the 1000 lines.
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'MONEY');
   await page.getByRole('button', { name: 'SHOP_CATALOGUES', exact: true }).click();
   await page.getByLabel('Catalogue text').fill(FILE);
   await page.getByRole('button', { name: 'PREVIEW', exact: true }).click();

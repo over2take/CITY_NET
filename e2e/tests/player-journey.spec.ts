@@ -65,7 +65,7 @@ test('a player makes a character on a custom game, and gets what the GM gives an
 
   // THE GM: a catalogue typed into the GAME tab's catalogue window, previewed and saved.
   await signInAsGm(gmPage);
-  await openGameSystem(gmPage);
+  await openGameSystem(gmPage, 'MONEY');
   await gmPage.getByRole('button', { name: 'SHOP_CATALOGUES', exact: true }).click();
   await gmPage.getByLabel('Catalogue text').fill(CATALOGUE);
   await gmPage.getByRole('button', { name: 'PREVIEW', exact: true }).click();
@@ -75,6 +75,7 @@ test('a player makes a character on a custom game, and gets what the GM gives an
   await gmPage.keyboard.press('Escape');
 
   // GIVE ITEM: the lantern oil, to Ash, with a note.
+  await openGameSystem(gmPage);
   await gmPage.getByRole('button', { name: 'GIVE_ITEM', exact: true }).click();
   await gmPage.getByRole('button', { name: 'Give Lantern Oil', exact: true }).click();
   await gmPage.getByRole('checkbox', { name: 'Ash', exact: true }).check();

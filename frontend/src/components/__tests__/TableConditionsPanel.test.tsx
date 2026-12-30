@@ -7,6 +7,7 @@ import { createRequire } from 'module';
 import { TableConditionsPanel } from '../TableConditionsPanel';
 import { AdminPanel } from '../AdminPanel';
 import { forgetConditionLists } from '../../hooks/useConditionList';
+import { gameTab, openGameTab } from './helpers/gameTab';
 
 /**
  * The GAME tab's CONDITIONS panel under a built-in game (4e2c2). Approved mockup builder-conditions,
@@ -184,26 +185,26 @@ describe('the GAME tab', () => {
     fetchGlobalSettings: vi.fn(), activeUsers: [], setIsAdminPayOpen: vi.fn(), handleSaveDefault: vi.fn(), handleLoadDefault: vi.fn(),
     globalSettings: { game_system: system }, gameSystem: system, isPrimaryAdmin,
   });
-  const gameTab = async (system: string, isPrimaryAdmin: boolean) => {
+  const openRules = async (system: string, isPrimaryAdmin: boolean) => {
     running = system;
     render(<AdminPanel {...props(system, isPrimaryAdmin)} />);
-    await userEvent.click(screen.getByText('GAME'));
-    await userEvent.click(screen.getByText(/TTRPG_SYSTEM$/));
+    await openGameTab('RULES');
     // The picker names the running game once the server has said which it is.
     await screen.findByText(SYSTEMS.find((s) => s.id === system)!.name.toUpperCase());
   };
 
   it('has the conditions for the main admin under a built-in game', async () => {
-    await gameTab(CWN, true);
+    await openRules(CWN, true);
+    await userEvent.click(gameTab().getByRole('button', { name: 'CONDITIONS' }));
     expect(await screen.findByRole('region', { name: 'Conditions' })).toBeInTheDocument();
     expect(await screen.findByText('WIRED')).toBeInTheDocument();
   });
 
   it('has none for a granted editor, or under a custom system, whose are edited in the builder', async () => {
-    await gameTab(CWN, false);
-    expect(screen.queryByRole('region', { name: 'Conditions' })).toBeNull();
+    await openRules(CWN, false);
+    expect(gameTab().queryByRole('button', { name: 'CONDITIONS' })).toBeNull();
     cleanup();
-    await gameTab(HEARTH, true);
-    expect(screen.queryByRole('region', { name: 'Conditions' })).toBeNull();
+    await openRules(HEARTH, true);
+    expect(gameTab().queryByRole('button', { name: 'CONDITIONS' })).toBeNull();
   });
 });

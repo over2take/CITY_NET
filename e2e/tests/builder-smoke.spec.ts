@@ -10,7 +10,7 @@ test('the GM signs in and opens the System Builder, the tour shown until skipped
   await request.put('/api/systems/tour', { headers: { Authorization: `Bearer ${await gmToken(request)}` }, data: { seen: false } });
 
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'RULES');
   await page.getByRole('button', { name: 'SYSTEM BUILDER', exact: true }).click();
 
   const builder = page.getByRole('main', { name: 'System builder' });

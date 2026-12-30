@@ -234,7 +234,7 @@ test('the GM builds a system, fights with it on TRY IT, publishes it twice, swit
   await page.getByRole('button', { name: 'PUBLISH v2', exact: true }).click();
   await expect(page.getByTestId('builder-system')).toContainText('PUBLISHED v2');
 
-  // Back on the map, the game switched to it in TTRPG_SYSTEM's picker.
+  // Back on the map, the game switched to it in the GAME tab's picker.
   await page.getByRole('button', { name: 'Exit the builder and go back to the map' }).click();
   await expect(page.getByRole('main', { name: 'System builder' })).toBeHidden();
   await openGameSystem(page);

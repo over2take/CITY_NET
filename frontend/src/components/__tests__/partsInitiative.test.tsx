@@ -12,6 +12,7 @@ import { AdminPanel } from '../AdminPanel';
 import { Sidebar } from '../Sidebar';
 import { InitiativeWindow } from '../../modules/initiative';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
+import { openHouseRules } from './helpers/gameTab';
 
 /**
  * A custom system with initiative turned off, in the windows (3b6a). The tracker, its sidebar
@@ -92,13 +93,11 @@ describe('the house rules', () => {
       fetchGlobalSettings: vi.fn(), activeUsers: [], globalSettings: { game_system: system }, gameSystem: system,
     };
     render(<AdminPanel {...props} />);
-    await userEvent.click(screen.getByText('GAME'));
-    await userEvent.click(screen.getByText(/TTRPG_SYSTEM$/));
-    await userEvent.click(screen.getByText('HOUSE RULES'));
-    await screen.findByText('BUY WITH MONEY YOU DO NOT HAVE');
+    await openHouseRules();
+    await screen.findByText('BUY ON CREDIT');
     const out = {
       follows: screen.queryByText(/FOLLOWS BUILDING/) !== null,
-      overdraft: screen.queryByText('BUY WITH MONEY YOU DO NOT HAVE') !== null,
+      overdraft: screen.queryByText('BUY ON CREDIT') !== null,
     };
     cleanup();
     return out;

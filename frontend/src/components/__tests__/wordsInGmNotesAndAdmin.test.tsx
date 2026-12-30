@@ -1,6 +1,6 @@
 import React, { createRef } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../../utils/locationHelpers', () => ({
@@ -14,6 +14,7 @@ import { TokenWindow } from '../TokenWindow';
 import { AdminPanel } from '../AdminPanel';
 import { resetRender3dCheck } from '../BuildingPreview';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
+import { gameTab, gamePage, openGameTab } from './helpers/gameTab';
 
 /**
  * The glossary in the building GM notes and the admin GAME tab (3a5b). Every place reads
@@ -33,7 +34,7 @@ const TODAY = [...BUILT_INS, PLAIN];
 
 /** What the notes route answers; a PUT says whatever `putAnswer` holds. */
 let putAnswer: { ok: boolean; body: unknown } = { ok: true, body: { notes: '' } };
-/** The system the TTRPG_SYSTEM panel is told is running. */
+/** The system the GAME tab is told is running. */
 let pickedSystem = 'generic';
 
 beforeEach(() => {
@@ -162,14 +163,12 @@ describe('the admin GAME tab', () => {
   const read = async (system: string) => {
     pickedSystem = system;
     render(<AdminPanel {...props()} globalSettings={{ game_system: system }} gameSystem={system} />);
-    await userEvent.click(screen.getByText('GAME'));
-    // By text: a role lookup copies every button on this tab, and jsdom cannot parse one of
-    // their background styles.
+    await openGameTab('MONEY');
     const sounds = screen.getByText(/ SOUNDS$/).textContent;
-    await userEvent.click(screen.getByText(/TTRPG_SYSTEM$/));
-    await userEvent.click(screen.getByText('HOUSE RULES'));
-    const rule = await screen.findByText(/ FOLLOWS BUILDING /);
-    const out = { sounds, rule: rule.textContent, title: rule.closest('label')?.getAttribute('title') };
+    await gamePage('RULES');
+    await userEvent.click(gameTab().getByRole('button', { name: 'HOUSE RULES' }));
+    const rule = await screen.findByText(/ FOLLOWS BUILDING$/);
+    const out = { sounds, rule: rule.textContent?.replace(/\?$/, ''), title: within(rule).getByRole('note').getAttribute('aria-label') };
     cleanup();
     return out;
   };
@@ -180,7 +179,7 @@ describe('the admin GAME tab', () => {
     for (const system of TODAY) {
       expect(await read(system), system).toEqual({
         sounds: 'BANK SOUNDS',
-        rule: 'INITIATIVE FOLLOWS BUILDING (ALL FLOORS SHARE ONE TRACKER)',
+        rule: 'INITIATIVE FOLLOWS BUILDING',
         title: TITLE('initiative', 'initiatives'),
       });
     }
@@ -189,7 +188,7 @@ describe('the admin GAME tab', () => {
   it('uses a custom system\'s own words for the bank and initiative', async () => {
     expect(await read(RENAMED)).toEqual({
       sounds: 'COFFER SOUNDS',
-      rule: 'ORDER FOLLOWS BUILDING (ALL FLOORS SHARE ONE TRACKER)',
+      rule: 'ORDER FOLLOWS BUILDING',
       title: TITLE('Order', 'Orders'),
     });
   });

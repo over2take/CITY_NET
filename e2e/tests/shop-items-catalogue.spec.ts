@@ -20,7 +20,7 @@ test('DOWNLOAD ITEMS, a price filled in, the preview naming the item and a near 
   });
 
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'MONEY');
   await page.getByRole('button', { name: 'SHOP_CATALOGUES', exact: true }).click();
 
   // The starter file: the ring on the gear's shelf, its price blank.
@@ -42,6 +42,7 @@ test('DOWNLOAD ITEMS, a price filled in, the preview naming the item and a near 
   await page.getByRole('button', { name: 'SAVE', exact: true }).click();
   await expect(page.getByText(/^Saved: .* ×2\. The shops have it now\.$/)).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('Escape');
+  await openGameSystem(page);
   await page.getByRole('button', { name: 'GIVE_ITEM', exact: true }).click();
   const give = page.locator('.win95-window', { has: page.getByText('GIVE.EXE', { exact: true }) });
   await give.getByLabel('Search every catalogue').fill('Ring of Might');
