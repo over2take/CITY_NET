@@ -49,7 +49,7 @@ const PAGE_TOPICS: { page: BuilderPage; title: string; body: string[] }[] = [
   ] },
   { page: 'rules', title: 'STATS & RULES', body: [
     'STATS are the numbers players fill in, in groups (abilities, skills...), each with a lowest and highest. FORMULAS work values out from them; TABLES turn a number into another, in bands.',
-    'DICE are the game\'s own dice: faces with numbers, signs or symbols that cancel and count. ROLLS are its rolls, in five steps: the dice, how they are read, what is added and compared, special results, and the choices asked before rolling. Each roll gets a die button on the sheet beside what it is rolled by, and TEST ROLL tries it on the sample.',
+    'DICE are the game\'s own dice: faces with numbers, signs or symbols that cancel and count. ROLLS are its rolls, in six steps: the dice, how they are read, what is added and compared, special results, the choices asked before rolling, and what the roll moves afterwards, like stress up by 1 on a failure. Each roll gets a die button on the sheet beside what it is rolled by, and TEST ROLL tries it on the sample.',
     'Every formula shows its value on the SAMPLE character as you type, and its mistakes under it. See FORMULAS for what a formula can say.',
     'RANKS are named steps a stat can hold instead of a number (UNTRAINED, TRAINED, EXPERT), each worth a number or a formula. Make them on the RANKS tab from four presets or your own, then a stat HOLDS A RANK on its row, with the highest a new character may start at. Formulas read the stat as its rank\'s worth; the sheet shows a picker of the names.',
     'A formula can be worked out another way while a house rule is on: WITH A RULE, then USE INSTEAD. See HOUSE RULES.',

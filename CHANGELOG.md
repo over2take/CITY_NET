@@ -9,6 +9,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **A formula that reads hit points reads the character's own.** In a game made in the System Builder, a roll, bonus or penalty worked out from
+  hit points, such as "2 less while hurt" or "+1 for every 10 lost", read 0 at the table, so it was always or never on. It now reads the health
+  of the token, a player's or an NPC's. TRY IT already had it right.
+- **Points a pick gives are asked for in every game.** In a game made in the System Builder without levels, an option or feature with an INCREASE
+  gave its points and nothing on the sheet said so or let the player spend them. Now they are asked for under the pick, on CHOICES and while
+  making a character. Spent ones can be taken back while making it, and after that by the GM.
 - **Any weapon's HIT answers an attack.** With an ⚔ ATTACK picked on the map in a game made in the System Builder, only a HIT of one d20
   counted. One of 2d6, 1d100 or a handful of d10s rolled, but said neither HIT nor MISS, and its damage didn't go to the target. Now any HIT does.
 - **A shop sells what the game says it does.** In a game made in the System Builder with the app's cyberware or vehicles switched off, items SOLD AT the Ripperdoc or the Garage had nowhere to be bought: no building could be one, and nothing said so. Now a shop is there as long as something of the game's own is sold at it, unless the GM turned that shop off.
@@ -333,6 +339,12 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **A roll can move a number.** AFTER THE ROLL is a sixth step on ROLLS: on a failure, a success, a critical one, any roll, or one of the roll's
+  own results, a stat or a bar like stress or hunger goes up or down by a number or dice. It happens by itself and the dice log says so. Rolled
+  again, only the roll that stands counts. No roll moves anything until you set it.
+- **A critical from the damage dice.** Under CRITICAL HITS on DAMAGE TYPES, FROM THE DAMAGE DICE makes a hit critical when enough of its damage
+  dice show their highest face, or a number you pick: say two sixes on a rifle's 4d6. It can add damage, which armor stops or doesn't, and words
+  for the log, and it can wait on a house rule. It starts OFF, and works beside a critical on the HIT.
 - **A weapon can hit with a skill's own roll.** On ITEMS a weapon's HIT is TYPED DICE, as it always was, or A SKILL'S ROLL: pick HANDGUN and
   it rolls just as HANDGUN's own ROLL does, with its dice that roll again, its special numbers, its changes, luck and IMPROVE BY USE. It can
   use another stat than the skill's usual one, and a PLUS. Pressing HIT on the sheet opens the skill's own box when there is a change to pick

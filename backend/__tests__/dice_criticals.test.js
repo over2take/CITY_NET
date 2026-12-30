@@ -132,8 +132,8 @@ describe('against armor', () => {
 });
 
 let t;
-// Every die counts, so each DAMAGE is one: 4d6 and 5 past the armor.
-const SURE = (fn = () => {}) => copy((s) => { s.damage.dice_critical.face = 1; s.items.list[0].values.damage = '4d6'; fn(s); });
+// Every die counts, so each DAMAGE is one: 4d6 and 5 past the armor. Its HIT on a d2, so never a critical of its own.
+const SURE = (fn = () => {}) => copy((s) => { s.damage.dice_critical.face = 1; Object.assign(s.items.list[0].values, { hit: '1d2 + 99', damage: '4d6' }); fn(s); });
 const setUp = async (how = {}) => { t = await makeTable({ id: ID, system: SURE(), sheet: SHEET, ...how }); return t; };
 afterEach(async () => { if (t) await t.close(); t = null; });
 const attack = async (targetId) => {

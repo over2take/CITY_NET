@@ -19,7 +19,7 @@ export const WHENS: { id: Exclude<When, 'band'>; label: string; says: string }[]
   { id: 'success', label: 'ON A SUCCESS', says: 'succeeds' },
   { id: 'critical_failure', label: 'ON A CRITICAL FAILURE', says: 'fails critically' },
   { id: 'critical_success', label: 'ON A CRITICAL SUCCESS', says: 'gets a critical success' },
-  { id: 'any', label: 'ON ANY ROLL', says: 'rolls it at all' },
+  { id: 'any', label: 'ON ANY ROLL', says: 'rolls it' },
 ];
 
 /** What a roll may move: stress, sanity and the like first, then each stat; a stat kept as a rank is its rank's to say. */

@@ -18,15 +18,15 @@ export function AfterRollStep({ definition, edit, roll }: { definition: Definiti
     <>
       {rows.map((m, i) => (
         <div key={i} role="group" aria-label={`Moves ${i + 1}`} style={row}>
-          <select aria-label={`Moves ${i + 1}: when`} value={whenKey(m)} style={field} onChange={(e) => set(i, whenOf(e.target.value))}>
+          <select aria-label={`Moves ${i + 1}: when`} value={whenKey(m)} style={{ ...field, flex: '1 1 110px', minWidth: 0 }} onChange={(e) => set(i, whenOf(e.target.value))}>
             {!whens.some((w) => w.key === whenKey(m)) && <option value={whenKey(m)}>{`ON ${(m.band ?? m.when).toUpperCase()} (GONE)`}</option>}
             {whens.map((w) => <option key={w.key} value={w.key}>{w.label}</option>)}
           </select>
           <select aria-label={`Moves ${i + 1}: which way`} value={m.way} style={field} onChange={(e) => set(i, { way: e.target.value as AfterRoll['way'] })}>
             <option value="adds">ADDS</option><option value="takes">TAKES</option>
           </select>
-          <input type="text" aria-label={`Moves ${i + 1}: how much, a number or dice`} maxLength={LIMITS.amount} value={m.amount} style={{ ...field, width: 80 }} onChange={(e) => set(i, { amount: e.target.value })} />
-          <select aria-label={`Moves ${i + 1}: what`} value={m.to} style={field} onChange={(e) => set(i, { to: e.target.value })}>
+          <input type="text" aria-label={`Moves ${i + 1}: how much, a number or dice`} maxLength={LIMITS.amount} value={m.amount} style={{ ...field, width: 64 }} onChange={(e) => set(i, { amount: e.target.value })} />
+          <select aria-label={`Moves ${i + 1}: what`} value={m.to} style={{ ...field, flex: '1 1 90px', minWidth: 0 }} onChange={(e) => set(i, { to: e.target.value })}>
             {!all.some((x) => x.id === m.to) && <option value={m.to}>{`${m.to.toUpperCase()} (GONE)`}</option>}
             {all.map((x) => <option key={x.id} value={x.id}>{`${m.way === 'takes' ? 'FROM' : 'TO'} ${x.label}`}</option>)}
           </select>

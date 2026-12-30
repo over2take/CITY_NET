@@ -18,10 +18,10 @@ const GAME = (roll: object = {}): Definition => ({
   house_rules: [{ id: 'gore', name: 'GORE' }], rolls: [{ id: 'one', label: 'One', dice: [{ count: '1', sides: 20 }], against: '10', ...roll }],
 }) as unknown as Definition;
 const held = (start: Definition, draw: (def: Definition, edit: (d: Definition) => void) => React.ReactNode) => {
-  let last = start;
-  const Harness = () => { const [def, setDef] = useState(start); last = def; return <>{draw(def, setDef)}</>; };
+  const edits = [start];
+  const Harness = () => { const [def, setDef] = useState(start); return <>{draw(def, (next) => { edits.push(next); setDef(next); })}</>; };
   render(<Harness />);
-  return () => last;
+  return () => edits[edits.length - 1];
 };
 const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));

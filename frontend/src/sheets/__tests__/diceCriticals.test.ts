@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { it, expect } from 'vitest';
 import { createRequire } from 'module';
 import { diceCriticalOf, diceCriticalWords, LIMITS, START, withDiceCritical, type DiceCritical } from '../diceCriticals';
 import { waitingOn, withHouseRules, withoutHouseRule } from '../houseRules';

@@ -211,6 +211,18 @@ describe('TRY IT', () => {
   });
 });
 
+describe('as a file to share', () => {
+  it('what a roll moves and a critical from the damage dice come back as they were', () => {
+    const citysys = require_('../systemBuilder/citysys');
+    const def = copy((s) => { s.damage = { dice_critical: { on: true, many: 3, face: 5, adds: '1d6', armor: 'stops', says: 'Ouch.' } }; });
+    expect(checkDefinition(def).problems).toEqual([]);
+    const back = citysys.readFile(citysys.fileText(citysys.buildFile({ definition: def, version: 1, origin: 'sys_1' }))).file.definition;
+    expect(back.rolls).toEqual(def.rolls);
+    expect(back.damage).toEqual(def.damage);
+    expect(checkDefinition(back).problems).toEqual([]);
+  });
+});
+
 describe('several at once', () => {
   it('on one number, said once from first to last', () => {
     const two = copy((s) => { s.rolls = [roll('one', [{ when: 'any', way: 'adds', amount: '2', to: 'nerve' }, { when: 'any', way: 'takes', amount: '1', to: 'nerve' }])]; });
