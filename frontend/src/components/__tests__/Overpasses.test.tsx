@@ -21,7 +21,8 @@ vi.mock('../../utils/bridgeTowers', async load => {
 });
 import { ThemeContext, THEMES } from '../../theme/themes';
 import { mapBridges, type BridgeRow } from '../../utils/bridges';
-import { Overpasses } from '../Overpasses';
+import { OverpassPreview, Overpasses } from '../Overpasses';
+import { Vector3 } from 'three';
 
 const look = { style: 'needle', sky: 80, banks: [3, 57], walk: true };
 const row = (id: number, more: object = {}, z = 0) => ({ id, points: JSON.stringify([{ x: 0, z, ...more }, { x: 60, z }]),
@@ -46,7 +47,16 @@ describe('Overpasses', () => {
     expect(drawn([row(1), row(2, { eased: true, look }, 40), row(3, { eased: true, look }, 80)])).toEqual({ bridges: 2, tiles: 3 });
   });
 
-  it('leaves a bridge bent by more points to the older drawing', () => {
+  it('draws one with lanes or without as a model around a bend, on legs and under lamps', () => {
+    const around = (id: number, more: object, far = 0) => ({ ...row(id, {}, 0), width: 9, height: 8, points: JSON.stringify([{ x: far, z: 0, eased: true, look: { style: 'plain', sky: 0, banks: [0, 170], walk: false, ...more } }, { x: far + 80, z: 0 }, { x: far + 110, z: 30 }, { x: far + 110, z: 90 }]) });
+    structure.mockClear();
+    expect(drawn([around(1, { lanes: 4 }), around(2, {}, 400)])).toEqual({ bridges: 2, tiles: 0 });
+    const [{ legs, lamps, path }] = structure.mock.calls[0];
+    expect([legs.at.length > 3, lamps.length > 1, path.length > 50]).toEqual([true, true, true]);
+    expect(towers).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a bridge with towers that is bent by more points to the older drawing', () => {
     const bent = { ...row(1), points: JSON.stringify([{ x: 0, z: 0, eased: true, look }, { x: 30, z: 10 }, { x: 60, z: 0 }]) };
     expect(drawn([bent])).toEqual({ bridges: 0, tiles: 3 });
   });
@@ -239,5 +249,32 @@ describe('a bridge as something to pick', () => {
       // The road's and the pillars'.
       expect(mesh.computeBoundingSphere).toHaveBeenCalledTimes(2);
     } finally { for (const k of Object.keys(mesh)) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k]; }
+  });
+});
+
+describe('an overpass while it is drawn', () => {
+  const trail = [[0, 0], [80, 0], [80, 80]].map(([x, z]) => new Vector3(x, 0, z));
+  const shown = (more: object = {}) => {
+    structure.mockClear(); deck.mockClear();
+    const { container } = render(<OverpassPreview trail={[trail]} height={8} width={9} rampLength={50} roads={[]} {...more} />);
+    return { models: container.querySelectorAll('group[name="bridge"]').length, ghost: container.querySelectorAll('boxgeometry').length };
+  };
+  it('is the very road that will be built in 2.0, with its bend, height and slopes', () => {
+    expect(shown({ look: '2.0' })).toEqual({ models: 1, ghost: 0 });
+    const [path] = deck.mock.calls[0];
+    expect(Math.max(...path.map((p: Vector3) => p.y))).toBeCloseTo(8, 1);
+    shown({ look: '2.0', rampLengthStart: 0, rampLengthEnd: 50 });
+    expect(deck.mock.calls[0][0][0].y).toBeCloseTo(8, 1);
+  });
+  it('stops at another raised road as high as it is', () => {
+    const other = { ...row(5), points: JSON.stringify([{ x: 0, z: 80 }, { x: 160, z: 80 }]), height: 8, width: 10 };
+    shown({ look: '2.0', overpasses: [other] });
+    const [path] = deck.mock.calls[0], last = path[path.length - 1];
+    expect([last.z, last.y]).toEqual([expect.closeTo(75, 0), expect.closeTo(8, 1)]);
+  });
+  it('is a ghost in LEGACY, and nothing before there is a line', () => {
+    expect(shown({ look: 'LEGACY' }).models).toBe(0);
+    expect(shown({ look: 'LEGACY' }).ghost).toBeGreaterThan(10);
+    expect(shown({ look: '2.0', trail: [] })).toEqual({ models: 0, ghost: 0 });
   });
 });

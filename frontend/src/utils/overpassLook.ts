@@ -1,9 +1,10 @@
+import { courseOf } from './deckCourse';
 import { deckAt, mapDecks } from './decks';
 import { SIDEWALK_WIDTH } from './junctions';
 import { DECK_THICKNESS, parseOverpassPoints, pointToSegmentDist, type OverpassRow } from './overpassHelpers';
 import type { RoadSegment } from './roadHelpers';
 
-// An overpass of City Gen 2.0: its lanes, and where its legs and lamps stand. A straight one, for as many lanes as it's given.
+// An overpass of City Gen 2.0: its lanes, and where its legs and lamps stand. For as many lanes as it's given, straight or around a bend.
 
 type Station = { x: number; y: number; z: number };
 
@@ -32,19 +33,9 @@ export const laneCenter = (width: number, lanes: number, slot: number) =>
 export const lampReach = (width: number) => (width + BARRIER.wide) / 4;
 
 const along = (path: Station[]) => {
-  const a = path[0], b = path[path.length - 1], length = Math.hypot(b.x - a.x, b.z - a.z);
-  const x = (b.x - a.x) / length, z = (b.z - a.z) / length;
-  return {
-    length,
-    /** The top of the road there. */
-    top: (s: number) => {
-      const f = s / length * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f));
-      return path[i].y + (path[i + 1].y - path[i].y) * (f - i) + DECK_THICKNESS / 2;
-    },
-    at: (s: number, side: number) => ({ x: a.x + x * s - z * side, z: a.z + z * s + x * side }),
-    /** How far along it a place on the map is, and how far to its side. */
-    seen: (px: number, pz: number) => ({ s: (px - a.x) * x + (pz - a.z) * z, side: (pz - a.z) * x - (px - a.x) * z }),
-  };
+  const { length, places, at, on, seen } = courseOf(path);
+  /** The top of the road there. */
+  return { length, places, at, seen, top: (s: number) => on(s).y + DECK_THICKNESS / 2 };
 };
 
 /** Where the legs of a raised road stand: how far out from its middle on both sides, and the places along it. */
@@ -57,19 +48,25 @@ const around = (others: OverpassRow[], margin: number) => others.map(o => mapDec
  * sides of the street that passes under it, at the edge of its sidewalk. None in a street, on a sidewalk or down through a lower road.
  * A street that runs along under it stays open: they stand on both sides of that one, at the edges of its sidewalk. A ramp has one leg at each place. */
 export function overpassLegs(path: Station[], width: number, streets: RoadSegment[], others: OverpassRow[], lanes?: number): Legs {
-  const { length, top, at, seen } = along(path), middle = length / 2, legs: number[] = [];
+  const { length, places, top, at, seen } = along(path), middle = length / 2, legs: number[] = [];
   const corner = LEG.size * Math.SQRT1_2, below = around(others, corner), half = (r: RoadSegment) => (r.width ?? 4) / 2 + SIDEWALK_WIDTH;
   let side = lanes === 1 ? 0 : width / 2 * LEG.out;
-  const across = streets.filter(r => {
+  const [west, east, north, south] = [Math.min(...path.map(p => p.x)), Math.max(...path.map(p => p.x)), Math.min(...path.map(p => p.z)), Math.max(...path.map(p => p.z))];
+  /** Those far from the whole road can't be in its way. A map has thousands. */
+  const by = (r: RoadSegment, far = width + half(r) + 10) => Math.max(r.x1, r.x2) > west - far && Math.min(r.x1, r.x2) < east + far && Math.max(r.z1, r.z2) > north - far && Math.min(r.z1, r.z2) < south + far;
+  const across = streets.filter(r => by(r)).filter(r => {
     const a = seen(r.x1, r.z1), b = seen(r.x2, r.z2), run = Math.abs(b.s - a.s), out = Math.max(Math.abs(a.side), Math.abs(b.side));
     const under = Math.min(length, Math.max(a.s, b.s)) - Math.max(0, Math.min(a.s, b.s));
     if (under < .5 || out + (r.width ?? 4) / 2 > width / 2 || Math.abs(b.side - a.side) > run * .1) return true;
     side = Math.max(side, out + half(r) + LEG.size / 2);
     return false;
   });
+  /** Whether the road itself passes there on its way up or down, lower than at `s`: a loop goes over its own ramp. */
+  const own = (s: number, x: number, z: number) => path.some((p, i) =>
+    Math.abs(places[i] - s) > width * 1.5 + 4 && p.y < top(s) - DECK_THICKNESS / 2 - .05 && Math.hypot(p.x - x, p.z - z) < width / 2 + corner + 1.5);
   const free = (s: number) => [-1, 1].every(way => {
     const { x, z } = at(s, way * side);
-    return across.every(r => pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) >= half(r) + corner)
+    return !own(s, x, z) && across.every(r => pointToSegmentDist(x, z, r.x1, r.z1, r.x2, r.z2) >= half(r) + corner)
       && below.every(road => (deckAt(road, x, z) ?? Infinity) > top(s));
   });
   for (const way of [-1, 1]) {

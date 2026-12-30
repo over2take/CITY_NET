@@ -64,3 +64,15 @@ describe('the lights of raised roads', () => {
     expect(raisedLamps([raised(), above]).filter(l => l.y < 10 && Math.abs(l.z) < 3)).toHaveLength(all - 2);
   });
 });
+
+it('lights a road around its bend: over its lanes, and the way it runs there', () => {
+  const points = Array.from({ length: 41 }, (_, i) => { const t = i / 40 * Math.PI / 2; return { x: 100 * Math.sin(t), z: 100 - 100 * Math.cos(t), ...(i ? {} : { eased: true, look: { style: 'plain', sky: 0, banks: [0, 157], walk: false, lanes: 4 } as BridgeLook }) }; });
+  const lamps = raisedLamps([{ id: 1, points, height: 8, width: 9, ramp_length: 40, pillar_spacing: 12 }]);
+  expect(lamps.length).toBeGreaterThan(3);
+  for (const { x, z, yaw } of lamps) {
+    // As far from the middle of the road, on one side and the other.
+    expect(Math.abs(Math.hypot(x, z - 100) - 100)).toEqual(expect.closeTo(9.4 / 4, 1));
+    const out = Math.atan2(z - 100, x);
+    expect(Math.abs(Math.cos(out) * Math.cos(yaw) - Math.sin(out) * Math.sin(yaw))).toBeLessThan(.03);
+  }
+});

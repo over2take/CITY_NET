@@ -362,6 +362,55 @@ describe('AdminPanel battle_map view', () => {
 // ─── draw_roads view ──────────────────────────────────────────────────────────
 
 describe('AdminPanel draw_roads view', () => {
+  describe('an OVERPASS', () => {
+    const line = [[0, 0], [60, 0], [60, 90]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+    const drawing = (more: object = {}) => ({ ...baseProps(), view: 'draw_roads', roadLayerMode: 'overpass', roadTrail: [line], drawingRoadWidth: 9, overpassHeight: 8, overpassRampLength: 50, overpasses: [], ...more });
+    const sent = async () => {
+      const post = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+      vi.stubGlobal('fetch', post);
+      fireEvent.click(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }));
+      await waitFor(() => expect(post).toHaveBeenCalled());
+      return post.mock.calls.filter(([url]) => url === '/api/overpasses').map(([, { body }]) => JSON.parse(body));
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('has a LOOK of its own, 2.0 or LEGACY, that a ROAD doesn\'t', () => {
+      const setOverpassLook = vi.fn(), { rerender } = render(<AdminPanel {...drawing({ overpassLook: '2.0', setOverpassLook })} />);
+      const look = within(screen.getByRole('group', { name: 'LOOK' }));
+      expect(look.getByRole('button', { name: '2.0' })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(look.getByRole('button', { name: 'LEGACY' }));
+      expect(setOverpassLook).toHaveBeenCalledWith('LEGACY');
+      rerender(<AdminPanel {...drawing({ roadLayerMode: 'road' })} />);
+      expect(screen.queryByRole('group', { name: 'LOOK' })).toBeNull();
+    });
+
+    it('in 2.0 is saved smooth, with its lanes and its slopes', async () => {
+      const setRoadTrail = vi.fn();
+      render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassSplitRamps: true, overpassRampLengthStart: 30, overpassRampLengthEnd: 60, setRoadTrail })} />);
+      const [made] = await sent();
+      expect(made).toMatchObject({ height: 8, width: 9, ramp_length: 50, ramp_length_start: 30, ramp_length_end: 60 });
+      expect(made.points[0]).toMatchObject({ x: 0, z: 0, eased: true, look: { style: 'plain', lanes: 4 } });
+      expect(made.points.length).toBeGreaterThan(20);
+      await waitFor(() => expect(setRoadTrail).toHaveBeenCalledWith([]));
+      expect(screen.getByText('OVERPASS GENERATED: 1 SPAN')).toBeTruthy();
+    });
+
+    it('in LEGACY is saved as it always was', async () => {
+      render(<AdminPanel {...drawing({ overpassLook: 'LEGACY' })} />);
+      expect(await sent()).toEqual([{ points: [{ x: 0, z: 0 }, { x: 52.5, z: 19.6875 }, { x: 60, z: 90 }].map(p => ({ x: expect.any(Number), z: expect.any(Number), ...(p.x === 52.5 ? {} : p) })),
+        height: 8, width: 9, ramp_length: 50, ramp_length_start: null, ramp_length_end: null, pillar_spacing: 12 }]);
+    });
+
+    it('says so where there was only a click', async () => {
+      const post = vi.fn();
+      vi.stubGlobal('fetch', post);
+      render(<AdminPanel {...drawing({ overpassLook: '2.0', roadTrail: [[line[0], line[0].clone()]] })} />);
+      fireEvent.click(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }));
+      expect(await screen.findByText('NO VALID PATHS DRAWN')).toBeTruthy();
+      expect(post).not.toHaveBeenCalled();
+    });
+  });
+
   it('renders without crashing', () => {
     expect(() => render(<AdminPanel {...baseProps()} view="draw_roads" />)).not.toThrow();
   });

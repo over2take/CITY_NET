@@ -116,14 +116,14 @@ export function standTowers(parts: ReturnType<typeof deckParts>, width: number, 
 
 /** What stands on a City Gen 2.0 bridge: pillars, and its gates or towers. `solid` is the dark structure
  * with its lit strips, and `lines` its edges and cables. Straight pieces only, to sit with the buildings.
- * `mark` colors them in place of the theme, and the lit strips stay as they are. */
+ * Around a bend there are only pillars. `mark` colors them in place of the theme, and the lit strips stay as they are. */
 export function bridgeTowers({ path, width, pillars, look }: {
   /** The middle of the deck, evenly spaced from one end to the other. */
   path: Station[]; width: number; pillars: OverpassPillar[]; look: BridgeLook;
 }, theme: ThemeColors, mark?: string) {
-  const parts = deckParts(path, theme, mark), { along, dark, join, block } = deckParts(path, theme, mark, { onto: parts, road: true }), carried = standTowers(parts, width, look);
+  const parts = deckParts(path, theme, mark), { seen, dark, join, block } = deckParts(path, theme, mark, { onto: parts, road: true }), carried = standTowers(parts, width, look);
   for (const p of pillars) {
-    const s = (p.x - path[0].x) * along.x + (p.z - path[0].z) * along.z;
+    const { s } = seen(p.x, p.z);
     if (carried && s > carried[0] && s < carried[1]) continue;
     // A cap under the road, and a column down to the ground.
     block(s, 0, p.height - .6, p.height - .06, width * .84, .9);

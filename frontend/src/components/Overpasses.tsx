@@ -13,6 +13,7 @@ import { overpassStructure } from '../utils/overpassStructure';
 import { openings, rampJoins, type Opening, type RampJoin } from '../utils/ramps';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
+import { drawnOverpass, type DrawnLook } from '../utils/drawnOverpass';
 import { DRAW_ORDER } from '../utils/drawOrder';
 
 /** Set an instance matrix for one deck tile (Euler 'YZX': pitch in the local frame, then yaw). */
@@ -251,10 +252,20 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
 });
 
 /**
- * Semi-transparent ghost of the overpass being drawn in DRAW_ROADS.
- * Recomputes live as the trail, HEIGHT, or RAMP_LENGTH change.
+ * The overpass being drawn in DRAW_ROADS, live as the trail, HEIGHT, or RAMP_LENGTH change. With the 2.0 look it is
+ * the very road that will be built. A LEGACY one is a semi-transparent ghost.
  */
-export const OverpassPreview = React.memo(({ trail, height, width, rampLength, rampLengthStart, rampLengthEnd, pillarSpacing = 12, roads }: {
+export const OverpassPreview = React.memo(({ look = 'LEGACY', overpasses, ...drawn }: GhostProps & { look?: DrawnLook; overpasses?: OverpassRow[] }) => {
+  const { trail, height, width, rampLength, rampLengthStart, rampLengthEnd, roads } = drawn;
+  const rows = useMemo(() => (look === 'LEGACY' ? [] : trail).flatMap((line, i): OverpassRow[] => {
+    const row = drawnOverpass(line, { height, width, ramp: rampLength, split: rampLengthStart === undefined || rampLengthEnd === undefined ? undefined : [rampLengthStart, rampLengthEnd] },
+      { roads: roads || [], overpasses: overpasses || [] });
+    return row ? [{ ...row, id: -1 - i }] : [];
+  }), [look, trail, height, width, rampLength, rampLengthStart, rampLengthEnd, roads, overpasses]);
+  return look === 'LEGACY' ? <OverpassGhost {...drawn} /> : <Overpasses overpasses={rows} roads={roads} />;
+});
+
+interface GhostProps {
   trail: THREE.Vector3[][];
   height: number;
   width: number;
@@ -263,7 +274,9 @@ export const OverpassPreview = React.memo(({ trail, height, width, rampLength, r
   rampLengthEnd?: number;
   pillarSpacing?: number;
   roads: any[];
-}) => {
+}
+
+const OverpassGhost = React.memo(({ trail, height, width, rampLength, rampLengthStart, rampLengthEnd, pillarSpacing = 12, roads }: GhostProps) => {
   const theme = useContext(ThemeContext);
   const geometry = useMemo(() => {
     const tiles: DeckTile[] = [];

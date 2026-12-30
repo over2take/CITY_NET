@@ -29,7 +29,7 @@ export const comesDown = ({ ramp_length, ramp_length_start, ramp_length_end }: {
 /** Where a bridge meets its streets, and whether the sidewalk goes on over it. */
 export const bridgeLandings = (row: Parameters<typeof bridgePoints>[0] & Parameters<typeof comesDown>[0]) => {
   const points = bridgePoints(row), down = comesDown(row);
-  return points[0]?.eased ? points.filter((_, i) => down[i ? 1 : 0]).map(({ x, z }) => ({ x, z, walk: !!points[0].look?.walk })) : [];
+  return points[0]?.eased ? [points[0], points[points.length - 1]].filter((_, i) => down[i]).map(({ x, z }) => ({ x, z, walk: !!points[0].look?.walk })) : [];
 };
 
 export interface OverpassParams {
@@ -412,7 +412,8 @@ export const savedOverpasses = (rows: OverpassRow[], roads: Parameters<typeof bu
       pillarSpacing: row.pillar_spacing,
     };
     const built = buildOverpassGeometry(points, params, roads, { otherOverpasses: all.filter((_, i) => i !== idx) });
-    const look = points.length === 2 && built.tiles.length ? points[0].look : undefined;
+    // Gates and towers only stand on a straight one.
+    const look = built.tiles.length && (points.length === 2 || points[0].look?.style === 'plain') ? points[0].look : undefined;
     return [{ row, points, params, look, path: look ? tilePath(built.tiles) : [], ...built }];
   });
 };

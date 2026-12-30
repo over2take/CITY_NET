@@ -46,6 +46,7 @@ import { BattleMapsButton } from './BattleMarks';
 import { battlePlace, battlePlaceOf, mapScale, withMapScale } from '../utils/battlePlaces';
 import { findBridge, knownBridgesIn, raisedNote, type Bridge, type PickedBridge } from '../utils/bridges';
 import { siteOf, type LookColumns } from '../utils/bridgeLook';
+import { drawnOverpass, DRAWN_LOOKS, FIRST_RAMP } from '../utils/drawnOverpass';
 import { BuildCity, CityGenButton, CleanUp, MapSettings } from './CityTab';
 import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
 import { npcsOnMap } from '../sheets/restCalls';
@@ -171,7 +172,7 @@ function CityAdminPanel({
   joinSelection, setJoinSelection, selectedClassification, setSelectedClassification, roadSelectionBounds, setRoadSelectionBounds,
   roadTrail, setRoadTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
-  roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
+  roadLayerMode, setRoadLayerMode, overpassLook = 'LEGACY', setOverpassLook, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
   refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
@@ -1218,6 +1219,12 @@ function CityAdminPanel({
               </div>
               {roadLayerMode === 'overpass' && (
                 <>
+                  <label style={{fontSize: '0.7rem', marginTop: '10px', display: 'block'}}>LOOK</label>
+                  <div className="button-group" role="group" aria-label="LOOK" style={{marginTop: '5px'}}>
+                      {DRAWN_LOOKS.map(look => (
+                        <button key={look} className={overpassLook === look ? 'active' : ''} aria-pressed={overpassLook === look} onClick={() => setOverpassLook?.(look)}>{look}</button>
+                      ))}
+                  </div>
                   <div style={{marginTop: '10px'}}>
                     <label style={{fontSize: '0.7rem'}}>HEIGHT: {(overpassHeight ?? 8).toFixed(1)}</label>
                     <input type="range" min="2" max="30" step="0.5" value={overpassHeight ?? 8} onChange={(e) => setOverpassHeight?.(parseFloat(e.target.value))} style={{width: '100%'}} />
@@ -1293,14 +1300,26 @@ function CityAdminPanel({
                 if (roadLayerMode === 'overpass') {
                   if (overpassPaths.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
                   const change = newChange();
+                  const send = (body: object) => fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(body) });
+                  if (overpassLook !== 'LEGACY') {
+                    const made = roadTrail.flatMap(path => drawnOverpass(path, {
+                      height: overpassHeight ?? 8, width: roadWidth, ramp: overpassRampLength ?? FIRST_RAMP[overpassLook],
+                      split: overpassSplitRamps ? [overpassRampLengthStart ?? FIRST_RAMP[overpassLook], overpassRampLengthEnd ?? FIRST_RAMP[overpassLook]] : undefined,
+                    }, { roads, overpasses: overpasses ?? [] }) ?? []);
+                    if (made.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
+                    for (const overpass of made) await send(overpass);
+                    setAdminAlert(`OVERPASS GENERATED: ${made.length} SPAN${made.length > 1 ? 'S' : ''}`);
+                    refreshOverpasses?.(); setView('list'); setRoadTrail([]);
+                    return;
+                  }
                   for (const pts of overpassPaths) {
-                    await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({
+                    await send({
                       points: pts, height: overpassHeight ?? 8, width: roadWidth,
                       ramp_length: overpassRampLength ?? 20,
                       ramp_length_start: overpassSplitRamps ? (overpassRampLengthStart ?? 20) : null,
                       ramp_length_end: overpassSplitRamps ? (overpassRampLengthEnd ?? 20) : null,
                       pillar_spacing: 12,
-                    }) });
+                    });
                   }
                   setAdminAlert(`OVERPASS GENERATED: ${overpassPaths.length} SPAN${overpassPaths.length > 1 ? 'S' : ''}`);
                   refreshOverpasses?.(); setView('list'); setRoadTrail([]);

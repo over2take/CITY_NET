@@ -363,6 +363,11 @@ Alley pavement and both edge lines now stop at the outside of the sidewalk, incl
 
 ### Added
 
+- **Overpasses curve.** Draw one around a bend with DRAW_ROADS and it is one smooth road with the look of the new city generator: walls,
+  lane lines, lamps and legs that follow the bend, and traffic that keeps to its lanes. The new LOOK under OVERPASS picks 2.0, which it
+  starts on, or LEGACY for the tiles and round pillars of before. In 2.0 what you see while drawing is the very road you get, a hand's shake
+  is smoothed out, and RAMP_LENGTH starts at 50. From 5 wide it has walls and lamps, from 8.5 four lanes. Overpasses already on a map stay
+  as they are.
 - **A roll can move a number.** AFTER THE ROLL is a sixth step on ROLLS: on a failure, a success, a critical one, any roll, or one of the roll's
   own results, a stat or a bar like stress or hunger goes up or down by a number or dice. It happens by itself and the dice log says so. Rolled
   again, only the roll that stands counts. No roll moves anything until you set it.
