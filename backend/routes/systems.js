@@ -198,7 +198,7 @@ module.exports = (db, io = null) => {
   /**
    * The table's house rules for a published system (4j2b; approved mockup
    * docs/mockups/optional-rules.html, 2026-10-14): the GM or a granted editor switches them, as with
-   * the built-in games' house rules, from TTRPG_SYSTEM. { rules: { magic: true, ... } }, any number
+   * the built-in games' house rules, from the GAME tab. { rules: { magic: true, ... } }, any number
    * at once, kept in global_settings; the running game takes them at once, and every browser drawing
    * the system fetches it again. Answers the rules, each with whether it is on.
    */

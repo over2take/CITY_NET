@@ -35,7 +35,7 @@ test('a catalogue held against the game\'s items: one overruling, an exact copy 
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'MONEY');
   await page.getByRole('button', { name: 'SHOP_CATALOGUES', exact: true }).click();
 
   await page.getByLabel('Catalogue text').fill([

@@ -17,6 +17,7 @@ import { Sidebar } from '../Sidebar';
 import { BankWindow, CurrencyIcon } from '../BankWindows';
 import { registerCustomTemplate, clearCustomTemplates, customTemplate, type CustomRender } from '../../sheets/customTemplates';
 import type { Currency } from '../../sheets/currencies';
+import { openGameTab, picked, settingRow } from './helpers/gameTab';
 
 /**
  * Currency icons in the windows (3c2c3): an uploaded icon drawn through <img> only, a currency's
@@ -147,7 +148,7 @@ describe('CURRENCY_ICON', () => {
   });
   const game = async (system: string) => {
     render(<AdminPanel {...props(system)} />);
-    await userEvent.click(screen.getByText('GAME'));
+    await openGameTab('MONEY');
   };
   const sets = () => calls.filter((c) => c.method === 'PUT');
 
@@ -202,6 +203,7 @@ describe('CURRENCY_ICON', () => {
     expect(screen.getByText('CURRENCY_ICON')).toBeInTheDocument();
     expect(screen.queryByText('NONE')).toBeNull();
     expect(screen.queryByLabelText(/^Upload an icon/)).toBeNull();
+    expect(picked(settingRow('CURRENCY_ICON'))).toBe('DEFAULT');
     await userEvent.click(screen.getByText('€'));
     expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/settings').map((c) => c.body)).toEqual([{ key: 'currency_icon', value: '€' }]);
   });

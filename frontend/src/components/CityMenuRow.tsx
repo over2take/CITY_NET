@@ -2,9 +2,13 @@ import type { ReactNode } from 'react';
 import { HelpHint } from './HelpHint';
 import { CITY_SETTING_HELP, type CitySetting } from '../utils/cityMenu';
 
-/** One setting of CITY_GENERATOR: its name and ? on the left, a cog where there is more to set, and the choice on the right. What the cog holds opens under it. */
-export function SettingRow({ name, tall, field, note, more, open = false, onOpen, children }: {
-  name: CitySetting;
+/** One setting of CITY_GENERATOR, with its words behind the ?. */
+export const SettingRow = (props: Omit<MenuRowProps, 'help'> & { name: CitySetting }) => <MenuRow {...props} help={CITY_SETTING_HELP[props.name]} />;
+
+interface MenuRowProps {
+  name: string;
+  /** What the ? says; none, no ?. */
+  help?: string;
   /** The choice under the name, as wide as the panel. */
   tall?: boolean;
   /** One field, which has the setting's name itself. */
@@ -13,10 +17,13 @@ export function SettingRow({ name, tall, field, note, more, open = false, onOpen
   note?: string;
   more?: ReactNode; open?: boolean; onOpen?: () => void;
   children?: ReactNode;
-}) {
+}
+
+/** One setting: its name and ? on the left, a cog where there is more to set, and the choice on the right. What the cog holds opens under it. */
+export function MenuRow({ name, help, tall, field, note, more, open = false, onOpen, children }: MenuRowProps) {
   return <>
     <div className={`city-row${tall ? ' tall' : ''}`} {...(field ? {} : { role: 'group', 'aria-label': name })}>
-      <span className="city-row-name">{name}<HelpHint text={CITY_SETTING_HELP[name]} />
+      <span className="city-row-name">{name}{help && <HelpHint text={help} />}
         {more && (
           <button type="button" className="city-cog" aria-label={`Details of ${name}`} title="DETAILS" aria-expanded={open} onClick={onOpen}>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" fillRule="evenodd" aria-hidden="true"><path d={COG} /></svg>

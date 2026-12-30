@@ -16,11 +16,12 @@ import { AdminPanel } from '../AdminPanel';
 import { AdminBankWindow, AdminPayWindow } from '../BankWindows';
 import { registerCustomTemplate, clearCustomTemplates, type CustomRender } from '../../sheets/customTemplates';
 import type { Currency } from '../../sheets/currencies';
+import { openHouseRules } from './helpers/gameTab';
 
 /**
  * The GM's money windows in a custom system's own currencies (3c2b5), as the approved mockup has
  * them (docs/mockups/currency-windows.html): BANK_ADMIN.EXE edits every account, PAYROLL.EXE pays in
- * the currency picked, and where BUY WITH MONEY YOU DO NOT HAVE is hidden a note says what each
+ * the currency picked, and where BUY ON CREDIT is hidden a note says what each
  * currency does instead. Every built-in system keeps today's windows (BankWindows.test.tsx,
  * partsMoneyWindows.test.tsx).
  */
@@ -199,17 +200,15 @@ describe('the house rules', () => {
   const houseRules = async (system: string) => {
     shownSystem = system;
     render(<AdminPanel {...props(system)} />);
-    await userEvent.click(screen.getByText('GAME'));
-    await userEvent.click(screen.getByText(/TTRPG_SYSTEM$/));
-    await userEvent.click(screen.getByText('HOUSE RULES'));
-    await screen.findByText(/ FOLLOWS BUILDING /);
+    await openHouseRules();
+    await screen.findByText(/ FOLLOWS BUILDING$/);
   };
 
   it('say what each currency does when a player is short, in place of the overdraft rule', async () => {
     registerCustomTemplate(hearth([GOLD, FAVOR, DOLLARS, { ...FAVOR, id: 'scrip', name: 'Scrip', debt: false, negative: true }]));
     await houseRules(HEARTH);
     expect(await screen.findByTestId('shortfall-note')).toBeInTheDocument();
-    expect(screen.queryByText('BUY WITH MONEY YOU DO NOT HAVE')).toBeNull();
+    expect(screen.queryByText('BUY ON CREDIT')).toBeNull();
     const lines = within(screen.getByTestId('shortfall-note')).getAllByText(/^(GOLD|FAVOR|DOLLARS|SCRIP)$/).map((n) => `${n.textContent} ${n.nextSibling?.textContent}`);
     expect(lines).toEqual(['GOLD refused', 'FAVOR can be owed', 'DOLLARS can be owed or go below zero', 'SCRIP can go below zero']);
   });
@@ -217,20 +216,20 @@ describe('the house rules', () => {
   it('keep the overdraft rule and have no note where the system has today\'s money', async () => {
     for (const system of ['cities_without_number', 'generic']) {
       await houseRules(system);
-      expect(screen.getByText('BUY WITH MONEY YOU DO NOT HAVE'), system).toBeInTheDocument();
+      expect(screen.getByText('BUY ON CREDIT'), system).toBeInTheDocument();
       expect(screen.queryByTestId('shortfall-note'), system).toBeNull();
       cleanup();
     }
     registerCustomTemplate(hearth([]));
     await houseRules(HEARTH);
-    expect(screen.getByText('BUY WITH MONEY YOU DO NOT HAVE')).toBeInTheDocument();
+    expect(screen.getByText('BUY ON CREDIT')).toBeInTheDocument();
     expect(screen.queryByTestId('shortfall-note')).toBeNull();
   });
 
   it('have neither where the system has the bank off', async () => {
     registerCustomTemplate({ ...hearth(), parts: { bank: { on: false } } });
     await houseRules(HEARTH);
-    expect(screen.queryByText('BUY WITH MONEY YOU DO NOT HAVE')).toBeNull();
+    expect(screen.queryByText('BUY ON CREDIT')).toBeNull();
     expect(screen.queryByTestId('shortfall-note')).toBeNull();
   });
 });

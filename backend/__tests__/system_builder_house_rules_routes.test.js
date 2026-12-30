@@ -1,6 +1,6 @@
 /**
  * Switching a custom system's house rules at the table (4j2b; approved mockup
- * docs/mockups/optional-rules.html, 2026-10-14): the GM or a granted editor, from TTRPG_SYSTEM; the
+ * docs/mockups/optional-rules.html, 2026-10-14): the GM or a granted editor, from the GAME tab; the
  * running game takes them at once; and a condition a rule switched off hides stays on its tokens.
  */
 

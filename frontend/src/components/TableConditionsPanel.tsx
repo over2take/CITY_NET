@@ -17,7 +17,6 @@ import { PicturePicker, OnAChip } from './PicturePicker';
 /** How many standard conditions show before the rest fold away. */
 const SHOWN_STANDARD = 4;
 
-const label: React.CSSProperties = { fontSize: '0.65rem', opacity: 0.7, letterSpacing: '1px' };
 const why: React.CSSProperties = { fontSize: '0.6rem', opacity: 0.6, margin: 0 };
 const btn: React.CSSProperties = { fontSize: '0.65rem' };
 const item: React.CSSProperties = { display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr) auto', gap: 6, alignItems: 'center', fontSize: '0.65rem', letterSpacing: '1px' };
@@ -56,8 +55,7 @@ export function TableConditionsPanel({ token, system }: { token: string; system:
 
   const shown = allStandard ? standard : standard.slice(0, SHOWN_STANDARD);
   return (
-    <section aria-label="Conditions" style={{ display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid var(--green)', paddingTop: '6px', marginTop: '2px' }}>
-      <label style={label}>CONDITIONS</label>
+    <section aria-label="Conditions" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       <p style={why}>The standard set, plus any the table adds. Reminders only: nothing here changes this game&apos;s numbers.</p>
       {shown.map((c) => (
         <div key={c.id} style={item}>

@@ -21,7 +21,7 @@ CHANGELOG.md has the full list.
 - **A better NPC library.** Folders, copies and right-click menus, and you can drag NPCs straight onto the map.
 - **Attacks play on the map.** In games made in the builder, pick slashes, arrows, beams, fire and more for each weapon or spell.
 - **Your own look.** Pick your font and text size. Both follow you to another computer, and so does your theme.
-- **Easier to get around.** Move the map with WASD or the arrow keys, players too. The – on any window shrinks it to its title bar.
+- **Easier to get around.** Move the map with WASD or the arrow keys, players too. The – on any window shrinks it to its title bar. The dashboard's GAME tab is four short pages now.
 - **Photo tokens.** Set TOKEN_STYLE on the GAME tab to PHOTO, and every token is a portrait on a ring. Players pick from 13 rings, and the GM picks an NPC's ring and color.
 - **New building signs.** Banners, neon and posters, and a building you name has it in lights over the door. Signs run faster too. SIGN_ART swaps any picture for your own. They start off: turn on SIGNAGE on the dashboard's CITY tab.
 - **Street lights.** Lamps along your streets, with crossings, bus stops and vending machines, on the maps you already have too. The GM sets how many, or turns them off.

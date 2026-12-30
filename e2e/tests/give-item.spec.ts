@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, runningSystem, approvedPlayer } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, runningSystem, approvedPlayer, openGameSystem } from './helpers';
 import { ITEMS_SYSTEM, playerToken, sheetOf, inventoryOf, saveItemsCatalogue } from './shops';
 
 // GIVE.EXE at the table, a safety net before 8a7 changes what GIVE carries (8n2). A custom system's catalogue with its ring
@@ -26,6 +26,7 @@ test('GIVE.EXE: a ring and two ropes given to a player, free, on their sheet as 
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAsGm(page);
   await saveItemsCatalogue(page, { 'Ring of Might': 500 }, 'Rope, 5, , Fifty feet of it.\n');
+  await openGameSystem(page);
   await page.getByRole('button', { name: 'GIVE_ITEM', exact: true }).click();
   const give = page.locator('.win95-window', { has: page.getByText('GIVE.EXE', { exact: true }) });
   // Its folders, ITEMS, TO and GIVEN (a catalogue chip is called ITEMS too).

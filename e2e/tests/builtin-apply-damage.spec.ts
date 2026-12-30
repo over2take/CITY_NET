@@ -28,7 +28,7 @@ test('a built-in game\'s APPLY DAMAGE: OFF picked on the GAME tab, a sheet attac
   // The GM's GAME tab: APPLY DAMAGE, AUTO as the game always was, then OFF.
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'RULES');
   await page.getByRole('button', { name: /^HOUSE RULES/ }).click();
   const applyBox = page.getByRole('combobox', { name: 'APPLY DAMAGE' });
   await expect(applyBox).toHaveValue('');

@@ -28,7 +28,7 @@ test('a GUNS section: in the example, previewed with a bad line and blanks, save
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'MONEY');
   await page.getByRole('button', { name: 'SHOP_CATALOGUES', exact: true }).click();
 
   // The example: a [GUNS] section in its own columns, a sample line behind a #.
