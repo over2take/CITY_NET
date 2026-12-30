@@ -195,9 +195,11 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const setAttack = (s: AttackStage | null) => { attackNow.current = s; setAttackShown(s); };
   /** One on themselves (2026-12-28) given as it is heard, by the page as it is then. */
   const giveThemselves = useRef<(heal: TryHealing) => void>(() => {});
+  const [token, setToken] = useState<PretendToken>(() => startingToken(definition));
   const played = useTrySheet(api, definition, {
     gm: asGm,
     conditions,
+    health: token,
     conditionModifiers: table.modifiers,
     onMade: (made) => attackTook(made),
     rolledWith: () => aimedWith(attackNow.current, targetNow.current),
@@ -210,7 +212,6 @@ export function TryItPage({ definition: draft, edit, api }: Props) {
   const [problems, setProblems] = useState<{ where: string; message: string }[]>([]);
   const [render, setRender] = useState<Record<string, unknown> | null>(null);
   const [levelUpAt, setLevelUpAt] = useState<{ x: number; y: number } | null>(null);
-  const [token, setToken] = useState<PretendToken>(() => startingToken(definition));
   const [healthSheet, setHealthSheet] = useState<Record<string, unknown>>({});
   /** Its armor class typed in the box (2026-12-22); a sheet field linked to it holds the melee one. */
   const [armor, setArmor] = useState<Armor | null>(null);

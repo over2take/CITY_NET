@@ -24,6 +24,7 @@ const { parseTokenConditions, lowerNumbers } = require('./conditions');
 const { poolAfter } = require('./poolHealth');
 const { onTurns } = require('../systemBuilder/conditions');
 const { rollAmount } = require('../systemBuilder/tierRolls');
+const { numbersIn } = require('../sheets/tokenNumbers');
 const { namesOf, effectiveData } = require('../systemBuilder/choices');
 
 /** The table's switch on the GAME tab: '0' stops a condition's EACH TURN rolls. */
@@ -141,7 +142,7 @@ const get = (db, sql, args = []) => new Promise((ok, no) => db.get(sql, args, (e
 const all = (db, sql, args = []) => new Promise((ok, no) => db.all(sql, args, (e, rows) => (e ? no(e) : ok(rows || []))));
 const run = (db, sql, args = []) => new Promise((ok, no) => db.run(sql, args, function (e) { if (e) no(e); else ok(this); }));
 
-const TOKEN_COLUMNS = 'id, name, shape, owner, hp_current, hp_max, hp_temp, conditions';
+const TOKEN_COLUMNS = 'id, name, shape, owner, hp_current, hp_max, hp_temp, melee_ac, ranged_ac, conditions';
 /** A combatant's token and the sheet it reads from, by the tracker's id; null for one with none. */
 const tokenOf = async (db, id) => {
   const m = /^(npc|player):(.+)$/.exec(String(id));
@@ -170,8 +171,10 @@ const sheetOf = async (db, token, system) => {
     : await get(db, 'SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id WHERE l.location_id = ?', [token.row.id]).catch(() => null);
   try {
     const data = row ? JSON.parse(row.data || '{}') : {};
-    // An NPC's as its conditions leave it (sheets/npcConditions.js); a player's has them written on it.
-    return row && !token.player ? (await require('../sheets/npcConditions').wornOn(db, { runtime: require('../systemBuilder/runtime'), system, conditions: token.row.conditions })).wear(data) : data;
+    if (!row) return data;
+    // Its token's hit points on it, for what reads them, and an NPC's as its conditions leave it (sheets/npcConditions.js); a player's has them written on it.
+    const runtime = require('../systemBuilder/runtime');
+    return (token.player ? numbersIn(runtime, system, token.row) : await require('../sheets/npcConditions').wornOn(db, { runtime, system, token: token.row })).wear(data);
   } catch { return {}; }
 };
 

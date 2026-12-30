@@ -20,7 +20,7 @@ const sendableGear = (made) => {
   // How armor counts against it goes with its parts (2026-12-29).
   const armor = made.armor ? { armor: made.armor } : {};
   const parts = Array.isArray(made.parts) && made.parts.length
-    ? made.parts.map((p) => ({ value: p.value, type: p.type || null, label: p.label || null, ...armor }))
+    ? made.parts.map((p) => ({ value: p.value, type: p.type || null, label: p.label || null, ...(p.critical ? { critical: true } : {}), ...(p.past ? { past: true } : {}), ...armor }))
     : [{ value: made.value, type: null, label: null, ...armor }];
   return { what: String(made.line || 'DAMAGE'), total: made.value, parts };
 };

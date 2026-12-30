@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  rollAction, gearAction, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
+  rollAction, gearAction, healthReadOf, countAction, sheetAction, giveAction, givableItems, countAnswerOf, withLogged, shownData, MOST_LOGGED,
   withTryPutOn, withTryValue, withTryTakenOff, conditionsShown, notOnYet, goesUpBy, gameConditionsOf, fromStrip, conditionChanges, pretendToken,
   handRows, withHandRow, damageTypeChoices, handWords, tryConditionsOf, turnsAfter, turnsWords, MOMENT_WORDS, tableSwitchesOf, TABLE_START, guardOf, armorFieldOf,
 } from '../trySheet';
@@ -254,5 +254,16 @@ describe('a spell cast higher on TRY IT (9d6c1)', () => {
     expect(gearAction(1, 'damage', 2)).toEqual({ act: 'gear', line: 1, column: 'damage', above: 2 });
     expect(gearAction(1, 'damage')).toEqual({ act: 'gear', line: 1, column: 'damage' });
     expect(gearAction(1, 'damage', 0)).toEqual({ act: 'gear', line: 1, column: 'damage' });
+  });
+});
+
+describe('what of its health the sheet is worked out from', () => {
+  const token = { current: 3, max: 10, temp: 0 };
+  const reading = (formula: string, health: Record<string, unknown> = { model: 'pool' }) => healthReadOf({ format: 1, name: 'X', core: { health }, derived: [{ id: 'w', label: 'W', formula }] } as Definition, token);
+  it('is its hit points, by the names its own health has', () => {
+    expect([reading('@hp'), reading('@hp_max + 1'), reading('@health', { model: 'typed' }), reading('@wounds', { model: 'wounds' }), reading('@stun', { model: 'tracks', tracks: [{ id: 'stun' }] })]).toEqual(Array(5).fill('3/10'));
+  });
+  it('nothing where no formula reads them', () => {
+    expect([reading('@hpx'), reading('1 + 1'), reading('@hp', { model: 'typed' })]).toEqual(['', '', '']);
   });
 });

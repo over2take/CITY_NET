@@ -7,7 +7,9 @@
 const { rollAmount } = require('./tierRolls');
 const { ARMOR_COUNTS } = require('./items');
 const { moreIn, workingOf } = require('./gearRolls');
-const { resistancesOf } = require('./choices');
+const { effectiveData, resistancesOf } = require('./choices');
+const { criticalFromDice, partsStruck } = require('./diceCriticals');
+const { namesFor } = require('./gauges');
 const { guardOf, spentOn } = require('./armorTakes');
 const { damageTaken, takenWords, NOT_APPLIED } = require('./damageTaken');
 const { becauseOf, criticalFor, criticalOn, judgeHit, struckBy, verdictOf, doesSaid } = require('./criticals');
@@ -35,8 +37,9 @@ const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const workedThrough = (definition, given, worked, { data = {}, counts = null, critical = false, rolls = {}, rng } = {}) => {
   const names = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
   const parts = (Array.isArray(given) ? given : []).slice(0, MOST_PARTS).filter(isPlainObject)
-    .map((p) => ({ value: p.value, ...(typeof p.type === 'string' && names.has(p.type) ? { type: p.type, label: names.get(p.type) } : {}) }));
-  const guard = guardOf(definition, data, { counts: ARMOR_COUNTS.includes(counts) ? counts : null, critical, rolls: isPlainObject(rolls) ? rolls : {}, rng });
+    .map((p) => ({ value: p.value, ...(typeof p.type === 'string' && names.has(p.type) ? { type: p.type, label: names.get(p.type) } : {}), ...(p.past === true ? { past: true } : {}) }));
+  const struck = critical || (Array.isArray(given) ? given : []).some((p) => isPlainObject(p) && p.critical === true);
+  const guard = guardOf(definition, data, { counts: ARMOR_COUNTS.includes(counts) ? counts : null, critical: struck, rolls: isPlainObject(rolls) ? rolls : {}, rng });
   const taken = damageTaken(parts, worked, { worksOut: worksOutOf(definition), workOut: damageRulesOf(definition).workOut }, guard);
   return guard ? { ...taken, rolls: guard.rolls } : taken;
 };
@@ -97,10 +100,13 @@ const hitBack = (definition, data, { attack, on = [], who, rng }) => {
   const types = new Map(damageTypesOf(definition).map((t) => [t.id, t.name]));
   const type = typeof a.type === 'string' && types.has(a.type) ? a.type : null;
   const damage = rollAmount(text, {}, NO_NAMES, rng, critical, more);
-  const parts = [{ value: damage.value, ...(type ? { type } : {}) }];
+  // Its own dice may make it a critical too, what that adds read on no sheet either.
+  const struck = criticalFromDice(definition, damage.dice, damage.value, { values: effectiveData(definition, {}), names: namesFor(definition), rng });
+  const plainParts = [{ value: damage.value, ...(type ? { type } : {}) }];
+  const parts = struck ? partsStruck(plainParts, struck) : plainParts;
   const taken = workedThrough(definition, parts, resistancesOf(definition, data, on.map((c) => c.id)), { data, critical: !!critical, rng });
   const said = underApply(definition, who, taken, a.apply);
-  rolls.push({ line: `${name} rolled ${critical ? 'CRITICAL ' : ''}DAMAGE${critical ? doesSaid(critical, moreIn(damage.dice)) : ''} ${text}${type ? ` ${String(types.get(type)).toUpperCase()}` : ''} [${workingOf(damage.dice, damage.value, critical)} = ${damage.value}] → ${said.words}`, value: damage.value, dice: damage.dice });
+  rolls.push({ line: `${name} rolled ${critical ? 'CRITICAL ' : ''}DAMAGE${critical ? doesSaid(critical, moreIn(damage.dice)) : ''} ${text}${type ? ` ${String(types.get(type)).toUpperCase()}` : ''} [${workingOf(damage.dice, damage.value, critical)} = ${damage.value}]${struck ? struck.words.map((w) => ` · ${w}`).join('') : ''} → ${said.words}`, value: damage.value + (struck ? struck.value : 0), dice: struck ? [...damage.dice, ...struck.dice] : damage.dice });
   return { ok: true, hit: true, rolls, taken: taken.taken, rolled: taken.rolled, apply: said.apply, words: said.words, ...againOf(parts, taken, { critical: !!critical }),
     // Taken at once, what it used up of their armor comes off their gear with it.
     ...(said.apply === 'auto' && taken.spend && taken.spend.length ? { data: spentOn(definition, data, taken.spend) } : {}) };

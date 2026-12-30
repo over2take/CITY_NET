@@ -4,14 +4,16 @@
 // typing (mutate.js setAfterWrite); for a whole game when its rules change, it starts being played or the server starts; for one token as
 // it is placed or given a sheet; and once more as it is attacked. A token with no sheet keeps the number typed on it.
 //
-// An NPC's is its sheet's as that token's conditions leave it (sheets/npcConditions.js), so two tokens of one sheet may differ.
+// An NPC's is its sheet's as that token's conditions leave it (sheets/npcConditions.js), so two tokens of one sheet may differ. One that reads
+// hit points (a penalty while hurt) reads that token's, and follows as they change (dyingTable.js noticeHealth).
 //
 // Only in the game being played, whose defenses are on the tokens. One at a time, each reading the sheet as it is by then, so two writes
 // close together never leave the older number.
 
 const { MINE, defenseRuleOf, sheetDefense, tokenDefense, adjustOn, withTyped } = require('../systemBuilder/sheetDefense');
 const { mutateSheetAsync } = require('../sheets/mutate');
-const { wornOn, NOTHING } = require('../sheets/npcConditions');
+const { wornOn } = require('../sheets/npcConditions');
+const { HEALTH, numbersIn } = require('../sheets/tokenNumbers');
 
 const get = (db, sql, args = []) => new Promise((ok, no) => db.get(sql, args, (e, row) => (e ? no(e) : ok(row || null))));
 const all = (db, sql, args = []) => new Promise((ok, no) => db.all(sql, args, (e, rows) => (e ? no(e) : ok(rows || []))));
@@ -38,15 +40,15 @@ const sheetOf = (db, system, token) => (token.shape === 'rhombus'
 
 /** The tokens a sheet is on. */
 const tokensOf = (db, sheet) => (sheet.is_npc
-  ? all(db, `SELECT loc.id, loc.melee_ac, loc.ranged_ac, loc.conditions FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id
+  ? all(db, `SELECT loc.id, loc.melee_ac, loc.ranged_ac, loc.hp_current, loc.hp_max, loc.hp_temp, loc.conditions FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id
       WHERE l.sheet_id = ? AND loc.shape IN ('enemy_rhombus', 'friendly_rhombus')`, [sheet.id])
-  : all(db, "SELECT id, melee_ac, ranged_ac FROM locations WHERE shape = 'rhombus' AND owner = ?", [sheet.username]));
+  : all(db, "SELECT id, melee_ac, ranged_ac, hp_current, hp_max, hp_temp FROM locations WHERE shape = 'rhombus' AND owner = ?", [sheet.username]));
 
-/** A sheet as it is for one of its tokens: an NPC's with that token's conditions worn. */
-const dataFor = async (db, { runtime, system }, sheet, token) => {
-  const data = parse(sheet.data);
-  return sheet.is_npc ? (await wornOn(db, { runtime, system, conditions: token.conditions })).wear(data) : data;
-};
+/** What one of a sheet's tokens puts on it: its hit points, never the defense worked out here, and an NPC's its conditions (a player's are on their sheet). */
+const wornFor = async (db, { runtime, system }, sheet, token) => (sheet.is_npc
+  ? wornOn(db, { runtime, system, token, how: { only: HEALTH } }) : numbersIn(runtime, system, token, { only: HEALTH }));
+/** A sheet as it is for one of its tokens. */
+const dataFor = async (db, game, sheet, token) => (await wornFor(db, game, sheet, token)).wear(parse(sheet.data));
 
 /** One sheet's tokens given its number; whether any moved. */
 const putOn = async (db, game, sheet) => {
@@ -105,7 +107,7 @@ const syncTokenDefense = async (db, { io = null, runtime, tokenId }) => {
 /** Where a token's defense is its sheet's: { system, definition, sheet, data, token, key }, `data` the sheet as it is for that token; null where it is the number typed on it. */
 const followed = async (db, runtime, tokenId) => {
   const game = await following(db, runtime);
-  const token = game && await get(db, 'SELECT id, shape, owner, conditions FROM locations WHERE id = ?', [tokenId]);
+  const token = game && await get(db, 'SELECT id, shape, owner, conditions, hp_current, hp_max, hp_temp FROM locations WHERE id = ?', [tokenId]);
   const sheet = token && await sheetOf(db, game.system, token);
   if (!sheet) return null;
   const data = await dataFor(db, game, sheet, token);
@@ -119,8 +121,8 @@ const followed = async (db, runtime, tokenId) => {
 const typeDefense = async (db, { io = null, runtime, tokenId, to }) => {
   const at = await followed(db, runtime, tokenId);
   if (!at) return null;
-  // Measured from the number this token has, its NPC's conditions on (a player's are on their sheet).
-  const worn = at.sheet.is_npc ? await wornOn(db, { runtime, system: at.system, conditions: at.token.conditions }) : NOTHING;
+  // Measured from the number this token has, all it puts on the sheet on.
+  const worn = await wornFor(db, at, at.sheet, at.token);
   await mutateSheetAsync(db, at.sheet.id, (data) => worn.bare(withTyped(at.definition, worn.wear(data), at.key, to)));
   await syncSheetDefense(db, { io, runtime, sheetId: at.sheet.id });
   const row = await get(db, 'SELECT melee_ac, ranged_ac FROM locations WHERE id = ?', [tokenId]);

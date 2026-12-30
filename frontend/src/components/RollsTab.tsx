@@ -16,6 +16,7 @@ import { FieldName, HelpHint } from './HelpHint';
 import { HINTS } from '../sheets/builderHelp';
 import { SEEN_LEVELS, systemSeen, rollSeen, seenLabel, seenLine, withSystemSeen, withRollSeen, previewOf, type Seen } from '../sheets/targetSeen';
 import { ToggleSwitch } from './ToggleSwitch';
+import { AfterRollStep } from './AfterRollStep';
 import { useFormulaBox } from '../hooks/useFormulaBox';
 
 // STATS & RULES' ROLLS tab (Phase 6, 6b1a; approved mockup docs/mockups/builder-rolls.html,
@@ -470,7 +471,7 @@ export function RollEditor({ definition, edit, roll, onRemoved, api }: Props & {
         </div>
         {replacing && (
           <div role="alertdialog" aria-label="Replace the five steps?" style={{ border: '1px solid var(--warning)', padding: '6px 10px', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
-            <span style={{ flex: 1, minWidth: 0 }}>Replace {(roll.label || roll.id).toUpperCase()}&apos;s five steps with {PRESETS[replacing].label.toUpperCase()}? Its name and ROLLED BY stay.</span>
+            <span style={{ flex: 1, minWidth: 0 }}>Replace {(roll.label || roll.id).toUpperCase()}&apos;s five steps with {PRESETS[replacing].label.toUpperCase()}? Its name, ROLLED BY and what it moves stay.</span>
             <button type="button" className="utility-btn" style={btn} onClick={() => { edit(withRollPreset(definition, roll.id, replacing)); setReplacing(null); }}>REPLACE</button>
             <button type="button" className="utility-btn" style={btn} onClick={() => setReplacing(null)}>KEEP</button>
           </div>
@@ -481,6 +482,7 @@ export function RollEditor({ definition, edit, roll, onRemoved, api }: Props & {
       <Step n={3} hint={HINTS['rolls.compare']} title="ADD AND COMPARE"><CompareStep definition={definition} edit={edit} roll={roll} api={api} /></Step>
       <Step n={4} hint={HINTS['rolls.special']} title="SPECIAL RESULTS"><SpecialStep definition={definition} edit={edit} roll={roll} /></Step>
       <Step n={5} hint={HINTS['rolls.changes']} title="CHANGE A ROLL" note="ASKED BEFORE ROLLING"><ChangesStep definition={definition} edit={edit} roll={roll} /></Step>
+      <Step n={6} hint={HINTS['rolls.after']} title="AFTER THE ROLL" note="WHAT IT MOVES"><AfterRollStep definition={definition} edit={edit} roll={roll} /></Step>
       <section aria-label="Rolled by" style={{ border: '1px solid var(--dark-green)', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 10, letterSpacing: 2, color: 'var(--green)' }}>
           <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>ROLLED BY<HelpHint text={HINTS['rolls.rolledBy']} /></span><span style={{ color: 'var(--cyan)', letterSpacing: 1 }}>EACH GETS A DIE BUTTON ON THE SHEET</span>

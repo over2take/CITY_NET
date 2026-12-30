@@ -448,8 +448,8 @@ export const graphOf = (def: Definition): Graph => {
     });
     const main = rollText(r, def);
     const shown = read(main, false);
-    // A change's ADD reads names too: wired in, though the node's words are the roll's own.
-    const reads = read([main, ...(r.changes ?? []).map((c) => c.add ?? '')].join(' + '), false).inputs
+    // A change's ADD reads names too, and how much it moves after: wired in, though the node's words are the roll's own.
+    const reads = read([main, ...(r.changes ?? []).map((c) => c.add ?? ''), ...(r.after ?? []).map((m) => m.amount)].filter((t) => t.trim()).join(' + '), false).inputs
       .map((i): GraphInput => (OWN[i.key.slice(2)] ? { key: i.key, kind: 'field', label: i.label, about: OWN[i.key.slice(2)], from: [], alt: false, known: true } : i));
     const inputs = [...by, ...reads];
     const steps = stepsOf(r, def);

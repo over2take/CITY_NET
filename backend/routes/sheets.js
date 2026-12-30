@@ -11,6 +11,7 @@ const bankAccounts = require('../bank/accounts');
 const { ownToken } = require('../sheets/ownToken');
 const { npcTokenOf } = require('../tokens/thisTurn');
 const { wornBySheet } = require('../sheets/npcConditions');
+const { shownWith, without } = require('../sheets/tokenNumbers');
 const { publicTokenConditions } = require('../tokens/conditions');
 const tokenVitals = require('../tokens/vitals');
 const customSystems = require('../systemBuilder/runtime');
@@ -196,7 +197,7 @@ module.exports = (db, io) => {
         (err2, row) => {
           if (err2) return res.status(500).json({ error: err2.message });
           if (!row) return res.status(404).json({ error: 'No sheet for this player on the active system' });
-          const data = JSON.parse(row.data || '{}');
+          let data = JSON.parse(row.data || '{}');
           const linked = getLinkedFields(system);
           // The player's token too (8s3d2), for the vitals box in the GM's view of the sheet: the GM's, rounds left and all.
           const done = () => ownToken(db, req.params.username, { rounds: true }, (token) => res.json({ ...row, data, token }));
@@ -215,7 +216,7 @@ module.exports = (db, io) => {
              ORDER BY (battle_map_id IS NULL) DESC LIMIT 1`,
             [req.params.username],
             (e2, hpRow) => {
-              fillTokenFields(linked, hpRow, data);
+              data = shownWith(customSystems, system, data, hpRow);
               overlayCash();
             }
           );
@@ -518,7 +519,7 @@ module.exports = (db, io) => {
     const linked = getLinkedFields(row.system);
     // Its numbers as that token's conditions leave them, never stored (sheets/npcConditions.js).
     const worn = await wornBySheet(db, { runtime: customSystems, system: row.system, sheetId: row.id, locationId });
-    const seen = worn.wear(data);
+    const seen = without(worn.wear(data));
     if (token && Object.values(linked).some(s => TOKEN_SOURCES.has(s))) fillTokenFields(linked, token, seen);
     res.json({ ...row, data: seen, conditions });
   };

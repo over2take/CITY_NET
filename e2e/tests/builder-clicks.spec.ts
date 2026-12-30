@@ -367,6 +367,10 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await armor.getByRole('button', { name: 'SOME OF IT' }).click();
       await armor.getByRole('button', { name: 'UNTIL IT RUNS OUT' }).click();
       await expect(armor.getByRole('combobox', { name: 'HOW MUCH' })).toHaveCount(2);
+      // FROM THE DAMAGE DICE on, a number of its own, so all its boxes are there (2026-12-29).
+      await page.getByRole('group', { name: 'From the damage dice' }).getByRole('button', { name: 'ON', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Which face' }).selectOption('number');
+      await expect(page.getByLabel('This number or more')).toBeVisible();
       // One of the system's own, open with the pad drawn on, so DELETE, DRAW · EDIT and the pad with its preview are there (8b1b).
       await page.getByRole('button', { name: '+ TYPE' }).click();
       const own = page.getByRole('region', { name: 'New type damage type' });
@@ -444,13 +448,15 @@ test('every control in the builder takes a click, on every page', async ({ page 
           missed[`${p} · DICE · ICONS`] = await faults(page);
         }
       }
-      // ROLLS shows one roll at a time: three made from presets, so all five steps and TEST ROLL
+      // ROLLS shows one roll at a time: three made from presets, so all its steps and TEST ROLL
       // have something in them. Blades' push with its cost (TAKES or ADDS); Vampire's Hunger dice
       // with their effects and glitch; CWN's save, whose target opens PLAYERS SEE in step 3 (6c4h).
       for (const preset of ['BLADES ACTION', 'VAMPIRE POOL', 'CWN SAVE']) {
         if (preset !== 'BLADES ACTION') await page.getByRole('navigation', { name: 'Rolls' }).getByRole('button', { name: '+ ROLL' }).click();
         await page.getByRole('group', { name: 'New roll from a preset' }).getByRole('button', { name: preset }).click();
         await expect(page.getByTestId('test-roll').getByRole('group', { name: 'Conditions on the sample' })).toBeVisible();
+        // A number it moves, step 6 (2026-12-29).
+        await page.getByRole('button', { name: '+ MOVE A NUMBER' }).click();
         missed[`${p} · ROLLS · ${preset}`] = await faults(page);
       }
       // ROLLED BY a stat, so a HIT on ITEMS has a skill's roll to pick (2026-12-29).
@@ -465,7 +471,7 @@ test('every control in the builder takes a click, on every page', async ({ page 
       await view.getByRole('button', { name: 'GRAPH' }).click();
       await expect(page.getByTestId('graph-view')).toBeVisible();
       missed[`${p} · GRAPH`] = await faults(page);
-      // A roll's panel on the map (6b4a): the ROLLS tab's five steps and TEST ROLL, in the side panel.
+      // A roll's panel on the map (6b4a): the ROLLS tab's steps and TEST ROLL, in the side panel.
       await page.getByTestId('graph-node-roll:blades_action').click();
       await expect(page.getByTestId('graph-panel').getByTestId('test-roll')).toBeVisible();
       missed[`${p} · GRAPH · ROLL PANEL`] = await faults(page);

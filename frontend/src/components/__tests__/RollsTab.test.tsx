@@ -539,7 +539,7 @@ describe('the "?"', () => {
     await userEvent.click(screen.getByRole('button', { name: '+ CHANGE' }));
     look();
     const keys = Object.keys(HINTS).filter((k) => k.startsWith('rolls.')) as (keyof typeof HINTS)[];
-    expect(keys).toHaveLength(23);
+    expect(keys).toHaveLength(24);
     for (const k of keys) expect(seen.has(HINTS[k]), k).toBe(true);
     // The "?" stays out of what the steps, parts and boxes are called.
     for (const name of ['DICE', 'READ THE DICE', 'ADD AND COMPARE', 'SPECIAL RESULTS', 'CHANGE A ROLL', 'Rolled by']) expect(screen.getByRole('region', { name }), name).toBeTruthy();

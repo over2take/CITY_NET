@@ -68,8 +68,11 @@ interface Props {
   takeBack?: boolean;
   /** Levels go up with LEVEL UP here (7d2b), so a player can't just press + or -. */
   levelsFixed?: boolean;
-  /** Making a character: an increase's points spent under the pick that gives them (2026-12-29), asked with a levelAction. */
+  /** An increase's points spent under the pick that gives them (2026-12-29), asked with a levelAction: while making a character, or on the sheet of
+   *  a game where nobody goes up a level (`pointsHere`), as WHAT EACH LEVEL GAINED asks for them where they do. */
   onLevel?: (action: Record<string, unknown>) => void;
+  /** The points a pick gives are said here, even to whoever can't spend them. */
+  pointsHere?: boolean;
   /** Making a character: what each option gives shows, with its money to roll (7c4e). */
   gifts?: GiftsAt;
   /** Where the character is with NEW CHARACTER (8p): made, a player's own picks are only earned. 'off' unsaid. */
@@ -109,6 +112,7 @@ interface Ctx {
   data: Record<string, unknown>;
   takeBack: boolean;
   onLevel?: Props['onLevel'];
+  pointsHere: boolean;
   gifts?: GiftsAt;
   levelsFixed: boolean;
   /** The game's items (9d4b1), for the spells a feature teaches. */
@@ -141,11 +145,11 @@ function Feature({ f, ctx }: { f: FeatureShown; ctx: Ctx }) {
         return learn ? <LearnSpells label={f.label} learn={learn} items={ctx.spells} can={ctx.can} takeBack={ctx.can && (ctx.gm || ctx.takeBack)} ask={ctx.ask} /> : null;
       })()}
       {/* An improvement's time (8L3; approved mockup feature-at-levels): what its points were spent on, or that they wait. */}
-      {f.increase && (f.improvement || ctx.onLevel) && (() => {
+      {f.increase && (f.improvement || ctx.pointsHere || ctx.onLevel) && (() => {
         const spent = (ctx.data._increases as Record<string, Record<string, unknown>> | undefined)?.[f.id];
         const words = spent ? spreadWords(f.increase, spent) : '';
         const ask = ctx.can ? ctx.onLevel : undefined;
-        if (words) return <span style={{ ...small, textAlign: 'left', color: 'var(--cyan)', opacity: 1 }}>SPENT · {words}{ask && <> <button type="button" style={btn} aria-label={`Take back ${f.label}'s points`} onClick={() => ask({ kind: 'clearIncrease', feature: f.id })}>TAKE BACK</button></>}</span>;
+        if (words) return <span style={{ ...small, textAlign: 'left', color: 'var(--cyan)', opacity: 1 }}>SPENT · {words}{ask && (ctx.gm || ctx.takeBack) && <> <button type="button" style={btn} aria-label={`Take back ${f.label}'s points`} onClick={() => ask({ kind: 'clearIncrease', feature: f.id })}>TAKE BACK</button></>}</span>;
         if (!ctx.worked.increasesOpen.includes(f.id)) return null;
         if (ask) return <IncreaseSpend feature={f.id} label={f.label} increase={f.increase!} data={ctx.data} ask={ask} counted />;
         return <span style={{ ...small, textAlign: 'left', color: 'var(--warning)', opacity: 1 }}>{f.increase.points} {f.increase.points === 1 ? 'POINT' : 'POINTS'} TO SPEND</span>;
@@ -295,7 +299,7 @@ function Pick({ list, p, ctx, fixed = false }: { list: ChoiceListShown; p: PickS
   );
 }
 
-export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoices, onRollGiven, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, onLevel, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
+export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoices, onRollGiven, refused, gm = false, onRecoverySpend, recoveryOpen = false, recoveryElsewhere = false, only, takeBack = false, onLevel, pointsHere = false, gifts, levelsFixed = false, creation = 'off', game, spells = [] }: Props) {
   const worked = workedOn(data);
   // The pick the GM asked to take away, waiting for YES: "list:option".
   const [dropping, setDropping] = useState<string | null>(null);
@@ -307,7 +311,7 @@ export function ChoicesSection({ lists, data, readOnly, useOnly = false, onChoic
   const canUse = can || (useOnly && !!onChoices);
   // In the builder's previews nothing is published yet: the block says what will be here.
   if (!lists.length) return <div style={small}>A character&apos;s picks from the system&apos;s lists show here: classes, backgrounds, feats.</div>;
-  const ctx: Ctx = { lists, worked, pools: poolsWorkedOn(data), can, canUse, gm, ask: (action) => onChoices?.(action), onRollGiven, dropping, setDropping, data, takeBack, onLevel, gifts, levelsFixed, spells };
+  const ctx: Ctx = { lists, worked, pools: poolsWorkedOn(data), can, canUse, gm, ask: (action) => onChoices?.(action), onRollGiven, dropping, setDropping, data, takeBack, pointsHere, onLevel, gifts, levelsFixed, spells };
   const aside = keptAside(lists, worked).filter((a) => !only || a.list.id === only);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

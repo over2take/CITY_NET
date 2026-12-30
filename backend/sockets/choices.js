@@ -74,6 +74,7 @@ const { takeRest, takeNpcRest } = require('../sheets/rests');
 const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
 const customSystems = require('../systemBuilder/runtime');
 const { wornBySheet, NOTHING } = require('../sheets/npcConditions');
+const { numbersIn, readsHealth } = require('../sheets/tokenNumbers');
 const sheetTemplates = require('../sheets/templates');
 const { mutateSheet, mutateSheetForUser } = require('../sheets/mutate');
 const { spendRecovery } = require('../sheets/recover');
@@ -114,11 +115,20 @@ const registerChoicesHandlers = (socket, { io, db, userSockets, isAdminSocket, g
   /**
    * The sheet acted on, read, changed and written with nothing between: the player's, or the NPC's (2026-12-15). An NPC's tokens' max
    * health then moves by what the change made of it (sheets/npcHealth.js), kept on `who` for sheetChanged to tell. It is changed as its
-   * token's conditions leave it, and written without them (sheets/npcConditions.js).
+   * token's conditions leave it, and written without them (sheets/npcConditions.js). What reads hit points reads the token's, a player's too
+   * (sheets/tokenNumbers.js).
    */
   const changeSheet = (who, change, cb) => {
     const { username, system, npc, definition } = who;
-    if (!npc) return mutateSheetForUser(db, { username, system }, change, cb);
+    if (!npc) {
+      const write = (worn) => mutateSheetForUser(db, { username, system }, (data) => {
+        const done = change(worn.wear(data));
+        return done ? worn.bare(done) : done;
+      }, cb);
+      if (!readsHealth(definition, sheetTemplates.getLinkedFields(system))) return write(NOTHING);
+      return db.get("SELECT hp_current, hp_max, hp_temp, melee_ac, ranged_ac FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY (battle_map_id IS NULL) DESC, id LIMIT 1", [username],
+        (e, token) => write(numbersIn(customSystems, system, (!e && token) || null)));
+    }
     let by = 0;
     return mutateSheet(db, npc.id, (data) => {
       const was = JSON.parse(JSON.stringify(data));

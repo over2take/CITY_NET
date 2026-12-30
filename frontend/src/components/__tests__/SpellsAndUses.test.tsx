@@ -260,9 +260,30 @@ describe('making the character', () => {
     show(data());
     expect(screen.queryByText(/POINTS SPENT/)).toBeNull();
   });
-  it('NEXT waits for them, where levels go up here', () => {
+  describe('on the sheet of a game where nobody goes up a level', () => {
+    const spent = data({ _increases: { clever_blood: { wits: 1, nerve: 1 } } }, { increasesOpen: [] });
+    const sheet = (d: object, how: object) => { cleanup(); return render(<ChoicesSection lists={LISTS as never} data={d as never} readOnly={false} onChoices={() => {}} pointsHere {...how} />); };
+    it('the pick asks for them; once spent, only the GM takes them back', () => {
+      const onLevel = vi.fn();
+      sheet(data(), { onLevel });
+      press('More Wits'); press('More Nerve'); press('SPEND');
+      expect(onLevel).toHaveBeenCalledWith({ kind: 'spendIncrease', feature: 'clever_blood', spread: { wits: 1, nerve: 1 } });
+      sheet(spent, { onLevel });
+      expect(screen.getByText(/^SPENT · /)).toBeTruthy();
+      expect(screen.queryByText('TAKE BACK')).toBeNull();
+      sheet(spent, { onLevel, gm: true });
+      press('Take back Clever Blood\'s points');
+      expect(onLevel).toHaveBeenLastCalledWith({ kind: 'clearIncrease', feature: 'clever_blood' });
+    });
+    it('and says so to whoever can only read it', () => {
+      sheet(data(), { readOnly: true });
+      expect(screen.getByText('2 POINTS TO SPEND')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'SPEND' })).toBeNull();
+    });
+  });
+  it('NEXT waits for them, whether or not anybody goes up a level here', () => {
     const template = (more: object) => ({ id: 'x', name: 'X', sections: [], choices: LISTS, creation: { steps: ['who', 'list:bloods'], stats: [] }, ...more }) as unknown as SheetTemplate;
     const step = (d: object, t = template({ levels: {} })) => stepAnswered(t, 'list:bloods', d as never);
-    expect([step(data()), step(data({}, { increasesOpen: [] })), step(data(), template({}))]).toEqual([false, true, true]);
+    expect([step(data()), step(data({}, { increasesOpen: [] })), step(data(), template({}))]).toEqual([false, true, false]);
   });
 });

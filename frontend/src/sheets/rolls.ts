@@ -12,6 +12,7 @@
 
 import type { Definition } from './systemsApi';
 import type { Seen } from './targetSeen';
+import { afterBands, type AfterRoll } from './afterRoll';
 import { idFor } from './setup';
 import { statGroups, formulaList } from './statsRules';
 
@@ -38,6 +39,8 @@ export interface Roll {
   by?: string[];
   /** ROLLED BY HIT (2026-12-29): its changes are offered beside every weapon's and spell's HIT. One roll's at most. */
   hits?: true;
+  /** What it moves once it is made (2026-12-29, afterRoll.ts). */
+  after?: AfterRoll[];
 }
 
 type Obj = Record<string, unknown>;
@@ -131,11 +134,14 @@ export const withNewRoll = (def: Definition, preset: string): { definition: Defi
   return { definition: withRolls(def, [...rollList(def), { id, label: p.label, ...clone(p.roll) }]), id };
 };
 
-/** A roll's five steps replaced by a preset's; its id, name and ROLLED BY kept. */
+/** A roll's five steps replaced by a preset's; its id, name, ROLLED BY and what it moves kept, but for what asked for a result it no longer has. */
 export const withRollPreset = (def: Definition, id: string, preset: string): Definition => {
   const p = PRESETS[preset];
   if (!p) return def;
-  return changed(def, id, (r) => ({ id: r.id, ...(r.label !== undefined ? { label: r.label } : {}), ...clone(p.roll), ...(r.by ? { by: r.by } : {}) }));
+  return changed(def, id, (r) => {
+    const after = afterBands(r.after, [], p.roll.bands ?? []);
+    return { id: r.id, ...(r.label !== undefined ? { label: r.label } : {}), ...clone(p.roll), ...(r.by ? { by: r.by } : {}), ...(after ? { after } : {}) };
+  });
 };
 
 /** A roll renamed; its id stays. A blank name shows its id, so it isn't stored. */
@@ -264,8 +270,14 @@ export const withRollAgainst = (def: Definition, id: string, text: string, under
 export const withRollBands = (def: Definition, id: string, change: { start: true } | { add: true } | { remove: number } | { set: number; upTo?: number; label?: string } | { none: true }): Definition =>
   changed(def, id, (r) => {
     let bands = [...(r.bands ?? [])];
+    // What it moves on one of its results goes by its words (afterRoll.ts).
+    const followed = (now: RollBand[]): Roll => {
+      const { after: was, ...rest } = r;
+      const after = afterBands(was, r.bands ?? [], now);
+      return { ...rest, ...(after ? { after } : {}) };
+    };
     if ('none' in change) {
-      const next: Roll = { ...r };
+      const next = followed([]);
       delete next.bands;
       return next;
     }
@@ -285,7 +297,7 @@ export const withRollBands = (def: Definition, id: string, change: { start: true
         ...b, ...(change.upTo !== undefined && i < bands.length - 1 ? { upTo: change.upTo } : {}), ...(change.label !== undefined ? { label: change.label.slice(0, 40) } : {}),
       } : b));
     }
-    return { ...r, bands };
+    return { ...followed(bands), bands };
   });
 
 // ─── SPECIAL RESULTS (6b1b2) ───────────────────────────────────────────────

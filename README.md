@@ -397,6 +397,7 @@ CITY_NET/
 │   │   ├── attackCwn.js        # CWN combat resolution — 1d20+BHB roll-to-hit, damage, trauma die vs TT, shock on miss, stabilize roll; vehicle mounts read through the same getWeapon via a field prefix; vehicle rules (AC moving vs stationary, Armour Rating as damage reduction, destruction, the -4 for firing from a moving vehicle) plus readOccupancy/getVehicle, which resolve where a character is and what is standing between them and the shot
 │   │   ├── attackSr6.js        # SR6 combat resolution — attack pool (hits/glitch), AR vs Armor Rating DV modifier, potential damage (soak manual)
 │   │   ├── npcPrivacy.js       # What of an NPC's sheet a caller may see. The map list and token card are public, so the sheet and a silhouetted face go only to the GM or a granted editor, who can open the sheet anyway; everyone else gets the token drawn in its side's color
+│   │   ├── tokenNumbers.js    # The hit points a roll's formulas read (2026-12-29): the token's as they are now, a player's or an NPC's, put on the sheet for the roll alone and never written to it
 │   │   ├── portraitCrop.js    # Where a character's face is in their picture (CROP.EXE): a crop held to its limits, its cut-out file, and the color of a token's ring
 │   │   ├── tokenRing.js # The 13 rings a photo token can have and the color the GM gives an NPC's, each as sent held to what it can be; how each is drawn is frontend/src/utils/ringPatterns.ts
 │   │   ├── identity.js         # Sheet = source of truth for player identity: mirrors name/description to tokens, display-name cache for rolls; also drives the vehicle mirror, so every caller that saves a sheet refreshes it
@@ -516,6 +517,7 @@ CITY_NET/
 │   │   ├── sharedSlots.js      # SHARED SPELL SLOTS (2026-12-16): a character's casting classes drawing on one set of slots by their levels added up, each counting as its pool SHARES; points added up; what is spent read together from each class's, each class's HIT and DC kept
 │   │   ├── attackWays.js  # MELEE or RANGED (2026-12-22): how an item type attacks and one item over it, how a type starts (RANGED for spells and ammunition), and the ANIMATION a hit plays, one of twelve; both checked, and their columns in an ITEMS file
 │   │   ├── criticals.js  # Critical hits (2026-12-28; approved mockup hits-and-defense): what makes one (a face, or beaten by, a number or a formula on the attacker's sheet, an item's own over the game's), what its damage does, the highest and lowest faces, how many more dice, and what its target has on (2026-12-29); checked, a to-hit judged, and the ITEMS file's column. Off until a game says so
+│   │   ├── diceCriticals.js    # A critical from the damage's own dice (2026-12-29): how many must show their highest face or a number, what it adds, whether armor stops that, its words, and the house rule it waits on
 │   │   ├── usesBack.js   # GIVES BACK on a feature's uses (2026-12-29): all of them at the rest that refills them, or an amount with dice; checked, read from the files' back column, and how many are left after
 │   │   ├── castHigher.js        # A spell cast higher (2026-12-29): PER LEVEL ABOVE every N levels, how many TARGETS it reaches, and a HEALING that is TEMPORARY HEALTH; checked, read from the files, and worked out for a cast
 │   │   ├── castFree.js          # A spell a feature teaches, cast with no slot (2026-12-29): PAID WITH a slot, the feature's own uses, a slot and a use together, or nothing; who may, how many are left, and what the log says
@@ -533,6 +535,7 @@ CITY_NET/
 │   │   ├── rollAgain.js        # Dice that roll again (2026-12-29): each die of a roll or of DAMAGE showing so little once more, and what a feature offers on a roll after it is seen
 │   │   ├── rollAgainShown.js   # The same in words, under a feature on the sheet
 │   │   ├── rollOffers.js       # One's own last roll, rolled again or a die added to it for one use of a feature (2026-12-29): how it was made kept, what is offered, and one taken
+│   │   ├── afterRoll.js        # What a roll moves once it is made (2026-12-29): on a failure, a success, a critical one, any or one of its results, a stat or stress and the like up or down by a number or dice; checked, worked out, and given back when it is rolled again
 │   │   ├── featureCost.js      # What using a feature spends where it isn't its own uses (2026-12-28): another feature's, or a slot; paid by USE and HEAL
 │   │   ├── putsOn.js           # The condition a feature PUTS ON (2026-12-28), on themselves or who they pick: checked, and said to the sheet
 │   │   ├── featureHealing.js   # HEAL on a class's or an item's feature (2026-12-15): Second Wind's dice and a use spent, Lay on Hands' uses given as healing; its log line and what its button says on the character; and which HEALING rolls heal someone, for the table and TRY IT
@@ -616,6 +619,7 @@ CITY_NET/
 │   └── __tests__/
 │       ├── helpers/
 │       │   ├── testDb.js               # In-memory SQLite factory for isolated test DBs, left serialized so its queries run in the order they were queued (what drain relies on); TEST_SLOW_DB=1 makes every answer a few ms late, to find timing races here rather than on CI
+│       │   ├── rollTable.js            # A table to roll at (2026-12-29): a GM, a player with a sheet, an NPC and a token in a system of the test's own, and what each heard
 │       │   ├── randomSystem.js         # A whole custom system from a seed (words, parts, buildings, money, health, stats, formulas, tables, a sheet or none, NPC tiers, conditions, rests, house rules, rolls, symbols and dice), the same from the same seed, always one the server would publish; for the soak runs
 │       │   └── until.js                # Wait for a condition rather than a fixed number of milliseconds: socket handlers return before their database work lands, and a fixed sleep is a bet that loses under load; drain waits on the database itself, on a serialized connection, and only for work that stays on it; drain waits for the database to go quiet, not a fixed eight rounds
 │       ├── admin.test.js               # Admin endpoints (auth, settings, undo access); update routes — 409 with a reason rather than a false success, unauthenticated status, boot id on /version; check-update against a stubbed registry — upgrades only, dev tags per channel, and a prerelease not hiding a stable release
@@ -826,6 +830,9 @@ CITY_NET/
 │       ├── skill_hit.test.js        # A HIT that is a skill's roll and HOW MUCH IT HIT BY (2026-12-29): read and kept, rolled as the skill's own, criticals, the builder's preview, the ITEMS file and TRY IT
 │       ├── skill_hit_table.test.js  # The same through the sockets: typed dice of any kind answer an attack, what the GM and players are each told, luck and changes, and its DAMAGE
 │       ├── armor_at_the_table.test.js # Armor through the sockets (2026-12-29): taken at once and worn down on the sheet, an NPC's hidden until revealed, two hits waiting on one shield, a SAVE's HALF, SEND TO, and a typed amount left alone
+│       ├── after_roll.test.js         # What a roll moves (2026-12-29): checked, worked out at each time, and through the sockets on a player's and an NPC's sheet, rolled again, offered dice, a skill's HIT and TRY IT
+│       ├── dice_criticals.test.js     # A critical from the damage dice (2026-12-29): checked, struck or not, what it adds past armor or before it, its words, with a critical on the HIT, and at the table
+│       ├── token_numbers.test.js      # Hit points read in a roll (2026-12-29): a formula on the health a character has now, from a sheet or a token, and the bonuses and penalties that wait on it
 │       ├── sheet_defense_sockets.test.js # A defense from the sheet over the sockets (2026-12-28): an attack held against it, its box the GM's, a condition moving it, GENERATE_SHEET
 │       ├── rename_keeps_item.test.js # One of the game's items renamed on a sheet stays that item (2026-12-17): worn, cast, its materials and ammunition counted as it, its NAME UNIQUE, through a GM's rename
 │       ├── line_card.test.js # What a line's own card says (2026-12-17): its WORDS, who it heals, a MARK on or off, its ITEMS NEEDED; used by a cast and a roll, UNIQUE by whom, kept through a trade
@@ -1361,6 +1368,8 @@ CITY_NET/
 │   │   │   ├── ConditionChanges.tsx     # A condition's TURNS ON, ON THEM and ONLY FROM rows, each only where the game has something for it
 │   │   │   ├── DamageTypesPage.tsx   # The builder's DAMAGE TYPES page (8b1b): what RESIST, IMMUNE and VULNERABLE mean; the 17 starter types with switches, the system's own added and deleted; a type's name (its trouble said beside it and red in the list), a drawn icon of 32, an upload or DRAW on the pad with how it looks on the HEALTH page, its words, how a hit reads it; its picture with PicturePicker; what a hit does (8b5b): WORKS OUT AS beside each word, WORK IT OUT, APPLY DAMAGE AUTO / CONFIRM / OFF, and NOT PUBLISHED where the draft differs from what the table runs
 │   │   │   ├── CriticalHits.tsx  # CRITICAL HITS under IN THIS GAME on DAMAGE TYPES (2026-12-28): A CRITICAL IS, THIS OR HIGHER or BY AT LEAST, IT DOES, AND ADDS so many dice, BY A CONDITION, each ONLY WITH a house rule, HIGHEST FACE, LOWEST FACE, and what it all comes to in words
+│   │   │   ├── DiceCriticals.tsx       # FROM THE DAMAGE DICE, the last part of CRITICAL HITS (2026-12-29)
+│   │   │   ├── AfterRollStep.tsx       # Step 6 of a roll on ROLLS, AFTER THE ROLL: a row for each number it moves (2026-12-29)
 │   │   │   ├── AttackMustBeat.tsx  # WHAT AN ATTACK MUST BEAT under CRITICAL HITS on DAMAGE TYPES (2026-12-28): TYPED ON THE TOKEN or FROM THE SHEET, IT IS, AGAINST RANGED, and what it comes to
 │   │   │   ├── ArmorTakesOff.tsx  # WHAT ARMOR TAKES OFF, last IN THIS GAME on DAMAGE TYPES (2026-12-29): what comes off each hit, what soaks first, a worked example under each with the log's words, and the whole rule in plain words
 │   │   │   ├── RuleLibraryPage.tsx   # The builder's RULE LIBRARY page (8c2): rules the app knows, a card each; WHEN HEALTH RUNS OUT, its switch PARTS' DEATH SAVES, presets D&D 5E, CYBERPUNK RED, CITIES WITHOUT NUMBER, NO ROLL, then THE SHEET SAYS, HOW IT GOES, the save's dice and target (formula boxes) AT LEAST or UNDER, the count, GETS HARDER, ON A NATURAL, TURNS LEFT, HURT WHILE DOWN and WHO GOES DOWN, each shown for the way picked; a number box that holds what is typed; its STABILIZE part (8c4b1): THE HELPER ROLLS (a field with a roll, and which of its rolls), VS, THEN THEY ARE, AND GET, DOWN AGAIN WITH IT; the LUCK card (8c5b): its switch PARTS' LUCK, presets CYBERPUNK RED and A DICE POOL GAME, CALLED, THE MOST (a formula box), EACH POINT, ON (every roll or the rolls ticked), REFILLED BY (rests ticked); STABLE MEANS on WHEN HEALTH RUNS OUT (8t4b); SHARED SPELL SLOTS (2026-12-16), its table by casting level. And KINDS OF ACTION (2026-12-16): each kind's name, how many a turn, when it comes back, one things take asking before it is deleted; and MOVES, each a name, words and what it takes
@@ -1642,6 +1651,7 @@ CITY_NET/
 │   │   │       ├── Rerolls.test.tsx         # Rerolls in the builder, in the tray and on TRY IT; ONLY FOR A LATER CLASS, FROM LEVEL, NOT SPELLS and SPELLS THEY KNOW by clicks
 │   │   │       ├── FeatureUse.test.tsx      # SPENDS on the sheet, USE and HEAL paying, grayed out with why; and picked in the builder
 │   │   │       ├── SpellsAndUses.test.tsx   # ALSO AT, THEY PICK, PAID WITH, BUT NOT, ALSO TRAINS, MAY SWAP and an item's TARGETS in the builder; and each on the sheet and in creation
+│   │   │       ├── RollsThatChange.test.tsx # Step 6 of a roll and FROM THE DAMAGE DICE by clicks, and a pick's points on a sheet without levels
 │   │   │       ├── SkillHit.test.tsx        # A HIT that is a skill's roll on its card in ITEMS, and on ACTIONS: its button, the box it asks in, luck, CANCEL; typed dice as they were
 │   │   │       ├── HitChanges.test.tsx      # What is lit beside a HIT and why, on ACTIONS, in a check's chooser and on every sheet that attacks
 │   │   │       ├── PutsOn.test.tsx          # PUTS ON and temporary health on the sheet, sent from the tray, and picked in the builder
@@ -1966,6 +1976,8 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │   │   ├── attackWays.ts  # MELEE or RANGED and the ANIMATION as logic (2026-12-22), as the server has it, and which a line of ACTIONS says
 │   │   │   ├── armorTakes.ts  # What armor takes off as logic (2026-12-29), as the server has it: the rule read and changed, its choices, worked examples in the log's words, a weapon's own and its tag, a sheet's own
 │   │   │   ├── criticals.ts  # Critical hits as logic (2026-12-28), as the server has them: read, changed storing only what is said, said in words, and the ITEMS files' column
+│   │   │   ├── diceCriticals.ts    # FROM THE DAMAGE DICE as logic (2026-12-29), as the server has it: read, changed storing only what is said, and said in words
+│   │   │   ├── afterRoll.ts        # Step 6 of a roll as logic (2026-12-29), as the server has it: what it may move, its rows changed, following the roll's results, and said in words with what to watch for
 │   │   │   ├── usesBack.ts   # GIVES BACK's column and note in a list's and the items' files, only where something has it
 │   │   │   ├── castHigher.ts        # TEMPORARY HEALTH, EVERY n LEVELS and TARGETS: which types have them, setting them, their words and the items' files
 │   │   │   ├── conditionChanges.ts      # TURNS ON, ON THEM and ONLY FROM in the builder: the changes and rolls on offer, and each row changed
@@ -2083,6 +2095,8 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │   │       ├── gearDice.test.ts             # A gear line's DAMAGE or DICE in words (8a3c2): each name by its label and value, the range, what is wrong, an empty box; the eˣ shapes and INSERT at the cursor
 │   │   │       ├── gearTable.test.ts            # The gear table's rules (8e2a): heads wide and narrow, DAMAGE under one, what folds and in what order, the grid's columns; what is carried to reload from and its words; a wide row too full folds what has no room (8t5a)
 │   │   │       ├── skillHit.test.ts            # It held to the server's reading: read, written, said by name, on a sheet's button, through the ITEMS file, and TRY IT's how much it hit by
+│   │   │       ├── afterRoll.test.ts           # What a roll moves held to the server's checks, its rows following the results, its words and notes, and the map
+│   │   │       ├── diceCriticals.test.ts       # A critical from the damage dice held to the server's, stored, said, and waiting on its house rule
 │   │   │       ├── gearWorked.test.ts           # A line's numbers worked out (8e1): a lone d20 its bonus, other dice with their sum, the "?"'s words, as typed, won't roll, what one reading asks
 │   │   │       ├── spendXp.test.ts              # SPEND XP on LEVELS (7f2b): the list read, buys added with their own ids, changed, taken off, waiting, what can't be bought yet, each held to the server's checks
 │   │   │       ├── improveByUse.test.ts         # IMPROVE BY USE on LEVELS (7f3a2): read, written, the groups and rests offered, the line, what can't work yet held to the server's checks
@@ -2442,6 +2456,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │       ├── sheet-uses-back.spec.ts  # GIVES BACK (2026-12-29): SOME, by clicks; at the table a rest gives two of seven back
 │       ├── sheet-cast-free.spec.ts  # PAID WITH, ALSO AT and THEY PICK by clicks; at the table CAST FREE, TARGETS and a cost picked; points spent in NEW_CHARACTER.EXE
 │       ├── skill-hit.spec.ts         # A weapon that hits with a skill's roll and does more the more it hits by: made by clicks, then used on the map from an NPC's sheet
+│       ├── rolls-that-move.spec.ts   # A number a roll moves and a critical from the damage dice: made by clicks, then used at the table, with a pick's points spent
 │       ├── hit-changes.spec.ts       # Conditions that pick a roll's changes, made by clicks; at the table lit beside an NPC's HIT, cancelled by its target's, and its sheet slowed
 │       ├── sheet-roll-totals.spec.ts  # SHOW WHAT EACH ROLLS (2026-12-29): switched on by clicks; at the table ROLL +7 follows the stat, and the roll adds it
 │       ├── npc-tier-find.spec.ts  # FIND on GENERATE_SHEET's tiers, past ten (2026-12-29): one found by name, and the sheet made from it

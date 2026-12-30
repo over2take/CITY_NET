@@ -10,7 +10,8 @@
 // (sheet.sections[].only_with), a condition (conditions.hexed.only_with), and a formula's one
 // alternative, worked out instead while its rule is on (derived[].alternative: { rule, formula }).
 // CRITICAL HITS waits on three of its own (2026-12-29): criticals at all (damage.critical.only_with), the dice a critical adds
-// (more_with) and a hit critical for its target's condition (conditions_with).
+// (more_with) and a hit critical for its target's condition (conditions_with). One the damage's own dice make waits on its own
+// (damage.dice_critical.only_with).
 // Off hides and never deletes. `starts` is how a game begins and how an installed copy arrives; the
 // table's own choice is kept on the server, never in the definition.
 //
@@ -67,6 +68,7 @@ const checkOnlyWith = (value, where, ids, problems, key = 'only_with') => {
 
 /** What the damage types say of criticals (criticals.js), and what of it waits on a house rule. */
 const criticalIn = (definition) => (isPlainObject(definition.damage) && isPlainObject(definition.damage.critical) ? definition.damage.critical : null);
+const diceCriticalIn = (definition) => (isPlainObject(definition.damage) && isPlainObject(definition.damage.dice_critical) ? definition.damage.dice_critical : null);
 const CRITICAL_WITH = ['only_with', 'more_with', 'conditions_with'];
 
 /** Criticals with what waits on a rule that is off left out: no critical at all, or no more dice; the faces that decide a hit stay. */
@@ -142,6 +144,8 @@ const checkHouseRules = (definition, problems) => {
   }
   const critical = criticalIn(definition);
   if (critical) for (const key of CRITICAL_WITH) checkOnlyWith(critical[key], 'damage, critical', ids, problems, key);
+  const fromDice = diceCriticalIn(definition);
+  if (fromDice) checkOnlyWith(fromDice.only_with, 'damage, critical from the dice', ids, problems);
   checkAlternatives(definition, ids, problems);
 };
 
@@ -217,6 +221,8 @@ const withHouseRules = (definition, on) => {
   }
   const critical = criticalIn(definition);
   if (critical) next.damage = { ...definition.damage, critical: criticalWith(critical, off) };
+  const fromDice = diceCriticalIn(definition);
+  if (fromDice && off(fromDice.only_with)) next.damage = { ...next.damage, dice_critical: { ...fromDice, on: false } };
   if (critical && off(critical.conditions_with) && isPlainObject(next.conditions)) {
     next.conditions = Object.fromEntries(Object.entries(next.conditions).map(([id, c]) => [id, isPlainObject(c) && c.critical !== undefined ? { ...c, critical: undefined } : c]));
   }

@@ -5,7 +5,8 @@
 // rounded down, NONE, DOUBLE, or WORDS ONLY (taken as rolled, said). A part with no type, or two that cancel, is taken as
 // rolled. WORK IT OUT off takes every part as rolled and still says what it would have met.
 //
-// Armor that takes damage off (armorTakes.js, 2026-12-29) stands before or after the resistances: what soaks first, then what comes off.
+// Armor that takes damage off (armorTakes.js, 2026-12-29) stands before or after the resistances: what soaks first, then what comes off. A part
+// that is `past` it (diceCriticals.js) meets neither.
 //
 // Pure: the parts as rolled (gearRolls.js), the target's worked resistances, the system's WORKS OUT AS and the table's
 // WORK IT OUT in, what each part and the whole come to out.
@@ -30,7 +31,7 @@ const damageTaken = (parts, worked, { worksOut, workOut }, guard = null) => {
     const works = kind && workOut ? worksOut[kind] : null;
     return {
       value, type: (p && p.type) || null, label: (p && p.label) || null, kind,
-      ...(works ? { works } : {}),
+      ...(works ? { works } : {}), ...(p && p.past ? { past: true } : {}),
       taken: works ? HOW[works](value) : value,
     };
   });
@@ -48,12 +49,13 @@ const takenFrom = (values, amount, may = () => true) => {
 
 /** A hit's parts through the target's armor: what soaks takes all it can, then what comes off once, before or after the resistances. */
 const throughGuard = (parts, guard, workOut) => {
-  const counts = (i) => !guard.not.has(parts[i].type);
+  const stands = (i) => !parts[i].past;
+  const counts = (i) => stands(i) && !guard.not.has(parts[i].type);
   const resisted = (values) => values.map((v, i) => (parts[i].works ? HOW[parts[i].works](v) : v));
   // Never so much that less than AT LEAST gets through.
   const most = (values) => sum(values) - Math.min(sum(values), guard.least);
   const start = parts.map((p) => p.value);
-  const soakedTo = workOut ? takenFrom(start, guard.soak) : start;
+  const soakedTo = workOut ? takenFrom(start, guard.soak, stands) : start;
   const met = guard.resistFirst ? resisted(soakedTo) : soakedTo;
   const past = workOut ? takenFrom(met, Math.min(guard.off, most(met)), counts) : met;
   const last = guard.resistFirst ? past : resisted(past);
@@ -62,7 +64,7 @@ const throughGuard = (parts, guard, workOut) => {
   const said = guardWords(guard, {
     worked: workOut, soaked: sum(start) - sum(soakedTo), stopped: sum(met) - sum(past),
     held: guard.off > most(met) && sum(takenFrom(met, guard.off, counts)) < sum(past),
-    met: met.some((v, i) => v > 0 && counts(i)), through: last.some((v, i) => v > 0 && counts(i)),
+    past: sum(start.filter((_, i) => !stands(i))), met: met.some((v, i) => v > 0 && counts(i)), through: last.some((v, i) => v > 0 && counts(i)),
   });
   return {
     parts: parts.map((p, i) => ({ ...p, from: from[i], to: to[i], ...(soakedTo[i] !== start[i] || past[i] !== met[i] ? { stopped: true } : {}), taken: last[i] })),

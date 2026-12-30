@@ -27,6 +27,7 @@ const { heldLine, itemsHeld } = require('./items');
 const { castersOf } = require('./sharedSlots');
 const { itemAttacks, itemAnimation, playsOfLine } = require('./attackWays');
 const { criticalFor, doesSaid } = require('./criticals');
+const { criticalFromDice, partsStruck } = require('./diceCriticals');
 const { hitRollOf } = require('./conditionChanges');
 const { damageAgain } = require('./rollAgain');
 const { everyOf, tempOf } = require('./castHigher');
@@ -253,6 +254,18 @@ const rollTyped = (definition, values, text, names, rng, { who, forName, line, t
   };
 };
 
+/** A DAMAGE as rolled with the critical its own dice make of it: what that adds in its sum, its dice and its parts, and said on its line. */
+const withDiceCritical = (definition, made, reading) => {
+  const struck = criticalFromDice(definition, made.dice, made.value, reading);
+  if (!struck) return made;
+  const thrown = struck.dice.reduce((n, d) => n + d.rolls.reduce((a, b) => a + b, 0), 0);
+  return {
+    ...made, value: made.value + struck.value, dice: [...made.dice, ...struck.dice], add: made.add + struck.value - thrown,
+    parts: partsStruck(made.parts || [{ value: made.value, label: null, type: null }], struck),
+    history: `${made.history}${struck.words.map((w) => ` · ${w}`).join('')}`,
+  };
+};
+
 /** A line as the log names it: its name, or its type's. */
 const nameOf = (line, type) => (typeof line.name === 'string' && line.name.trim() ? line.name.trim() : (type.one || type.label || type.id));
 
@@ -354,7 +367,9 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const reads = col.kind === 'damage' && readsHitBy(definition, text);
   const values = { ...valuesFor(definition, data, spell), ...(reads ? { [HIT_BY]: (hitBy && hitBy.by) || 0 } : {}) };
   const won = reads ? ` (${hitBySaid(hitBy)})` : '';
-  if (typeof text === 'string' && typed(text)) return rollTyped(definition, values, text, names, rng, { who, forName, line, type, col, save, critical, more, again, armor, won });
+  // Its own dice may make it a critical (diceCriticals.js): a DAMAGE's alone.
+  const struckOf = (made) => (made.ok && col.kind === 'damage' ? withDiceCritical(definition, made, { values, names, rng }) : made);
+  if (typeof text === 'string' && typed(text)) return struckOf(rollTyped(definition, values, text, names, rng, { who, forName, line, type, col, save, critical, more, again, armor, won }));
   const picks = isHit(col) ? list(changes) : [];
   const hitRoll = isHit(col) ? hitRollOf(definition) : null;
   // Dice that aren't a plain sum have nothing a feature's rule could read, so they roll as they are; a change picked says so instead.
@@ -369,12 +384,12 @@ const rollGear = (definition, data, index, column, { rng, who, forName = null, a
   const temp = col.kind === 'heal' && tempOf(definition, item);
   const label = temp ? 'TEMPORARY HEALTH' : fromClass ? fromClass.label : (col.label || col.id).toUpperCase();
   const history = `${who} rolled ${name} ${criticalLabel(label, critical, moreIn(rolled.dice))}${won}${forName ? ` for ${forName}` : ''} ${shortOf(text, values, names)} [${workingOf(rolled.dice, rolled.value, critical)} = ${rolled.value}]${save ? saveTail(save, rolled.value, null) : ''}`;
-  return { ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
+  return struckOf({ ok: true, line: name, label, kind: col.kind, text: String(text).trim(), value: rolled.value, dice: rolled.dice, add, history,
     ...(col.kind === 'heal' ? { heals: healsOfLine(line, item), ...(temp ? { temp } : {}) } : {}),
     // A HIT answers a waiting attack, whatever dice it rolls (tokens/attackAs.js isToHit).
     ...(isHit(col) && rolled.dice.some((d) => d.rolls.length) ? { toHit: true } : {}),
     // Its SAVE's words (9d6c3a), for a hit on a target to wait for the GM's ALL / HALF / NONE.
-    ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}), ...(armor ? { armor } : {}) };
+    ...(typeof save === 'string' && save.trim() ? { save: save.trim() } : {}), ...(armor ? { armor } : {}) });
 };
 
 /**

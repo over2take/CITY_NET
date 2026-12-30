@@ -6,13 +6,14 @@ import { HINTS } from '../sheets/builderHelp';
 import { FieldName } from './HelpHint';
 import { OnlyWith } from './OnlyWith';
 import { ToggleSwitch } from './ToggleSwitch';
+import { DiceCriticals } from './DiceCriticals';
 import { hasSpells } from '../sheets/learnsSpells';
 
 // CRITICAL HITS, under IN THIS GAME on the DAMAGE TYPES page (approved mockup docs/mockups/hits-and-defense.html, section 1, all A,
 // 2026-12-28): what makes a hit critical (NONE to start, a FACE of the die, or BEATEN BY how much), what it does to the damage, and
 // whether the die's highest and lowest faces decide a hit by themselves. Since features-and-dice, part 8 (2026-12-28), how many more of the
 // damage's first die it adds; and ONLY WITH a house rule (2026-12-29) for criticals at all, those dice, and a hit critical for its target's
-// condition. What it reads and writes is sheets/criticals.ts.
+// condition. Last, one the damage's own dice make (DiceCriticals.tsx). What it reads and writes is sheets/criticals.ts.
 
 interface Props { definition: Definition; edit: (next: Definition) => void; api?: ReturnType<typeof systemsApi> }
 
@@ -89,6 +90,7 @@ export function CriticalHits({ definition, edit, api }: Props) {
         <Choices name="Lowest face" options={[[false, 'COUNTS AS ROLLED'], [true, 'ALWAYS MISSES']]} value={c.lowest} onPick={(lowest) => put({ lowest })} />
       </div>
       <p role="status" aria-label="Critical hits in words" style={why}>{criticalWords(definition)}</p>
+      <DiceCriticals definition={definition} edit={edit} api={api} />
     </section>
   );
 }

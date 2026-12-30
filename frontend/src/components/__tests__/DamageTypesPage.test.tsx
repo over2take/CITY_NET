@@ -324,10 +324,10 @@ describe('in this game', () => {
   });
 
   it('every setting has its words beside it, each of the page\'s hints shown', () => {
-    open({ ...H, house_rules: [{ id: 'crits', name: 'CRITS' }], conditions: { stunned: { critical: 'any' } }, damage: { critical: { is: 'face', more: '1' }, defense: { is: 'guard' } } } as Definition);
+    open({ ...H, house_rules: [{ id: 'crits', name: 'CRITS' }], conditions: { stunned: { critical: 'any' } }, damage: { critical: { is: 'face', more: '1' }, dice_critical: { on: true }, defense: { is: 'guard' } } } as Definition);
     // WHAT ARMOR TAKES OFF's are in ArmorTakesOff.test.tsx.
     const keys = Object.keys(HINTS).filter((k) => k.startsWith('damage.') && !k.startsWith('damage.armor')) as (keyof typeof HINTS)[];
-    expect(keys).toHaveLength(22);
+    expect(keys).toHaveLength(28);
     // BY AT LEAST is there instead of THIS OR HIGHER.
     for (const k of keys.filter((x) => x !== 'damage.criticalBy')) expect(screen.getAllByRole('note', { name: HINTS[k] }).length, k).toBeGreaterThan(0);
     // One for each of the three words.
