@@ -151,7 +151,13 @@ test('TRY IT plays the players\' sheet on the draft: a ROLL, a class and its lev
   await soldier.getByRole('button', { name: 'Soldier level up' }).click();
   await expect(classes.getByLabel('Level 2: SOLDIER 2')).toBeVisible();
   await expect(soldier.getByText('Knack', { exact: true })).toBeVisible();
-  await expect(soldier.getByText('1 POINT TO SPEND')).toBeVisible();
+  // Nobody goes up a level by LEVEL UP in this draft, so its point is spent right there (2026-12-29).
+  const spend = soldier.getByRole('group', { name: 'Knack: points to spend' });
+  await expect(spend).toContainText('KNACK · 0 OF 1 POINT SPENT');
+  await spend.getByRole('button', { name: 'More Wits' }).click();
+  await spend.getByRole('button', { name: 'SPEND', exact: true }).click();
+  await expect(soldier.getByText(/^SPENT · .*WITS/i)).toBeVisible();
+  await expect(spend).toHaveCount(0);
 
   // THE GM'S HAND: every item onto the gear, said in the TRY IT LOG; the pistol FIRED and its DAMAGE rolled into the tray.
   await page.getByRole('region', { name: 'The GM\'s hand' }).getByRole('button', { name: 'ADD EVERY ITEM' }).click();
