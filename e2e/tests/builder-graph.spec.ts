@@ -41,10 +41,32 @@ const openSystem = async (page: Page, name: string) => {
   await builderPage(page, 'STATS & RULES');
 };
 const placeOf = (page: Page, id: string) => page.getByTestId(`graph-node-${id}`).locator('xpath=..').evaluate((el) => (el as HTMLElement).style.transform);
+/**
+ * The map standing still: opened or fitted, it slides into place over a few frames, and a node measured or pointed at on the way
+ * is somewhere else by the time it is used. Counted in frames drawn, not in time, so a slow machine gets as long as it needs (CI,
+ * 2026-12-29).
+ */
+const settled = (page: Page) => page.evaluate(() => new Promise<void>((done) => {
+  let was: string | undefined;
+  let still = 0;
+  const look = () => {
+    const now = document.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform;
+    still = now && now === was ? still + 1 : 0;
+    was = now;
+    if (still >= 10) done(); else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}));
 const toGraph = async (page: Page) => {
   const view = page.getByRole('group', { name: 'View' });
   if ((await view.getByRole('button', { name: 'GRAPH' }).getAttribute('aria-pressed')) !== 'true') await view.getByRole('button', { name: 'GRAPH' }).click();
   await expect(page.getByTestId('graph-view')).toBeVisible();
+  await settled(page);
+};
+/** FIT, and the map still again. */
+const fit = async (page: Page) => {
+  await page.getByRole('button', { name: 'FIT', exact: true }).click();
+  await settled(page);
 };
 /** Drag a node by its title bar. */
 const drag = async (page: Page, id: string, dx: number, dy: number) => {
@@ -169,7 +191,7 @@ test("wires drawn and cut on the map are the formula's own text, and undo", asyn
   await signInAsGm(page);
   await openSystem(page, name);
   await toGraph(page);
-  await page.getByRole('button', { name: 'FIT', exact: true }).click();
+  await fit(page);
   const map = page.getByTestId('graph-view');
   await expect(map.locator('.react-flow__edge')).toHaveCount(WIRES);
 
@@ -309,7 +331,7 @@ test('a condition added with A, written IF, THEN and ELSE in its panel, a wire i
 
   // A wire dragged into it: nothing changed, the panel says to compare it in IF.
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'FIT', exact: true }).click();
+  await fit(page);
   const from = (await map.getByTestId('graph-node-abilities').locator('[data-handleid="out:dex"]').boundingBox())!;
   const onto = (await node.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -430,13 +452,13 @@ test('hovering a node lights what it reads and what reads it, its wires cyan, an
   await map.getByTestId('graph-node-melee').hover();
   await expect.poll(() => opacity('save')).toBe('0.16');
   for (const id of ['melee', 'abilities', 'character', 'table:attribute_mod']) expect(await opacity(id), id).toBe('');
-  expect(await wire('abilities:out:str_mod>melee:b:@str_mod')).toEqual({ stroke: 'var(--cyan)', opacity: '1' });
-  expect((await wire('character:out:lvl>save:b:@lvl')).opacity).toBe('0.16');
+  await expect.poll(() => wire('abilities:out:str_mod>melee:b:@str_mod')).toEqual({ stroke: 'var(--cyan)', opacity: '1' });
+  await expect.poll(async () => (await wire('character:out:lvl>save:b:@lvl')).opacity).toBe('0.16');
 
   // The pointer away: everything back.
   await page.mouse.move(5, 5);
   await expect.poll(() => opacity('save')).toBe('');
-  expect((await wire('abilities:out:str_mod>melee:b:@str_mod')).stroke).not.toBe('var(--cyan)');
+  await expect.poll(async () => (await wire('abilities:out:str_mod>melee:b:@str_mod')).stroke).not.toBe('var(--cyan)');
 });
 
 test("the map's own groups: a formula grouped from its panel, the group named from its title bar, shown in FORMS, ungrouped", async ({ page, request }, info) => {
@@ -477,7 +499,7 @@ test("the map's own groups: a formula grouped from its panel, the group named fr
   await map.getByTestId('graph-node-melee').click();
   await panel.getByLabel('Map group').selectOption({ label: 'DEFENCE' });
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'FIT', exact: true }).click();
+  await fit(page);
   await group.locator('.graph-group-head').click({ position: { x: 120, y: 10 } });
   await panel.getByRole('button', { name: 'LINE UP' }).click();
   const box = async (id: string) => (await map.getByTestId(`graph-node-${id}`).boundingBox())!;
@@ -516,7 +538,7 @@ test('a note pinned to the node picked, written, dragged to another, unpinned, a
 
   // Its square dot dragged onto the save: pinned there instead.
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'FIT', exact: true }).click();
+  await fit(page);
   const dot = (await note.locator('.react-flow__handle').boundingBox())!;
   const save = (await map.getByTestId('graph-node-save').boundingBox())!;
   await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
@@ -614,8 +636,7 @@ test('a wire going backwards stays out of the nodes it joins', async ({ page, re
 
   // The table dragged past the list it feeds, at its height. FIT first: dragged near the map's edge,
   // a node carries on as the map scrolls along with it.
-  await page.getByRole('button', { name: 'FIT', exact: true }).click();
-  await page.waitForTimeout(400);
+  await fit(page);
   const list = (await page.getByTestId('graph-node-abilities').boundingBox())!;
   const table = (await page.getByTestId('graph-node-table:attribute_mod').boundingBox())!;
   await drag(page, 'table:attribute_mod', list.x + list.width + 120 - table.x, 0);
