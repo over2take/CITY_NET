@@ -23,6 +23,8 @@ test('a city in neighborhoods: room for them, streets and buildings that lean, a
   test.setTimeout(180_000);
   const gm = await gmToken(request);
   await asGm(request, gm, 'post', '/api/maps/clear');
+  // Nor a player's token that an earlier journey left, which the city would be built around.
+  for (const { id } of await asGm(request, gm, 'get', '/api/locations') as { id: number }[]) await asGm(request, gm, 'delete', `/api/locations/${id}`);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('dialog', (d) => void d.accept());
