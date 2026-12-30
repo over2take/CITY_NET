@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Definition, DownKept, systemsApi, TriedMade, TriedPoints, TriedSheet, TrySheetAction, TryRoll } from '../sheets/systemsApi';
 import type { PlayerSheetActions } from './usePlayerSheet';
-import { rollAction, gearAction, countAction, sheetAction, giveAction, castAction, countAnswerOf, wonAfter, wonFor, type HitsWon, type TryCondition, type TurnMoment } from '../sheets/trySheet';
+import { rollAction, gearAction, countAction, sheetAction, giveAction, castAction, countAnswerOf, wonAfter, wonFor, healthReadOf, type HitsWon, type TryCondition, type TurnMoment } from '../sheets/trySheet';
 import type { PretendToken } from '../sheets/tryIt';
 import { sampleCharacter } from '../sheets/tryIt';
 
@@ -28,8 +28,10 @@ export type TrySheetActions = Pick<PlayerSheetActions, 'onRoll' | 'onGearRoll' |
  * `onMade` (8t5a), each roll made, what kind and its total, for ATTACK IT; it may answer whether a to-hit hit, for a spell's HIT that
  * missed to stop there (2026-12-16).
  */
-export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true, onMade, onPoints, rolledWith }: {
+export function useTrySheet(api: Api | undefined, definition: Definition, { gm = false, onRolled, conditions = NONE, conditionModifiers = true, health, onMade, onPoints, rolledWith }: {
   gm?: boolean; onRolled?: (rolls: TryRoll[]) => void; conditions?: TryCondition[]; conditionModifiers?: boolean; onMade?: (made: TriedMade) => MadeAnswer | Promise<MadeAnswer>;
+  /** Its pretend token's health (2026-12-29), for what reads hit points: the sheet worked out again as they change. */
+  health?: PretendToken;
   /** What a point of stress, sanity or the like did (2026-12-23): its lines, and the conditions as it left them. */
   onPoints?: (points: TriedPoints) => void;
   /** What each ROLL and gear roll is sent with besides, as they are asked: who ATTACK IT aims at (tryTarget.ts aimedWith). */
@@ -58,7 +60,7 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
     if (!api) return { tried: null, error: 'No server to try it on' };
     const typedAt = typedTimes.current;
     const sent = rolledWith && (action.act === 'roll' || action.act === 'gear') ? { ...action, ...rolledWith() } : action;
-    const r = await api.trySheet(definition, { sheet: current.current, action: sent, gm: asGm, conditions, conditionModifiers });
+    const r = await api.trySheet(definition, { sheet: current.current, action: sent, gm: asGm, conditions, conditionModifiers, ...(health ? { health } : {}) });
     if (!r.ok) { if (!quiet) setRefused(r.error); return { tried: null, error: r.error }; }
     const tried = r.value;
     if (!tried.ok) return { tried, error: null };
@@ -78,12 +80,13 @@ export function useTrySheet(api: Api | undefined, definition: Definition, { gm =
   // do, a moment later.
   const first = useRef(true);
   const conditionsKey = JSON.stringify(conditions);
+  const healthKey = useMemo(() => (health ? healthReadOf(definition, health) : ''), [definition, health]);
   useEffect(() => {
     if (!api) return undefined;
     const timer = setTimeout(() => { void send({ act: 'typed' }); }, first.current ? 0 : TYPED_DELAY_MS);
     first.current = false;
     return () => clearTimeout(timer);
-  }, [api, definition, conditionsKey, conditionModifiers]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, definition, conditionsKey, conditionModifiers, healthKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What was typed: kept at once, worked out once typing stops.
   const typedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

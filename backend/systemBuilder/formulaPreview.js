@@ -36,6 +36,7 @@ const { effectiveSheet, fieldsOf } = require('./sheet');
 const { improvingStats } = require('./improveByUse');
 const { derivedOf } = require('./encumbrance');
 const { rankedOf, sampleSheetOf } = require('./ranks');
+const { unhurt } = require('../sheets/tokenNumbers');
 const { SLOT, SPENT, LIMITS: COST_LIMITS } = require('./featureCost');
 const { slotForRoll, spentForRoll } = require('./givenRoll');
 const { HIT_BY, HIT_BY_LABEL, skillHitOf, skillHitSample } = require('./skillHit');
@@ -103,7 +104,7 @@ const valuesWith = (definition, system, data) => {
 };
 
 const sampleOf = (definition) => {
-  const samples = sampleSheetOf(definition);
+  const samples = unhurt(definition, sampleSheetOf(definition));
   // CAN CARRY among them (8a5c), so a box reading @capacity shows what the sample can carry; @carried reads 0, a sample
   // carrying nothing.
   const { values, gauges = {} } = valuesWith(definition, { lookups: definition.lookups, derived: derivedOf(definition), ranked: rankedOf(definition) }, samples);

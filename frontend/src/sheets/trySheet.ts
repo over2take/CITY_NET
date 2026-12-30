@@ -270,6 +270,22 @@ export interface Logged { what: string; text: string }
 export const MOST_LOGGED = 30;
 export const withLogged = (log: Logged[], what: string, text: string): Logged[] => [...log, { what, text }].slice(-MOST_LOGGED);
 
+/** The names a game's formulas read its token's health by (backend core.js healthLayout): @hp and @hp_max, or its own model's. */
+const healthNames = (def: Definition): string[] => {
+  const health = (def.core as { health?: { model?: string; tracks?: { id?: string }[] } } | undefined)?.health;
+  const id = health?.model === 'typed' ? 'health' : health?.model === 'wounds' ? 'wounds' : (health?.model === 'tracks' && health.tracks?.[0]?.id) || 'hp';
+  return [id, `${id}_max`];
+};
+
+/**
+ * What of the pretend token's health TRY IT's sheet is worked out from (2026-12-29): its hit points where a formula of the game reads them, so
+ * it is worked out again as they change; else nothing.
+ */
+export const healthReadOf = (def: Definition, token: PretendToken): string => {
+  const text = JSON.stringify(def);
+  return healthNames(def).some((n) => new RegExp(`@${n}(?![a-z0-9_])`).test(text)) ? `${token.current}/${token.max}` : '';
+};
+
 /** What TRY IT's sheet shows: the character, its pretend token's health over it, and what health wrote on its sheet. */
 export const shownData = (sheet: Record<string, unknown>, token: PretendToken, healthSheet: Record<string, unknown>): Record<string, unknown> => ({
   ...sheet, hp: token.current, hp_max: token.max, ...healthSheet,

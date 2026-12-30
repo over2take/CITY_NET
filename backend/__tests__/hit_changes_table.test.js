@@ -204,11 +204,13 @@ describe('an NPC\'s sheet under its token\'s conditions', () => {
     expect(await dataOf(troll)).not.toHaveProperty('_conditions_applied');
   });
   it('the table\'s switch off, no number changes; and a condition that is only a reminder never does', async () => {
-    expect((await wornOn(db, { runtime, system: ID, conditions: '[{"id":"prone"}]' })).any).toBe(false);
-    expect((await wornOn(db, { runtime, system: ID, conditions: '[{"id":"slowed"}]' })).any).toBe(true);
+    /** Whether what is worn changes a sheet at all. */
+    const changes = (worn) => { const data = { might: 3 }; return worn.wear(data) !== data; };
+    expect(changes(await wornOn(db, { runtime, system: ID, token: { conditions: '[{"id":"prone"}]' } }))).toBe(false);
+    expect(changes(await wornOn(db, { runtime, system: ID, token: { conditions: '[{"id":"slowed"}]' } }))).toBe(true);
     await put(2, 'slowed');
     await run(db, "INSERT INTO global_settings (key, value) VALUES ('apply_condition_modifiers', '0')");
     expect((await read('?location_id=2')).pace).toBe(30);
-    expect((await wornBySheet(db, { runtime, system: ID, sheetId: 999 })).any).toBe(false);
+    expect(changes(await wornBySheet(db, { runtime, system: ID, sheetId: 999 }))).toBe(false);
   });
 });

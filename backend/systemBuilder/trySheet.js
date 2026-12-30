@@ -45,6 +45,7 @@ const { spentOn, armorShown } = require('./armorTakes');
 const { turnOn } = require('./tryTurn');
 const { dyingOn } = require('./tryDying');
 const { isToHit } = require('../tokens/attackAs');
+const { HEALTH, numbersOn, without } = require('../sheets/tokenNumbers');
 
 const cryptoRng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -157,20 +158,24 @@ const firstKept = (result) => {
  * because }, and the DAMAGE after a critical is sent `critical`; `gm` says whether it is asked AS THE GM; `recoveryOpen` whether the GM has opened spending
  * recovery dice; `conditions` the character's, [{ id, value? }], which its rolls are made under and, sent, are written onto
  * its sheet as the table writes them (8t3a), unless `modifiers` is off: THE TABLE's CONDITION MODIFIERS (8t4c), as the table's
- * APPLY CONDITION MODIFIERS '0' keeps every condition a reminder (sheets/conditionsOnSheet.js), its rolls still made under them.
+ * APPLY CONDITION MODIFIERS '0' keeps every condition a reminder (sheets/conditionsOnSheet.js), its rolls still made under them; `health`, its
+ * pretend token's { current, max, temp }, for what reads hit points, as the table's (sheets/tokenNumbers.js): never on the sheet it answers.
  * Answers { ok: true, sheet, rolls } (a count also
  * { now, most }; one that took stress or sanity to a point, or whose feature put a condition on them, `points`, { lines, conditions? }, 2026-12-23), { ok: false, ask } when a RELOAD has several lines to fill from, or { ok: false, error } in the words
  * the table would say.
  */
-const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, conditions, modifiers = true } = {}, { rng = cryptoRng, now = Date.now() } = {}) => {
+const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, conditions, modifiers = true, health = null } = {}, { rng = cryptoRng, now = Date.now() } = {}) => {
   if (!isPlainObject(action) || !ACTS.includes(action.act)) return { ok: false, error: 'Not something the sheet does' };
   const definition = withImprovements(draft);
-  const { recompute } = metaOf(definition);
+  const { recompute, linkedFields } = metaOf(definition);
   const on = conditionsOn(definition, conditions);
   /** What of ATTACK IT's NPC makes a hit made `way` critical (criticals.js criticalOn); a ROLL has no way, so only ANY. */
   const givenOn = (way) => criticalOn(definition, Array.isArray(action.against_on) ? action.against_on : [], way, data);
-  const data = Array.isArray(conditions) ? withConditionsOn({ ...(isPlainObject(sheet) ? sheet : {}) }, modifiers ? on : []) : { ...(isPlainObject(sheet) ? sheet : {}) };
-  recompute(data);
+  const bare = Array.isArray(conditions) ? withConditionsOn({ ...(isPlainObject(sheet) ? sheet : {}) }, modifiers ? on : []) : { ...(isPlainObject(sheet) ? sheet : {}) };
+  recompute(bare);
+  // With its pretend token's hit points on, where anything reads them.
+  const token = isPlainObject(health) ? { hp_current: health.current, hp_max: health.max, hp_temp: health.temp } : null;
+  const data = token ? numbersOn({ definition, linked: linkedFields, token, workOut: recompute, only: HEALTH }).wear(bare) : bare;
   const who = (typeof data.name === 'string' && data.name.trim()) || 'Sample';
   const rolls = [];
   /** A typed hit worked out ('taken'): what it would take, and the words for the log. */
@@ -421,7 +426,7 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
   const list = points && points.changed ? points.list : put && put.changed ? put.list : null;
   if (list && modifiers) { done.data = withConditionsOn(done.data, conditionsOn(definition, list)); recompute(done.data); }
   return {
-    ok: true, sheet: done.data, rolls,
+    ok: true, sheet: without(done.data), rolls,
     ...(action.act === 'count' ? { now: done.now, most: done.most } : {}),
     ...(action.act === 'cast' ? { above: done.above } : {}),
     ...(hit ? { hit } : {}),

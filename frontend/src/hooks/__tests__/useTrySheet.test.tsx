@@ -314,3 +314,26 @@ describe('the made-up character', () => {
     expect(answer).toEqual({ ok: false, error: 'No server to try it on' });
   });
 });
+
+describe('its pretend token\'s health', () => {
+  const READS = { ...DEF, derived: [{ id: 'wounded', label: 'Wounded', formula: 'if(@hp <= @hp_max / 2, 0 - 2, 0)' }] } as Definition;
+  const played = async (def: Definition) => {
+    vi.useFakeTimers();
+    const { api, calls } = fakeApi(worked);
+    const { result, rerender } = renderHook(({ current }) => useTrySheet(api, def, { health: { current, max: 10, temp: 0 } }), { initialProps: { current: 10 } });
+    await settle();
+    rerender({ current: 4 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(TYPED_DELAY_MS + 1); });
+    return { calls, result };
+  };
+  it('goes with every ask, the sheet worked out again as it changes where a formula reads it', async () => {
+    const { calls } = await played(READS);
+    expect(calls.map((c) => [c.action.act, (c as { health?: unknown }).health])).toEqual([['typed', { current: 10, max: 10, temp: 0 }], ['typed', { current: 4, max: 10, temp: 0 }]]);
+  });
+  it('and asked nothing where none does', async () => {
+    const { calls, result } = await played(DEF);
+    expect(calls).toHaveLength(1);
+    await act(async () => { result.current.actions.onRoll('str'); await vi.advanceTimersByTimeAsync(1); });
+    expect((calls.at(-1) as { health?: unknown }).health).toEqual({ current: 4, max: 10, temp: 0 });
+  });
+});

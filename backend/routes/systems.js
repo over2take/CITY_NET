@@ -17,6 +17,7 @@ const catalogueDb = require('../shops/catalogueDb');
 const shopPrices = require('../shops/catalogueStore');
 const { checkDefinition, NEW_SYSTEM_SEEN } = require('../systemBuilder/definition');
 const { rankedOf, sampleSheetOf } = require('../systemBuilder/ranks');
+const { unhurt } = require('../sheets/tokenNumbers');
 const { tierDataOf } = require('../systemBuilder/tierBrings');
 const { armorRuleOf, armorShown } = require('../systemBuilder/armorTakes');
 const { previewFormulas, valuesWith, SAMPLE_LEVEL } = require('../systemBuilder/formulaPreview');
@@ -335,7 +336,7 @@ module.exports = (db, io = null) => {
     const definition = req.body && req.body.definition;
     const checked = checkDefinition(definition);
     if (checked.fatal) return res.status(400).json({ error: checked.fatal });
-    res.json(valuesWith(definition, { lookups: definition.lookups, derived: definition.derived, ranked: rankedOf(definition) }, sampleSheetOf(definition)));
+    res.json(valuesWith(definition, { lookups: definition.lookups, derived: definition.derived, ranked: rankedOf(definition) }, unhurt(definition, sampleSheetOf(definition))));
   });
 
   /**
@@ -375,7 +376,7 @@ module.exports = (db, io = null) => {
     if (!roll || typeof rollId !== 'string') return res.status(400).json({ error: 'No such roll' });
     const own = checked.problems.find((p) => p.where === `roll ${rollId}` || p.where.startsWith(`roll ${rollId},`));
     if (own) return res.status(400).json({ error: `${own.where}: ${own.message}` });
-    const samples = sampleSheetOf(definition);
+    const samples = unhurt(definition, sampleSheetOf(definition));
     const { values } = valuesWith(definition, { lookups: definition.lookups, derived: definition.derived, ranked: rankedOf(definition) }, samples);
     // The field: the one asked, if the roll is rolled by it; else the first it is rolled by (a
     // group's first stat); else none, @this reading 0.
@@ -446,11 +447,11 @@ module.exports = (db, io = null) => {
    * Changes nothing, logs nothing.
    */
   router.post('/try-sheet', gm, (req, res) => {
-    const { definition, sheet, action, gm: asGm, recoveryOpen, conditions, conditionModifiers } = req.body || {};
+    const { definition, sheet, action, gm: asGm, recoveryOpen, conditions, conditionModifiers, health } = req.body || {};
     const checked = checkDefinition(definition);
     if (checked.fatal) return res.status(400).json({ error: checked.fatal });
     // THE TABLE's CONDITION MODIFIERS (8t4c): on unless said off.
-    const tried = trySheet(definition, { sheet, action, gm: asGm === true, recoveryOpen: recoveryOpen !== false, conditions, modifiers: conditionModifiers !== false });
+    const tried = trySheet(definition, { sheet, action, gm: asGm === true, recoveryOpen: recoveryOpen !== false, conditions, modifiers: conditionModifiers !== false, health });
     if (tried.ask) return res.json(tried);
     if (!tried.ok) return res.status(400).json({ error: tried.error });
     res.json(tried);

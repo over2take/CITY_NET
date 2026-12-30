@@ -48,7 +48,8 @@ const { inventoryAdded } = require('../sheets/inventoryImport');
 const tableRolls = require('../systemBuilder/tableRolls');
 const { emitRoll, historyFor } = require('../utils/rollSeen');
 const { onThem } = require('../systemBuilder/conditionChanges');
-const { wornOn, NOTHING } = require('../sheets/npcConditions');
+const { wornOn } = require('../sheets/npcConditions');
+const { numbersIn, shownWith } = require('../sheets/tokenNumbers');
 const { hitOnTarget, hitNow, useUp, targetOf, takeOff, HIT_WAITS_MS } = require('../tokens/hitOnTarget');
 const { setAnnouncer: setDyingAnnouncer, rollDeathSave, turnGoesBy, stabilizeToken, byHandToken } = require('../tokens/dyingTable');
 const { luckRuleOf, LUCK_KEY } = require('../systemBuilder/luck');
@@ -949,12 +950,15 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       const definition = err ? null : customSystems.definitionOf(system);
       if (!criticalOf(definition)) return cb(null);
       const [sql, params] = attack.as != null
-        ? ['SELECT cs.data, loc.conditions FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id JOIN locations loc ON loc.id = l.location_id WHERE l.location_id = ? AND cs.is_npc = 1 AND cs.system = ?', [attack.as, system]]
+        ? ['SELECT cs.data, loc.conditions, loc.hp_current, loc.hp_max, loc.hp_temp, loc.melee_ac, loc.ranged_ac FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id JOIN locations loc ON loc.id = l.location_id WHERE l.location_id = ? AND cs.is_npc = 1 AND cs.system = ?', [attack.as, system]]
         : ['SELECT data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0', [attack.userName, system]];
       return db.get(sql, params, (e, row) => {
         let data = {};
         try { data = JSON.parse((!e && row && row.data) || '{}'); } catch { /* read on none */ }
-        wornOn(db, { runtime: customSystems, system, conditions: attack.as != null && row ? row.conditions : null }).then((worn) => {
+        const token = attack.as != null ? Promise.resolve(row || null) : new Promise((ok) => {
+          db.get("SELECT hp_current, hp_max, hp_temp, melee_ac, ranged_ac FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY (battle_map_id IS NULL) DESC LIMIT 1", [attack.userName], (e2, mine) => ok((!e2 && mine) || null));
+        });
+        token.then((on) => (attack.as != null ? wornOn(db, { runtime: customSystems, system, token: on }) : numbersIn(customSystems, system, on))).then((worn) => {
           const seen = worn.wear(data);
           criticalOnTarget(definition, attack, attack.attackType, seen, (on) => cb(criticalFor(definition, seen), on));
         });
@@ -1196,21 +1200,22 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
        * In memory only, on the way out. Nothing is written here: the next ordinary save
        * persists it, and until then the sheet at least states the truth.
        */
-      const done = (result) => {
+      const done = (result, tokenRow) => {
         sheetTemplates.applyDerived(system, result);
-        cb(result);
+        // And what reads the token's numbers, as every roll of theirs reads them (sheets/tokenNumbers.js).
+        cb(wantsToken ? shownWith(customSystems, system, result, tokenRow) : result);
       };
       const wantsToken = Object.values(linked).some(s => sheetTemplates.TOKEN_SOURCES.has(s));
       const wantsCash = Object.values(linked).includes('bank_balance');
       const afterToken = (tokenRow) => {
         sheetTemplates.fillTokenFields(linked, tokenRow, out);
-        if (!wantsCash) return done(out);
+        if (!wantsCash) return done(out, tokenRow);
         // The account in this sheet's own system: a sheet shows the money of its game.
         bank.get(db, username, system, (err, account) => {
           Object.entries(linked).forEach(([fieldId, source]) => {
             if (source === 'bank_balance') out[fieldId] = account ? account.balance : 0;
           });
-          done(out);
+          done(out, tokenRow);
         });
       };
       if (!wantsToken) return afterToken(null);
@@ -1886,9 +1891,18 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
      * windows the sheet changed (LUCK spent, a jack locked); `tokenId` is the NPC's token, where an
      * attack from it starts (null for the roller's own token); `conditions` the token's, as stored
      * (none without a token). An NPC's `row` is its sheet as those conditions leave it (sheets/npcConditions.js), never written so:
-     * `worn` puts them on the sheet as it is stored, and takes them off again.
+     * `worn` puts them on the sheet as it is stored, and takes them off again; so too the token's hit points and defense, for what reads them
+     * (sheets/tokenNumbers.js), an NPC's or a player's.
      */
     const rollSheetOf = (info, payload, system, cb) => {
+      // What was typed under ✎ to be read may read them too, before it is on any sheet.
+      const how = { also: [payload.text, payload.texts].map((t) => JSON.stringify(t ?? '')).join(' ') };
+      /** Answered with the sheet as `worn` leaves it. */
+      const answer = (worn, found) => {
+        let { row } = found;
+        try { if (worn.any) row = { ...row, data: JSON.stringify(worn.wear(JSON.parse(row.data || '{}'))) }; } catch { /* as it is stored */ }
+        return cb({ ...found, worn, row });
+      };
       const noToken = payload.location_id === undefined || payload.location_id === null;
       // The GM's NPC opened from the library (`npc_id`, 2026-12-15): rolled from its sheet, as its token where it is on one alone;
       // on none, or several, no token's hit or health is guessed at.
@@ -1900,7 +1914,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (!e2 && links.length === 1) return rollSheetOf(info, { ...payload, location_id: links[0].location_id }, system, cb);
             let name = row.npc_label;
             try { name = JSON.parse(row.data || '{}').name || row.npc_label; } catch { /* its label */ }
-            return cb({ row, hp: null, forName: name || 'an NPC', updated: { npc_id: row.id, system }, tokenId: `sheet:${row.id}`, conditions: [] });
+            return answer(numbersIn(customSystems, system, null, how), { row, hp: null, forName: name || 'an NPC', updated: { npc_id: row.id, system }, tokenId: `sheet:${row.id}`, conditions: [] });
           });
         });
         return;
@@ -1908,9 +1922,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       if (noToken) {
         db.get(`SELECT id, data FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0`, [info.userName, system], (e, row) => {
           if (e || !row) return;
-          db.get(`SELECT hp_current, conditions FROM locations WHERE shape = 'rhombus' AND owner = ?
+          db.get(`SELECT hp_current, hp_max, hp_temp, melee_ac, ranged_ac, conditions FROM locations WHERE shape = 'rhombus' AND owner = ?
                   ORDER BY (battle_map_id IS NULL) DESC LIMIT 1`, [info.userName], (e2, hpRow) => {
-            cb({ row, hp: !e2 && hpRow ? hpRow.hp_current : null, forName: null, updated: { username: info.userName, system }, tokenId: null,
+            answer(numbersIn(customSystems, system, (!e2 && hpRow) || null, how), { row, hp: !e2 && hpRow ? hpRow.hp_current : null, forName: null, updated: { username: info.userName, system }, tokenId: null,
               conditions: !e2 && hpRow ? parseTokenConditions(hpRow.conditions) : [] });
           });
         });
@@ -1918,7 +1932,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       }
       // A token with no NPC sheet linked for this system (a player's, or none at all) is ignored
       // below, as is one the roller may not roll for.
-      db.get(`SELECT id, name, shape, owner, controllers, hp_current, conditions FROM locations WHERE id = ?`, [payload.location_id], (e, loc) => {
+      db.get(`SELECT id, name, shape, owner, controllers, hp_current, hp_max, hp_temp, melee_ac, ranged_ac, conditions FROM locations WHERE id = ?`, [payload.location_id], (e, loc) => {
         if (e || !loc) return;
         if (!isAdminSocket(socket) && !tokenAccess.controls(loc, info.userName)) return;
         db.get(`SELECT cs.id, cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id
@@ -1926,10 +1940,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
           if (e2 || !row) return;
           let name = loc.name;
           try { name = JSON.parse(row.data || '{}').name || loc.name; } catch { /* the token's name */ }
-          wornOn(db, { runtime: customSystems, system, conditions: loc.conditions }).then((worn) => {
-            const seen = worn.any ? { ...row, data: JSON.stringify(worn.wear(JSON.parse(row.data || '{}'))) } : row;
-            cb({ row: seen, hp: loc.hp_current, forName: name || 'an NPC', updated: { npc_id: row.id, system }, tokenId: loc.id, conditions: parseTokenConditions(loc.conditions), worn });
-          });
+          wornOn(db, { runtime: customSystems, system, token: loc, how }).then((worn) => answer(worn, {
+            row, hp: loc.hp_current, forName: name || 'an NPC', updated: { npc_id: row.id, system }, tokenId: loc.id, conditions: parseTokenConditions(loc.conditions),
+          }));
         });
       });
     };
@@ -2006,7 +2019,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
       getGameSystem((err, system) => {
         const definition = err ? null : customSystems.definitionOf(system);
         if (!definition || system !== again.system) return gone();
-        rollSheetOf(again.info, again.payload, system, ({ row, updated, worn = NOTHING }) => {
+        rollSheetOf(again.info, again.payload, system, ({ row, updated, worn }) => {
           let taken = null;
           mutateSheet(db, row.id, (stored) => {
             const last = lastRolls.of(user, asked.id);
@@ -2174,7 +2187,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         // on the stored sheet with the server's secure dice, into the same log and tray.
         const custom = customSystems.definitionOf(system);
         if (custom) {
-          rollSheetOf(info, payload, system, ({ row, forName, updated, conditions, tokenId, worn = NOTHING }) => {
+          rollSheetOf(info, payload, system, ({ row, forName, updated, conditions, tokenId, worn }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
             // The roll said to everyone and kept in the log; `sends`, what a feature's roll leaves to send to who they pick; `offered`, what may be

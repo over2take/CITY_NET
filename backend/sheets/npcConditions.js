@@ -1,11 +1,13 @@
 // An NPC's sheet under the conditions on its token (2026-12-29; approved mockup docs/mockups/spells-attacks-rerolls.html, part 11): a
 // condition APPLIED changes its numbers as it does a player's (conditionsOnSheet.js), by the same switch on the GAME tab. A player's are
 // written on their sheet; an NPC's never are, as tokens placed from one sheet each have their own: they are worn as the sheet is read,
-// shown, rolled or acted on for a token, and taken off before anything is written.
+// shown, rolled or acted on for a token, and taken off before anything is written. With them go that token's own numbers, its hit points and
+// what an attack must beat (tokenNumbers.js), for what reads them.
 
 const { CONDITIONS_KEY, CONDITION_VALUES_KEY } = require('../systemBuilder/choices');
 const { conditionsOf } = require('../systemBuilder/conditions');
 const { CONDITIONS_SETTING, conditionsToKeep, valuesToKeep } = require('./conditionsOnSheet');
+const { numbersIn, both } = require('./tokenNumbers');
 
 const get = (db, sql, args = []) => new Promise((ok, no) => db.get(sql, args, (e, row) => (e ? no(e) : ok(row || null))));
 const all = (db, sql, args = []) => new Promise((ok, no) => db.all(sql, args, (e, rows) => (e ? no(e) : ok(rows || []))));
@@ -33,19 +35,22 @@ const wornBy = (definition, system, tokenConditions) => {
   };
 };
 
-/** The same of a token by its conditions, asking the table's switch. Never rejects: as it is, when it can't be read. */
-const wornOn = async (db, { runtime, system, conditions }) => {
+/**
+ * The same of a `token` (its row: conditions, and hp_current, hp_max, hp_temp, melee_ac, ranged_ac; null for none), asking the table's switch, and
+ * its numbers for what reads them, `how` as tokenNumbers.js takes it. Never rejects: as it is, when it can't be read.
+ */
+const wornOn = async (db, { runtime, system, token, how }) => {
   try {
-    const worn = wornBy(runtime.definitionOf(system), system, conditions);
-    return worn.any && await applies(db) ? worn : NOTHING;
+    const worn = token ? wornBy(runtime.definitionOf(system), system, token.conditions) : NOTHING;
+    return both(worn.any && await applies(db) ? worn : NOTHING, numbersIn(runtime, system, token, how));
   } catch (e) { console.error('[npc conditions]', e.message); return NOTHING; }
 };
 
 /** The same of an NPC's sheet: by the token it was opened from (`locationId`), or the only one it is on; none where that can't be told. */
 const wornBySheet = async (db, { runtime, system, sheetId, locationId = null }) => {
-  const tokens = await all(db, 'SELECT loc.id, loc.conditions FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id WHERE l.sheet_id = ? ORDER BY loc.id', [sheetId]).catch(() => []);
+  const tokens = await all(db, 'SELECT loc.id, loc.conditions, loc.hp_current, loc.hp_max, loc.hp_temp, loc.melee_ac, loc.ranged_ac FROM npc_sheet_links l JOIN locations loc ON loc.id = l.location_id WHERE l.sheet_id = ? ORDER BY loc.id', [sheetId]).catch(() => []);
   const token = tokens.find((t) => t.id === Number(locationId)) || (tokens.length === 1 ? tokens[0] : null);
-  return token ? wornOn(db, { runtime, system, conditions: token.conditions }) : NOTHING;
+  return wornOn(db, { runtime, system, token });
 };
 
 module.exports = { applies, wornBy, wornOn, wornBySheet, NOTHING };

@@ -149,7 +149,7 @@ describe('a roll\'s ADD and AGAINST, and a rest\'s amount (formula box 2)', () =
     // Levels too (rest levels), at the sample level.
     expect(previewFormula(ROLLING, '@level d6', 'refill')).toEqual({ ok: true, value: 3, most: 18, reads: [{ id: 'level', label: 'Level', value: 3 }] });
     // A sheet field reads by its label too.
-    expect(previewFormula(ROLLING, '@hp_max', 'refill').reads).toEqual([{ id: 'hp_max', label: expect.any(String), value: 0 }]);
+    expect(previewFormula(ROLLING, '@hp_max', 'refill').reads).toEqual([{ id: 'hp_max', label: expect.any(String), value: 10 }]);
   });
 
   it('says a rest amount\'s mistakes: a name it hasn\'t got, a table, dice that don\'t read', () => {

@@ -19,6 +19,8 @@ const { parseTokenConditions, putOnAgain, atMost, onTokenWhole } = require('./co
 const { effectiveData } = require('../systemBuilder/choices');
 const { turnedOn } = require('../systemBuilder/conditionChanges');
 const { outNow } = require('../systemBuilder/health');
+const { numbersIn, readsHealth } = require('../sheets/tokenNumbers');
+const { defenseRuleOf } = require('../systemBuilder/sheetDefense');
 
 const get = (db, sql, args = []) => new Promise((ok, no) => db.get(sql, args, (e, row) => (e ? no(e) : ok(row))));
 const run = (db, sql, args = []) => new Promise((ok, no) => db.run(sql, args, function (e) { if (e) no(e); else ok(this); }));
@@ -38,7 +40,7 @@ const inTurn = (key, job) => {
   return mine;
 };
 
-const TOKEN = 'id, name, shape, owner, hp_current, hp_max, hp_temp, dying, conditions';
+const TOKEN = 'id, name, shape, owner, hp_current, hp_max, hp_temp, melee_ac, ranged_ac, dying, conditions';
 const isPlayer = (row) => row.shape === 'rhombus' && !!row.owner;
 /** A token as the log names it: its name (or its player's), an NPC said so. */
 const whoOf = (row) => `${String(row.name || row.owner || 'TOKEN').toUpperCase()}${isPlayer(row) ? '' : ' (NPC)'}`;
@@ -58,8 +60,10 @@ const sheetOf = async (db, row, system) => {
     : await get(db, 'SELECT cs.data FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id WHERE l.location_id = ? AND cs.system = ?', [row.id, system]);
   try {
     const data = sheet ? JSON.parse(sheet.data || '{}') : {};
-    // An NPC's as its conditions leave it (sheets/npcConditions.js); a player's has them written on it.
-    return sheet && !isPlayer(row) ? (await require('../sheets/npcConditions').wornOn(db, { runtime: require('../systemBuilder/runtime'), system, conditions: row.conditions })).wear(data) : data;
+    if (!sheet) return data;
+    // Its token's hit points on it, for what reads them, and an NPC's as its conditions leave it (sheets/npcConditions.js); a player's has them written on it.
+    const runtime = require('../systemBuilder/runtime');
+    return (isPlayer(row) ? numbersIn(runtime, system, row) : await require('../sheets/npcConditions').wornOn(db, { runtime, system, token: row })).wear(data);
   } catch { return {}; }
 };
 
@@ -89,7 +93,13 @@ const noticeHealth = (db, { runtime = require('../systemBuilder/runtime'), locat
     return inTurn(isPlayer(first) ? `player:${first.owner}` : `npc:${first.id}`, async () => {
       const setting = await get(db, "SELECT value FROM global_settings WHERE key = 'game_system'");
       const system = setting && setting.value;
-      const rule = system ? dyingRuleOf(runtime.definitionOf(system)) : null;
+      const definition = system ? runtime.definitionOf(system) : null;
+      const rule = system ? dyingRuleOf(definition) : null;
+      // What an attack must beat, where the sheet's own reads hit points (sheets/tokenNumbers.js).
+      if (definition && defenseRuleOf(definition) && readsHealth(definition, runtime.meta(system).linkedFields)
+        && await require('./sheetDefense').syncTokenDefense(db, { runtime, tokenId: first.id }) && announce) {
+        announce({ lines: [], changed: true, owner: isPlayer(first) ? first.owner : null });
+      }
       // Read again in turn: the one before may have changed it.
       const row = await get(db, `SELECT ${TOKEN} FROM locations WHERE id = ?`, [first.id]);
       if (!row) return null;
