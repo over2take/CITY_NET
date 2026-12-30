@@ -23,6 +23,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   starts on, or LEGACY for the tiles and round pillars of before. In 2.0 what you see while drawing is the very road you get, a hand's shake
   is smoothed out, and RAMP_LENGTH starts at 50. From 5 wide it has walls and lamps, from 8.5 four lanes. Overpasses already on a map stay
   as they are.
+- **Cars pass each other on raised roads.** On highways and overpasses with two lanes each way, a car stuck behind a slower one moves to the inside
+  lane, passes it, and moves back to the right when there is room. A car changes lanes smoothly and gives way to whoever comes up beside it. Cars
+  that wait at the end of a ramp now stand clear of the traffic going by.
 - **STREET or HIGHWAY.** When you draw an OVERPASS with the look of 2.0, THIS ROAD IS A picks what it is. A STREET joins other streets flat, as
   before. Nothing joins a HIGHWAY flat: a road that ends at one splits into two one-way ramps, one on and one off, which run in along its side, and
   the cars use them. A road that crosses a highway at the same HEIGHT climbs over it by itself and comes back down. The ramps slope where the two

@@ -2226,7 +2226,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │   │   ├── network.ts      # The streets as the cars see them: cut where they meet, their lanes, the roundabouts found by their shape, and the raised roads among them
 │   │   │   ├── fromMap.ts      # The raised roads for the cars: a highway as one road over whatever water it crosses, cut where its ramps leave it
 │   │   │   ├── busy.ts         # How busy each street is, from the kind and size of the buildings beside it
-│   │   │   ├── drive.ts        # How the cars drive: they follow each other, turn at corners, give way, and go one way around a roundabout
+│   │   │   ├── drive.ts        # How the cars drive: they follow each other, turn at corners, give way, go one way around a roundabout, and pass a slower one on a raised road
 │   │   │   ├── levels.ts       # OFF, QUIET, NORMAL and BUSY
 │   │   │   └── __tests__/
 │   │   │       ├── network.test.ts # Streets that cross, end on another or stop just short of it; lanes, roundabouts, and raised roads that meet only the street at their feet
