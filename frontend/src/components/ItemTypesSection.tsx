@@ -26,6 +26,9 @@ import { canAttack } from '../sheets/attackWays';
 import { criticalOf, itemsSay, MOST_TEXT as CRITICAL_TEXT, START as CRITICAL_START } from '../sheets/criticals';
 import { AnimationPicker, ItemAttacks, TypeAttacks } from './AttacksPicker';
 import { armorTakes, countsWords, COUNTS_WORDS, type ArmorCounts } from '../sheets/armorTakes';
+import { HitWays, SkillHitPicker } from './SkillHitPicker';
+import { firstSkillHit, HIT_BY_TOKEN, isSkillHit } from '../sheets/skillHit';
+import { insertName } from '../sheets/gearDice';
 import { HealsPicker } from './HealsPicker';
 import { NeedsPicker } from './NeedsPicker';
 import { useBuilderPlace } from '../hooks/useBuilderPlace';
@@ -395,10 +398,20 @@ export function ItemTypesSection({ definition, edit, place = 'items' }: Props & 
 
 // ─── AN ITEM'S TYPE AND VALUES ──────────────────────────────────────────────
 
+/** Puts how much its hit beat the target by in a DAMAGE (2026-12-29; mockup weapon-rolls): gone while it is there. */
+function HitByButton({ text, label, onChange }: { text: string; label: string; onChange: (text: string) => void }) {
+  if (text.includes(HIT_BY_TOKEN)) return null;
+  return (
+    <button type="button" className="utility-btn" aria-label={`Add how much it hit by to ${label}`} title={HINTS['items.hitBy']} style={{ ...btn, alignSelf: 'flex-start', fontSize: 10, padding: '2px 8px' }}
+      onClick={() => onChange(insertName(text, text.length, HIT_BY_TOKEN).text)}>+ HOW MUCH IT HIT BY</button>
+  );
+}
+
 /** One part of a DAMAGE (8b2b): its dice in a formula box with eˣ, read as a rest's amount is, its sample under it. */
-function PartBox({ definition, api, dice, onDice, label, id, place }: { definition: Definition; api?: ReturnType<typeof systemsApi>; dice: string; onDice: (dice: string) => void; label: string; id?: string; place: (field: React.ReactNode, help: React.ReactNode) => React.ReactElement }) {
-  const box = useFormulaBox({ definition, api, kind: 'refill', cast: true, value: dice, id, onChange: onDice, label, placeholder: '1d8 + @might_mod', maxLength: LIMITS.text, inputStyle: { ...input, width: '100%' } });
-  return place(box.field, box.help);
+function PartBox({ definition, api, dice, onDice, label, id, place, first = false }: { first?: boolean; definition: Definition; api?: ReturnType<typeof systemsApi>; dice: string; onDice: (dice: string) => void; label: string; id?: string; place: (field: React.ReactNode, help: React.ReactNode) => React.ReactElement }) {
+  const box = useFormulaBox({ definition, api, kind: 'refill', cast: true, won: true, value: dice, id, onChange: onDice, label, placeholder: '1d8 + @might_mod', maxLength: LIMITS.text, inputStyle: { ...input, width: '100%' } });
+  // Once, on the first part: it adds to any of them by its eˣ.
+  return place(box.field, <>{box.help}{first && <HitByButton text={dice} label={label} onChange={onDice} />}</>);
 }
 
 /**
@@ -414,7 +427,7 @@ function DamageValue({ definition, edit, api, item, c, id }: Props & { api?: Ret
   const label = `${item.label || item.id} ${columnName(c)}`;
   return (
     <DamageRows value={text} onChange={(next) => edit(withItemValue(definition, item.id, c.id, next))} types={types} usual={c.usual ?? null} label={label}
-      renderDice={({ i, dice, onDice, label: partLabel, place }) => <PartBox definition={definition} api={api} dice={dice} onDice={onDice} label={partLabel} id={i === 0 ? id : undefined} place={place} />}
+      renderDice={({ i, dice, onDice, label: partLabel, place }) => <PartBox definition={definition} api={api} dice={dice} onDice={onDice} label={partLabel} id={i === 0 ? id : undefined} place={place} first={i === 0 && !text.includes(HIT_BY_TOKEN)} />}
       fallback={<DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />}
       whole={several && all && all.ok ? <span role="status" aria-label={`${label} in all`} style={{ ...why, fontSize: 11, color: 'var(--cyan)' }}>IN ALL: {all.most !== undefined && all.most !== all.value ? `${all.value} to ${all.most}` : all.value}</span> : null} />
   );
@@ -430,7 +443,24 @@ function DiceValue({ definition, edit, api, item, c, id }: Props & { api?: Retur
     label: `${item.label || item.id} ${columnName(c)}`, placeholder: c.kind === 'damage' ? '1d8 + @might_mod' : c.kind === 'per_level' ? '1d6' : '2d4 + 2', maxLength: LIMITS.dice,
     inputStyle: { ...input, width: '100%' },
   });
-  return <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>{box.field}{box.help}</span>;
+  return <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>{box.field}{box.help}
+    {c.kind === 'damage' && <HitByButton text={typeof value === 'string' ? value : ''} label={`${item.label || item.id} ${columnName(c)}`} onChange={(text) => edit(withItemValue(definition, item.id, c.id, text))} />}</span>;
+}
+
+/** A HIT (2026-12-29; mockup weapon-rolls): the dice typed for it, as ever, or a skill's own roll. What the way not used had is kept till the item is left. */
+function HitValue(props: Props & { api?: ReturnType<typeof systemsApi>; item: Item; c: ItemColumn; id: string }) {
+  const { definition, edit, api, item, c, id } = props;
+  const value = itemValues(definition, item)[c.id];
+  const skill = isSkillHit(value);
+  const [held, setHeld] = useState('');
+  const name = `${item.label || item.id} ${columnName(c)}`;
+  const set = (text: string) => edit(withItemValue(definition, item.id, c.id, text));
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+      <HitWays definition={definition} name={name} skill={skill} onPick={(on) => { setHeld(typeof value === 'string' ? value : ''); set(held || (on ? firstSkillHit(definition) : '')); }} />
+      {skill ? <SkillHitPicker definition={definition} api={api} name={name} value={value} onChange={set} id={id} /> : <DiceValue {...props} />}
+    </span>
+  );
 }
 
 /**
@@ -514,6 +544,7 @@ function ValueField({ definition, edit, api, item, c, id, inline }: Props & { ap
   if (c.kind === 'per_level') {
     return <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}><DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} /><EveryLevels definition={definition} edit={edit} item={item} input={input} /></span>;
   }
+  if (isHitColumn(c)) return <HitValue key={item.id} definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'dice') return <DiceValue definition={definition} edit={edit} api={api} item={item} c={c} id={id} />;
   if (c.kind === 'items') return <NeedsValue definition={definition} edit={edit} item={item} c={c} id={id} inline={inline} />;
   // A MARK (9d6b): on or off, its name beside it.
@@ -602,11 +633,15 @@ function SpellHitValue({ definition, edit, api, item, c, id }: SpellField) {
   const name = item.label || item.id;
   const value = itemValues(definition, item)[c.id];
   const own = hit.from === 'own';
+  // OWN HIT is dice, or a skill's roll as a weapon's may be; what the way not used had is kept.
+  const skill = isSkillHit(value);
+  const [other, setOther] = useState('');
+  const say = (text: string) => edit(withHit(withItemValue(definition, item.id, c.id, text), item.id, { from: 'own' }));
   const mod = hit.from === 'class' ? hit.mod : held;
   const set = (from: 'class' | 'own' | 'none') => { setHeld(mod); edit(withHit(definition, item.id, { from, mod })); };
   const box = useFormulaBox({
-    definition, api, kind: 'refill', value: typeof value === 'string' ? value : '', id, disabled: !own,
-    onChange: (text) => edit(withHit(withItemValue(definition, item.id, c.id, text), item.id, { from: 'own' })),
+    definition, api, kind: 'refill', value: typeof value === 'string' && !skill ? value : '', id, disabled: !own,
+    onChange: say,
     label: `${name} ${columnName(c)}`, placeholder: '1d20 + @might_mod', maxLength: LIMITS.text, inputStyle: { ...input, width: '100%' },
   });
   return (
@@ -617,9 +652,10 @@ function SpellHitValue({ definition, edit, api, item, c, id }: SpellField) {
       </span>
       <span style={ownRow}>
         <ToggleSwitch label="OWN HIT" name={`${name} OWN HIT`} on={own} onChange={(on) => set(on ? 'own' : 'none')} />
-        <span style={{ flex: '1 1 160px', minWidth: 0 }}>{box.field}</span>
+        <HitWays definition={definition} name={`${name} OWN HIT`} skill={skill} disabled={!own} onPick={(on) => { setOther(typeof value === 'string' ? value : ''); say(other || (on ? firstSkillHit(definition) : '')); }} />
+        {!skill && <span style={{ flex: '1 1 160px', minWidth: 0 }}>{box.field}</span>}
       </span>
-      {box.help}
+      {skill ? <SkillHitPicker definition={definition} api={api} name={`${name} OWN HIT`} value={value} onChange={say} id={id} disabled={!own} /> : box.help}
       <SpellWords words={hitWords(definition, item)} label={`${name}: its hit in words`} />
     </span>
   );

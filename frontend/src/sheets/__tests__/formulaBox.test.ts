@@ -187,7 +187,7 @@ describe('a roll\'s ADD and AGAINST, and a rest\'s amount (formula box 2)', () =
     // Plain dice: as a rest's amount says them.
     expect(sampleLine('damage', { ok: true, value: 3, most: 10, reads: [] })).toBe('3 to 10');
     // As a rest's amount offers, and the game's DAMAGE TYPES (8b2b) before the workings.
-    expect(insertGroups(DEF, 'damage').map((g) => g.title)).toEqual(['LEVELS', 'STATS', 'FORMULAS', 'CHOICES', 'DAMAGE TYPES', 'WORKINGS']);
+    expect(insertGroups(DEF, 'damage').map((g) => g.title)).toEqual(['ITS HIT', 'LEVELS', 'STATS', 'FORMULAS', 'CHOICES', 'DAMAGE TYPES', 'WORKINGS']);
     expect(shapesOf(DEF, 'damage')).toEqual(shapesOf(DEF, 'refill'));
     expect(serverKind('damage')).toBe('damage');
     // DAMAGE TYPES (8b2b): the game's on ones, by name, for a DAMAGE written as one box; never elsewhere.

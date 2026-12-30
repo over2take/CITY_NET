@@ -690,7 +690,7 @@ describe('ATTACK IT (8t5a), as the map\'s attack takes its rolls and a hit reach
 
   it('each roll says what kind it was and its total: a field\'s ROLL, a gear line\'s one-d20 HIT, its DAMAGE with its parts, other dice', () => {
     expect(run({ act: 'roll', fieldId: 'aim' }).made).toEqual({ kind: 'roll', total: 14 });
-    expect(run({ act: 'gear', line: 0, column: 'hit' }).made).toEqual({ kind: 'hit', total: 15, what: 'Sword' });
+    expect(run({ act: 'gear', line: 0, column: 'hit' }).made).toEqual({ kind: 'hit', total: 15, what: 'Sword', won: { by: 0, why: null } });
     expect(run({ act: 'gear', line: 0, column: 'spray' }).made).toEqual({ kind: 'dice', total: 8, what: 'Sword' });
     const sword = run({ act: 'gear', line: 0, column: 'damage' }).made;
     expect(sword).toEqual({ kind: 'damage', total: 7, what: 'Sword', parts: [{ value: 7, type: 'slashing' }] });

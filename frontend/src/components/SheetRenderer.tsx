@@ -50,7 +50,7 @@ import { defenseOf, marksFor, MOST_BAR_SEGMENTS, type SheetVitals } from '../she
 import { sheetDefenseOf } from '../sheets/sheetDefense';
 import { armorOn } from '../sheets/armorTakes';
 import { parseOnToken } from '../sheets/tokenConditions';
-import { turnedOn } from '../sheets/rollChanges';
+import { joined, turnedOn, type AskHit } from '../sheets/rollChanges';
 import { choiceEffects, effectsWorked, restSection, workedOn, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
 
 function DiceIcon({ size = 14 }: { size?: number }) {
@@ -184,7 +184,7 @@ export interface SheetRendererProps {
   /** A line of gear's DAMAGE or DICE rolled into the log (8a3b): the line's place in the inventory, the column's id. */
   /** Who the next HIT is aimed at, for what their conditions pick on it (2026-12-29; hooks/useAttackAims.ts, or TRY IT's target). */
   aimedAt?: import('../sheets/rollChanges').AimedAt | null;
-  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean, changes?: string[]) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean, changes?: string[], luck?: number) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
   /** A line's DAMAGE or DICE as typed under ✎, read as ROLL would on this character (8a3c2): the box's words and eˣ. */
   onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
   /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */
@@ -2015,7 +2015,20 @@ export function SheetRenderer({ conditionsOn, aimedAt, opensOn, showTab, onLevel
   const [armedNegate, setArmedNegate] = useState(false);
   // A custom system's field with more than one roll, or a roll with changes, asks first (6b2b).
   // `given`: a roll a feature gives (2026-12-28), what it may be rolled `of`, and what is done once it is.
-  const [choosing, setChoosing] = useState<{ field: SheetField; given?: GivenAsk; of?: { id: string; label: string }[]; then?: () => void } | null>(null);
+  const [choosing, setChoosing] = useState<{ field: SheetField; given?: GivenAsk; of?: { id: string; label: string }[]; then?: () => void; hit?: AskHit } | null>(null);
+  const luckLeft = template.luck ? luckNowOf((data as Record<string, unknown>)[WORKED_KEY]) : null;
+  // A weapon's HIT that is a skill's roll (2026-12-29; mockup weapon-rolls, answer 2A): asks where there is a change to pick or a point to spend.
+  const askHit = (hit: AskHit) => {
+    const spends = !!luckLeft && luckLeft.current > 0 && spendsOn(template.luck, hit.roll.id);
+    if (!hit.roll.changes.length && !spends) { hit.onRoll([]); return; }
+    choosing?.hit?.onCancel();
+    setChoosing({ field: { id: hit.roll.id, label: hit.label, type: 'number', customRolls: [hit.roll] }, hit });
+  };
+  const rollHit = (hit: AskHit, changes: string[]) => {
+    const luck = armedLuck > 0 && spendsOn(template.luck, hit.roll.id) ? armedLuck : undefined;
+    hit.onRoll(changes, luck);
+    if (luck) setArmedLuck(0);
+  };
   const rollNow = (asked: string, pick?: RollPick) => {
     if (!onRoll) return;
     const field = template.sections.flatMap((s) => s.fields).find((f) => f.id === asked);
@@ -2180,8 +2193,9 @@ export function SheetRenderer({ conditionsOn, aimedAt, opensOn, showTab, onLevel
         gap: '6px', paddingRight: '18px', scrollbarGutter: 'stable',
       }}>
         {choosing && onRoll && (
-          <RollChooser key={`${choosing.given?.feature ?? ''}:${choosing.field.id}:${choosing.field.label}`} field={choosing.field} data={data} of={choosing.of} reasonsFor={(rollId) => turnedOn(template.conditionPicks ?? [], parseOnToken(vitals?.token?.conditions ?? conditionsOn), rollId)} onCancel={() => setChoosing(null)}
-            onRoll={(pick, of) => { rollNow(of ?? choosing.field.id, choosing.given ? { ...pick, given: choosing.given } : pick); choosing.then?.(); setChoosing(null); }} />
+          <RollChooser key={`${choosing.given?.feature ?? ''}:${choosing.field.id}:${choosing.field.label}`} field={choosing.field} data={data} of={choosing.of} reasonsFor={(rollId) => joined(turnedOn(template.conditionPicks ?? [], parseOnToken(vitals?.token?.conditions ?? conditionsOn), rollId), choosing.hit?.reasons ?? [])} onCancel={() => { choosing.hit?.onCancel(); setChoosing(null); }}
+            luck={choosing.hit && template.luck && luckLeft && luckLeft.current > 0 && spendsOn(template.luck, choosing.hit.roll.id) ? { rule: template.luck, now: luckLeft, armed: armedLuck, onArm: setArmedLuck } : undefined}
+            onRoll={(pick, of) => { if (choosing.hit) rollHit(choosing.hit, pick.changes); else rollNow(of ?? choosing.field.id, choosing.given ? { ...pick, given: choosing.given } : pick); choosing.then?.(); setChoosing(null); }} />
         )}
         {tabHasRolls && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', fontSize: '0.6rem', opacity: 0.55, letterSpacing: '1px' }}>
@@ -2190,7 +2204,7 @@ export function SheetRenderer({ conditionsOn, aimedAt, opensOn, showTab, onLevel
         )}
         {shownTab === ACTIONS_TAB && hasActions(template) && (
           <ActionsTab conditionsOn={vitals?.token?.conditions ?? conditionsOn} aimedAt={aimedAt} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
-            onGearRoll={onGearRoll} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} onRollGiven={rollGiven} refused={choicesRefused} shut={closedSections} toggle={toggle}
+            onGearRoll={onGearRoll} onAskHit={askHit} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} onRollGiven={rollGiven} refused={choicesRefused} shut={closedSections} toggle={toggle}
             gm={gm} columnsLocked={playersChangeGear === false && !gm} onReadGearDice={onReadGearDice} onItem={onItem} onCast={onCast} rests={template.resting?.rests} />
         )}
         {/* A custom system's CARRYING (8a6a), at the top of the tab its INVENTORY is on, as CWN's count is. */}

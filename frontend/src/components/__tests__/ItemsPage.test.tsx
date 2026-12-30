@@ -805,7 +805,7 @@ describe('an item\'s DAMAGE with its types (8b2a)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'ITEMS' }));
     const item = within(await screen.findByRole('region', { name: 'Flame Tongue item' }));
     expect((await item.findByRole('status', { name: 'Flame Tongue DAMAGE in all' })).textContent).toBe('IN ALL: 3 to 20');
-    expect(asked).toEqual(expect.arrayContaining([{ text: '1d8', kind: 'refill', cast: true }, { text: '2d6', kind: 'refill', cast: true }, { text: '1d8 SLASHING + 2d6 FIRE', kind: 'damage' }, { text: '2d4', kind: 'refill', cast: true }]));
+    expect(asked).toEqual(expect.arrayContaining([{ text: '1d8', kind: 'refill', cast: true, won: true }, { text: '2d6', kind: 'refill', cast: true, won: true }, { text: '1d8 SLASHING + 2d6 FIRE', kind: 'damage' }, { text: '2d4', kind: 'refill', cast: true }]));
   });
 });
 

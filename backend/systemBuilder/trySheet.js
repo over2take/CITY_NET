@@ -19,7 +19,8 @@ const { valueOn, poolsOf } = require('./choices');
 const { maySpend } = require('./recovery');
 const { withThrow, boardOf } = require('../utils/diceThrow');
 const { fieldRoll, fieldHeard, gearHeard, luckSpent, costsPaid } = require('./sheetRoll');
-const { rollGear, lineCritical, linePlays } = require('./gearRolls');
+const { gearSaidWith, rollGear, lineCritical, linePlays } = require('./gearRolls');
+const { hitKept, hitSays, wonBy } = require('./skillHit');
 const { criticalFor, criticalOn, judgeHit, struckBy } = require('./criticals');
 const { healLine, keptToSend } = require('./featureHealing');
 const { useLine } = require('./featureCost');
@@ -121,6 +122,14 @@ const pointsTried = (definition, { who, before, after, by, conditions }) => {
  * attacks: { verdict } as the table judges it (criticals.js); else nothing.
  */
 const judged = (action, rule, total, die, on) => (Number.isFinite(action.against) ? { verdict: judgeHit(rule, { total, against: action.against, ...die, on }) } : {});
+/** A gear line's HIT made while it aims, judged as the table's (sockets/index.js settleAttack), and what it won by, for the DAMAGE after it to read. */
+const judgedHit = (action, rule, made, on) => {
+  const { die, says, won } = hitSays(made);
+  const at = Number.isFinite(action.against) ? action.against : null;
+  const { verdict } = judged(action, rule, made.value, { ...die, says, won, ...(won === null ? {} : { by: wonBy(made, at) }) }, on);
+  // One to stay under is against its own number, not the NPC's DEFENSE: said so.
+  return { ...(verdict ? { verdict: { ...verdict, ...(won === null ? {} : { own: true }) } } : {}), won: hitKept(made, verdict ? { hit: verdict.hit, against: at } : {}) };
+};
 /** The first die of a field's roll that counts: { face, sides }, nothing where it threw none. */
 const firstKept = (result) => {
   const g = result.groups[0];
@@ -183,7 +192,8 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     if (asked.act === 'gear') {
       const plays = linePlays(definition, seen, asked.line);
       const rule = lineCritical(definition, seen, asked.line);
-      return rollGear(definition, seen, asked.line, asked.column, { rng: r, who, above: Number.isInteger(asked.above) ? asked.above : 0, changes: asked.changes, ...(asked.critical === true && rule ? struckBy(rule, plays.attackType, plays.spell) : {}), ...how });
+      return rollGear(definition, seen, asked.line, asked.column, { rng: r, who, above: Number.isInteger(asked.above) ? asked.above : 0, changes: asked.changes,
+        luck: asked.luck, conditions: on, against: Number.isFinite(asked.against) ? asked.against : null, ...(isPlainObject(asked.won) && Number.isInteger(asked.won.by) ? { hitBy: { by: asked.won.by, why: asked.won.why } } : {}), ...(asked.critical === true && rule ? struckBy(rule, plays.attackType, plays.spell) : {}), ...how });
     }
     const said = { fieldId: asked.fieldId, rollId: asked.rollId, changes: asked.changes, luck: asked.luck, conditions: on, rng: r, who, ...how };
     return isPlainObject(asked.given) ? givenRoll(definition, seen, asked.given, said) : fieldRoll(definition, seen, said);
@@ -258,15 +268,18 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     const way = linePlays(definition, data, action.line).attackType;
     const made = rollOf(data, action, source.rng);
     if (!made.ok) return { ok: false, error: made.error };
-    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made), ...healing(definition, made) }));
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...gearHeard(made), ...healing(definition, made) }, made.skill ? made.skill.own : undefined));
     madeRoll = {
       kind: isToHit(made) ? 'hit' : made.kind, total: made.value, what: made.line,
-      ...(isToHit(made) ? judged(action, rule, made.value, { face: made.dice[0].rolls[0], sides: made.dice[0].sides }, givenOn(way)) : {}),
+      ...(isToHit(made) ? judgedHit(action, rule, made, givenOn(way)) : {}),
       ...(made.kind === 'damage' ? { parts: Array.isArray(made.parts) && made.parts.length ? made.parts.map(({ value, type }) => ({ value, ...(type ? { type } : {}) })) : [{ value: made.value }], ...(made.armor ? { armor: made.armor } : {}) } : {}),
     };
     offered = offering(data, keptRoll(made, remakeOn(data, action), source.draws), data, action);
     // What the changes picked on a HIT cost (2026-12-29).
-    done = { ok: true, data: made.spends && made.spends.length ? { ...data, ...costsPaid(data, made.spends) } : data };
+    // And what a HIT that is a skill's roll does (skillHit.js): the luck set aside for it, and IMPROVE BY USE's mark, as that skill's own roll.
+    const lucky = made.luck ? luckSpent(definition, data, made.luck) : data;
+    const marked = (made.skill && markedByRoll(definition, lucky, made.field, madeRoll.verdict ? madeRoll.verdict.hit : made.skill.result.success)) || lucky;
+    done = { ok: true, data: made.spends && made.spends.length ? { ...marked, ...costsPaid(marked, made.spends) } : marked };
   } else if (action.act === 'offer') {
     // ROLL AGAIN, or a die added, after seeing it (2026-12-29), as the table's takeRollOffer does it; one that stands answers what it was aimed at anew.
     const redo = isPlainObject(action.redo) && isPlainObject(action.redo.sheet) && isPlainObject(action.redo.action) ? action.redo : null;
@@ -280,15 +293,17 @@ const trySheet = (draft, { sheet, action, gm = false, recoveryOpen = true, condi
     if (!took.ok) return { ok: false, error: took.error };
     const isGear = asked.act === 'gear';
     const { made } = took;
-    const said = isGear ? gearHeard({ ...made, history: `${made.history}${took.words.map((w) => ` · ${w}`).join('')}` }) : fieldHeard(saidWith(made, took.words));
-    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...(took.extra ? extraHeard(said, took.extra) : said) }, took.extra ? undefined : made.own));
+    const said = isGear ? gearHeard(gearSaidWith(made, took.words)) : fieldHeard(saidWith(made, took.words));
+    rolls.push(withThrow({ userName: who, account: TRY_ACCOUNT, color: TRY_COLOR, ...(took.extra ? extraHeard(said, took.extra) : said) }, took.extra ? undefined : isGear ? made.skill && made.skill.own : made.own));
     if (took.counts && Number.isFinite(asked.against)) {
       const rule = isGear ? lineCritical(definition, seen, asked.line) : criticalFor(definition, seen);
-      const die = isGear ? { face: made.dice[0].rolls[0], sides: made.dice[0].sides } : firstKept(made.result);
-      madeRoll = { kind: isGear ? 'hit' : 'roll', total: said.total, again: true, ...judged(asked, rule, said.total, die, criticalOn(definition, Array.isArray(asked.against_on) ? asked.against_on : [], isGear ? linePlays(definition, seen, asked.line).attackType : null, seen)) };
+      const on = criticalOn(definition, Array.isArray(asked.against_on) ? asked.against_on : [], isGear ? linePlays(definition, seen, asked.line).attackType : null, seen);
+      madeRoll = { kind: isGear ? 'hit' : 'roll', total: said.total, again: true, ...(isGear ? judgedHit(asked, rule, made, on) : judged(asked, rule, said.total, firstKept(made.result), on)) };
     }
+    // The stat it was a roll of, for IMPROVE BY USE: a HIT's that is a skill's roll, as its target says it went.
+    const [rolledOf, worked] = !isGear ? [asked.fieldId, made.result.success] : made.skill ? [made.field, madeRoll && madeRoll.verdict ? madeRoll.verdict.hit : made.skill.result.success] : [];
     offered = offering(took.data, took.last, seen, asked);
-    done = { ok: true, data: (took.counts && !isGear && markedByRoll(definition, took.data, asked.fieldId, made.result.success)) || took.data };
+    done = { ok: true, data: (took.counts && rolledOf && markedByRoll(definition, took.data, rolledOf, worked)) || took.data };
   } else if (action.act === 'cast') {
     // CAST (2026-12-16), its pool paid; its line to the tray as the log has it, the materials' notes the GM's. Its HIT, DAMAGE and
     // HEALING are rolled after, as the sheet asks them.

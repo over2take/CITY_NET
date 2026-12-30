@@ -4,7 +4,7 @@ import type { Resistance } from './resistances';
 
 // TRY IT's NPC as a target (8t5a; approved mockup docs/mockups/try-it-catch-up.html, 2026-12-02): AN NPC TO FIGHT's tier made
 // into something to hit, and ATTACK IT, as the map's attack takes its rolls (backend sockets/index.js settleAttack): the sheet's
-// next roll (a ROLL, or a gear line's one-d20 HIT) against its DEFENSE, HIT or MISS; a HIT waits for the character's next
+// next roll (a ROLL, or a gear line's HIT) against its DEFENSE, HIT or MISS; a HIT waits for the character's next
 // DAMAGE, worked out through the NPC's resistances on the server (the try route's 'strike') and taken off its HP. Pure, so the
 // page only draws it.
 
@@ -53,9 +53,9 @@ export const aimedWith = (stage: AttackStage | null, target: TryTarget | null): 
  */
 export const attackAfter = (stage: AttackStage | null, made: TriedMade, target: TryTarget, who: string): { stage: AttackStage | null; line?: string; strike?: { value: number; type?: string }[]; what?: string } => {
   if (stage === 'aim' && (made.kind === 'roll' || made.kind === 'hit')) {
-    const { hit, critical, because, by }: NonNullable<TriedMade['verdict']> = made.verdict ?? { hit: made.total >= target.defense, critical: false, because: null };
+    const { hit, critical, because, by, own }: NonNullable<TriedMade['verdict']> = made.verdict ?? { hit: made.total >= target.defense, critical: false, because: null };
     const verdict = `${critical ? 'CRITICAL' : hit ? 'HIT' : 'MISS'}${because ? ` · ${because}` : ''}${by ? ` · ${by}` : ''}`;
-    return { stage: critical ? 'critical' : hit ? 'hit' : null, line: `${who.toUpperCase()} → ${target.name.toUpperCase()} · ${made.total} VS DEFENSE ${target.defense} · ${verdict}` };
+    return { stage: critical ? 'critical' : hit ? 'hit' : null, line: `${who.toUpperCase()} → ${target.name.toUpperCase()} · ${made.total}${own ? '' : ` VS DEFENSE ${target.defense}`} · ${verdict}` };
   }
   // A spell with no HIT (2026-12-16): its DAMAGE goes to who was aimed at, as at the table.
   if ((stage === 'hit' || stage === 'critical' || (stage === 'aim' && made.aimed)) && made.kind === 'damage') return { stage: null, strike: made.parts?.length ? made.parts : [{ value: made.total }], what: made.what || 'DAMAGE' };

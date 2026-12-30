@@ -22,7 +22,7 @@ const cyberware = require('../sheets/cyberware');
 const { ownToken } = require('../sheets/ownToken');
 const sheetRolls = require('../sheets/rolls');
 const { becauseOf, conditionsSay, criticalFor, criticalOf, criticalOn, judgeHit, struckBy, verdictOf, LOWEST } = require('../systemBuilder/criticals');
-const { lineCritical, linePlays, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
+const { gearSaidWith, lineCritical, lineHits, linePlays, rollGear, readGearDice, readGearLines } = require('../systemBuilder/gearRolls');
 const { withChanges, keepColumns, PLAYERS_GEAR_SETTING } = require('../systemBuilder/uniqueLines');
 const rollEngine = require('../sheets/rollEngine');
 const sheetAttack = require('../sheets/attack');
@@ -60,6 +60,7 @@ const { hitsOn, mayApply, shownTo, appliedWords, dismissedWords, keepHit, rowWor
 const { healableGear, keptToSend, keepHealing, healingShown, healingsOf, healPreview, sendHealing } = require('../tokens/healing');
 const { tellPutOn, putOnThemselves } = require('../tokens/putOn');
 const { sendableGear, sendableField, targetsOf, sentWords, sendShown, keepSendable, sendsOf, claimSend, nameSend, dropSend } = require('../tokens/sendTo');
+const { hitKept, hitSays, wonBy } = require('../systemBuilder/skillHit');
 const { attackAsProblem, characterKey, createAttacksWaiting, createHitsWaiting, isToHit } = require('../tokens/attackAs');
 const { damageRulesOf, BUILT_IN_APPLY_SETTING } = require('../systemBuilder/damageTypes');
 const { notTakenTail } = require('../systemBuilder/damageTaken');
@@ -915,17 +916,23 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
     // and HIT or MISS, what it was against the GM's alone. Gives what each line adds. Its first die (`die`: { face, sides }) under the
     // game's criticals (`rule`, criticals.js criticalFor; none, its total alone) may make it CRITICAL, kept with the hit for its damage, as may
     // the target's condition (`on`, criticals.js criticalOn), said to everyone: they see it on the token.
-    const settleAttack = (attack, total, rule = null, die = {}, on = null) => {
-      const judged = judgeHit(rule, { total, against: attack.ac, ...die, on });
+    // `made` a gear line's HIT (skillHit.js): one that is a skill's roll says itself whether it was critical, and one to stay under whether it hit;
+    // `says` whether the GM reads what it hit by, which its damage may.
+    const settleAttack = (attack, total, rule = null, die = {}, on = null, { made = { dice: [], value: total }, says = false } = {}) => {
+      const { won, says: called } = hitSays(made);
+      const by = wonBy(made, attack.ac);
+      const judged = judgeHit(rule, { total, against: attack.ac, ...die, on, won, says: called, ...(won === null ? {} : { by }) });
       const { hit, critical } = judged;
-      if (hit) hitsWaiting.set(attack.userName, characterKey(attack.as), { targetId: attack.targetId, critical, until: Date.now() + HIT_WAITS_MS });
+      const kept = hitKept(made, { hit, against: attack.ac });
+      if (hit) hitsWaiting.set(attack.userName, characterKey(attack.as), { targetId: attack.targetId, critical, won: kept, until: Date.now() + HIT_WAITS_MS });
       else hitsWaiting.letGo(attack.userName, characterKey(attack.as));
       const verdict = verdictOf(judged);
       // The lowest face missing is everyone's to read; the highest hitting a defense it fell short of, the GM's (criticals.js judgeHit).
       const because = becauseOf(judged);
       const heard = becauseOf({ because: judged.because === LOWEST ? LOWEST : null, by: judged.by });
       const aimedAt = ` → ${String(attack.targetName || 'THE TARGET').toUpperCase()}`;
-      return { hit, critical, gmTail: `${aimedAt} · VS ${attack.defense || 'AC'} ${attack.ac} · ${verdict}${because}`, playersTail: `${aimedAt} · ${verdict}${heard}`, board: boardOf('TO HIT', verdict) };
+      const versus = won === null ? ` · VS ${attack.defense || 'AC'} ${attack.ac}` : '';
+      return { hit, critical, won: kept, gmTail: `${aimedAt}${versus} · ${verdict}${because}${hit && says ? ` · BY ${by}` : ''}`, playersTail: `${aimedAt} · ${verdict}${heard}`, board: boardOf('TO HIT', verdict) };
     };
     /** The condition on an attack's target that makes a hit made `way` by a character with sheet `data` critical, or null; asked only in a game with one that does. */
     const criticalOnTarget = (definition, attack, way, data, cb) => {
@@ -2040,7 +2047,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
         const custom0 = customSystems.definitionOf(system);
         if (gear) {
           if (!custom0) return;
-          rollSheetOf(info, payload, system, ({ row, forName, tokenId, updated }) => {
+          rollSheetOf(info, payload, system, ({ row, forName, tokenId, updated, conditions }) => {
             let data;
             try { data = JSON.parse(row.data || '{}'); } catch { return; }
             // A spell's DAMAGE rolled after a cast higher (9d6a2): how many levels above, as CAST answered it.
@@ -2053,14 +2060,20 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             // What it plays on the map: MELEE or RANGED, as the weapon or spell attacks (2026-12-22), whatever ⚔ ATTACK was sent as.
             const plays = linePlays(custom0, data, gear.line);
             const struck = rule && !(gear.aim === true && waitingAttack) && hitsWaiting.isCritical(roller, characterKey(tokenId)) ? struckBy(rule, plays.attackType, plays.spell) : {};
+            // What its last HIT won by, for a DAMAGE that reads it (@hit_by): none for one aimed by itself, with no hit rolled.
+            const own = lineHits(custom0, data, gear.line);
+            const hitBy = gear.aim === true && waitingAttack ? undefined : hitsWaiting.wonWith(roller, characterKey(tokenId), own.key);
             const source = keeping(cryptoRng);
             const remake = (rng, how = {}) => rollGear(custom0, data, gear.line, gear.column, { rng, who: identity.displayName(info.userName), forName, above, ...struck,
               // What was picked beside its HIT (2026-12-29): ADVANTAGE, or whatever this game offers.
-              changes: gear.changes, ...how });
+              changes: gear.changes,
+              // And for one that is a skill's roll, all that skill's die asks for, against what it is aimed at.
+              luck: gear.luck, conditions: onTokenWhole(customSystems.conditionsIn(system), conditions), against: waitingAttack ? waitingAttack.ac : null, hitBy, ...how });
             const made = remake(source.rng);
             if (!made.ok) return answer({ ok: false, error: made.error });
             // What the changes picked cost, off the sheet as it is now, as a field's roll takes it.
             if (made.spends && made.spends.length) patchSheet(db, row.id, (d) => costsPaid(d, made.spends), () => io.emit('sheetUpdated', updated));
+            if (made.luck) mutateSheet(db, row.id, (d) => luckSpent(custom0, d, made.luck), (e5) => { if (!e5) io.emit('sheetUpdated', updated); });
             // A spell cast with no HIT (9d6c3a; approved mockup save-spell-target): its DAMAGE, sent aimed, uses the attack as a HIT
             // would, with nothing rolled to hit, so it reaches the target; the attack ends there, the animation drawn.
             const castAt = gear.aim === true && made.kind === 'damage' ? waitingAttack : null;
@@ -2073,18 +2086,25 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             if (aimed) pendingAttacks.delete(aimed.window);
             const color = typeof payload.color === 'string' ? payload.color : '#00ff00';
             // Who made it, by their character's name where the sheet has one (an NPC's is already its own).
-            const own = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
-            const from = { name: forName || own || identity.displayName(info.userName), what: made.line, user: info.userName };
-            // `made` said: `hit`, what its damage did; `settled`, the attack it answered; `offered`, what may be done with it now, and `extra` the dice added.
-            const send = (made, { hit = null, settled = null, offered = {}, extra = null } = {}) => {
+            const character = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null;
+            const from = { name: forName || character || identity.displayName(info.userName), what: made.line, user: info.userName };
+            // `made` said: `hit`, what its damage did; `settled`, the attack it answered; `offered`, what may be done with it now, and `extra` the dice added;
+            // `stands` false for one rolled again that the one before was kept over.
+            const send = (made, { hit = null, settled = null, offered = {}, extra = null, stands = true } = {}) => {
+              if (made.toHit && stands) hitsWaiting.remember(roller, characterKey(tokenId), own.key, settled ? settled.won : hitKept(made));
+              // IMPROVE BY USE, of the skill it was rolled with: what it was aimed at says whether it worked.
+              if (made.skill && stands && updated.username) {
+                const success = settled ? settled.hit : made.skill.result.success;
+                mutateSheet(db, row.id, (d) => markedByRoll(custom0, d, made.field, success) || undefined, (e4, marked) => { if (!e4 && marked) io.emit('sheetUpdated', updated); });
+              }
               const heard = extra ? extraHeard(gearHeard(made), extra) : gearHeard(made);
               const { results } = heard;
               // A HIT's damage (8b5c): what it did, said after the roll; the players' words where they differ.
               // After a SAVE's own line (9d6c3a), where it went goes on a line of its own.
               const to = made.history.includes('\n') ? '\n→ ' : ' → ';
               const history = settled ? `${made.history}${settled.gmTail}` : hit ? `${made.history}${to}${hit.words}` : made.history;
-              const players = settled ? { historyText: `${made.history}${settled.playersTail}`, board: settled.board }
-                : hit && hit.players ? { historyText: `${made.history}${to}${hit.players}` } : null;
+              const players = settled ? { historyText: `${made.players ? made.players.historyText : made.history}${settled.playersTail}`, board: settled.board }
+                : hit && hit.players ? { historyText: `${made.history}${to}${hit.players}` } : made.players || null;
               const broadcastData = {
                 userName: identity.displayName(info.userName),
                 account: info.userName,
@@ -2095,6 +2115,7 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                 ...(settled ? { board: settled.board } : {}),
                 ...offered,
               };
+              // A skill's roll is thrown as one: its own dice, symbols and all.
               db.run(
                 'INSERT INTO dice_rolls (username, total, results, color, historyString, players_history) VALUES (?, ?, ?, ?, ?, ?)',
                 [info.userName, made.value, JSON.stringify(results), color, history, players ? players.historyText : null],
@@ -2105,7 +2126,9 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
                   answer({ ok: true, hit: settled ? settled.hit : null });
                   // A hit waiting under it (8w1): the line says which roll it is, tied to the hit first so the tray's ask finds it.
                   const rollId = !err3 && hit && hit.waiting ? this.lastID : null;
-                  const lined = rollId ? { ...broadcastData, rollId } : broadcastData;
+                  // A skill's roll is thrown as its own ROLL is, its own dice and symbols with it; typed dice land as they always have.
+                  const landed = made.skill ? withThrow(broadcastData, extra ? undefined : made.skill.own) : broadcastData;
+                  const lined = rollId ? { ...landed, rollId } : landed;
                   onLine(db, hit && hit.hitId, rollId, () => {
                     // A HEALING (2026-12-15), kept for its roller or the GM to send to who it heals.
                     const healing = err3 ? null : healableGear(made, customSystems.health(system));
@@ -2125,13 +2148,13 @@ module.exports = (io, db, { elevatedUsers, emitUpdate, recordAction }) => {
             const waiting = made.kind === 'damage' ? hitsWaiting.take(roller, characterKey(tokenId)) : null;
             /** One said, answering the attack it was made for, where it was. */
             const settle = (one, said) => (aimed ? criticalOnTarget(custom0, aimed, plays.attackType, data, (on) => {
-              send(one, { ...said, settled: settleAttack(aimed, one.value, rule, { face: one.dice[0].rolls[0], sides: one.dice[0].sides }, on) });
+              send(one, { ...said, settled: settleAttack(aimed, one.value, rule, hitSays(one).die, on, { made: one, says: !!one.skill || own.reads }) });
             }) : send(one, said));
             const offered = offeredOn(custom0, data, roller, keptRoll(made, remake, source.draws), { system, info, payload, say: (taken, now) => {
-              const one = { ...taken.made, history: `${taken.made.history}${taken.words.map((w) => ` · ${w}`).join('')}` };
+              const one = gearSaidWith(taken.made, taken.words);
               const said = { offered: now, extra: taken.extra };
               // One that isn't kept leaves the attack as the one before answered it.
-              return taken.counts ? settle(one, said) : send(one, said);
+              return taken.counts ? settle(one, said) : send(one, { ...said, stands: false });
             } });
             if (aimed) return settle(made, { offered });
             if (!waiting) return send(made, { offered });

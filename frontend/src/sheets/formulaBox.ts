@@ -36,7 +36,9 @@ export type FormulaKind = 'amount' | 'least' | 'requires' | 'uses' | 'add' | 'ag
   // A roll's COUNTS AT LEAST and its ONLY IF (2026-12-28): read as the roll's ADD is, @this and all.
   | 'floor' | 'only_if'
   // Dice that ROLL AGAIN showing this or less (2026-12-29; sheets/rollAgain.ts): a number, as a lowest one is; `again_damage`, of no roll, so with no @this.
-  | 'again' | 'again_damage';
+  | 'again' | 'again_damage'
+  // A HIT that is a skill's roll (2026-12-29; sheets/skillHit.ts), read whole.
+  | 'hit';
 /** The ways a condition's modifier counts, each a kind of box (8a5e2): ADD is `plus` (9d6e2a). */
 const WAY_KINDS = new Set<FormulaKind>(['times', 'set', 'most', 'plus']);
 
@@ -55,6 +57,8 @@ export type FormulaRead =
     rolling?: string;
     /** A DAMAGE that names its types (8b2a): each part's least and most, with its type as written. */
     parts?: { label: string | null; value: number; most: number }[];
+    /** A HIT that is a skill's roll (skillHit.ts): its dice and what is added, or how many it throws to count and what counts; and the number to stay under. */
+    skill?: { dice: { count: number; sides: number }[]; add: number; pool?: number; at?: number | string; under?: number };
   }
   | { ok: false; problem: string; name?: string; suggest?: string };
 
@@ -193,7 +197,9 @@ export const COST_TOKENS = [{ token: '@old', label: 'THE RATING NOW' }, { token:
  * an amount, which reads the sheet as typed and levels), tables and the workings. A rest's amount
  * reads no tables. Empty groups left out.
  */
-export const insertGroups = (def: Definition, kind: FormulaKind, number = false, slot = false, cast = false, spent = false): InsertGroup[] => [
+export const insertGroups = (def: Definition, kind: FormulaKind, number = false, slot = false, cast = false, spent = false, won = false): InsertGroup[] => [
+  // A DAMAGE alone (2026-12-29): how much its hit beat the target by.
+  { title: 'ITS HIT', items: won || kind === 'damage' ? [{ token: '@hit_by', label: 'HOW MUCH IT HIT BY' }] : [] },
   // An item's dice (2026-12-28), in a game whose classes say their MODIFIER.
   { title: 'WHO CASTS IT', items: (cast || kind === 'damage') && hasCastMod(def) ? [{ token: CAST_MOD_TOKEN, label: 'THEIR CLASS\'S MODIFIER' }] : [] },
   // A feature that spends a slot (2026-12-28): its level, as @slot.

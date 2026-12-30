@@ -232,6 +232,12 @@ test('every control in the builder takes a click, on every page', async ({ page 
       // Its OWN HIT, and a SAVE with its OWN DC (9d6e2b), both boxes open.
       await item.getByRole('switch', { name: 'NEW GEAR OWN HIT' }).click();
       await expect(item.getByRole('textbox', { name: 'NEW GEAR HIT' })).toBeEnabled();
+      // And that HIT A SKILL'S ROLL (2026-12-29): which, and PLUS, swept, then its dice again.
+      const ways = item.getByRole('group', { name: 'NEW GEAR OWN HIT rolls' });
+      await ways.getByRole('button', { name: 'A SKILL\'S ROLL' }).click();
+      await expect(item.getByRole('combobox', { name: / rolls which$/ })).toBeVisible();
+      missed['ITEMS · a HIT that is a skill\'s roll'] = await faults(page);
+      await ways.getByRole('button', { name: 'TYPED DICE' }).click();
       await item.getByLabel('SAVE', { exact: true }).fill('MIGHT');
       await item.getByRole('switch', { name: 'NEW GEAR OWN DC' }).click();
       await expect(item.getByRole('textbox', { name: 'NEW GEAR own DC' })).toBeEnabled();
@@ -447,6 +453,8 @@ test('every control in the builder takes a click, on every page', async ({ page 
         await expect(page.getByTestId('test-roll').getByRole('group', { name: 'Conditions on the sample' })).toBeVisible();
         missed[`${p} · ROLLS · ${preset}`] = await faults(page);
       }
+      // ROLLED BY a stat, so a HIT on ITEMS has a skill's roll to pick (2026-12-29).
+      await page.getByRole('region', { name: 'Rolled by' }).getByRole('button', { pressed: false }).first().click();
       await page.getByRole('tab', { name: 'STATS', exact: true }).click();
       // A stat holding the rank list, so HOLDS, AT START and the sample's ranks are there (7f1b).
       await page.getByRole('combobox', { name: / holds$/ }).first().selectOption('proficiency');

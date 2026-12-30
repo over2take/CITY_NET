@@ -142,6 +142,7 @@ const { isHit, isSpell, hitFromOf } = require('./spellHit');
 const { checkLearns, LIMITS: LEARN_LIMITS } = require('./learns');
 const { checkNot, checkTrains, trainsOf } = require('./increaseTrains');
 const { diceKnown } = require('./castMod');
+const { isSkillHit, skillHitProblem, skillHitSaid } = require('./skillHit');
 const { damageTypesOf } = require('./damageTypes');
 const { checkCritical, checkNumber } = require('./criticals');
 const { isFloor, checkFloor } = require('./rollFloor');
@@ -681,7 +682,7 @@ const checkChoices = (definition, problems) => {
     // An install's limit, and what it costs against (7e4).
     formula, targets, onToken: tokenMaxFieldOf(definition),
     // An item's dice read the sheet's names, and a COUNT is refilled by a rest (8a1).
-    boxNames: { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n}: no stat or formula is called that` }, restIds: new Set(restIdsOf(definition)),
+    boxNames: { rolled: (t) => skillHitProblem(definition, t), known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n}: no stat or formula is called that` }, restIds: new Set(restIdsOf(definition)),
   });
   // Encumbrance (8a5a): what it counts, CAN CARRY, its bands, and an install's WEIGHS.
   checkEncumbrance(definition, problems, { text, keys, formula, targets });
@@ -1452,12 +1453,14 @@ const itemsRenderedOf = (definition) => {
   const installs = installsOf(definition);
   const items = itemsOf(definition);
   if (!slots.length && !items.length && !installs.length && !ownTypes(definition)) return null;
-  const boxNames = { known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n}` };
+  const boxNames = { rolled: (t) => skillHitProblem(definition, t), known: (n) => diceKnown(definition, namesOf(definition))(n), refused: (n) => `@${n}` };
   const featuresShown = featuresShownBy(definition);
   const names = namesOf(definition);
   // A HIT kept but not used, its OWN HIT off (9d6e3a), isn't shown as if it were: the class's is worked out on each character.
   const valuesShown = (i) => {
-    const values = itemValues(definition, i, boxNames);
+    const kept = itemValues(definition, i, boxNames);
+    // A HIT that is a skill's roll, by that skill's name.
+    const values = Object.fromEntries(Object.entries(kept).map(([id, v]) => [id, isSkillHit(v) && isHit(typeNamed(definition, i.type).columns.find((c) => c.id === id)) ? skillHitSaid(definition, v) : v]));
     const hit = isSpell(definition, i) && hitFromOf(definition, i) !== 'own' ? typesOf(definition).find((t) => t.id === typeNamed(definition, i.type).id).columns.find(isHit) : null;
     return hit ? Object.fromEntries(Object.entries(values).filter(([id]) => id !== hit.id)) : values;
   };

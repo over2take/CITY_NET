@@ -16,9 +16,10 @@ const NO_LUCK = 'Not that much luck to spend on this roll';
  * `conditions` (the game's own, whole, each with its value), `who` and `forName` saying whose it is in the log. `given`: the roll itself, one
  * a feature gives (givenRoll.js), `slot` the level of the slot it took and `spent` how many uses they picked. `terms` and
  * `verb`: one rolled again or added to (rollOffers.js), what is added by name and the log's word for it. Gives
+ * `tie` and `hit`: a weapon's HIT that is this roll (skillHit.js).
  * `{ ok: true, made, luck }` with the luck it spends, or `{ ok: false, error }`.
  */
-const fieldRoll = (definition, data, { fieldId, rollId, changes, luck, conditions = [], rng, who, forName, given, slot, spent, terms = [], verb }) => {
+const fieldRoll = (definition, data, { fieldId, rollId, changes, luck, conditions = [], rng, who, forName, given, slot, spent, terms = [], verb, tie, hit }) => {
   const luckRule = luckRuleOf(definition);
   const asked = Number.isInteger(luck) && luck > 0 ? Math.min(luck, LUCK_LIMITS.spend) : 0;
   let lucky = null;
@@ -32,7 +33,7 @@ const fieldRoll = (definition, data, { fieldId, rollId, changes, luck, condition
     definition, data, fieldId,
     rollId: typeof rollId === 'string' ? rollId : undefined,
     chosen: [...(Array.isArray(changes) ? changes.slice(0, 20) : []), ...(lucky ? lucky.chosen : [])],
-    rng, who, forName, conditions, slot, spent, verb,
+    rng, who, forName, conditions, slot, spent, verb, tie, hit,
     terms: [...(lucky ? lucky.terms : []), ...terms],
     ...(given ? { roll: given } : {}),
     ...(lucky ? { roll: lucky.roll } : {}),
@@ -55,8 +56,8 @@ const fieldHeard = (made) => ({
   players: made.players,
 });
 
-/** What a gear line's roll says to the tray. */
-const gearHeard = (made) => ({
+/** What a gear line's roll says to the tray; a HIT that is a skill's roll (skillHit.js), what that roll does. */
+const gearHeard = (made) => (made.skill ? { ...fieldHeard(made.skill), historyString: made.history, players: made.players } : {
   // Every die thrown, one dropped by a change picked on a HIT too.
   results: (made.thrown || made.dice).flatMap((d) => d.rolls),
   diceSides: (made.thrown || made.dice).flatMap((d) => d.rolls.map(() => d.sides)),

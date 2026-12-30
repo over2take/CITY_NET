@@ -2,7 +2,7 @@ import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { CARRY_STATES, type InventoryItem } from '../sheets/inventory';
 import type { DamageTypeShown, ItemsShown } from '../sheets/gearItems';
 import { rollsFrom, itemWas, saidWas, withLineName, takesWas, valueText, withLineTakes, withLineValue, withCastMod, type Cell, type LineColumns } from '../sheets/gearTypes';
-import { diceWords, SHAPES, shapeText, insertName, type GearDiceRead } from '../sheets/gearDice';
+import { diceWords, SHAPES, shapeText, insertName, namesFor, type GearDiceRead } from '../sheets/gearDice';
 import { takesFrom } from '../sheets/actionKinds';
 import { FormulaIcon } from './FormulaIcon';
 import { DamageRows } from './DamageRows';
@@ -51,7 +51,8 @@ function CellBox({ cell, label, readOnly, onType, focus = false }: { cell: Cell;
  * this character, worked out by the server as ROLL would, or what is wrong with it; and eˣ, as the builder's formula box
  * has it: SHAPE writes a common one, INSERT puts in one of the system's names.
  */
-function DiceInput({ value, placeholder, text, column, label, onType, onRead, focus = false, readOnly = false, place }: {
+function DiceInput({ value, placeholder, text, column, label, onType, onRead, focus = false, readOnly = false, damage = false, place }: {
+  /** A DAMAGE's: it may read how much its hit hit by. */ damage?: boolean;
   value: string; placeholder: string; text: string; column: string; label: string;
   onType: (typed: string) => void; onRead: (text: string) => Promise<GearDiceRead | null>; focus?: boolean; readOnly?: boolean;
   /** Where a DAMAGE's part (8b2c) puts its box and its words: the box beside its TYPE, the words under both. */
@@ -71,7 +72,7 @@ function DiceInput({ value, placeholder, text, column, label, onType, onRead, fo
   }, [text]);
   const result = read?.text === text ? read.result : null;
   const { words, bad } = diceWords(text, result, column);
-  const names = result?.names ?? [];
+  const names = namesFor(result?.names ?? [], damage);
   const put = (next: string) => onType(next);
   const field = (
     <span style={{ display: 'flex', gap: '4px', minWidth: 0 }}>
@@ -152,7 +153,7 @@ function DiceBox({ cell, label, onType, onRead: ask, damageTypes, focus = false,
   const own = valueText(cell.own);
   const onRead = (text: string) => ask(withCastMod(text, cell.castMod));
   const given = cell.given !== undefined ? valueText(cell.given) : '';
-  const one = <DiceInput value={own} placeholder={given || 'none'} text={own || given} column={cell.column.label} label={label} onType={onType} onRead={onRead} focus={focus} readOnly={readOnly} />;
+  const one = <DiceInput value={own} placeholder={given || 'none'} text={own || given} column={cell.column.label} label={label} onType={onType} onRead={onRead} focus={focus} readOnly={readOnly} damage={cell.column.kind === 'damage'} />;
   if (cell.column.kind !== 'damage' || !damageTypes?.length) return one;
   // MOST LINES ARE comes by name; the rows pick by id.
   const usual = cell.column.usual ? damageTypes.find((t) => t.name.trim().toUpperCase() === cell.column.usual)?.id ?? null : null;
@@ -160,7 +161,7 @@ function DiceBox({ cell, label, onType, onRead: ask, damageTypes, focus = false,
   return (
     <DamageRows value={own} onChange={onType} types={damageTypes} usual={usual} given={given} label={label} readOnly={readOnly} compact
       renderDice={({ i, dice, onDice, label: partLabel, place }) => (
-        <DiceInput value={dice} placeholder={i === 0 && !own ? given || 'none' : ''} text={dice || (i === 0 && !own ? given : '')}
+        <DiceInput damage value={dice} placeholder={i === 0 && !own ? given || 'none' : ''} text={dice || (i === 0 && !own ? given : '')}
           column={cell.column.label} label={partLabel} onType={onDice} onRead={onRead} focus={focus && i === 0} readOnly={readOnly} place={place} />
       )}
       fallback={one} whole={several ? <WholeRead text={own} label={label} onRead={onRead} /> : null} />

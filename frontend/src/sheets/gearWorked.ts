@@ -5,15 +5,22 @@
 // gearRolls.js readGearLines). Pure; GearTypeTables draws it.
 
 import { rollsFrom } from './gearTypes';
-import { namesSaid, type GearDiceRead } from './gearDice';
+import { afterHit, namesSaid, type GearDiceRead } from './gearDice';
 
 /** A part's dice kept and all else summed (the server's `worked`): "1d8 + @str_mod + 3" as 1d8 and 7. */
-export interface WorkedPart { dice: { count: number; sides: number }[]; add: number; type: string | null }
+export interface WorkedPart { dice: { count: number; sides: number }[]; add: number; type: string | null;
+  /** A skill's roll that counts its dice (2026-12-29): how many it throws. */ pool?: number;
+  /** How many times what its hit beat the target by is added: known once it has hit. */ by?: number }
 
 const minus = (n: number) => `−${-n}`;
+const thrown = (n: number) => `${n} ${n === 1 ? 'DIE' : 'DICE'}`;
+/** A part with what its hit won by added, or taken off: "2 + HIT BY", "1d6 + 2×HIT BY", "HIT BY" alone. */
+const withBy = (rest: string, by: number) => `${rest}${by < 0 ? `${rest ? ' ' : ''}− ` : rest ? ' + ' : ''}${Math.abs(by) === 1 ? '' : `${Math.abs(by)}×`}HIT BY`;
 
 /** A part as the line shows it: a lone d20 its bonus (+12, −1, +0), other dice with their sum (1d8+7), no dice its number. */
 export const partShown = (p: WorkedPart, lone: boolean): string => {
+  if (p.pool !== undefined) return `${thrown(p.pool)}${p.add ? (p.add > 0 ? `+${p.add}` : minus(p.add)) : ''}`;
+  if (p.by) return withBy(p.dice.length || p.add ? partShown({ ...p, by: undefined }, false) : '', p.by);
   if (lone && p.dice.length === 1 && p.dice[0].count === 1 && p.dice[0].sides === 20) return p.add < 0 ? minus(p.add) : `+${p.add}`;
   if (!p.dice.length) return p.add < 0 ? minus(p.add) : String(p.add);
   const added = p.add === 0 ? '' : p.add > 0 ? `+${p.add}` : minus(p.add);
@@ -21,8 +28,9 @@ export const partShown = (p: WorkedPart, lone: boolean): string => {
 };
 
 /** A part said in full for its "?": "1d20 + 11", "1d6 + 4 PIERCING". */
-const partWords = (p: WorkedPart): string => {
-  const dice = p.dice.map((d) => `${d.count}d${d.sides}`).join(' + ');
+export const partWords = (p: WorkedPart): string => {
+  if (p.by) return `${withBy(p.dice.length || p.add ? partWords({ ...p, by: undefined, type: null }) : '', p.by)}${p.type ? ` ${p.type}` : ''}`;
+  const dice = p.pool !== undefined ? thrown(p.pool).toLowerCase() : p.dice.map((d) => `${d.count}d${d.sides}`).join(' + ');
   const added = p.add === 0 ? '' : `${dice ? (p.add > 0 ? ' + ' : ' − ') : (p.add < 0 ? '−' : '')}${Math.abs(p.add)}`;
   return `${dice}${added || (dice ? '' : '0')}${p.type ? ` ${p.type}` : ''}`;
 };
@@ -50,12 +58,14 @@ export const cellShown = (text: string, read: GearDiceRead | null | undefined): 
   // What each name is on this character, said only where there are names to say.
   const said = named === text.trim() ? text.trim() : `${text.trim()} · on this character ${named}`;
   const worked = r.worked ?? null;
-  if (!worked || !worked.length) return { kind: 'as typed', hint: `${said}: ${range}` };
+  if (!worked || !worked.length) return { kind: 'as typed', hint: afterHit(r.used) ? said : `${said}: ${range}` };
+  // How much its hit won by isn't known until it has, so neither is a range.
+  const ranged = afterHit(r.used) ? '' : ` (${range})`;
   const lone = worked.length === 1;
   return {
     kind: 'roll',
     parts: worked.map((p) => ({ text: partShown(p, lone), type: p.type })),
-    hint: `${said} = ${worked.map(partWords).join(' + ')} (${range})`,
+    hint: `${said} = ${worked.map(partWords).join(' + ')}${ranged}`,
   };
 };
 
