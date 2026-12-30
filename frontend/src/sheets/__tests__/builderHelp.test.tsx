@@ -91,7 +91,7 @@ describe('the HELP page\'s topics', () => {
     expect(says('formulas')).toContain('{if(@level >= 5, 2, 1)}');
     expect(says('fights')).toContain('ANIMATION');
     for (const w of ['SPELL HIT', 'SAVE DC', 'PREPARED IN', 'CLASS HIT', 'OWN DC', 'REFILL POOLS', 'SPELLBOOK.EXE', 'SOLD AT']) expect(says('magic')).toContain(w);
-    for (const w of ['MY_CHARACTERS', 'PLAYERS_SWITCH_CHARACTERS', 'BRING BACK', 'TURN INTO AN NPC', 'PLAYER_CONTROL', 'EXPORT', 'IMPORT']) expect(says('people')).toContain(w);
+    for (const w of ['MY_CHARACTERS', 'PLAYERS_SWITCH on the GAME tab', 'BRING BACK', 'TURN INTO AN NPC', 'PLAYER_CONTROL', 'EXPORT', 'IMPORT']) expect(says('people')).toContain(w);
     // A topic naming another names one there is.
     const titles = TOPICS.map((t) => t.title);
     for (const t of TOPICS) for (const [, see] of t.body.join(' ').matchAll(/See ([A-Z][A-Z ,&]+[A-Z])/g)) expect(titles, `${t.id}: ${see}`).toContain(see);

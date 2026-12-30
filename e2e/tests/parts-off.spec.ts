@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, openGameSystem, sheetTab } from './helpers';
+import { signInAsGm, signInAsPlayer, gmToken, asGm, runningSystem, approvedPlayer, openGameSystem, gameChoice, sheetTab } from './helpers';
 
 // Parts switched off, at the table (coverage family 3, e2e/COVERAGE.md; the parts from 3b, approved
 // mockup docs/mockups/builder-words-features.html): a custom system running with every part on shows
@@ -34,12 +34,13 @@ const gmSees = async (page: Page, on: boolean) => {
   const shown = (locator: ReturnType<Page['getByRole']>) => (on ? expect(locator).toBeVisible() : expect(locator).toHaveCount(0));
   await shown(page.getByRole('button', { name: 'INITIATIVE_TRACKER', exact: true }));
   await openGameSystem(page);
-  // The tab itself, so a hidden part is told apart from a tab that never opened.
-  await expect(page.getByRole('button', { name: /TTRPG_SYSTEM$/ })).toBeVisible();
   await shown(page.getByRole('button', { name: 'PAY_PLAYERS', exact: true }));
   await shown(page.getByRole('button', { name: 'GIVE_ITEM', exact: true }));
-  // SHOP_BUY_BACK (in the system's word for a shop): its box, as its label holds a hint too.
-  await shown(page.locator('#buyback-pct'));
+  // SHOP_BUY_BACK (in the system's word for a shop), on MONEY: no such page with neither shops nor a bank.
+  const money = page.getByRole('tab', { name: 'MONEY', exact: true });
+  await shown(money);
+  if (on) await money.click();
+  await shown(page.getByRole('spinbutton', { name: /buy-back percentage$/ }));
 };
 
 test('every part a custom table shows, hidden while off and back when on', async ({ page, browser, request }, info) => {
@@ -86,7 +87,9 @@ test('every part a custom table shows, hidden while off and back when on', async
   await signInAsGm(page);
   await openGameSystem(page);
   await expect(page.getByRole('button', { name: 'PAY_PLAYERS', exact: true })).toBeVisible();
-  await expect(page.locator('#buyback-pct')).toHaveCount(0);
+  await openGameSystem(page, 'MONEY');
+  await expect(gameChoice(page, 'CURRENCY_ICON').or(page.getByText('CURRENCY_ICON', { exact: true })).first()).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: /buy-back percentage$/ })).toHaveCount(0);
 
   // Back on: each returns.
   await publish([]);

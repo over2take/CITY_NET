@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 
 // A folder of the admin panel, in the GAME tab (the user, 2026-10-30: "making bank and rest collapsible might save
 // on space"), for the sign and light settings (2026-12-26) and for the CITY tab's own three (2026-12-27): a full-width button, ▾ open or ▸ shut,
-// like TTRPG_SYSTEM's, over what it holds. Open at first, so nothing is hidden from a GM who has never shut it, but for one that `startShut`; shut
+// over what it holds. Open at first, so nothing is hidden from a GM who has never shut it, but for one that `startShut`; shut
 // or opened, it stays that way in this browser.
 
 /** Where a folder remembers whether it is open, by its id: citynet:gameFolder:<id>. */

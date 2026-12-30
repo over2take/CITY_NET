@@ -51,7 +51,7 @@ test('a Pistol of the GUNS type: bought from the General Store\'s GUNS shelf and
   // The GM's [GUNS] catalogue, saved; 1000 paid.
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'MONEY');
   await page.getByRole('button', { name: 'SHOP_CATALOGUES', exact: true }).click();
   await page.getByLabel('Catalogue text').fill('[GUNS]\nname, price, damage, ammo\nPistol, 250, 2d6, 6\n');
   await page.getByRole('button', { name: 'PREVIEW', exact: true }).click();

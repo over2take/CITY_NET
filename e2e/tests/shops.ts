@@ -30,16 +30,9 @@ export const inventoryOf = async (request: APIRequestContext, gm: string, userna
   return (JSON.parse(typeof inventory === 'string' ? inventory : '[]') as { name: string; qty: number }[]).map((l) => [l.name, l.qty]);
 };
 
-/** The GAME tab's BANK folder open, as the GM. */
-const bankFolder = async (page: Page) => {
-  await page.getByRole('button', { name: 'GAME', exact: true }).click();
-  const folder = page.getByRole('button', { name: /^[▸▾] BANK$/ });
-  if (!(await folder.textContent())?.startsWith('▾')) await folder.click();
-};
-
 /** PAYROLL.EXE: `amount` paid to one player who is online, by the names the window gives its boxes (8n2). */
 export const payPlayer = async (page: Page, username: string, amount: number) => {
-  await bankFolder(page);
+  await openGameSystem(page);
   await page.getByRole('button', { name: 'PAY_PLAYERS', exact: true }).click();
   const pay = page.locator('.win95-window', { has: page.getByText('PAYROLL.EXE', { exact: true }) });
   await pay.getByLabel('Total amount').fill(String(amount));
@@ -53,7 +46,7 @@ export const payPlayer = async (page: Page, username: string, amount: number) =>
  * says, and `extra` lines added on the same shelf. Saved, and the window shut.
  */
 export const saveItemsCatalogue = async (page: Page, prices: Record<string, number>, extra: string) => {
-  await openGameSystem(page);
+  await openGameSystem(page, 'MONEY');
   await page.getByRole('button', { name: 'SHOP_CATALOGUES', exact: true }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'DOWNLOAD ITEMS', exact: true }).click()]);
   let text = await readFile(await download.path(), 'utf8');

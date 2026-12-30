@@ -13,7 +13,7 @@ import {
 //
 // A game whose recovery dice wait on the GM (R2b) has OPEN SPENDING here, at the top: while it is
 // on, players spend and tick them off from their sheets; off, theirs wait. Opened for a rest, closed
-// after. The panel sits in the GAME tab's RESTS folder (GameFolder.tsx), out of TTRPG_SYSTEM: it is
+// after. The panel sits in the GAME tab's RESTS folder (GameFolder.tsx) on PLAY: it is
 // for play, not setup (the user, 2026-10-30).
 //
 // Where rests are finished on each sheet (R4; approved mockup rest-on-sheet, pane 4), the latest

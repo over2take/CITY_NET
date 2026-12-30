@@ -10,10 +10,11 @@ vi.mock('../../utils/locationHelpers', () => ({
 
 import { AdminPanel } from '../AdminPanel';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
+import { gameTab, openHouseRules, pick, picked as choice, settingRow } from './helpers/gameTab';
 
 /**
  * A custom system's own house rules in the GAME tab (4j5a; approved mockup
- * docs/mockups/optional-rules.html, 2026-10-14): under TTRPG_SYSTEM's HOUSE RULES beside the shared
+ * docs/mockups/optional-rules.html, 2026-10-14): under the RULES page's HOUSE RULES beside the shared
  * ones, each with what it means; one APPLY sends the ones changed through the systems route, and
  * the boxes follow the game when the server says it changed.
  */
@@ -56,28 +57,27 @@ const openRules = async (system = HEARTH) => {
     fetchGlobalSettings: vi.fn(), activeUsers: [], globalSettings: { game_system: system }, gameSystem: system,
   };
   render(<AdminPanel {...props} />);
-  await userEvent.click(screen.getByText('GAME'));
-  await userEvent.click(screen.getByText(/TTRPG_SYSTEM$/));
-  await userEvent.click(screen.getByText('HOUSE RULES'));
+  await openHouseRules();
   await screen.findByText(/FOLLOWS BUILDING/);
 };
-const box = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
 
 describe('a custom system\'s own house rules', () => {
   it('sit beside the shared ones, each as the game runs it, with what it means', async () => {
     await openRules();
     expect(await screen.findByText('HEARTH\'S OWN')).toBeTruthy();
-    expect(box(/^MAGIC/).checked).toBe(false);
-    expect(box(/^TOWN MARKETS/).checked).toBe(true);
-    expect(screen.getByText('Characters can learn spells.')).toBeTruthy();
+    expect(choice(settingRow('MAGIC'))).toBe('OFF');
+    // TOWN MARKETS alone, of theirs and the shared ones.
+    expect(gameTab().getByRole('button', { name: 'HOUSE RULES' })).toHaveTextContent(/1 OF \d+ ON/);
+    expect(choice(settingRow('TOWN MARKETS'))).toBe('ON');
+    expect(gameTab().getByRole('note', { name: 'Characters can learn spells.' })).toBeTruthy();
   });
 
   it('APPLY sends only the ones changed, as the GM, and says so', async () => {
     await openRules();
     await screen.findByText('HEARTH\'S OWN');
-    await userEvent.click(box(/^MAGIC/));
+    await pick(settingRow('MAGIC'), 'ON');
     expect(screen.getByText('UNSAVED CHANGES')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'APPLY' }));
+    await userEvent.click(gameTab().getByRole('button', { name: 'APPLY' }));
     expect(sent).toEqual([{ url: `/api/systems/${HEARTH}/house-rules`, method: 'PUT', body: { rules: { magic: true } }, auth: 'Bearer admintoken' }]);
     expect(await screen.findByText('HOUSE RULES APPLIED')).toBeTruthy();
   });
@@ -85,9 +85,9 @@ describe('a custom system\'s own house rules', () => {
   it('REVERT puts the boxes back as the game runs them', async () => {
     await openRules();
     await screen.findByText('HEARTH\'S OWN');
-    await userEvent.click(box(/^TOWN MARKETS/));
-    await userEvent.click(screen.getByRole('button', { name: 'REVERT' }));
-    expect(box(/^TOWN MARKETS/).checked).toBe(true);
+    await pick(settingRow('TOWN MARKETS'), 'OFF');
+    await userEvent.click(gameTab().getByRole('button', { name: 'REVERT' }));
+    expect(choice(settingRow('TOWN MARKETS'))).toBe('ON');
     expect(screen.queryByText('UNSAVED CHANGES')).toBeNull();
     expect(sent).toEqual([]);
   });
@@ -96,7 +96,7 @@ describe('a custom system\'s own house rules', () => {
     await openRules();
     await screen.findByText('HEARTH\'S OWN');
     act(() => { hearth([{ ...RULES[0], on: true }, RULES[1]]); });
-    expect(box(/^MAGIC/).checked).toBe(true);
+    expect(choice(settingRow('MAGIC'))).toBe('ON');
     expect(screen.queryByText('UNSAVED CHANGES')).toBeNull();
   });
 
@@ -104,14 +104,14 @@ describe('a custom system\'s own house rules', () => {
     answer = { status: 400, body: { error: '"magic" is not one of this system\'s house rules' } };
     await openRules();
     await screen.findByText('HEARTH\'S OWN');
-    await userEvent.click(box(/^MAGIC/));
-    await userEvent.click(screen.getByRole('button', { name: 'APPLY' }));
+    await pick(settingRow('MAGIC'), 'ON');
+    await userEvent.click(gameTab().getByRole('button', { name: 'APPLY' }));
     expect(await screen.findByText('APPLY FAILED')).toBeTruthy();
   });
 
   it('aren\'t there for a built-in game', async () => {
     await openRules('cities_without_number');
     expect(screen.queryByText(/'S OWN$/)).toBeNull();
-    expect(screen.queryByRole('checkbox', { name: /^MAGIC/ })).toBeNull();
+    expect(gameTab().queryByRole('group', { name: 'MAGIC' })).toBeNull();
   });
 });

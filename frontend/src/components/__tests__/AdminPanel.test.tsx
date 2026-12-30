@@ -18,6 +18,7 @@ import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/custo
 import { pointInPolygon } from '../../cityGen';
 import { mapBridges, type BridgeRow } from '../../utils/bridges';
 import { battlePlaceOf } from '../../utils/battlePlaces';
+import { gameTab, openGameTab, picked, settingRow } from './helpers/gameTab';
 
 const makeSocketRef = () => ({ current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } });
 
@@ -244,10 +245,10 @@ describe('AdminPanel list view', () => {
   it('has TOKEN_HEALTH_BARS and TOKEN_CONDITIONS on the GAME tab, the city\'s and a battle map\'s, and not on the others (2026-12-22)', async () => {
     for (const view of ['list', 'battle_map']) {
       const { unmount } = render(<AdminPanel {...baseProps()} view={view} />);
-      expect(screen.queryByLabelText('TOKEN_HEALTH_BARS'), view).toBeNull();
-      await userEvent.click(screen.getByText('GAME'));
-      expect(screen.getByLabelText('TOKEN_HEALTH_BARS'), view).toBeChecked();
-      expect(screen.getByLabelText('TOKEN_CONDITIONS'), view).toBeChecked();
+      expect(screen.queryByText('TOKEN_HEALTH_BARS'), view).toBeNull();
+      await openGameTab('TABLE');
+      expect(picked(settingRow('TOKEN_HEALTH_BARS')), view).toBe('ON');
+      expect(picked(settingRow('TOKEN_CONDITIONS')), view).toBe('ON');
       unmount();
     }
   });
@@ -258,9 +259,7 @@ describe('AdminPanel list view', () => {
       // a custom system's shops arrive with its parts (3b3). Shown as a built-in game shows
       // them, with the running system's words, this pins the button's name for then.
       const { unmount } = render(<AdminPanel {...baseProps()} globalSettings={{ game_system: 'cyberpunk_red' }} gameSystem={gameSystem} />);
-      await userEvent.click(screen.getByText('GAME'));
-      // By text: a role lookup copies every button on this tab, and jsdom cannot parse one
-      // of their background styles.
+      await openGameTab('MONEY');
       const label = screen.getByText(/^[A-Z_]+_CATALOGUES$/).textContent;
       unmount();
       return label;
@@ -287,12 +286,12 @@ describe('AdminPanel list view', () => {
   it('says what the buy-back rate is a percentage of, in this game', async () => {
     // A book price only exists on CWN; elsewhere it is whatever the GM put on the shelf.
     const { unmount } = render(<AdminPanel {...baseProps()} globalSettings={{ game_system: 'cities_without_number' }} />);
-    await userEvent.click(screen.getByText('GAME'));
+    await openGameTab('MONEY');
     expect(screen.getByText(/% OF BOOK PRICE/)).toBeInTheDocument();
     unmount();
 
     render(<AdminPanel {...baseProps()} globalSettings={{ game_system: 'cyberpunk_red' }} />);
-    await userEvent.click(screen.getByText('GAME'));
+    await openGameTab('MONEY');
     expect(screen.getByText(/% OF SHELF PRICE/)).toBeInTheDocument();
     expect(screen.queryByText(/BOOK PRICE/)).toBeNull();
   });

@@ -19,6 +19,7 @@ import { SYSTEMS_CHANGED_EVENT } from '../../sheets/systemsLibrary';
 import type { SystemCopies } from '../../sheets/systemsApi';
 import { standInsForReactFlow } from '../../test/reactFlow';
 import { createRequire } from 'module';
+import { openGameTab } from './helpers/gameTab';
 
 const { starterSheet, effectiveSheet } = createRequire(import.meta.url)('../../../../backend/systemBuilder/sheet.js');
 const { tryHealth } = createRequire(import.meta.url)('../../../../backend/systemBuilder/tryHealth.js');
@@ -802,7 +803,7 @@ describe('the GAME tab', () => {
     }));
   });
   afterEach(() => vi.unstubAllGlobals());
-  // Only what the GAME tab's TTRPG_SYSTEM reads; the rest of AdminPanel's props aren't reached.
+  // Only what the GAME tab's RULES page reads; the rest of AdminPanel's props aren't reached.
   const props = (onOpenSystems?: () => void) => ({
     socketRef: { current: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } }, token: 'admintoken', onLogout: vi.fn(),
     refreshLocations: vi.fn(), refreshRoads: vi.fn(), locations: [], roads: [], editData: {}, setEditData: vi.fn(),
@@ -813,8 +814,7 @@ describe('the GAME tab', () => {
   }) as unknown as React.ComponentProps<typeof AdminPanel>;
   const ttrpg = async (onOpenSystems?: () => void) => {
     render(<AdminPanel {...props(onOpenSystems)} />);
-    await userEvent.click(screen.getByText('GAME'));
-    await userEvent.click(screen.getByText(/TTRPG_SYSTEM/));
+    await openGameTab('RULES');
   };
 
   it('opens the builder from one SYSTEM BUILDER button under the picker', async () => {

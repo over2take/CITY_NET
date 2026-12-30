@@ -46,7 +46,7 @@ test('a GRADE column as buttons on the GUNS shelf: HEAVY leaves the Rifle, bough
   // The GM's [GUNS] catalogue, a grade on each line; 1000 paid.
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAsGm(page);
-  await openGameSystem(page);
+  await openGameSystem(page, 'MONEY');
   await page.getByRole('button', { name: 'SHOP_CATALOGUES', exact: true }).click();
   await page.getByLabel('Catalogue text').fill('[GUNS]\nname, price, damage, grade\nPistol, 250, 2d6, LIGHT\nRifle, 600, 2d8, HEAVY\n');
   await page.getByRole('button', { name: 'PREVIEW', exact: true }).click();

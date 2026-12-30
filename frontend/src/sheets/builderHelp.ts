@@ -217,7 +217,7 @@ const REFERENCE: HelpTopic[] = [
     'At the table spells sit on the sheet\'s ACTIONS and in SPELLBOOK.EXE. CAST asks which slot, rolls to hit, then the damage or healing; with a SAVE, the GM gets ALL, HALF and NONE to press once the table has rolled. A shop named under SOLD AT sells spells to those whose class can use them.',
   ] },
   { id: 'people', group: 'REFERENCE', title: 'CHARACTERS AND NPCS', body: [
-    'A player opens MY_CHARACTERS for their characters in this game, up to 20: PLAY one, look at the others, begin a new one, never during a fight. PLAYERS_SWITCH_CHARACTERS on the GAME tab says when: ANY TIME, ONCE DEAD or ONLY THE GM. Health, gear and money stay with each.',
+    'A player opens MY_CHARACTERS for their characters in this game, up to 20: PLAY one, look at the others, begin a new one, never during a fight. PLAYERS_SWITCH on the GAME tab\'s TABLE page says when: ANY TIME, ONCE DEAD or ONLY THE GM. Health, gear and money stay with each.',
     'NPC_LIBRARY holds your NPCs in folders you arrange. PLAYER CHARACTERS, at its top, has everyone\'s characters: PLAY puts one on their token, BRING BACK returns a dead one at 1 HP, and TURN INTO AN NPC makes an NPC like them. Drag an NPC onto the map to place it, or PLACE up to ten at once with HOW MANY.',
     'An NPC\'s sheet works as a player\'s does, casting and rests included, and gets STRESS and the like only where the RULE LIBRARY says NPCS HAVE IT TOO. PLAYER_CONTROL on a friendly NPC lets the players you pick play it; what it is stays yours to change.',
     'EXPORT on a sheet saves a character to a file, whole and rested, at the level they are. IMPORT reads it back over the one being played, or as a new one from MY_CHARACTERS.',
@@ -634,7 +634,7 @@ export const HINTS = {
   'only.instead': 'The formula used while the rule is on, written like any other. The sample character\'s value with the rule on shows under it.',
   'only.with': 'The house rule this waits on. While the GM has the rule off it is hidden in the game, never deleted; always means it is always there.',
   // HOUSE RULES
-  'house.name': 'What the GM sees beside its checkbox in the GAME tab\'s HOUSE RULES, like MAGIC. Renaming keeps everything under it.',
+  'house.name': 'What the GM sees beside its OFF and ON in the GAME tab\'s HOUSE RULES, like MAGIC. Renaming keeps everything under it.',
   'house.description': 'A line on what the rule changes, shown with its checkbox so the GM knows what they are turning on.',
   'house.starts': 'Whether a game begins with the rule on, and how a copy installed from a file arrives. After that it is the GM\'s choice at the table.',
   // TRY IT

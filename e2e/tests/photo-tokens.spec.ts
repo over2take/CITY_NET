@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { signInAsGm, signInAsPlayer, approvedPlayer, gmToken, asGm } from './helpers';
+import { signInAsGm, signInAsPlayer, approvedPlayer, gmToken, asGm, openGameSystem, gameChoice, gamePicked } from './helpers';
 
 // Photo tokens (approved mockup docs/mockups/photo-tokens.html): the GM's TOKEN_STYLE turns every player's token into their picture on a ring in their
 // color; each player picks their own ring, and whether anything moves on their own map.
@@ -65,17 +65,17 @@ test('the GM turns tokens into photos; a player picks their ring, which everyone
   // The GM's own hand on the GAME tab: at once on everyone's map.
   await page.setViewportSize({ width: 1000, height: 700 });
   await signInAsGm(page);
-  await page.getByRole('button', { name: 'GAME', exact: true }).click();
-  const style = page.getByRole('combobox', { name: 'TOKEN_STYLE' });
-  await expect(style).toHaveValue('rhombus');
+  await openGameSystem(page, 'TABLE');
+  const style = gamePicked(page, 'TOKEN_STYLE');
+  await expect(style).toHaveText('RHOMBUS');
   await page.getByRole('button', { name: 'HIDE_DASHBOARD', exact: true }).click();
   await expect.poll(async () => (await seen(page)).pink, { timeout: 30_000 }).toBeGreaterThan(150);
   // Some gray is there already: the map's own lines, and the shade of a rhombus.
   const before = (await seen(page)).gray;
   await page.getByRole('button', { name: 'SHOW_DASHBOARD', exact: true }).click();
-  await page.getByRole('button', { name: 'GAME', exact: true }).click();
-  await style.selectOption('photo');
-  await expect(style).toHaveValue('photo', { timeout: 15_000 });
+  await openGameSystem(page, 'TABLE');
+  await gameChoice(page, 'TOKEN_STYLE').getByRole('button', { name: 'PHOTO', exact: true }).click();
+  await expect(style).toHaveText('PHOTO', { timeout: 15_000 });
   await page.getByRole('button', { name: 'HIDE_DASHBOARD', exact: true }).click();
   await expect.poll(async () => (await seen(page)).gray, { timeout: 15_000 }).toBeGreaterThan(before + 200);
 
