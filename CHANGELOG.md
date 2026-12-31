@@ -20,6 +20,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   there is none. If nothing you ticked fits, the highway gets no ramps. The same seed, area and settings still make the same city, and with NEIGHBORHOODS
   off and only DIAMOND ticked it is the city that seed made before, to the last building. Not every city has room for a highway, above all around a lake or on
   a coast. What was made can be changed in DRAW_ROADS like anything drawn by hand.
+- **Something inside the loops of the ramps.** Where the ramps of a new city's highway go around in a loop, the ground inside is no longer bare. It gets trees, a works
+  yard (stacked concrete pipes, gravel, a digger, cable spools, barriers) or a storage yard (stacked containers, crates, barrels). They take turns by the seed, so
+  a cloverleaf has all three. They are in the color of the buildings around them, theme or district, and can be moved, changed or deleted like any
+  structure, each yard as one. RESULT lists them with a LOCATE. The rest of the city is the same as without them.
 - **Overpasses that cross join up, or go over.** HEIGHT decides. Two at the same height meet in a junction up in the air: the walls open
   and go around rounded corners, the lines stop, and cars turn from one onto the other. That goes for one that ends at the side of
   another and for two that cross, straight, bent or at a slant. At different heights one goes over, on legs that stay off the lower one,

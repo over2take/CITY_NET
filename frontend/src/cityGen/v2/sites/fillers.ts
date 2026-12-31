@@ -6,15 +6,17 @@ import { frame, type Point } from './blockGround';
 export type FillerKind = 'pad' | 'court' | 'tower' | 'tanks' | 'homes' | 'hoops' | 'globe';
 
 /** Everything as seen from the middle of the spot: `u` along its longer side, `v` across, `y` the foot of a part. */
-interface Part {
+export interface Part {
   u: number; v: number; y: number;
   /** Along `u`, up, and along `v`, before it is turned. */
   w: number; h: number; d: number;
-  shape?: 'cylinder' | 'sphere'; sides?: number;
+  shape?: 'cylinder' | 'sphere' | 'pyramid'; sides?: number;
   /** How it faces, and how far it leans along its own length. */
   turn?: number; tilt?: number;
   /** A cylinder lying down, along `u` or `v`. */
   lay?: 'u' | 'v';
+  /** For a tree, which has a name and a color of its own. */
+  name?: string; color?: string;
 }
 
 export interface FillerRoom {
@@ -34,21 +36,21 @@ const QUARTER = Math.PI / 2;
 /** Markings on the ground or a deck. */
 const PAINT = .08;
 
-function kit() {
+export function kit() {
   const parts: Part[] = [];
   const box = (u: number, y: number, v: number, w: number, h: number, d: number, more: Partial<Part> = {}) => { parts.push({ u, v, y, w, h, d, ...more }); };
   return {
     parts, box,
     drum: (u: number, y: number, v: number, radius: number, h: number, sides = 8) => box(u, y, v, radius * 2, h, radius * 2, { shape: 'cylinder', sides }),
     /** A pipe from one place to another along `u` or `v`, its middle at a height. */
-    pipe: (lay: 'u' | 'v', from: number, to: number, y: number, other: number, radius: number) => {
+    pipe: (lay: 'u' | 'v', from: number, to: number, y: number, other: number, radius: number, sides = 8) => {
       const mid = (from + to) / 2, long = Math.abs(to - from);
-      box(lay === 'u' ? mid : other, y - long / 2, lay === 'u' ? other : mid, radius * 2, long, radius * 2, { shape: 'cylinder', sides: 8, lay });
+      box(lay === 'u' ? mid : other, y - long / 2, lay === 'u' ? other : mid, radius * 2, long, radius * 2, { shape: 'cylinder', sides, lay });
     },
     strip: (u: number, v: number, w: number, d: number, y = 0) => box(u, y, v, w, PAINT, d),
   };
 }
-type Kit = ReturnType<typeof kit>;
+export type Kit = ReturnType<typeof kit>;
 
 /** Places from one end to the other, about this far apart. */
 const spread = (from: number, to: number, about: number) => {
@@ -376,15 +378,21 @@ export const FILLERS: Record<FillerKind, { name: string; long: number; looks: Lo
   globe: { name: 'URBAN', long: 34, looks: [{ name: 'Holo Globe', draw: globe }] },
 };
 
-/** One filler as the map takes it, standing at a place with its long side along a direction. All of it is one structure, so a click finds the whole. */
-export function filler(kind: FillerKind, look: number, room: FillerRoom, place: Point, way: Point, id: string): RawBuilding[] {
-  const { name, looks } = FILLERS[kind], { box } = frame(place, way);
-  return looks[look % looks.length].draw(room).map(({ u, v, y, w, h, d, shape = 'box', sides, turn = 0, tilt, lay }, i) => {
+/** Parts as the map takes them, standing at a place and facing a direction. All of it is one structure, so a click finds the whole. */
+export function standing(parts: Part[], called: string, place: Point, way: Point, id: string): RawBuilding[] {
+  const { box } = frame(place, way);
+  return parts.map(({ u, v, y, w, h, d, shape = 'box', sides, turn = 0, tilt, lay, name = called, color = '' }, i) => {
     const at: Obstacle = box(u, v, w, d);
     return {
-      ...at, y, height: h, rotation: (at.rotation ?? 0) + turn, name, shape, color: '', has_signage: 0, temp_block_id: id,
+      ...at, y, height: h, rotation: (at.rotation ?? 0) + turn, name, shape, color, has_signage: 0, temp_block_id: id,
       ...sides ? { polyCount: sides } : {}, ...tilt ? { rotation_z: tilt } : {},
       ...lay === 'u' ? { rotation_z: QUARTER } : lay ? { rotation_x: QUARTER } : {}, ...i ? { parent_name: 'ROOT' } : {},
     };
   });
+}
+
+/** One filler, standing at a place with its long side along a direction. */
+export function filler(kind: FillerKind, look: number, room: FillerRoom, place: Point, way: Point, id: string): RawBuilding[] {
+  const { name, looks } = FILLERS[kind];
+  return standing(looks[look % looks.length].draw(room), name, place, way, id);
 }

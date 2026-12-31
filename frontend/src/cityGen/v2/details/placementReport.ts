@@ -3,6 +3,7 @@ import { campusLabels } from '../sites/campusLayouts';
 import type { Shape } from '../../../utils/rampShapes';
 import type { Interchanges, Missing } from '../crossings/interchanges';
 import type { Ramp } from '../crossings/ramp';
+import type { Yard, YardKind } from '../sites/loopYards';
 import type { resolveDetails } from './detailSettings';
 import type { GenerateCityResult, PlacementRow, RawBuilding } from '../../types';
 
@@ -21,6 +22,7 @@ function straightSets(ramps: Pick<Ramp, 'link'>[]) {
   }
   return sets;
 }
+const yardLabels: Record<YardKind, string> = { trees: 'Trees in a loop', works: 'Works yard in a loop', storage: 'Storage yard in a loop' };
 /** Why a shape that is ticked is nowhere. */
 const why: Record<Missing, (shape: Shape) => string> = {
   place: shape => ending(shape) ? 'It needs a street that ends at the highway, and this city has none.' : 'It needs a street that goes on under the highway, and this city has none.',
@@ -32,7 +34,7 @@ const courtNames = { market: 'Market Court', garden: 'Garden Court', garage: 'Ga
 /** Snapshot only coordinates, so inspecting the last run never retains the city meshes. */
 export function placementReport(
   city: GenerateCityResult, active: ReturnType<typeof resolveDetails>, bays: RawBuilding[],
-  props: (Point & { kind: AlleyKind })[] = [], models = 0, assigned = false, raised?: { highway?: { center: Point }; curved?: { center: Point }; flyover?: { center: Point }; sets?: Pick<Interchanges, 'placed' | 'missing'>; ramps?: Pick<Ramp, 'link'>[] }, markets: RawBuilding[][] = [], shapes?: readonly Shape[],
+  props: (Point & { kind: AlleyKind })[] = [], models = 0, assigned = false, raised?: { highway?: { center: Point }; curved?: { center: Point }; flyover?: { center: Point }; sets?: Pick<Interchanges, 'placed' | 'missing'>; ramps?: Pick<Ramp, 'link'>[] }, markets: RawBuilding[][] = [], shapes?: readonly Shape[], yards: readonly Yard[] = [],
 ) {
   const rows: PlacementRow[] = [];
   const { alleys = [], openCourts = [], campusLayouts = [], buildings } = city;
@@ -50,6 +52,11 @@ export function placementReport(
     if (highway) for (const shape of shapes) add(shapeLabels[shape], placed.filter(p => p.shape === shape).map(p => p.at), why[missing[shape] ?? 'room'](shape));
     else if (raised.flyover) add('Overpass', [raised.flyover.center], '');
     if (highway && !raised.sets) add('Ramp markets', markets.map(([stall]) => stall), 'They need clear ground between the highway and its ramps.');
+    // Which one a loop has is not for the GM to pick, so none is missing.
+    for (const kind of Object.keys(yardLabels) as YardKind[]) {
+      const there = yards.filter(y => y.kind === kind).map(y => y.parts[0]);
+      if (there.length) add(yardLabels[kind], there, '');
+    }
   }
   else if (raised?.highway) {
     add('Highway', [raised.highway.center], '');
