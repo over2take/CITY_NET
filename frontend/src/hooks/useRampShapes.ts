@@ -4,7 +4,7 @@ import type { OverpassRow } from '../utils/overpassHelpers';
 import { placedShapes, shapeAt, shapeCrossings, shapeUp, shortBy, type Building, type Crossing, type Shape, type Shaped, type ShapeRoad, type Wanted } from '../utils/rampShapes';
 
 const NOTHING: Record<string, Wanted> = {};
-const NO_ROWS: OverpassRow[] = [];
+const NO_ROWS: OverpassRow[] = [], NONE_GONE: number[] = [];
 
 /** A ring on the map: where a highway passes over something, or a shape stands whose highway or street is gone. */
 export interface Ring {
@@ -41,13 +41,14 @@ export interface RampShapes {
   clear: () => void;
 }
 
-/** The ramp shapes in DRAW_ROADS, up to GENERATE. `drawn` are the raised roads drawn so far. */
-export function useRampShapes(on: boolean, { roads, overpasses, buildings, water, drawn = NO_ROWS }: {
-  roads: ShapeRoad[]; overpasses: OverpassRow[]; buildings: Building[]; water: Polygon[]; drawn?: OverpassRow[];
+/** The ramp shapes in DRAW_ROADS, up to GENERATE. `drawn` are the raised roads drawn so far, and `gone` those that are part of a longer one now. */
+export function useRampShapes(on: boolean, { roads, overpasses, buildings, water, drawn = NO_ROWS, gone = NONE_GONE }: {
+  roads: ShapeRoad[]; overpasses: OverpassRow[]; buildings: Building[]; water: Polygon[]; drawn?: OverpassRow[]; gone?: number[];
 }): RampShapes {
   const [wanted, setWanted] = useState(NOTHING), [picked, setPicked] = useState<string | null>(null), [held, setHeld] = useState<{ shape: Wanted; from?: string } | null>(null), [over, setOver] = useState<string | null>(null);
   // A line being drawn comes first.
-  const rows = useDeferredValue(drawn), all = useMemo(() => (rows.length ? [...overpasses, ...rows] : overpasses), [overpasses, rows]);
+  const rows = useDeferredValue(drawn), part = useDeferredValue(gone), all = useMemo(() => (rows.length ? [...overpasses.filter(o => !part.includes(o.id)), ...rows] : overpasses), [overpasses, rows, part]);
+  const isDrawn = (c: Crossing) => rows.some(row => row.id === c.high.row.id);
   const crossings = useMemo(() => (on ? shapeCrossings({ roads, overpasses: all }) : []), [on, roads, all]), placed = useMemo(() => (on ? placedShapes(all) : []), [on, all]);
   const asked = useMemo(() => (held && over ? { ...wanted, ...(held.from ? { [held.from]: 'NONE' as const } : {}), [over]: held.shape } : wanted), [wanted, held, over]);
   const shaped = useMemo(() => {
@@ -62,8 +63,8 @@ export function useRampShapes(on: boolean, { roads, overpasses, buildings, water
   }, [crossings, placed, wanted]);
   const ring = rings.find(r => r.key === picked) ?? null;
 
-  const about = crossings.find(c => (picked ? c.key === picked : c.high.row.id < 0)), short = useMemo(() => (about ? shortBy(about, { roads, overpasses: all }) : null), [about, roads, all]);
-  const climbing = useMemo(() => on && rows.length > 0 && !crossings.some(c => c.high.row.id < 0)
+  const about = crossings.find(c => (picked ? c.key === picked : isDrawn(c))), short = useMemo(() => (about ? shortBy(about, { roads, overpasses: all }) : null), [about, roads, all]);
+  const climbing = useMemo(() => on && rows.length > 0 && !crossings.some(c => rows.some(row => row.id === c.high.row.id))
     && shapeCrossings({ roads, overpasses: rows.map(r => ({ ...r, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 })) }).length > 0, [on, roads, rows, crossings]);
 
   const letGo = useCallback(() => { setHeld(null); setOver(null); setPicked(null); }, []);

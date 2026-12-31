@@ -1886,6 +1886,16 @@ button.choice-off:disabled {
 .city-box { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 
 /* The rings in DRAW_ROADS where a highway can have ramps to what it crosses (RampRings.tsx). */
+/* Where the next highway can go on from the end of one. */
+.open-end {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--cyan);
+  border: 2px solid var(--black);
+}
+
 .ramp-ring { width: 26px; height: 26px; padding: 0; border: 2px solid var(--cyan); border-radius: 50%; background: color-mix(in srgb, var(--black) 45%, transparent); box-shadow: 0 0 0 2px var(--black); cursor: pointer; }
 .ramp-ring:hover, .ramp-ring:focus-visible { background: color-mix(in srgb, var(--cyan) 45%, transparent); }
 .ramp-ring[aria-pressed="true"] { width: 32px; height: 32px; border-width: 4px; background: color-mix(in srgb, var(--cyan) 30%, transparent); }

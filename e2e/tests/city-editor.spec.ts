@@ -351,6 +351,40 @@ test('ITS RAMPS at a highway: two on the NEAR SIDE, four with ALL WAYS, and AUTO
   await expect(ways.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+// CG/highways-go-on (2026-12-30): a highway drawn on from the dot at the end of another is that one, only longer.
+test('a HIGHWAY drawn on from the dot at the end of one makes that one longer, and one UNDO makes it as it was', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  type Raised = { id: number; points: string; height: number; description: string | null };
+  const gm = await gmToken(request), all = async (): Promise<Raised[]> => asGm(request, gm, 'get', '/api/overpasses');
+  const ends = async () => (await all()).map((o) => { const p = JSON.parse(o.points); return [Math.round(p[0].x / 10) * 10, Math.round(p[p.length - 1].x / 10) * 10]; });
+  for (const { id } of await all()) await asGm(request, gm, 'delete', `/api/overpasses/${id}`);
+  await asGm(request, gm, 'post', '/api/overpasses', { height: 6, width: 9, ramp_length: 40, pillar_spacing: 12,
+    points: [{ x: -300, z: 0, eased: true, highway: true, look: { style: 'plain', sky: 0, banks: [0, 290], walk: false, lanes: 4 } }, { x: -10, z: 0 }] });
+  const [{ id }] = await all();
+  await asGm(request, gm, 'put', `/api/overpasses/${id}`, { description: 'Tolls after dark.' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
+  const kind = page.getByRole('group', { name: 'THIS ROAD IS A' }), dots = page.getByRole('img', { name: 'A HIGHWAY CAN GO ON FROM HERE' });
+  await kind.getByRole('button', { name: 'STREET' }).click();
+  await expect(dots).toHaveCount(0);
+  await kind.getByRole('button', { name: 'HIGHWAY' }).click();
+  await expect(dots.first()).toBeVisible();
+  const from = await onScreen(page, -10, 0);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 330, from.y - 60, { steps: 30 });
+  await page.mouse.up();
+  await expect(page.getByRole('status').filter({ hasText: 'GOES ON' })).toHaveText('IT GOES ON FROM THE HIGHWAY THERE, 6 HIGH AND 9 WIDE.');
+  await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
+  await expect.poll(async () => { const [o, ...more] = await all(); return [more.length, o.id, o.height, o.description, (await ends())[0][0], (await ends())[0][1] > 0]; }).toEqual([0, id, 6, 'Tolls after dark.', -300, true]);
+  await asGm(request, gm, 'post', '/api/undo');
+  await expect.poll(ends).toEqual([[-300, -10]]);
+});
+
 // CG/ramp-shapes (2026-12-30): a shape of ramps put down on the map with the mouse, what it takes away, and one UNDO.
 test('a shape of ramps is put where a highway passes over a street, asks before a building goes, and is moved, removed and undone as one', async ({ page, request }) => {
   test.setTimeout(90_000);

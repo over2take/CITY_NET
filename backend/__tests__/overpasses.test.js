@@ -115,6 +115,44 @@ describe('POST /api/overpasses', () => {
   });
 });
 
+// ─── PUT /api/overpasses/:id/path ─────────────────────────────────────────────
+
+describe('PUT /api/overpasses/:id/path', () => {
+  const longer = { points: [{ x: 0, z: 0, y: 8, highway: true }, { x: 100, z: 0, y: 8 }, { x: 300, z: 40, y: 0 }], ramp_length: 50, ramp_length_start: 0, ramp_length_end: 50 };
+  const put = (id, body, token = ADMIN_TOKEN) => request(app).put(`/api/overpasses/${id}/path`).set('Authorization', `Bearer ${token}`).send(body);
+  const made = async () => (await run(db, `INSERT INTO overpasses (points, height, width, ramp_length, pillar_spacing, name, npcs) VALUES (?, 8, 9, 20, 12, 'THE NINE', 'Rook')`, [JSON.stringify(samplePoints)])).lastID;
+
+  it('changes where it runs and nothing else about it', async () => {
+    const id = await made(), other = await made(), [before] = await all(db, 'SELECT * FROM overpasses WHERE id = ?', [id]);
+    expect((await put(id, { ...longer, height: 30, width: 2, name: 'X' })).status).toBe(200);
+    const [after] = await all(db, 'SELECT * FROM overpasses WHERE id = ?', [id]);
+    expect(after).toEqual({ ...before, points: JSON.stringify(longer.points), ramp_length: 50, ramp_length_start: 0, ramp_length_end: 50 });
+    expect((await all(db, 'SELECT points FROM overpasses WHERE id = ?', [other]))[0].points).toBe(JSON.stringify(samplePoints));
+  });
+
+  it('has no slope of its own at an end that names none', async () => {
+    const id = await made();
+    expect((await put(id, { points: samplePoints, ramp_length: 30 })).status).toBe(200);
+    expect((await all(db, 'SELECT ramp_length, ramp_length_start, ramp_length_end FROM overpasses'))[0]).toEqual({ ramp_length: 30, ramp_length_start: null, ramp_length_end: null });
+  });
+
+  it.each([
+    ['no points', { points: undefined }], ['one point', { points: [{ x: 0, z: 0 }] }], ['points as text', { points: '[]' }], ['a place that is none', { points: [{ x: 0, z: 0 }, { x: 'a', z: 0 }] }],
+    ['a height that is no number', { points: [{ x: 0, z: 0, y: 'up' }, { x: 9, z: 0 }] }], ['nothing for a place', { points: [null, { x: 9, z: 0 }] }],
+    ['no slope', { ramp_length: undefined }], ['a slope at its end that is no number', { ramp_length_end: 'long' }],
+  ])('refuses %s, and leaves it as it was', async (_what, wrong) => {
+    const id = await made(), before = await all(db, 'SELECT * FROM overpasses');
+    expect((await put(id, { ...longer, ...wrong })).status).toBe(400);
+    expect(await all(db, 'SELECT * FROM overpasses')).toEqual(before);
+  });
+
+  it('is 404 for one that is not there, and 401 for someone not signed in', async () => {
+    const id = await made();
+    expect((await put(9999, longer)).status).toBe(404);
+    expect((await request(app).put(`/api/overpasses/${id}/path`).send(longer)).status).toBe(401);
+  });
+});
+
 // ─── DELETE /api/overpasses/:id ───────────────────────────────────────────────
 
 describe('DELETE /api/overpasses/:id', () => {

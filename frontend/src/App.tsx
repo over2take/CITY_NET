@@ -154,6 +154,7 @@ import { feetOf, linksTo } from './utils/rampShapes';
 import { parseWaterBodies } from './cityGen/water';
 import { useRampShapes } from './hooks/useRampShapes';
 import { RampRings } from './components/RampRings';
+import { OpenEnds } from './components/OpenEnds';
 import { StreetLights } from './modules/lights/StreetLights';
 import { GroundGrid } from './components/GroundGrid';
 import { Sidewalks } from './components/Sidewalks';
@@ -621,16 +622,17 @@ function App() {
   const drawnRoads = useMemo(() => (roadLayerMode !== 'overpass' || overpassLook === 'LEGACY' || !roadTrail.length ? null : drawnOverpasses(roadTrail, {
     height: overpassHeight, width: drawingRoadWidth, ramp: overpassRampLength, split: overpassSplitRamps ? [overpassRampLengthStart, overpassRampLengthEnd] : undefined, kind: overpassKind, ways: rampWays,
   }, { roads, overpasses })), [roadLayerMode, overpassLook, overpassKind, rampWays, roadTrail, overpassHeight, drawingRoadWidth, overpassRampLength, overpassSplitRamps, overpassRampLengthStart, overpassRampLengthEnd, roads, overpasses]);
-  const drawnJoins = drawnRoads?.joined.join() ?? '', redrawn = useMemo(() => (drawnJoins ? drawnJoins.split(',').map(Number) : undefined), [drawnJoins]);
+  const drawnJoins = [...drawnRoads?.joined ?? [], ...drawnRoads?.gone ?? []].join(), redrawn = useMemo(() => (drawnJoins ? drawnJoins.split(',').map(Number) : undefined), [drawnJoins]);
   // The ramps between a highway and what it crosses, up to GENERATE.
   const water = useMemo(() => parseWaterBodies(waterBodies), [waterBodies]);
-  const rampShapes = useRampShapes(view === 'draw_roads' && roadLayerMode === 'overpass' && overpassLook !== 'LEGACY', { roads, overpasses, buildings: locations, water, drawn: drawnRoads?.rows }), { shaped } = rampShapes;
+  const rampShapes = useRampShapes(view === 'draw_roads' && roadLayerMode === 'overpass' && overpassLook !== 'LEGACY', { roads, overpasses, buildings: locations, water, drawn: drawnRoads?.rows, gone: drawnRoads?.gone }), { shaped } = rampShapes;
   /** All that isn't built yet, drawn as it will be, in place of what is there. */
   const preview = useMemo(() => {
-    if (!shaped) return { drawn: drawnRoads, overpasses, streets, hidden: redrawn };
-    const kept = overpasses.filter(o => !shaped.goneRamps.includes(o.id)), rows = [...drawnRoads?.rows ?? [], ...shaped.rows], joined = [...drawnRoads?.joined ?? [], ...shaped.meets.filter(id => id >= 0)];
+    const gone = drawnRoads?.gone ?? [];
+    if (!shaped) return { drawn: drawnRoads, overpasses: gone.length ? overpasses.filter(o => !gone.includes(o.id)) : overpasses, streets, hidden: redrawn };
+    const kept = overpasses.filter(o => !shaped.goneRamps.includes(o.id) && !gone.includes(o.id)), rows = [...drawnRoads?.rows ?? [], ...shaped.rows], joined = [...drawnRoads?.joined ?? [], ...shaped.meets.filter(id => id >= 0)];
     const all = [...kept, ...rows], paved = [...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads];
-    return { drawn: { rows, joined, problem: null, says: null }, overpasses: kept, hidden: [...joined, ...shaped.goneRamps],
+    return { drawn: { rows, joined, gone, problem: null, says: null }, overpasses: kept, hidden: [...joined, ...gone, ...shaped.goneRamps],
       streets: mapStreets(paved, all.flatMap(bridgeLandings), linksTo(feetOf(all), paved)) };
   }, [shaped, drawnRoads, overpasses, streets, redrawn, roads]);
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
@@ -3416,6 +3418,7 @@ function App() {
               onSelect={isAdmin ? setSelectedSignId : undefined}
               onMeshRef={isAdmin ? setSignMesh : undefined}
             />
+            {view === 'draw_roads' && roadLayerMode === 'overpass' && overpassLook !== 'LEGACY' && overpassKind === 'HIGHWAY' && <OpenEnds overpasses={overpasses} drawn={drawnRoads} roads={roads} />}
             {rampShapes.rings.length > 0 && <RampRings shapes={rampShapes} buildings={locations} />}
             {roadLayerMode === 'overpass' && (roadTrail.length > 0 || shaped) && (
               <OverpassPreview

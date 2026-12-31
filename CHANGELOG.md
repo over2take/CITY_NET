@@ -31,6 +31,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the cars use them. A road that crosses a highway at the same HEIGHT climbs over it by itself and comes back down. The ramps slope where the two
   roads are at different heights. While you draw, the panel says what the road will do, or what to change where there is no room. It starts on
   STREET and stays on what you last picked. Overpasses already on a map stay as they are, and METROPOLIS's highway counts as a HIGHWAY.
+- **Make a highway longer.** With HIGHWAY picked in DRAW_ROADS, a dot shows at each end that can go on. Draw on from a dot and it is one highway: one smooth
+  road at the same height and width, with no gap where the two meet. Its ramps, its name and all you wrote about it stay. Draw from the dot of one to
+  the dot of another, and the two become one. A line that ends within 12 of a dot goes on from it by itself. One UNDO makes it as it was.
 - **ITS RAMPS.** Where a road ends at a highway you now pick what it gets. NEAR SIDE, which it starts on, is a ramp on and a ramp off for the side the
   road comes to. ALL WAYS adds a bridge over the highway, a ramp around to the far side and a loop back up, so cars can go on and off both ways. It needs
   about four times the room. AUTO picks for you: ALL WAYS where it fits, or else NEAR SIDE, at the closest place with room, and it says which. It can

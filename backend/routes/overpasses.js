@@ -53,6 +53,22 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
     });
   });
 
+  /** A highway that goes on from one of its ends: it is the same one, only longer, so all that is said about it stays. */
+  router.put('/:id/path', authenticate, (req, res) => {
+    const { changes, error } = bridgeDetails.readPath(req.body);
+    if (error) return res.status(400).json({ error });
+    db.get('SELECT * FROM overpasses WHERE id = ?', [req.params.id], (err, row) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!row) return res.status(404).json({ error: 'Overpass not found' });
+      bridgeDetails.setPath(db, row.id, changes, (err2) => {
+        if (err2) return res.status(500).json({ error: err2.message });
+        recordAction('overpass_path', { id: row.id, old_data: Object.fromEntries(bridgeDetails.PATH.map((field) => [field, row[field]])) }, changeOf(req));
+        emitUpdate();
+        res.json({ id: row.id, message: 'Overpass made longer' });
+      });
+    });
+  });
+
   router.delete('/:id', authenticate, (req, res) => {
     const { id } = req.params;
     db.get('SELECT * FROM overpasses WHERE id = ?', [id], (err, row) => {

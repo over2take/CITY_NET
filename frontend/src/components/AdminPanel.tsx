@@ -1240,7 +1240,7 @@ function CityAdminPanel({
                           ))}
                       </div>
                       <p style={{fontSize: '0.65rem', opacity: 0.8, marginTop: '5px'}}>{overpassKind === 'HIGHWAY'
-                        ? 'NOTHING JOINS IT FLAT. A ROAD THAT ENDS AT IT GETS ONE-WAY RAMPS, AND ONE THAT CROSSES IT GOES OVER OR UNDER.'
+                        ? 'NOTHING JOINS IT FLAT. A ROAD THAT ENDS AT IT GETS ONE-WAY RAMPS, AND ONE THAT CROSSES IT GOES OVER OR UNDER. TO MAKE A HIGHWAY LONGER, DRAW ON FROM THE DOT AT ITS END.'
                         : 'IT JOINS OTHER STREETS FLAT WHERE THEY ARE THE SAME HEIGHT. AT A HIGHWAY IT GETS RAMPS.'}</p>
                       {(overpassKind === 'HIGHWAY' || (overpasses ?? []).some(isHighway)) && (
                         <>
@@ -1340,7 +1340,14 @@ function CityAdminPanel({
                     const made = drawnRoads?.rows ?? [];
                     if (made.length === 0 && !shaped) return setAdminAlert("NO VALID PATHS DRAWN");
                     if (drawnRoads?.problem) return setAdminAlert(drawnRoads.problem);
-                    for (const { id: _, ...overpass } of made) await send(overpass);
+                    // One that makes a highway on the map longer changes that one, and a second one that is part of it now goes.
+                    const headers = { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
+                    for (const { id, ...overpass } of made) {
+                      if (id < 0) { await send(overpass); continue; }
+                      const res = await fetch(`/api/overpasses/${id}/path`, { method: 'PUT', headers, body: JSON.stringify(overpass) }).catch(() => null);
+                      if (!res?.ok) { refreshOverpasses?.(); return setAdminAlert('THE HIGHWAY WAS NOT MADE LONGER. PRESS UNDO TO TAKE BACK WHAT WAS SAVED, THEN TRY AGAIN.'); }
+                    }
+                    for (const id of drawnRoads?.gone ?? []) if (!made.some(row => row.id === id)) await fetch(`/api/overpasses/${id}`, { method: 'DELETE', headers });
                     if (shaped) {
                       try {
                         await saveShapes(shaped, locations, async (method, url, body) => {

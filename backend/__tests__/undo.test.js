@@ -490,6 +490,22 @@ describe('POST /api/admin/undo — only most-recent entry is undone', () => {
   });
 });
 
+describe('POST /api/admin/undo — two highways made one', () => {
+  it('one UNDO makes them two again, each as it was', async () => {
+    for (const x of [0, 200]) await send('post', '/api/overpasses', { points: [{ x, z: 0 }, { x: x + 100, z: 0 }], height: 8, width: 9, ramp_length: 50, ramp_length_start: x ? 20 : undefined });
+    await recorded(2);
+    const before = await world(), [first, second] = before.overpasses;
+    expect((await send('put', `/api/overpasses/${first.id}/path`, { points: [{ x: 0, z: 0 }, { x: 300, z: 0 }], ramp_length: 40, ramp_length_end: 0 }, 'on')).status).toBe(200);
+    await send('delete', `/api/overpasses/${second.id}`, undefined, 'on');
+    await recorded(4);
+    expect((await steps()).map(s => [s.type, s.change_id]).slice(2)).toEqual([['overpass_path', 'on'], ['overpass_delete', 'on']]);
+    expect((await world()).overpasses).toHaveLength(1);
+    expect((await undo()).status).toBe(200);
+    expect(await world()).toEqual(before);
+    expect(await steps()).toHaveLength(2);
+  });
+});
+
 describe('POST /api/admin/undo — ramps that took buildings and a street with them', () => {
   it('one UNDO brings all of it back: what went, and what was made instead', async () => {
     const ramp = { points: [{ x: 0, z: 0, y: 0 }, { x: 9, z: 0, y: 8 }], height: 8, width: 4, ramp_length: 9 };

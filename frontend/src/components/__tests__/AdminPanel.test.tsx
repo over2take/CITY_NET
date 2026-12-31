@@ -411,6 +411,26 @@ describe('AdminPanel draw_roads view', () => {
       expect(setRoadTrail).not.toHaveBeenCalled();
     });
 
+    it('makes a highway on the map longer by changing that one, takes away a second that is part of it now, and stops where that fails', async () => {
+      const on = (id: number, from: number, to: number) => ({ ...drawnOverpasses([[from, to].map(x => new THREE.Vector3(x, 0, 0))], { ...settings, kind: 'HIGHWAY' }, map).rows[0], id });
+      const two = [on(5, -200, 0), on(6, 160, 360)], drawnRoads = drawnOverpasses([[0, 160].map(x => new THREE.Vector3(x, 0, 0))], { ...settings, kind: 'HIGHWAY' }, { roads: [], overpasses: two }), setRoadTrail = vi.fn();
+      expect(drawnRoads).toMatchObject({ problem: null, gone: [5, 6] });
+      for (const ok of [false, true]) {
+        const post = vi.fn().mockResolvedValue({ ok, json: async () => ({}) });
+        vi.stubGlobal('fetch', post);
+        const { unmount } = render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'HIGHWAY', drawnRoads, overpasses: two, setRoadTrail })} />);
+        fireEvent.click(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }));
+        expect(await screen.findByText(ok ? 'OVERPASS GENERATED: 1 SPAN' : /^THE HIGHWAY WAS NOT MADE LONGER/)).toBeInTheDocument();
+        const calls = post.mock.calls.filter(([url]) => String(url).startsWith('/api/overpasses/'));
+        expect(calls.map(([url, { method }]) => `${method} ${url}`)).toEqual(['PUT /api/overpasses/5/path', ...(ok ? ['DELETE /api/overpasses/6'] : [])]);
+        expect(JSON.parse(calls[0][1].body)).toMatchObject({ height: 8, ramp_length_start: 50, points: expect.any(Array) });
+        expect(new Set(calls.map(([, { headers }]) => headers['X-Change'])).size).toBe(1);
+        expect(calls[0][1].headers['X-Change']).toBeTruthy();
+        expect(setRoadTrail).toHaveBeenCalledTimes(ok ? 1 : 0);
+        unmount();
+      }
+    });
+
     it('is a STREET or a HIGHWAY, says what each does, and LEGACY has no such choice', () => {
       const setOverpassKind = vi.fn(), { rerender } = render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', setOverpassKind })} />);
       const kind = () => within(screen.getByRole('group', { name: 'THIS ROAD IS A' }));
