@@ -616,6 +616,12 @@ function CityAdminPanel({
 
   // The server tells every open map what went back, this one too.
   const [undoing, setUndoing] = useState(false);
+  /** What is drawn in DRAW_ROADS is being saved. The page stays open for the next road, so a second press must not save it twice. */
+  const [savingRoads, setSavingRoads] = useState(false);
+  const saveRoads = async (save: () => Promise<void>) => {
+    setSavingRoads(true);
+    try { await save(); } finally { setSavingRoads(false); }
+  };
   const handleUndo = async () => {
     setUndoing(true);
     try {
@@ -1287,7 +1293,7 @@ function CityAdminPanel({
               )}
           </div>
           <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>PATHS_DRAWN: {roadTrail.length}</p><p>TOTAL_NODES: {roadTrail.reduce((acc, curr) => acc + curr.length, 0)}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO DRAW PATH</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => { setRoadTrail([]); rampShapes?.clear(); }}>CLEAR_ALL_DRAWINGS</button></div>
-          <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => {
+          <button className="upload-btn" style={{marginTop: '15px'}} disabled={savingRoads} onClick={() => saveRoads(async () => {
                 const shaped = roadLayerMode === 'overpass' && rampShapes?.changed ? rampShapes.shaped : null;
                 if (roadTrail.length === 0 && !shaped) return setAdminAlert("DRAW A PATH FIRST");
                 if (shaped?.problem ?? (shaped && drawnRoads?.problem)) return setAdminAlert(shaped?.problem ?? drawnRoads.problem);
@@ -1362,7 +1368,7 @@ function CityAdminPanel({
                     }
                     const ramps = made.filter(isRamp).length + (shaped?.rows.length ?? 0), spans = made.filter(row => !isRamp(row)).length;
                     setAdminAlert(spans ? `OVERPASS GENERATED: ${spans} SPAN${spans > 1 ? 'S' : ''}${ramps ? ` / ${ramps} RAMPS` : ''}` : ramps ? `RAMPS GENERATED: ${ramps}` : 'RAMPS REMOVED');
-                    rampShapes?.clear(); refreshOverpasses?.(); if (shaped) refreshLocations(); setView('list'); setRoadTrail([]);
+                    rampShapes?.clear(); refreshOverpasses?.(); if (shaped) refreshLocations(); setRoadTrail([]);
                     return;
                   }
                   for (const pts of overpassPaths) {
@@ -1375,7 +1381,7 @@ function CityAdminPanel({
                     });
                   }
                   setAdminAlert(`OVERPASS GENERATED: ${overpassPaths.length} SPAN${overpassPaths.length > 1 ? 'S' : ''}`);
-                  refreshOverpasses?.(); setView('list'); setRoadTrail([]);
+                  refreshOverpasses?.(); setRoadTrail([]);
                   return;
                 }
 
@@ -1383,8 +1389,12 @@ function CityAdminPanel({
 
                 const finalSegments = joinDrawn(consolidateRoads(allNewSegments, roads), roads);
                 await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalSegments) });
-                setAdminAlert(`DRAWN NETWORK GENERATED: ${finalSegments.length} SEGMENTS`); refreshLocations(); setView('list'); setRoadTrail([]);
-            }}>GENERATE_FROM_DRAWINGS</button>
+                setAdminAlert(`DRAWN NETWORK GENERATED: ${finalSegments.length} SEGMENTS`); refreshLocations(); setRoadTrail([]);
+            })}>GENERATE_FROM_DRAWINGS</button>
+          {/* A line not saved yet goes first: it is the last thing done. Then what was saved, as on DRAW_WATER's page. */}
+          {roadTrail.length > 0
+            ? <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setRoadTrail(roadTrail.slice(0, -1))} disabled={savingRoads}>⟲ TAKE BACK LAST LINE</button>
+            : <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy || savingRoads} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>}
         </>
       )}
 

@@ -34,6 +34,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Make a highway longer.** With HIGHWAY picked in DRAW_ROADS, a dot shows at each end that can go on. Draw on from a dot and it is one highway: one smooth
   road at the same height and width, with no gap where the two meet. Its ramps, its name and all you wrote about it stay. Draw from the dot of one to
   the dot of another, and the two become one. A line that ends within 12 of a dot goes on from it by itself. One UNDO makes it as it was.
+- **DRAW_ROADS stays open.** After GENERATE_FROM_DRAWINGS you stay on the page and can draw the next road right away, until you press its X. It has an UNDO
+  button now: with lines drawn it takes back the last line, and with none it undoes the last saved change.
 - **ITS RAMPS.** Where a road ends at a highway you now pick what it gets. NEAR SIDE, which it starts on, is a ramp on and a ramp off for the side the
   road comes to. ALL WAYS adds a bridge over the highway, a ramp around to the far side and a loop back up, so cars can go on and off both ways. It needs
   about four times the room. AUTO picks for you: ALL WAYS where it fits, or else NEAR SIDE, at the closest place with room, and it says which. It can

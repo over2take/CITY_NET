@@ -484,7 +484,7 @@ describe('AdminPanel draw_roads view', () => {
         expect(post.mock.calls[0][1].headers['X-Change']).toBeTruthy();
         expect(rampShapes.clear).toHaveBeenCalled();
         expect(props.refreshLocations).toHaveBeenCalled();
-        expect(props.setView).toHaveBeenCalledWith('list');
+        expect(props.setView).not.toHaveBeenCalled();
       });
 
       it('saves the highway drawn with it first', async () => {
@@ -501,6 +501,7 @@ describe('AdminPanel draw_roads view', () => {
         expect(ask).toHaveBeenCalledWith('The new ramps need room. This removes 1 building and cuts back 1 street. One UNDO brings it all back.');
         expect(post).not.toHaveBeenCalled();
         ask.mockReturnValue(true);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' })).toBeEnabled());
         go();
         await screen.findByText('RAMPS GENERATED: 2');
         expect(calls().slice(0, 2)).toEqual(['DELETE /api/roads/3', 'POST /api/locations/batch-delete']);
@@ -599,6 +600,48 @@ describe('AdminPanel draw_roads view', () => {
       });
       expect(JSON.parse(String(sent[1]!.body)).map((r: { joined?: number }) => r.joined)).toEqual(marks);
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('AdminPanel draw_roads stays open until the GM is done', () => {
+  const trail = [0, 60].map(z => [new THREE.Vector3(0, 0, z), new THREE.Vector3(40, 0, z)]);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([['road', {}, '/api/roads'], ['overpass', { overpassLook: 'LEGACY' }, '/api/overpasses'],
+    ['overpass', { overpassLook: '2.0', drawnRoads: drawnOverpasses(trail.slice(0, 1), { height: 8, width: 6, ramp: 10 }, { roads: [], overpasses: [] }) }, '/api/overpasses']])('after GENERATE_FROM_DRAWINGS of a %s %o, which a second press meanwhile does not save again', async (roadLayerMode, more, url) => {
+    let done: (answer: object) => void = () => {};
+    const post = vi.fn<(url: string) => Promise<object>>(() => new Promise(resolve => { done = resolve; })), props = { ...baseProps(), view: 'draw_roads', roadLayerMode, roadTrail: trail.slice(0, 1), setRoadTrail: vi.fn(), setView: vi.fn(), ...more };
+    vi.stubGlobal('fetch', post);
+    render(<AdminPanel {...props} />);
+    const go = screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }), saves = () => post.mock.calls.filter(([to]) => to === url).length;
+    fireEvent.click(go);
+    await waitFor(() => expect(saves()).toBe(1));
+    expect(go).toBeDisabled();
+    fireEvent.click(go);
+    done({ ok: true, json: async () => ({}) });
+    await waitFor(() => expect(props.setRoadTrail).toHaveBeenCalledWith([]));
+    await waitFor(() => expect(go).toBeEnabled());
+    expect([saves(), props.setView.mock.calls]).toEqual([1, []]);
+    // The X is the way out.
+    fireEvent.click(within(screen.getByRole('heading', { name: 'DRAW_ROADS' }).parentElement!).getByRole('button', { name: 'X' }));
+    expect(props.setView).toHaveBeenCalledWith('list');
+  });
+
+  it('takes back the last line drawn, and with none of them what was saved last', async () => {
+    const post = vi.fn<(url: string) => Promise<object>>(async () => ({ ok: true, json: async () => ({}) })), props = { ...baseProps(), view: 'draw_roads', roadTrail: trail, setRoadTrail: vi.fn() };
+    vi.stubGlobal('fetch', post);
+    const { rerender } = render(<AdminPanel {...props} />), undone = () => post.mock.calls.filter(([to]) => to === '/api/undo').length;
+    expect(screen.queryByRole('button', { name: '⟲ UNDO' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '⟲ TAKE BACK LAST LINE' }));
+    expect(props.setRoadTrail).toHaveBeenCalledWith([trail[0]]);
+    rerender(<AdminPanel {...props} roadTrail={trail.slice(0, 1)} />);
+    fireEvent.click(screen.getByRole('button', { name: '⟲ TAKE BACK LAST LINE' }));
+    expect(props.setRoadTrail).toHaveBeenLastCalledWith([]);
+    expect(undone()).toBe(0);
+    rerender(<AdminPanel {...props} roadTrail={[]} />);
+    expect(screen.queryByRole('button', { name: '⟲ TAKE BACK LAST LINE' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '⟲ UNDO' }));
+    await waitFor(() => expect(undone()).toBe(1));
   });
 });
 
