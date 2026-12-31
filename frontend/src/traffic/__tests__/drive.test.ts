@@ -356,6 +356,28 @@ describe('cars on the ramps of a highway drawn by hand', () => {
   });
 });
 
+describe('a highway with every way on and off', () => {
+  it('has cars go both ways on and both ways off, over the bridge and around the loop, and none touch or are stuck', () => {
+    const line = [{ x: -260, z: 0 }, { x: 260, z: 0 }], set = { height: 8, width: 9, ramp: 45 };
+    const highway = drawnOverpasses([line], { ...set, kind: 'HIGHWAY' }, { roads: [], overpasses: [] }).rows.map(r => ({ ...r, id: 1 }));
+    const made = drawnOverpasses([[{ x: 0, z: 200 }, { x: 0, z: 2 }]], { ...set, ways: 'ALL WAYS' }, { roads: [], overpasses: highway });
+    const net = network([], trafficDecks([...highway, ...made.rows.map((r, i) => ({ ...r, id: i + 2 }))], [])), ways = net.streets.filter(s => s.way);
+    expect([made.problem, ways.length]).toEqual([null, 4]);
+    // Each ramp is one that cars can come to and go on from.
+    for (const street of ways) for (const hub of [street.lanes[0].from, street.lanes[0].hub]) expect(hub.arms.length).toBeGreaterThan(2);
+    const cars = new Traffic(net, seededRng(3)), used = new Set<number>(), over = new Set<number>();
+    cars.fill(60);
+    let step = 0;
+    drive(cars, 60, shown => {
+      for (const car of shown) { const { x, z } = place(cars, car); if (car.lane.street.way && !car.turn) used.add(car.lane.street.id); if (Math.abs(x) < 5 && Math.abs(z) < 4 && !car.lane.street.way && car.lane.street.line.some(p => p.z > 20)) over.add(car.id); }
+      if (step++ % 3) return;
+      const at = shown.map(car => cars.where(car));
+      shown.forEach((a, i) => { for (let k = i + 1; k < shown.length; k++) if (Math.abs(at[i].x - at[k].x) + Math.abs(at[i].z - at[k].z) < 4) expect(touch(at[i], a.length, at[k], shown[k].length)).toBe(false); });
+    });
+    expect([used.size, over.size > 3, cars.stuck]).toEqual([4, true, 0]);
+  });
+});
+
 describe('cars on a raised road with two lanes each way', () => {
   const bend = Array.from({ length: 90 }, (_, i) => ({ x: -250 + 500 * i / 89, z: 60 * Math.sin(Math.PI * 2 * i / 89) }));
   const highway = drawnOverpasses([bend], { height: 8, width: 9, ramp: 45, kind: 'HIGHWAY' }, { roads: [], overpasses: [] }).rows.map(r => ({ ...r, id: 1 }));

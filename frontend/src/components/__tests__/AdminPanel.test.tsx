@@ -425,6 +425,22 @@ describe('AdminPanel draw_roads view', () => {
       expect(screen.queryByRole('group', { name: 'THIS ROAD IS A' })).toBeNull();
     });
 
+    it('has ITS RAMPS where there is a highway or it is one, says what each is, and otherwise not', () => {
+      const setRampWays = vi.fn(), highway = drawnOverpasses([[[-160, 0], [160, 0]].map(([x, z]) => new THREE.Vector3(x, 0, z))], { ...settings, kind: 'HIGHWAY' }, map).rows.map(r => ({ ...r, id: 5 }));
+      const { rerender } = render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'HIGHWAY', setRampWays })} />), group = () => screen.queryByRole('group', { name: 'ITS RAMPS' });
+      expect(within(group()!).getAllByRole('button').map(b => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['AUTO', 'false'], ['NEAR SIDE', 'true'], ['ALL WAYS', 'false']]);
+      expect(screen.getByText(/^TWO RAMPS, ON AND OFF/)).toBeInTheDocument();
+      fireEvent.click(within(group()!).getByRole('button', { name: 'ALL WAYS' }));
+      expect(setRampWays).toHaveBeenCalledWith('ALL WAYS');
+      rerender(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', rampWays: 'AUTO', overpasses: highway })} />);
+      expect(within(group()!).getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText(/^ALL WAYS WHERE IT FITS, OR ELSE NEAR SIDE/)).toBeInTheDocument();
+      rerender(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', overpasses: highway.map(r => ({ ...r, points: r.points.map(p => ({ ...p, highway: undefined })) })) })} />);
+      expect(group()).toBeNull();
+      rerender(<AdminPanel {...drawing({ overpassLook: 'LEGACY', overpassKind: 'HIGHWAY', overpasses: highway })} />);
+      expect(group()).toBeNull();
+    });
+
     it('that ends at a highway says it gets ramps, and is saved with them', async () => {
       const spots = (list: number[][]) => list.map(([x, z]) => new THREE.Vector3(x, 0, z));
       const highway = drawnOverpasses([spots([[-160, 0], [160, 0]])], { ...settings, kind: 'HIGHWAY' }, map).rows.map(r => ({ ...r, id: 5 }));
