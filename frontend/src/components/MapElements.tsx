@@ -16,13 +16,18 @@ import { ThemeContext } from '../theme/themes';
 import { landing, type Decks } from '../utils/decks';
 import { newChange } from '../utils/oneChange';
 import { linksWith } from '../utils/rampShapes';
+import { useStroke } from '../hooks/useStroke';
+import { HandLines } from './HandLines';
 
-export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd, lookingAround = false, cityArea = null, decks = null }: any) => {
+export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd, lookingAround = false, cityArea = null, decks = null, onRoadDrawing }: any) => {
   const theme = useContext(ThemeContext);
   const { camera, gl, controls } = useThree();
   const [dragStart, setDragStart] = useState<THREE.Vector3 | null>(null);
   const [dragEnd, setDragEnd] = useState<THREE.Vector3 | null>(null);
   const [isPainting, setIsPainting] = useState(false);
+  const road = useStroke<THREE.Vector3>(roadTrail, setRoadTrail);
+  /** The road under the hand as it goes on to there. */
+  const roadTo = (at: THREE.Vector3) => road.move(line => (roadDrawMode === 'straight' ? [line[0], at] : at.distanceTo(line[line.length - 1]) > 0.8 ? [...line, at] : line));
   const raycaster = useRef(new THREE.Raycaster());
   const mouseScreenPos = useRef<{ x: number, y: number } | null>(null);
   const waterTrailRef = useRef<THREE.Vector3[]>([]);
@@ -81,21 +86,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
         raycaster.current.ray.intersectPlane(plane, target);
         if (snapToGrid) { target.x = Math.round(target.x); target.z = Math.round(target.z); }
 
-        if (setRoadTrail) {
-          setRoadTrail((prev: any) => {
-              if (!prev || prev.length === 0) return prev;
-              const newPaths = [...prev];
-              const currentPath = [...newPaths[newPaths.length - 1]];
-              if (roadDrawMode === 'straight') {
-                  currentPath[1] = target.clone();
-              } else {
-                  const lastPos = currentPath[currentPath.length - 1];
-                  if (!lastPos || target.distanceTo(lastPos) > 0.8) currentPath.push(target.clone());
-              }
-              newPaths[newPaths.length - 1] = currentPath;
-              return newPaths;
-          });
-        }
+        roadTo(target);
       }
     }
   });
@@ -206,8 +197,9 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
 
         if (view === 'draw_roads' && setRoadTrail) {
             if (controls) (controls as any).enabled = false;
-            setIsPainting(true); 
-            setRoadTrail((prev: any) => [...prev, [pos.clone(), pos.clone()]]);
+            setIsPainting(true);
+            onRoadDrawing?.(true);
+            road.start(pos.clone());
         } else if (isTracing && setTrail) {
             if (controls) (controls as any).enabled = false;
             setIsPainting(true);
@@ -224,19 +216,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
     const handlePointerMove = (e: PointerEvent) => {
         mouseScreenPos.current = { x: e.clientX, y: e.clientY };
         if (view === 'draw_roads' && isPainting && setRoadTrail) {
-            const pos = getMouseWorldPos(e);
-            setRoadTrail((prev: any) => {
-                const newPaths = [...prev];
-                const currentPath = [...newPaths[newPaths.length - 1]];
-                if (roadDrawMode === 'straight') {
-                    currentPath[1] = pos.clone();
-                } else {
-                    const lastPos = currentPath[currentPath.length - 1];
-                    if (!lastPos || pos.distanceTo(lastPos) > 0.8) currentPath.push(pos.clone());
-                }
-                newPaths[newPaths.length - 1] = currentPath;
-                return newPaths;
-            });
+            roadTo(getMouseWorldPos(e).clone());
         } else if (isTracing && isPainting && setTrail) {
             const pos = getMouseWorldPos(e);
             const lastPos = waterTrailRef.current[waterTrailRef.current.length - 1];
@@ -252,7 +232,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
     const handlePointerUp = () => {
         mouseScreenPos.current = null;
         if (controls) (controls as any).enabled = true;
-        if (view === 'draw_roads') { setIsPainting(false); return; }
+        if (view === 'draw_roads') { road.end(); setIsPainting(false); onRoadDrawing?.(false); return; }
         if (isTracing) {
             setIsPainting(false);
             const traced = [...waterTrailRef.current];
@@ -303,30 +283,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
               <meshBasicMaterial color={theme.highlight} wireframe transparent opacity={0.5} />
           </mesh>
       )}
-      {view === 'draw_roads' && roadTrail && roadTrail.length > 0 && (
-          <group>
-              {roadTrail.map((path, pathIdx) => (
-                  <group key={pathIdx}>
-                      {path.map((p: any, i: number) => {
-                          if (i === path.length - 1) return null;
-                          const pNext = path[i+1];
-                          const dist = p.distanceTo(pNext);
-                          if (dist < 0.1) return null;
-                          const roadPos = p.clone().lerp(pNext, 0.5);
-                          roadPos.y = 0.01;
-                          return (
-                              <group key={i} position={roadPos} onUpdate={(self) => self.lookAt(pNext)}>
-                                  <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
-                                      <planeGeometry args={[dist, drawingRoadWidth]} />
-                                      <meshBasicMaterial color={theme.highlight} transparent opacity={0.4} side={THREE.DoubleSide} />
-                                  </mesh>
-                              </group>
-                          );
-                      })}
-                  </group>
-              ))}
-          </group>
-      )}
+      {view === 'draw_roads' && roadTrail && <HandLines lines={roadTrail} width={drawingRoadWidth} drawing={road.line} isDrawing={isPainting} />}
       {isTracing && activeTrail && activeTrail.length > 0 && (
           <group>
               {activeTrail.map((p: any, i: number) => {

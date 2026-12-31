@@ -59,6 +59,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   OVERPASS, a street in ROAD. Buildings in the way light up, and GENERATE_FROM_DRAWINGS asks before they go. Click its ring to turn it, change its
   shape, MOVE it or REMOVE it with its roads, and one UNDO takes that back. Once you draw its highway longer that stays, and MOVE and REMOVE take only the ramps.
 
+### Fixed
+
+- **Drawing roads no longer lags.** With a city on the map, each step of the mouse remade the whole page, every line drawn before it, and at times all the streets
+  and sidewalks. Now the line follows your hand, the road behind it catches up as fast as your computer can, and the streets change once you let go.
+- **The page no longer goes black** when you start an overpass or a highway on the side of a street.
+
 ### Under the hood
 
 - **Neighborhoods, the plan.** The first part of streets that lean in METROPOLIS: where a city is cut into neighborhoods, each with a wide street

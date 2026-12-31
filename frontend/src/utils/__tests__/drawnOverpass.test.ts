@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawnOverpass, lanesFor, smoothLine } from '../drawnOverpass';
+import { drawnOverpass, drawnOverpasses, lanesFor, smoothLine } from '../drawnOverpass';
 import { courseOf } from '../deckCourse';
 import { savedOverpasses, type OverpassPoint, type OverpassRow } from '../overpassHelpers';
 import { overpassLegs } from '../overpassLook';
@@ -79,6 +79,17 @@ describe('an overpass drawn by hand with the look of 2.0', () => {
   });
   it('comes down by itself where the other one is higher or lower', () => {
     for (const height of [4, 14]) expect(drawnOverpass(straight, wide, { ...bare, overpasses: [other(height)] })).toMatchObject({ ramp_length_end: 50 });
+  });
+
+  it('is none yet where its first steps still lie on the street it starts from, whichever way they go', () => {
+    const roads = [{ id: 1, x1: -100, z1: 0, x2: 100, z2: 0, width: 8 }, { id: 2, x1: 0, z1: 0, x2: 0, z2: 100, width: 6 }];
+    let made = 0;
+    for (const kind of ['STREET', 'HIGHWAY'] as const) for (const [x, z] of [[-40, 3], [-40, 0], [3, 40], [1, 2], [99, 1]]) for (let way = 0; way < 6.28; way += .2) for (const far of [0, .5, 2, 5, 8, 12]) {
+      const to = { x: x + Math.cos(way) * far, z: z + Math.sin(way) * far };
+      made += drawnOverpasses([[{ x, z }, to]], { ...wide, kind }, { roads, overpasses: [] }).rows.length;
+    }
+    // Some are long enough to be one.
+    expect(made).toBeGreaterThan(20);
   });
 
   it('is none where nothing was drawn but a click', () => {
