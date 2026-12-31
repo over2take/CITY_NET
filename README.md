@@ -738,7 +738,7 @@ CITY_NET/
 │       ├── own_shops_per_game.test.js # A game's own shops per game (8a7b3c1): a building's type in a game; set, read and taken off per game; kept through a delete and an undone delete; the old ones moved once, the systems not read when none; a Magican in one game, a Mechanic in another, the shared type in a third; an app type picked; saved maps carrying them, junk skipped; sold at only in the game it is set in
 │       ├── own_shops_features.test.js # The game's own shops on FEATURES at the server (8a7b3b): how many buildings each is in its game, by the route; published without one, its buildings let go in that game alone, every screen told only when any did
 │       ├── districts.test.js           # Assigning buildings to districts by adding and removing, never by replacing the whole list, and a recolor reaching every building
-│       ├── purge_region.test.js        # Reloading grouped garage ramps and clearing generated regions while keeping GM names; a tree goes whole, its trunk with its canopy
+│       ├── purge_region.test.js        # Reloading grouped garage ramps and clearing generated regions while keeping GM names, and the raised roads someone drew where that is asked; a tree goes whole, its trunk with its canopy
 │       ├── initiative.reorder.endcombat.test.js # Moving the turn marker and ending a combat from the nav list, through the real initiative handlers; a combat JOINed across two scenes, each counting its own ROUND, in D&D style, group style and Shadowrun's PASSes, a scene joined later at 1, the list saying each (8a8)
 │       ├── cpr_cyberware_roll.test.js  # Chrome reaching a Cyberpunk RED sheet roll through the real socket handler, the wiring nothing else exercised
 │       ├── cyberware_effects.test.js   # What chrome does to the numbers, chiefly name matching between the two vocabularies that write modifiers, since a modifier matching nothing looks like a piece that does nothing
@@ -1005,6 +1005,7 @@ CITY_NET/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer, and a short one where nothing else crosses
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
 │   │   │   │   │   ├── curvedHighway.ts # A highway above the wide streets of a city with neighborhoods, bent with them, from edge to edge and over the water: where it comes down, the ground under it, the streets that make way
+│   │   │   │   │   ├── keptRoads.ts # The highways and overpasses that are on the map before a city is made: the ground under them, the streets cut back where they come down, the way on from there, and the bridges that still lead somewhere
 │   │   │   │   │   ├── cutStreets.ts # Streets cut back where a ramp or the end of a highway comes down, to the last street they still meet
 │   │   │   │   │   ├── flyover.ts     # One street raised over another: room for its ramps, the flat link from each ramp to the last junction, the ground it takes, and the finished streets joined to it
 │   │   │   │   │   ├── highway.ts     # A highway above a street that runs from edge to edge: where it comes down to the street at both ends, room for its ramps, the ground it takes, where the street under it stops, older streets that may pass below, a bridge of its own over each water, and its stretches on land, for ramps
@@ -1062,7 +1063,7 @@ CITY_NET/
 │   │   │   │   │   └── surfaceParking.ts # Shared parking constraints, frontage offsets, street rows and per-block density
 │   │   │   │   ├── details/
 │   │   │   │   │   ├── detailSettings.ts # ParkingPreset defaults, layout capabilities, available standalone models and active generator and panel settings
-│   │   │   │   │   └── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages, the ramp markets, and the highway with each ramp shape that was ticked
+│   │   │   │   │   └── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages, the ramp markets, the highway with each ramp shape that was ticked, and the overpasses that were there before
 │   │   │   │   └── presets/
 │   │   │   │       └── metropolis.ts  # Seeded street layout, site groups, and which of the two wide streets goes over the other, as long and as high as there is room for
 │   │   │   ├── metropolis.ts   # Compatibility exports for existing layout callers
@@ -1135,6 +1136,7 @@ CITY_NET/
 │   │   │       ├── streetPlan.test.ts # Shared presets, legacy draw order, optional infrastructure and stream isolation
 │   │   │       ├── neighborhoods.test.ts # Where the city is cut, room in each, how many, a wide street between two, the river and its main street, streets along the water, directions next door
 │   │   │       ├── curvedHighway.test.ts # Ways across a city along its wide streets, corners rounded off, streets cut back, the ground under a bend, and where a highway along bent streets has room
+│   │   │       ├── keptRoads.test.ts # Whole cities around a drawn highway, the same city as ever without one, which raised roads count, the way on from where one comes down, and a bridge whose street is gone
 │   │   │       ├── loopYards.test.ts # The yards inside the loops of ramps: which one goes where, all of it inside its loop and apart, what is left out for a street, raised road, building or water, their color, and whole cities
 │   │   │       ├── interchanges.test.ts # Which ramp shapes fit where, by the seed, off buildings, water and firm streets; loops; blocks that lost ground; whole cities with and without neighborhoods, the same as before with only DIAMOND, and what RESULT says
 │   │   │       ├── districts.test.ts # Land value, waterfront industry, road access, zone overrides and height scaling
@@ -2513,6 +2515,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │       ├── city-editor.spec.ts     # The city editor's roads drawn with the mouse: FREE_DRAW, STRAIGHT and an OVERPASS, then PURGE_ROADS' ERASER, its SELECTOR and PURGE_ALL_OVERPASSES; water drawn AS_DRAWN and SMOOTH; CLEAR_MAP, with what it asks
 │       ├── city-generator.spec.ts  # CITY_GENERATOR as a GM uses it, on a laptop's short window: an area dragged and sized, a METROPOLIS city from a seed, sent to a watching player, looked around with its area kept, REGENERATE giving the same one, UNDO, and SAVE, NEW_MAP and LOAD
 │       ├── city-neighborhoods.spec.ts  # NEIGHBORHOODS in CITY_GENERATOR: an area too small for them, OVERPASSES waiting, a city whose streets and buildings lean, and a straight one with OFF
+│       ├── city-around-highway.spec.ts  # A city around a highway that is on the map already, with ramps on it, and REGENERATE that keeps it
 │       ├── bridge-window.spec.ts   # A bridge clicked, named, on the stream and in a player's QUICK_ACCESS, then taken down; an overpass that isn't one, and a token put on a bridge; a hand-drawn bridge given arches and set back
 │       ├── bridge-battle-maps.spec.ts # Two battle maps put on a bridge, used by the GM, a player and the stream: floors, a token, the scale, a fight and the way back to it; the building beside it has none
 │       ├── token-on-bridge.spec.ts # A token dragged onto an overpass, up its ramp and off it again: its height on the GM's map and a player's

@@ -29,6 +29,8 @@ export interface OverpassPoint {
   joins?: boolean;
   /** On the first point of one drawn as a highway: nothing joins it flat. What ends at it gets ramps, and what crosses it goes over or under. */
   highway?: boolean;
+  /** On the first point of a raised road someone made in DRAW_ROADS: it stays when a city is made again, and the generator's own don't. */
+  hand?: boolean;
   /** On the first point of a ramp that belongs to a shape between a highway and what it crosses: which, and where (rampShapes.ts). */
   shape?: { name: string; x: number; z: number };
   /** On the first point of a highway that came with a shape put down where there was none: that shape, and the streets that came with it (freeShapes.ts). */
@@ -37,6 +39,14 @@ export interface OverpassPoint {
    * roads, or one that climbs over another. Without them it is as high as its row says, with a slope at each end. */
   y?: number;
 }
+
+/** Whether someone drew a raised road. A new city goes around it (purge-region in backend/routes/locations.js reads the same mark). */
+export const isDrawn = ({ points }: { points: string | OverpassPoint[] }) => !!parseOverpassPoints(points)[0]?.hand;
+/** A raised road as it is saved when someone made it. */
+export const byHand = <T extends { points: string | OverpassPoint[] }>(row: T): T => {
+  const [first, ...rest] = parseOverpassPoints(row.points);
+  return first ? { ...row, points: [{ ...first, hand: true }, ...rest] } : row;
+};
 
 /** Whether a raised road is a highway: one drawn as one, or the one METROPOLIS makes, which is saved in pieces without a slope. */
 export const isHighway = ({ points, ramp_length }: { points: string | OverpassPoint[]; ramp_length?: number }) => {

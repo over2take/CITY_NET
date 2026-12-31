@@ -297,7 +297,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
    * floods every connected player with updates.
    */
   router.post('/purge-region', authenticate, (req, res) => {
-    const inRegion = makeRegionTest(req.body || {});
+    const inRegion = makeRegionTest(req.body || {}), keepDrawn = req.body?.keepDrawn === true;
     if (!inRegion) return res.status(400).json({ error: 'bounds or polygon required' });
 
     db.all('SELECT * FROM locations', [], (err, rows) => {
@@ -337,6 +337,8 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
             let points;
             try { points = JSON.parse(o.points); } catch { return false; }
             if (!Array.isArray(points) || points.length === 0) return false;
+            // What someone drew stays for a city that is made around it. Its first point says so (byHand in overpassHelpers.ts).
+            if (keepDrawn && points[0].hand) return false;
             // A straight one has only its ends, and those of a highway are on the edge of the region.
             const [a, b] = points, mid = points.length === 2 ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : points[Math.floor(points.length / 2)];
             return mid && inRegion(mid.x, mid.z);

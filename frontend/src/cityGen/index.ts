@@ -26,7 +26,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisCurvedHighway, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisInterchanges, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisLots, metropolisMarkets, metropolisNeighborhoods, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoom, metropolisRoundabouts, metropolisShaped, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, metropolisYards, raisedGround, raisedReserve, type HoodPlan, type Raised } from './metropolis';
+import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisCurvedHighway, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisInterchanges, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisLots, metropolisMarkets, metropolisNeighborhoods, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoom, metropolisRoundabouts, metropolisShaped, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, metropolisKept, metropolisAround, hasHighway, metropolisYards, raisedGround, raisedReserve, type HoodPlan, type Raised } from './metropolis';
 import { bestCampuses, planCampuses, type Campus, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps } from './v2/crossings/flyover';
@@ -647,9 +647,11 @@ function* citySteps(
   const joined = layout === 'METROPOLIS' && (!drawn || !!cityWater?.area);
   const leaning = joined && !!options.neighborhoods && !!cityWater && metropolisRoom(options.neighborhoods, boundary?.points
     ?? [bounds.min, { x: bounds.max.x, z: bounds.min.z }, bounds.max, { x: bounds.min.x, z: bounds.max.z }]);
-  const raises = joined && !leaning && !!options.overpasses;
+  // A city with raised roads on its ground already goes around those, and plans no highway of its own.
+  const kept = layout === 'METROPOLIS' ? metropolisKept(context.overpasses ?? [], bounds, boundary, !excludeRoads) : undefined;
+  const raises = joined && !leaning && !!options.overpasses && !kept;
   // A straight highway with nothing but DIAMOND keeps the four straight ramps it always had.
-  const shapes = joined && options.overpasses && (leaning || options.ramps?.join() !== 'DIAMOND') ? options.ramps : undefined;
+  const shapes = joined && options.overpasses && (leaning || kept || options.ramps?.join() !== 'DIAMOND') ? options.ramps : undefined;
   /** What the blocks stand back for. */
   let planned: Raised = {};
   let hoods: HoodPlan | undefined;
@@ -683,16 +685,20 @@ function* citySteps(
   let plannedStreets = connections ? [...connections.streets, ...ground] : originalStreets;
   let bridges = routes.length ? metropolisLandings(routes, plannedStreets, water, SIDEWALK_WIDTH, fixed) : [];
   let surface = connections?.pavement ?? plannedStreets;
+  if (kept) {
+    ({ raised, surface, bridges } = metropolisAround(kept, surface, bridges, SIDEWALK_WIDTH, fixed, water, boundary));
+    plannedStreets = joinRaised(surface, raised);
+  }
   // Shaped ramps, and in neighborhoods the highway itself, take their places once the streets are where they stay, and before anything is built.
   if (shapes && cityWater) {
-    if (leaning) {
+    if (leaning && !kept) {
       const curved = metropolisCurvedHighway(surface, bridges, SIDEWALK_WIDTH, fixed, bounds, cityWater, boundary);
       if (curved) {
         raised = { curved };
         ({ surface, bridges } = curved);
       }
     }
-    if (raised.highway || raised.curved) {
+    if (raised.highway || raised.curved || (hasHighway(raised) && !excludeRoads)) {
       const over = metropolisBridges(bridges.map(b => b.deck), joinRaised(surface, raised), raised);
       bridges = bridges.filter(b => over.includes(b.deck));
       const sets = metropolisInterchanges(shapes, raised, surface, bridges, SIDEWALK_WIDTH, fixed, bounds, water, boundary);
@@ -797,14 +803,15 @@ function* citySteps(
     // The saved mark that tells the map which roads are 2.0's.
     roads: layout === 'METROPOLIS' ? paved.map(r => ({ ...r, joined: 1 })) : paved,
     buildings: extras.length ? [...standing, ...extras] : standing,
-    overpasses: spans,
+    // Those that were there are on the map already.
+    overpasses: kept ? spans.filter((_, i) => !kept.decks.includes(overpasses[i])) : spans,
     waterBodies: [...shores, ...pondPolys],
   };
   if (options.includeReport && (active.enabled || (joined && !excludeRoads && options.overpasses && options.ramps))) {
     result.report = placementReport(result, active, strips, service?.sites,
       city.customModels.filter(model => active.usesRole(model.role)).length,
       Object.values(options.modelRoles ?? {}).some(active.usesRole),
-      raises || (shapes && leaning) ? raised : undefined, markets, options.ramps, yards);
+      raises || kept || (shapes && leaning) ? raised : undefined, markets, options.ramps, yards);
   }
   return result;
 }

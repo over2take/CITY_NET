@@ -14,6 +14,12 @@ describe('saving the shapes', () => {
       ['POST', '/api/locations/batch-delete', { ids: [1, 2] }], ['POST', '/api/roads', [road()]], ['POST', '/api/overpasses', [{ height: 8 }, { height: 9 }]]]);
   });
 
+  it('says of each road above the street that it was put there by hand, so a new city goes around it', async () => {
+    const sent: unknown[] = [], points = JSON.stringify([{ x: 0, z: 0, shape: { name: 'DIAMOND', x: 5, z: 5 } }, { x: 9, z: 0 }]);
+    await saveShapes({ ...nothing, rows: [{ id: -1, points, height: 8 }] as never }, [], async (_method, _url, body) => { sent.push(body); });
+    expect(sent).toEqual([[{ height: 8, points: [{ x: 0, z: 0, shape: { name: 'DIAMOND', x: 5, z: 5 }, hand: true }, { x: 9, z: 0 }] }]]);
+  });
+
   it('sends nothing it has nothing of, and stops at the first that fails', async () => {
     const sent: string[] = [];
     await saveShapes(nothing, [], async (_, url) => { sent.push(url); });
