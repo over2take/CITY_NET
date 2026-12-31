@@ -50,7 +50,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       if (!row) return res.status(404).json({ error: 'Road segment not found' });
       db.run('DELETE FROM roads WHERE id = ?', [id], (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });
-        recordAction('road_delete_segment', { id, data: row });
+        recordAction('road_delete_segment', { id, data: row }, changeOf(req));
         emitUpdate();
         res.json({ message: 'Road segment deleted' });
       });

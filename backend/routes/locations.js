@@ -502,7 +502,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
           console.error('Batch delete failed:', err.message);
           return res.status(500).json({ error: err.message });
         }
-        recordAction('location_delete', { data: rows });
+        recordAction('location_delete', { data: rows }, changeOf(req));
         emitUpdate();
         res.json({ message: 'Batch deleted' });
       });

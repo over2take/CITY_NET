@@ -29,6 +29,8 @@ export interface OverpassPoint {
   joins?: boolean;
   /** On the first point of one drawn as a highway: nothing joins it flat. What ends at it gets ramps, and what crosses it goes over or under. */
   highway?: boolean;
+  /** On the first point of a ramp that belongs to a shape between a highway and what it crosses: which, and where (rampShapes.ts). */
+  shape?: { name: string; x: number; z: number };
   /** How high its deck is there, the middle of its thickness, on every point of one whose height changes along the way: a ramp between two raised
    * roads, or one that climbs over another. Without them it is as high as its row says, with a slope at each end. */
   y?: number;

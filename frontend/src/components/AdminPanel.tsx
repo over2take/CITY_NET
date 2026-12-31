@@ -50,6 +50,9 @@ import { DRAWN_KINDS, DRAWN_LOOKS } from '../utils/drawnOverpass';
 import { RAMP_HINT, RAMP_WAYS } from '../utils/drawnRamps';
 import { isHighway } from '../utils/overpassHelpers';
 import { isRamp } from '../utils/ramps';
+import { linksWith } from '../utils/rampShapes';
+import { inTheWay, removalQuestion, saveShapes } from '../utils/saveShapes';
+import { RampShapesPanel } from './RampShapesPanel';
 import { BuildCity, CityGenButton, CleanUp, MapSettings } from './CityTab';
 import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
 import { npcsOnMap } from '../sheets/restCalls';
@@ -175,7 +178,7 @@ function CityAdminPanel({
   joinSelection, setJoinSelection, selectedClassification, setSelectedClassification, roadSelectionBounds, setRoadSelectionBounds,
   roadTrail, setRoadTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
-  roadLayerMode, setRoadLayerMode, overpassLook = 'LEGACY', setOverpassLook, overpassKind = 'STREET', setOverpassKind, rampWays = 'NEAR SIDE', setRampWays, drawnRoads, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
+  roadLayerMode, setRoadLayerMode, overpassLook = 'LEGACY', setOverpassLook, overpassKind = 'STREET', setOverpassKind, rampWays = 'NEAR SIDE', setRampWays, drawnRoads, rampShapes, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
   refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
@@ -1252,6 +1255,7 @@ function CityAdminPanel({
                       )}
                     </>
                   )}
+                  {rampShapes && overpassLook !== 'LEGACY' && (rampShapes.rings.length > 0 || overpassKind === 'HIGHWAY') && <RampShapesPanel shapes={rampShapes} />}
                   <p role="status" style={{fontSize: '0.7rem', color: drawnRoads?.problem ? 'var(--warning)' : 'var(--cyan)', margin: drawnRoads?.problem || drawnRoads?.says ? '10px 0 0' : 0}}>{drawnRoads?.problem ?? drawnRoads?.says}</p>
                   <div style={{marginTop: '10px'}}>
                     <label style={{fontSize: '0.7rem'}}>HEIGHT: {(overpassHeight ?? 8).toFixed(1)}</label>
@@ -1282,9 +1286,12 @@ function CityAdminPanel({
                 </>
               )}
           </div>
-          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>PATHS_DRAWN: {roadTrail.length}</p><p>TOTAL_NODES: {roadTrail.reduce((acc, curr) => acc + curr.length, 0)}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO DRAW PATH</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setRoadTrail([])}>CLEAR_ALL_DRAWINGS</button></div>
+          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>PATHS_DRAWN: {roadTrail.length}</p><p>TOTAL_NODES: {roadTrail.reduce((acc, curr) => acc + curr.length, 0)}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO DRAW PATH</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => { setRoadTrail([]); rampShapes?.clear(); }}>CLEAR_ALL_DRAWINGS</button></div>
           <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => {
-                if (roadTrail.length === 0) return setAdminAlert("DRAW A PATH FIRST");
+                const shaped = roadLayerMode === 'overpass' && rampShapes?.changed ? rampShapes.shaped : null;
+                if (roadTrail.length === 0 && !shaped) return setAdminAlert("DRAW A PATH FIRST");
+                if (shaped?.problem ?? (shaped && drawnRoads?.problem)) return setAdminAlert(shaped?.problem ?? drawnRoads.problem);
+                if (shaped && inTheWay(shaped) && !confirm(removalQuestion(shaped))) return;
                 const roadWidth = drawingRoadWidth;
                 let allNewSegments: any[] = [];
                 const overpassPaths: { x: number; z: number }[][] = [];
@@ -1326,17 +1333,29 @@ function CityAdminPanel({
                 }
 
                 if (roadLayerMode === 'overpass') {
-                  if (overpassPaths.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
+                  if (overpassPaths.length === 0 && !shaped) return setAdminAlert("NO VALID PATHS DRAWN");
                   const change = newChange();
                   const send = (body: object) => fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(body) });
                   if (overpassLook !== 'LEGACY') {
                     const made = drawnRoads?.rows ?? [];
-                    if (made.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
+                    if (made.length === 0 && !shaped) return setAdminAlert("NO VALID PATHS DRAWN");
                     if (drawnRoads?.problem) return setAdminAlert(drawnRoads.problem);
                     for (const { id: _, ...overpass } of made) await send(overpass);
-                    const ramps = made.filter(isRamp).length, spans = made.length - ramps;
-                    setAdminAlert(`OVERPASS GENERATED: ${spans} SPAN${spans > 1 ? 'S' : ''}${ramps ? ` / ${ramps} RAMPS` : ''}`);
-                    refreshOverpasses?.(); setView('list'); setRoadTrail([]);
+                    if (shaped) {
+                      try {
+                        await saveShapes(shaped, locations, async (method, url, body) => {
+                          const res = await fetch(url, { method, headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+                          if (!res.ok) throw new Error(`${method} ${url}: ${res.status}`);
+                        });
+                      } catch (err) {
+                        console.error('Saving the ramps failed:', err);
+                        refreshOverpasses?.(); refreshLocations();
+                        return setAdminAlert('NOT ALL OF THE RAMPS WERE SAVED. PRESS UNDO TO TAKE BACK WHAT WAS, THEN TRY AGAIN.');
+                      }
+                    }
+                    const ramps = made.filter(isRamp).length + (shaped?.rows.length ?? 0), spans = made.filter(row => !isRamp(row)).length;
+                    setAdminAlert(spans ? `OVERPASS GENERATED: ${spans} SPAN${spans > 1 ? 'S' : ''}${ramps ? ` / ${ramps} RAMPS` : ''}` : ramps ? `RAMPS GENERATED: ${ramps}` : 'RAMPS REMOVED');
+                    rampShapes?.clear(); refreshOverpasses?.(); if (shaped) refreshLocations(); setView('list'); setRoadTrail([]);
                     return;
                   }
                   for (const pts of overpassPaths) {
@@ -1431,7 +1450,8 @@ function CityAdminPanel({
                 <div style={{display: 'flex', gap: '5px', marginTop: '8px'}}>
                   <button className="upload-btn danger-btn" style={{flex: 1}} onClick={async () => {
                     const change = newChange();
-                    await Promise.all((overpasses || []).map((o: any) => fetch(`/api/overpasses/${o.id}`, { method: 'DELETE', headers: { ...change, Authorization: `Bearer ${token}` } })));
+                    const all: any[] = overpasses || [], urls = [...all.map(o => `/api/overpasses/${o.id}`), ...linksWith(all.map(o => o.id), all, roads || []).map(r => `/api/roads/${r.id}`)];
+                    await Promise.all(urls.map(url => fetch(url, { method: 'DELETE', headers: { ...change, Authorization: `Bearer ${token}` } })));
                     setAdminAlert('ALL OVERPASSES PURGED'); refreshOverpasses?.(); setView('list');
                     setOverpassPurgeConfirming(false);
                   }}>CONFIRM</button>

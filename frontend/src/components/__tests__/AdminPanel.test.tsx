@@ -441,6 +441,98 @@ describe('AdminPanel draw_roads view', () => {
       expect(group()).toBeNull();
     });
 
+    describe('with a shape of ramps', () => {
+      const row = { id: -1000, height: 8, width: 4, points: [{ x: 0, z: 0, y: 0 }, { x: 9, z: 0, y: 8 }] };
+      const shaped = { rows: [row, { ...row, id: -1001 }], roads: [{ x1: 0, z1: 0, x2: 5, z2: 5 }], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [5], at: {}, problem: null };
+      const shapes = (more: object = {}, now: object = {}) => ({ rings: [], shaped: { ...shaped, ...more }, picked: null, held: null, changed: true, choose: vi.fn(), press: vi.fn(), hover: vi.fn(), move: vi.fn(), letGo: vi.fn(), clear: vi.fn(), ...now });
+      const press = (more: object, ok = true) => {
+        const post = vi.fn().mockResolvedValue({ ok, json: async () => ({}) }), ask = vi.fn(() => true);
+        vi.stubGlobal('fetch', post);
+        vi.stubGlobal('confirm', ask);
+        const props = drawing({ overpassLook: '2.0', overpassKind: 'HIGHWAY', roadTrail: [], ...more });
+        render(<AdminPanel {...props} />);
+        const go = () => fireEvent.click(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }));
+        return { post, ask, go, props, calls: () => post.mock.calls.map(([url, { method }]) => `${method} ${url}`) };
+      };
+
+      it('saves it with nothing drawn, all as one change', async () => {
+        const rampShapes = shapes(), { post, ask, go, calls, props } = press({ rampShapes });
+        go();
+        expect(await screen.findByText('RAMPS GENERATED: 2')).toBeInTheDocument();
+        expect([ask.mock.calls.length, calls()]).toEqual([0, ['POST /api/roads', 'POST /api/overpasses', 'POST /api/overpasses']]);
+        expect(new Set(post.mock.calls.map(([, { headers }]) => headers['X-Change'])).size).toBe(1);
+        expect(post.mock.calls[0][1].headers['X-Change']).toBeTruthy();
+        expect(rampShapes.clear).toHaveBeenCalled();
+        expect(props.refreshLocations).toHaveBeenCalled();
+        expect(props.setView).toHaveBeenCalledWith('list');
+      });
+
+      it('saves the highway drawn with it first', async () => {
+        const drawnRoads = drawnOverpasses([line], { ...settings, kind: 'HIGHWAY' }, map), { go, calls } = press({ rampShapes: shapes(), roadTrail: [line], drawnRoads });
+        go();
+        expect(await screen.findByText('OVERPASS GENERATED: 1 SPAN / 2 RAMPS')).toBeInTheDocument();
+        expect(calls()).toEqual(['POST /api/overpasses', 'POST /api/roads', 'POST /api/overpasses', 'POST /api/overpasses']);
+      });
+
+      it('asks before a building or a street goes, and a no changes nothing', async () => {
+        const { post, ask, go, calls } = press({ rampShapes: shapes({ hits: [4], cut: 1, goneRoads: [{ id: 3 }] }), locations: [{ id: 4, name: 'Bar' }, { id: 6, name: '', parent_id: 4 }] });
+        ask.mockReturnValue(false);
+        go();
+        expect(ask).toHaveBeenCalledWith('The new ramps need room. This removes 1 building and cuts back 1 street. One UNDO brings it all back.');
+        expect(post).not.toHaveBeenCalled();
+        ask.mockReturnValue(true);
+        go();
+        await screen.findByText('RAMPS GENERATED: 2');
+        expect(calls().slice(0, 2)).toEqual(['DELETE /api/roads/3', 'POST /api/locations/batch-delete']);
+        expect(JSON.parse(post.mock.calls[1][1].body)).toEqual({ ids: [4, 6] });
+      });
+
+      it('says so when they were only taken away, when one does not fit, when not all was saved, and when nothing was asked', async () => {
+        const removed = press({ rampShapes: shapes({ rows: [], roads: [], goneRamps: [8] }) });
+        removed.go();
+        expect(await screen.findByText('RAMPS REMOVED')).toBeInTheDocument();
+        cleanup();
+        const wrong = press({ rampShapes: shapes({ problem: 'NO ROOM.' }) });
+        wrong.go();
+        await waitFor(() => expect(screen.getAllByText('NO ROOM.')).toHaveLength(2));
+        expect(wrong.post).not.toHaveBeenCalled();
+        cleanup();
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {}), rampShapes = shapes(), failed = press({ rampShapes }, false);
+        failed.go();
+        expect(await screen.findByText(/^NOT ALL OF THE RAMPS WERE SAVED\. PRESS UNDO/)).toBeInTheDocument();
+        expect([failed.post.mock.calls.length, rampShapes.clear.mock.calls.length]).toEqual([1, 0]);
+        logged.mockRestore();
+        cleanup();
+        press({ rampShapes: shapes({}, { changed: false }) }).go();
+        expect(await screen.findByText('DRAW A PATH FIRST')).toBeInTheDocument();
+      });
+
+      it('PURGE_ALL_OVERPASSES takes the short streets of its ramps with them, and no other street', async () => {
+        const marked = { ...row, id: 21, points: JSON.stringify([{ x: 5, z: 5, y: -.2, shape: { name: 'DIAMOND', x: 0, z: 0 } }, { x: 40, z: 5, y: 8 }]) }, roads = [{ id: 31, x1: 0, z1: 0, x2: 5, z2: 5 }, { id: 32, x1: 0, z1: -90, x2: 0, z2: 90 }];
+        const post = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+        vi.stubGlobal('fetch', post);
+        render(<AdminPanel {...drawing({ view: 'purge_roads', roads, overpasses: [marked] })} />);
+        fireEvent.click(screen.getByText('PURGE_ALL_OVERPASSES'));
+        fireEvent.click(screen.getByText('CONFIRM'));
+        expect(await screen.findByText('ALL OVERPASSES PURGED')).toBeInTheDocument();
+        expect(post.mock.calls.map(([url]) => url)).toEqual(['/api/overpasses/21', '/api/roads/31']);
+      });
+
+      it('has the panel for a highway or where there are rings, not in LEGACY, and CLEAR_ALL_DRAWINGS clears it', () => {
+        const rampShapes = shapes(), { rerender } = render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'HIGHWAY', rampShapes })} />), panel = () => screen.queryByRole('region', { name: 'RAMPS TO THE STREET' });
+        expect(panel()).toBeInTheDocument();
+        fireEvent.click(screen.getByText('CLEAR_ALL_DRAWINGS'));
+        expect(rampShapes.clear).toHaveBeenCalled();
+        rerender(<AdminPanel {...drawing({ overpassLook: 'LEGACY', overpassKind: 'HIGHWAY', rampShapes })} />);
+        expect(panel()).toBeNull();
+        rerender(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', rampShapes })} />);
+        expect(panel()).toBeNull();
+        const ring = { key: 'a', at: { x: 0, y: 0, z: 0 }, kind: 'street', shapes: ['DIAMOND'], stands: 'NONE', wants: 'NONE' };
+        rerender(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', rampShapes: { ...rampShapes, rings: [ring] } })} />);
+        expect(panel()).toBeInTheDocument();
+      });
+    });
+
     it('that ends at a highway says it gets ramps, and is saved with them', async () => {
       const spots = (list: number[][]) => list.map(([x, z]) => new THREE.Vector3(x, 0, z));
       const highway = drawnOverpasses([spots([[-160, 0], [160, 0]])], { ...settings, kind: 'HIGHWAY' }, map).rows.map(r => ({ ...r, id: 5 }));

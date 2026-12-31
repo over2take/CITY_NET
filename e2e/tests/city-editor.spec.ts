@@ -32,6 +32,20 @@ const clickRoad = async (page: Page, request: APIRequestContext, gm: string, x: 
   }).toPass({ timeout: 30_000 });
 };
 
+/** Where a place on the ground is on the screen, once the map has stopped moving. */
+const onScreen = async (page: Page, x: number, z: number) => {
+  const now = () => page.evaluate(([x, z]) => {
+    type M = { elements: number[] };
+    const camera = (window as unknown as { globalCamera: { matrixWorldInverse: M; projectionMatrix: M } }).globalCamera;
+    const by = ({ elements: e }: M, v: number[]) => [0, 1, 2, 3].map((r) => v.reduce((sum, n, c) => sum + n * e[c * 4 + r], 0));
+    const [a, b, , w] = by(camera.projectionMatrix, by(camera.matrixWorldInverse, [x, 0, z, 1])), box = document.querySelector('canvas')!.getBoundingClientRect();
+    return { x: box.left + ((a / w + 1) / 2) * box.width, y: box.top + ((1 - b / w) / 2) * box.height };
+  }, [x, z]);
+  let at = await now();
+  await expect.poll(async () => { const was = at; at = await now(); return Math.hypot(at.x - was.x, at.y - was.y); }, { intervals: [300] }).toBeLessThan(.05);
+  return at;
+};
+
 /** The SYSTEM_ALERT said, then put away. */
 const alertSays = async (page: Page, words: RegExp) => {
   const alert = page.getByText('!! SYSTEM_ALERT !!').locator('..');
@@ -277,7 +291,8 @@ test('a STREET drawn up to a highway gets its two ramps, and a HIGHWAY is drawn 
   const kind = page.getByRole('group', { name: 'THIS ROAD IS A' }), lanes = async () => (await all()).map((o) => JSON.parse(o.points)[0].look.lanes).sort();
   await open();
   await expect(kind.getByRole('button', { name: 'STREET' })).toHaveAttribute('aria-pressed', 'true');
-  await page.mouse.move(420, 770);
+  // Not from the lowest 40 of the screen: the map moves on by itself there.
+  await page.mouse.move(420, 750);
   await page.mouse.down();
   await page.mouse.move(420, 145, { steps: 30 });
   await page.mouse.up();
@@ -316,10 +331,12 @@ test('ITS RAMPS at a highway: two on the NEAR SIDE, four with ALL WAYS, and AUTO
   // From farther off over the middle of the map, which stays where it is, until the lower half has room for all of it.
   const high = () => page.evaluate(() => (window as unknown as { globalCamera: { position: { y: number } } }).globalCamera.position.y), first = await high();
   await page.mouse.move(640, 400);
-  await expect.poll(async () => { if (await high() < first * 3.5) await page.mouse.wheel(0, 300); return high(); }, { timeout: 30_000 }).toBeGreaterThan(first * 3.5);
-  await page.mouse.move(640, 780);
+  await expect.poll(async () => { if (await high() < first * 4) await page.mouse.wheel(0, 300); return high(); }, { timeout: 30_000 }).toBeGreaterThan(first * 4);
+  // From above the lowest 40 of the screen, where the map moves on by itself for as long as the mouse is there, to where the highway is seen.
+  const end = await onScreen(page, 0, 2);
+  await page.mouse.move(end.x, 740);
   await page.mouse.down();
-  await page.mouse.move(640, 402, { steps: 30 });
+  await page.mouse.move(end.x, end.y, { steps: 30 });
   await page.mouse.up();
   await expect(says).toHaveText('TWO ONE-WAY RAMPS, ON AND OFF, FOR THE SIDE IT COMES TO.');
   await pick('ALL WAYS');
@@ -332,4 +349,56 @@ test('ITS RAMPS at a highway: two on the NEAR SIDE, four with ALL WAYS, and AUTO
   // Still picked the next time.
   await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
   await expect(ways.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+// CG/ramp-shapes (2026-12-30): a shape of ramps put down on the map with the mouse, what it takes away, and one UNDO.
+test('a shape of ramps is put where a highway passes over a street, asks before a building goes, and is moved, removed and undone as one', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  type Raised = { id: number; points: string };
+  const gm = await gmToken(request), list = async <T,>(what: string): Promise<T[]> => asGm(request, gm, 'get', `/api/${what}`);
+  for (const { id } of await list<Raised>('overpasses')) await asGm(request, gm, 'delete', `/api/overpasses/${id}`);
+  for (const { id } of await roadsOf(request, gm)) await asGm(request, gm, 'delete', `/api/roads/${id}`);
+  await asGm(request, gm, 'post', '/api/overpasses', { height: 8, width: 9, ramp_length: 40, pillar_spacing: 12,
+    points: [{ x: -300, z: 0, eased: true, highway: true, look: { style: 'plain', sky: 0, banks: [0, 600], walk: false, lanes: 4 } }, { x: 300, z: 0 }] });
+  await asGm(request, gm, 'post', '/api/roads', [{ x1: 0, z1: 200, x2: 0, z2: -200, width: 6, joined: 1 }]);
+  // Where a ramp of a DIAMOND comes down.
+  const made = await asGm(request, gm, 'post', '/api/locations', { name: 'RAMPSIDE DINER', x: 20, y: 0, z: 20, width: 12, height: 10, depth: 12, shape: 'box' });
+  const diner = async () => (await list<{ id: number }>('locations')).filter((l) => l.id === made.data[0].id).length;
+  const ramps = async () => (await list<Raised>('overpasses')).filter((o) => o.points.includes('"shape"')).length, all = async () => [await ramps(), (await roadsOf(request, gm)).length, await diner()];
+  expect(await all()).toEqual([0, 1, 1]);
+  await signInAsGm(page);
+  const open = async () => {
+    await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+    await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  };
+  await open();
+  const panel = page.getByRole('region', { name: 'RAMPS TO THE STREET' }), ring = page.getByRole('button', { name: /^CROSSING 1: / });
+  await expect(ring).toHaveAccessibleName('CROSSING 1: NO RAMPS');
+  // Held, it snaps to the ring from beside it, and a click there puts it down.
+  await panel.getByRole('button', { name: 'DIAMOND', exact: true }).click();
+  const at = (await ring.boundingBox())!;
+  await page.mouse.move(at.x - 60, at.y + 50);
+  await expect(ring).toHaveAccessibleName('CROSSING 1: DIAMOND');
+  await page.mouse.click(at.x - 60, at.y + 50);
+  await expect(ring).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('status')).toHaveText(/^1 BUILDING \(1 WITH A NAME\) IN THE WAY\./);
+  const generate = page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true });
+  page.once('dialog', (d) => { expect(d.message()).toContain('This removes 1 building (1 with a name).'); void d.accept(); });
+  await generate.click();
+  await alertSays(page, /RAMPS GENERATED: 4/);
+  expect(await all()).toEqual([4, 5, 0]);
+  // Known again as one thing.
+  await open();
+  await expect(ring).toHaveAccessibleName('CROSSING 1: DIAMOND');
+  await ring.click();
+  await panel.getByRole('button', { name: 'REMOVE', exact: true }).click();
+  await expect(ring).toHaveAccessibleName('CROSSING 1: NO RAMPS');
+  await generate.click();
+  await alertSays(page, /RAMPS REMOVED/);
+  expect(await all()).toEqual([0, 1, 0]);
+  await page.getByTitle('UNDO LAST CHANGE').click();
+  await expect.poll(all).toEqual([4, 5, 0]);
+  await expect(page.getByTitle('UNDO LAST CHANGE')).toBeEnabled();
+  await page.getByTitle('UNDO LAST CHANGE').click();
+  await expect.poll(all).toEqual([0, 1, 1]);
 });

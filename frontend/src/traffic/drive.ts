@@ -222,9 +222,10 @@ export class Traffic {
       return around;
     }
     const end = heading(lane.line, true);
+    // Nobody turns sharply around onto a ramp, or off one: that one is for those who come from the other side.
     return this.choose(ways, ({ street, dir }) => {
       const start = heading(street.lanes.find(l => l.dir === dir)!.line, false), cos = end.x * start.x + end.z * start.z;
-      return street.weight * this.free({ street, dir }) * (cos > .8 ? 2 : cos < -.6 ? .15 : 1);
+      return street.weight * this.free({ street, dir }) * (cos < -.3 && (street.way || lane.street.way) ? 0 : cos > .8 ? 2 : cos < -.6 ? .15 : 1);
     }) ?? null;
   }
 

@@ -39,9 +39,9 @@ const STEEP = .2, TIGHT = 9;
 /** How far before and after a road the climb over it is, how steep, and how much room it leaves over the least. */
 const CLIMB = 48, STEEPEST = .3, SPARE = .5;
 
-const ease = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
-const gap = (a: Spot, b: Spot) => Math.hypot(b.x - a.x, b.z - a.z);
-const cents = (n: number) => Math.round(n * 100) / 100;
+export const ease = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+export const gap = (a: Spot, b: Spot) => Math.hypot(b.x - a.x, b.z - a.z);
+export const cents = (n: number) => Math.round(n * 100) / 100;
 /** Up to the next half, as the HEIGHT slider goes. */
 export const halves = (n: number) => Math.ceil(n * 2 - .01) / 2;
 const fives = (n: number) => Math.ceil(n / 5) * 5;
@@ -52,8 +52,12 @@ export const rampable = (rows: OverpassRow[]): Meets[] => wholeDecks(rows.filter
   return path.length > 1 && look && !look.walk ? [{ row, path, course: courseOf(path) }] : [];
 });
 
+/** The raised roads that make up one of these, by id: a highway over water is saved in pieces. */
+export const piecesOf = ({ row, course }: Pick<Meets, 'row' | 'course'>, rows: OverpassRow[]) => rows.filter(r => r.id === row.id || (r.height === row.height && !isRamp(r)
+  && raisedPath(r).length > 1 && raisedPath(r).every(p => Math.abs(course.seen(p.x, p.z).side) < .1))).map(r => r.id);
+
 /** A smooth bend from one place and way to another. */
-function bend(p: Spot, a: Spot, q: Spot, b: Spot): Spot[] {
+export function bend(p: Spot, a: Spot, q: Spot, b: Spot): Spot[] {
   const k = gap(p, q) * .42, c = { x: p.x + a.x * k, z: p.z + a.z * k }, d = { x: q.x - b.x * k, z: q.z - b.z * k };
   return Array.from({ length: 41 }, (_, i) => {
     const t = i / 40, u = 1 - t, w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
@@ -61,7 +65,7 @@ function bend(p: Spot, a: Spot, q: Spot, b: Spot): Spot[] {
   });
 }
 /** A line in even steps of about 2, each as high as it should be that far along. */
-function raised(line: Spot[], y: (s: number, length: number) => number): Station[] {
+export function raised(line: Spot[], y: (s: number, length: number) => number): Station[] {
   const places = [0];
   line.slice(1).forEach((p, i) => places.push(places[i] + gap(line[i], p)));
   const length = places[places.length - 1], count = Math.max(2, Math.round(length / 2));
@@ -74,9 +78,9 @@ function raised(line: Spot[], y: (s: number, length: number) => number): Station
   });
 }
 /** On one slope from one height to another, and level on its last stretch. */
-const sloped = (line: Spot[], from: number, to: number) => raised(line, (s, length) => from + (to - from) * ease(s / length / .94));
+export const sloped = (line: Spot[], from: number, to: number) => raised(line, (s, length) => from + (to - from) * ease(s / length / .94));
 export const steepest = (path: Station[]) => Math.max(0, ...path.slice(1).map((p, i) => Math.abs(p.y - path[i].y) / (gap(p, path[i]) || 1)));
-const tightest = (path: Station[]) => Math.min(Infinity, ...path.slice(2).map((r, i) => {
+export const tightest = (path: Station[]) => Math.min(Infinity, ...path.slice(2).map((r, i) => {
   const p = path[i], q = path[i + 1], turn = Math.atan2(q.z - p.z, q.x - p.x) - Math.atan2(r.z - q.z, r.x - q.x), t = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
   return t < 1e-4 ? Infinity : gap(p, q) / t;
 }));
@@ -112,7 +116,7 @@ export const needs = (ramp: number, ways?: Ways) => Math.max(ramp + 2, ways === 
 
 const busyOn = new WeakMap<OverpassRow[], Map<number, [number, number][]>>();
 /** The stretches of a raised road where something else is already: ramps, junctions, and the gates and towers of a bridge. */
-function taken(meets: Meets, rows: OverpassRow[]): [number, number][] {
+export function taken(meets: Meets, rows: OverpassRow[]): [number, number][] {
   const known = busyOn.get(rows) ?? new Map<number, [number, number][]>(), found = known.get(meets.row.id) ?? findTaken(meets, rows);
   busyOn.set(rows, known.set(meets.row.id, found));
   return found;

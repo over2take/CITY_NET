@@ -489,3 +489,24 @@ describe('POST /api/admin/undo — only most-recent entry is undone', () => {
     expect(history).toHaveLength(1);
   });
 });
+
+describe('POST /api/admin/undo — ramps that took buildings and a street with them', () => {
+  it('one UNDO brings all of it back: what went, and what was made instead', async () => {
+    const ramp = { points: [{ x: 0, z: 0, y: 0 }, { x: 9, z: 0, y: 8 }], height: 8, width: 4, ramp_length: 9 };
+    await send('post', '/api/roads', [{ x1: 0, z1: 0, x2: 9, z2: 0, joined: 1 }]);
+    await send('post', '/api/overpasses', ramp);
+    const { body } = await send('post', '/api/locations', { name: 'Bar', x: 0, y: 0, z: 0 });
+    await recorded(3);
+    const before = await world();
+    await send('delete', `/api/overpasses/${before.overpasses[0].id}`, undefined, 'c');
+    await send('delete', `/api/roads/${before.roads[0].id}`, undefined, 'c');
+    await send('post', '/api/locations/batch-delete', { ids: [body.data[0].id] }, 'c');
+    await send('post', '/api/roads', [{ x1: 0, z1: 0, x2: 4, z2: 0 }], 'c');
+    await send('post', '/api/overpasses', { ...ramp, height: 9 }, 'c');
+    await recorded(8);
+    expect((await steps()).slice(3).map(s => s.change_id)).toEqual(Array(5).fill('c'));
+    expect((await undo()).status).toBe(200);
+    expect(await world()).toEqual(before);
+    expect(await steps()).toHaveLength(3);
+  });
+});

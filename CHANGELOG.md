@@ -35,6 +35,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   road comes to. ALL WAYS adds a bridge over the highway, a ramp around to the far side and a loop back up, so cars can go on and off both ways. It needs
   about four times the room. AUTO picks for you: ALL WAYS where it fits, or else NEAR SIDE, at the closest place with room, and it says which. It can
   move the end of your road a little along the highway. The choice shows once there is a highway on the map or you draw one.
+- **RAMPS TO THE STREET.** Where a highway passes over a street, DRAW_ROADS now shows a ring on the map. Click it and pick what goes there: DIAMOND, TWO
+  LOOPS or CLOVERLEAF, or NEAR SIDE and TRUMPET where the street ends at the highway. Two highways that cross can have a CLOVERLEAF. Or pick the shape
+  first and click where it goes. You see the ramps, the lanes and the street as they will be before anything is built. AUTO takes the most that fits
+  without touching a building or another street. Buildings in the way light up, streets in the way are cut back, and GENERATE_FROM_DRAWINGS asks before
+  anything goes. Click a ring again to MOVE or REMOVE the whole shape. One UNDO takes it all back, buildings included. A crossing starts with NONE, so
+  nothing changes on your map until you ask. Cars use the new ramps, one way each.
 
 ### Under the hood
 

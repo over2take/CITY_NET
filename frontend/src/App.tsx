@@ -150,6 +150,9 @@ import { battleMapsUrl, battlePlace, battlePlaceOf, isFightingAt, mapScale } fro
 import { askToEdit } from './utils/editRequests';
 import { TokenPreview } from './components/TokenPreview';
 import { mapStreets } from './utils/joinedStreets';
+import { parseWaterBodies } from './cityGen/water';
+import { useRampShapes } from './hooks/useRampShapes';
+import { RampRings } from './components/RampRings';
 import { StreetLights } from './modules/lights/StreetLights';
 import { GroundGrid } from './components/GroundGrid';
 import { Sidewalks } from './components/Sidewalks';
@@ -618,6 +621,16 @@ function App() {
     height: overpassHeight, width: drawingRoadWidth, ramp: overpassRampLength, split: overpassSplitRamps ? [overpassRampLengthStart, overpassRampLengthEnd] : undefined, kind: overpassKind, ways: rampWays,
   }, { roads, overpasses })), [roadLayerMode, overpassLook, overpassKind, rampWays, roadTrail, overpassHeight, drawingRoadWidth, overpassRampLength, overpassSplitRamps, overpassRampLengthStart, overpassRampLengthEnd, roads, overpasses]);
   const drawnJoins = drawnRoads?.joined.join() ?? '', redrawn = useMemo(() => (drawnJoins ? drawnJoins.split(',').map(Number) : undefined), [drawnJoins]);
+  // The ramps between a highway and what it crosses, up to GENERATE.
+  const water = useMemo(() => parseWaterBodies(waterBodies), [waterBodies]);
+  const rampShapes = useRampShapes(view === 'draw_roads' && roadLayerMode === 'overpass' && overpassLook !== 'LEGACY', { roads, overpasses, buildings: locations, water, drawn: drawnRoads?.rows }), { shaped } = rampShapes;
+  /** All that isn't built yet, drawn as it will be, in place of what is there. */
+  const preview = useMemo(() => {
+    if (!shaped) return { drawn: drawnRoads, overpasses, streets, hidden: redrawn };
+    const kept = overpasses.filter(o => !shaped.goneRamps.includes(o.id)), rows = [...drawnRoads?.rows ?? [], ...shaped.rows], joined = [...drawnRoads?.joined ?? [], ...shaped.meets.filter(id => id >= 0)];
+    return { drawn: { rows, joined, problem: null, says: null }, overpasses: kept, hidden: [...joined, ...shaped.goneRamps],
+      streets: mapStreets([...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads], [...kept, ...rows].flatMap(bridgeLandings)) };
+  }, [shaped, drawnRoads, overpasses, streets, redrawn, roads]);
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
   const [citySectionType, setCitySectionType] = useState<'MIXED' | 'CORPO' | 'URBAN' | 'SLUMS' | 'INDUSTRIAL'>('MIXED');
   const [genExcludeRoads, setGenExcludeRoads] = useState(false);
@@ -2351,6 +2364,7 @@ function App() {
                 overpassHeight={overpassHeight}
                 overpassLook={overpassLook}
                 drawnRoads={drawnRoads}
+                rampShapes={rampShapes}
                 setOverpassLook={setOverpassLook}
                 overpassKind={overpassKind}
                 rampWays={rampWays}
@@ -3381,13 +3395,14 @@ function App() {
               <>
                 {view === 'purge_roads'
                   ? <RoadEraser roads={roads} overpasses={overpasses} token={token} eraseMode={roadEraseMode} refreshRoads={fetchRoads} refreshOverpasses={fetchOverpasses} />
-                  : <Roads streets={streets} alleys={groupedLocations.alleys} />
+                  : <Roads streets={preview.streets} alleys={groupedLocations.alleys} />
                 }
-                {traffic !== 'OFF' && <GhostTraffic roads={roads} overpasses={overpasses} buildings={locations} level={traffic} />}
-                <Overpasses overpasses={shownOverpasses} roads={roads} sidewalks={renderSidewalks} hidden={redrawn}
+                {/* Its cars know only the roads that are there, not the shapes being tried. */}
+                {traffic !== 'OFF' && !shaped && <GhostTraffic roads={roads} overpasses={overpasses} buildings={locations} level={traffic} />}
+                <Overpasses overpasses={shownOverpasses} roads={roads} sidewalks={renderSidewalks} hidden={preview.hidden}
                   bridges={bridges} selectedId={selectedBridge?.id} onSelect={bridgesClickable ? handleBridgeClick : undefined} isDragging={isDragging} />
                 {bridges.filter(b => isFightingAt(activeUsers, battlePlaceOf(b.id))).map(b => <BattleSwords key={b.id} position={[b.middle.x, b.box.height + 2, b.middle.z]} />)}
-                {renderSidewalks && <Sidewalks streets={streets} />}
+                {renderSidewalks && <Sidewalks streets={preview.streets} />}
                 {streetLights && <StreetLights roads={roads} streets={streets} overpasses={shownOverpasses} water={waterBodies} locations={locations} density={lightDensity} glow={groundGlow} />}
                 {renderSignage && <AutoSignage locations={locations} roads={roads} density={signageDensity} banners={bigBanners} moving={movingSigns && !isSignArtOpen} glow={groundGlow} lines={lightLines} art={signArt} />}
               </>
@@ -3399,10 +3414,11 @@ function App() {
               onSelect={isAdmin ? setSelectedSignId : undefined}
               onMeshRef={isAdmin ? setSignMesh : undefined}
             />
-            {roadLayerMode === 'overpass' && roadTrail.length > 0 && (
+            {rampShapes.rings.length > 0 && <RampRings shapes={rampShapes} buildings={locations} />}
+            {roadLayerMode === 'overpass' && (roadTrail.length > 0 || shaped) && (
               <OverpassPreview
-                drawn={drawnRoads}
-                overpasses={overpasses}
+                drawn={preview.drawn}
+                overpasses={preview.overpasses}
                 trail={roadTrail}
                 height={overpassHeight}
                 width={drawingRoadWidth}

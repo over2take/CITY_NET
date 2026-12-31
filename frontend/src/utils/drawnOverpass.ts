@@ -1,7 +1,7 @@
 import { deckAt, mapDecks } from './decks';
 import { courseOf } from './deckCourse';
 import type { Station } from './deckParts';
-import { arrive, clash, climbing, fartherAway, halves, moved, needs, OVER, partsAt, rampable, targetOf, tries, type Climb, type Meets, type NewRamp, type RampWays, type Ways } from './drawnRamps';
+import { arrive, clash, climbing, fartherAway, halves, moved, needs, OVER, partsAt, piecesOf, rampable, targetOf, tries, type Climb, type Meets, type NewRamp, type RampWays, type Ways } from './drawnRamps';
 import { crossings, raisedJunctions } from './raisedJunctions';
 import { isRamp } from './ramps';
 import { isHighway, pointToSegmentDist, raisedPath, RAMP_TAPER, snapToOverpassEdge, DECK_THICKNESS, parseOverpassPoints, type OverpassPoint, type OverpassRow } from './overpassHelpers';
@@ -187,7 +187,7 @@ function withHighways(line: Spot[], settings: DrawnSettings, { roads, overpasses
         ramps = [...ramps, ...there.ramps];
         out.problem ??= there.problem;
         out.fits[end] = !there.problem;
-        out.meets.push(...overpasses.filter(row => row.id === target.to.row.id || (row.height === target.to.row.height && raisedPath(row).length > 1 && raisedPath(row).every(p => Math.abs(target.to.course.seen(p.x, p.z).side) < .1))).map(row => row.id));
+        out.meets.push(...piecesOf(target.to, overpasses));
         return there;
       });
       const count = Math.max(2, Math.round((to - from) / STEP)), middle = Array.from({ length: count + 1 }, (_, i) => course.on(from + (to - from) * i / count));
