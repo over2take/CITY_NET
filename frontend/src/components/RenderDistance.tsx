@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { mapControls } from '../utils/cameraMoves';
-import { RENDER_DISTANCES, type Reach, type RenderDistance } from '../utils/renderDistance';
+import { CLOSE, nearFrom, RENDER_DISTANCES, type MapRoom, type Reach, type RenderDistance } from '../utils/renderDistance';
 
 /** SYSTEM_INFO's RENDER DISTANCE row, over MAP SLOW?, drawn as TEXT SIZE's is. */
 export function RenderDistancePicker({ distance, onChange }: { distance: RenderDistance; onChange: (distance: RenderDistance) => void }) {
@@ -17,6 +17,20 @@ export function RenderDistancePicker({ distance, onChange }: { distance: RenderD
       </div>
     </div>
   );
+}
+
+/** Keeps signs from flickering into their walls from far away: the farther out the camera, the farther off it starts to draw (nearFrom). */
+export function SteadyDepth({ room }: { room: MapRoom }) {
+  const camera = useThree((s) => s.camera);
+  const set = (near: number) => { Object.assign(camera, { near }); camera.updateProjectionMatrix(); };
+  useFrame(({ controls }) => {
+    const near = nearFrom(camera.position, mapControls(controls)?.distance ?? 0, room);
+    // Not for every bit it moves, but at once when something could come too near.
+    if (near < camera.near || near > camera.near * 1.1) set(near);
+  });
+  // Back to how it was, for a walk among the walls.
+  useEffect(() => () => { Object.assign(camera, { near: CLOSE }); camera.updateProjectionMatrix(); }, [camera]);
+  return null;
 }
 
 /** The rest of what a RENDER DISTANCE does on the city map: the camera's own `far` and the controls' `maxDistance` are given to them. */
