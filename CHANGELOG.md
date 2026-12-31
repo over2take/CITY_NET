@@ -84,6 +84,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Signs no longer flicker from far away.** Zoomed out over a large city, a sign and the box or wall behind it showed through each other in stripes and
+  dots, and changed with every move of the camera. Now a sign stays whole from as far out as the zoom goes.
 - **A token no longer takes a bridge from a new city.** With CITY_GENERATOR's METROPOLIS, a player's or an NPC's token standing where a bridge or a
   street would go counted as a building there, and the city was made without it. Streets and bridges now go where
   they should. A building already there is still kept clear of.
