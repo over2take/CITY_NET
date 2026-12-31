@@ -1,6 +1,6 @@
-import { bridgePoints, comesDown, DECK_THICKNESS, pointToSegmentDist, sampleOverpassPath, wholeDecks, type OverpassPoint, type OverpassRow } from '../utils/overpassHelpers';
+import { bridgePoints, comesDown, DECK_THICKNESS, pointToSegmentDist, raisedPath, sampleOverpassPath, wholeDecks, type OverpassPoint, type OverpassRow } from '../utils/overpassHelpers';
 import { laneCenter, risen } from '../utils/overpassLook';
-import { rampJoins, type RampJoin } from '../utils/ramps';
+import { rampJoins, rampSplits, type RampJoin } from '../utils/ramps';
 import { courseOf } from '../utils/deckCourse';
 import { raisedJunctions } from '../utils/raisedJunctions';
 import { CROSSING, type Deck, type Point, type Road } from './network';
@@ -11,6 +11,15 @@ import { CROSSING, type Deck, type Point, type Road } from './network';
 export function besideRamp({ road, tip, along, off }: RampJoin, lanes: number) {
   const inward = (road.width / 2 - laneCenter(road.width, lanes, 2)) * (off ? -1 : 1);
   return { x: tip.x - along.z * inward, z: tip.z + along.x * inward };
+}
+
+/** From there along the ramp as it widens, up to where it has all of its width: with the road, around a bend too. */
+function ontoRamp(join: RampJoin, lanes: number): Point[] {
+  const start = besideRamp(join, lanes), { edge, rim, road, ramp } = join, last = edge.length - 1, lane = laneCenter(road.width, lanes, 2) - road.width / 2;
+  return [{ ...start, y: edge[0].y }, ...edge.slice(1, -1).map((p, k) => {
+    const i = k + 1, t = i / last, long = Math.hypot(rim[i].x - p.x, rim[i].z - p.z), out = lane + (ramp.width / 2 - lane) * t * t * (3 - 2 * t);
+    return { x: p.x + (rim[i].x - p.x) / long * out, y: p.y, z: p.z + (rim[i].z - p.z) / long * out };
+  })];
 }
 
 const onIt = (p: { x: number; z: number }, line: { x: number; z: number }[]) => line.slice(1).some((q, i) => pointToSegmentDist(p.x, p.z, line[i].x, line[i].z, q.x, q.z) < .1);
@@ -35,13 +44,15 @@ function cutAt(deck: Deck & { walls: number[] }, joins: { x: number; z: number; 
 }
 
 export function trafficDecks(rows: OverpassRow[], roads: Road[]): Deck[] {
-  const joins = rampJoins(rows), junctions = raisedJunctions(rows), whole = wholeDecks(rows).map(row => ({ row, points: bridgePoints(row) })).filter(({ points }) => points.length > 1);
+  const joins = rampJoins(rows), splits = rampSplits(rows), junctions = raisedJunctions(rows), whole = wholeDecks(rows).map(row => ({ row, points: bridgePoints(row) })).filter(({ points }) => points.length > 1);
   const lanesOf = (points: OverpassPoint[]) => points[0].look?.lanes;
   /** The place where a ramp and its road meet, by how far along the road it is. Two ramps across from each other there share it. */
   const nameOf = ({ road, tip }: RampJoin) => {
-    const [{ x, z }] = bridgePoints(road);
-    return `join ${road.id} ${Math.round(Math.hypot(tip.x - x, tip.z - z))}`;
+    const [{ x, z }] = bridgePoints(road), path = raisedPath(road), course = path.length > 1 ? courseOf(path) : null;
+    return `join ${road.id} ${Math.round(course?.bent ? course.seen(tip.x, tip.z).s : Math.hypot(tip.x - x, tip.z - z))}`;
   };
+  /** Where a road goes on as ramps. */
+  const splitOf = (row: OverpassRow, end: number) => splits.find(s => (s.ramp === row ? s.end === end : s.road.id === row.id && s.roadEnd === end)), splitName = (s: typeof splits[number]) => `split ${s.road.id} ${s.roadEnd}`;
   // Which of the whole roads each one is part of.
   const partOf = (id: number) => { const row = rows.find(r => r.id === id)!; return whole.find(w => w.row.id === id) ?? whole.find(w => w.row.height === row.height && onIt(bridgePoints(row)[0], w.points)); };
   return whole.flatMap(({ row, points }, i): Deck[] => {
@@ -50,11 +61,15 @@ export function trafficDecks(rows: OverpassRow[], roads: Road[]): Deck[] {
     if (sampled.length < 2) return [];
     // The middle of a car over the middle of the deck. A deck that ends in the street is buried a little there.
     const lift = points[0].eased || points[0].look ? .38 : .33, path: Point[] = sampled.map(({ x, y, z }) => ({ x, y: y + lift, z })), lanes = lanesOf(points);
-    const [start, end] = comesDown(row), mine = joins.find(({ ramp }) => ramp === row);
-    if (mine) {
-      return [{ path: [{ ...besideRamp(mine, lanesOf(bridgePoints(mine.road)) ?? 2), y: row.height + lift }, ...path], width: row.width, way: mine.off ? 1 : -1, ends: [nameOf(mine), null] }];
-    }
+    const [start, end] = comesDown(row), mine = joins.filter(({ ramp }) => ramp === row), parts = [splitOf(row, 0), splitOf(row, 1)];
     const ends: NonNullable<Deck['ends']> = [start ? null : `start ${row.id} ${i}`, end ? null : `end ${row.id} ${i}`];
+    parts.forEach((split, k) => { if (split) ends[k] = splitName(split); });
+    if (mine.length) {
+      const [first, last] = ([0, 1] as const).map(k => mine.find(j => j.end === k)), beside = (join?: RampJoin) => (join ? ontoRamp(join, lanesOf(bridgePoints(join.road)) ?? 2).map(p => ({ ...p, y: p.y + lift })) : []);
+      if (first) ends[0] = nameOf(first);
+      if (last) ends[1] = nameOf(last);
+      return [{ path: [...beside(first), ...path, ...beside(last).reverse()], width: row.width, way: mine.some(j => j.off === (j.end === 1)) ? -1 : 1, ends }];
+    }
     // One that stops at another goes on to the middle of it, where they meet.
     const crossed = junctions.map((j, k) => ({ ...j, name: `${CROSSING}${k}` })).filter(j => partOf(j.through)?.row === row || j.side === row.id);
     for (const { side, off, on, at, name } of crossed) {

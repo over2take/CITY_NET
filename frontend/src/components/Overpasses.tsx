@@ -11,7 +11,7 @@ import { bridgeTowers } from '../utils/bridgeTowers';
 import { courseOf } from '../utils/deckCourse';
 import { goesOn, overpassLamps, overpassLegs, type Legs } from '../utils/overpassLook';
 import { overpassStructure } from '../utils/overpassStructure';
-import { openings, rampJoins, type Opening, type RampJoin } from '../utils/ramps';
+import { heldEnds, openings, rampJoins, type Opening, type RampJoin } from '../utils/ramps';
 import { clearOf, deckPieces, raisedJunctions, type Mouth } from '../utils/raisedJunctions';
 import { continuousDeck, deckLine, deckSeams } from '../utils/continuousDeck';
 import { ThemeContext } from '../theme/themes';
@@ -55,7 +55,7 @@ interface Bridge {
   /** Where ramps leave it or other roads join it, where it stops at one itself, and where it leaves another road as a ramp. */
   open: Opening[];
   mouths: Mouth[];
-  join?: RampJoin;
+  joins: RampJoin[];
 }
 
 /** A bridge or overpass with a City Gen 2.0 look: one smooth deck, and what stands on and under it. */
@@ -159,19 +159,19 @@ export const Overpasses = React.memo(({ overpasses, roads, sidewalks = true, bri
     const pillars: Array<OverpassPillar & { id: number }> = [];
     const bridges: Bridge[] = [];
     const older: OlderBridge[] = [];
-    const joins = rampJoins(overpasses), junctions = raisedJunctions(overpasses);
+    const joins = rampJoins(overpasses), junctions = raisedJunctions(overpasses), held = heldEnds(overpasses, joins);
     savedOverpasses(overpasses, roads || []).forEach(o => {
       if ((only && !only.includes(o.row.id)) || hidden?.includes(o.row.id)) return;
       if (o.look) {
         const { path, pillars, look } = o, { id, width } = o.row, others = look.lanes ? overpasses.filter(other => other.id !== id) : [];
-        const join = joins.find(({ ramp }) => ramp === o.row), [start, end] = goesOn(path, others);
+        const mine = joins.filter(({ ramp }) => ramp === o.row), [start, end] = goesOn(path, others).map((on, i) => on || !!held.get(id)?.[i]);
         const legs = look.lanes ? overpassLegs(path, width, roads || [], others, look.lanes) : { side: 0, at: [] };
         const lamps = look.lanes && look.lanes > 1 ? overpassLamps(path, width, others).filter(clearOf(id, junctions)) : [], { seen } = courseOf(path);
         deckPieces(id, path, junctions, openings(o.row, joins)).forEach(({ from, to, path: part, open, mouths, joined }, i, pieces) => {
-          const mine = (places: number[]) => (pieces.length > 1 || mouths.length ? places.filter(s => s > from && s < to).map(s => s - from) : places);
-          bridges.push({ id, piece: i ? `${id} ${i}` : `${id}`, path: part, width, look, legs: { ...legs, at: mine(legs.at) }, lamps: mine(lamps),
+          const here = (places: number[]) => (pieces.length > 1 || mouths.length ? places.filter(s => s > from && s < to).map(s => s - from) : places);
+          bridges.push({ id, piece: i ? `${id} ${i}` : `${id}`, path: part, width, look, legs: { ...legs, at: here(legs.at) }, lamps: here(lamps),
             pillars: pieces.length > 1 ? pillars.filter(p => { const { s } = seen(p.x, p.z); return s > from && s < to; }) : pillars,
-            joined: [joined[0] || (from <= 0 && (start || !!join)), joined[1] || (i === pieces.length - 1 && end)], open, mouths, join });
+            joined: [joined[0] || (from <= 0 && start), joined[1] || (i === pieces.length - 1 && end)], open, mouths, joins: mine });
         });
         return;
       }

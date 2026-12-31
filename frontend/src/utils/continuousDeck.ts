@@ -68,9 +68,9 @@ function strips(stations: Station[], onto?: Mesh) {
  * the same stations, so a car never leaves the road. Its colors are the streets' own, partly see-through as
  * theirs are, to be painted over the same shape in the color of the ground. `mark` is for the edges alone.
  * With `lanes` it is an overpass: lines between them, and no rails, as walls stand along it (overpassStructure.ts). Where ramps leave it, its edge
- * is `open`: dashes, as between two lanes. Where another road joins it nothing is painted, and where it stops at one itself its `mouths` are part of it. One lane is a ramp, with arrows the way it goes, and it widens beside the road it `join`s. */
+ * is `open`: dashes, as between two lanes. Where another road joins it nothing is painted, and where it stops at one itself its `mouths` are part of it. One lane is a ramp, with arrows the way it goes, and it widens beside the roads it `joins`. */
 export function continuousDeck(stations: Station[], width: number, sidewalks: boolean, theme: ThemeColors, mark?: string, lanes = 0,
-  { open = [], join, mouths = [] }: { open?: Opening[]; join?: RampJoin; mouths?: Mouth[] } = {}) {
+  { open = [], joins = [], mouths = [] }: { open?: Opening[]; joins?: RampJoin[]; mouths?: Mouth[] } = {}) {
   const { path, length, places, mesh, strip, face, at, geometry } = strips(stations);
   const pavement = paint(theme.border, .7), concrete = paint(theme.border, .28), shadow = paint(theme.border, .15);
   // As dim as the edges of the sidewalks, but for a mark.
@@ -137,18 +137,23 @@ export function continuousDeck(stations: Station[], width: number, sidewalks: bo
   }
   if (lanes !== 1) return geometry();
 
-  const way = join && !join.off ? -1 : 1;
+  // The way its traffic goes: onto it where it leaves a road, and off at its other end.
+  const way = joins.some(j => j.off === (j.end === 1)) ? -1 : 1;
   for (let s = ARROWS / 2; s < length - ARROWS / 4; s += ARROWS) {
     const spot = (ahead: number, side: number): Station => { const p = at(s + way * ahead); return { x: p.x - p.way.z * side, y: p.y, z: p.z + p.way.x * side }; };
     face([spot(1.9, 0), spot(.3, .75), spot(.3, -.75)], .29, line);
     strip(-.14, .29, .14, .29, line, [at(s - way * 1.7), at(s + way * .3)]);
   }
-  if (join) {
-    const y = path[0].y, [tip, inner, outer] = [join.tip, join.inner, join.outer].map(p => ({ ...p, y }));
-    face([tip, inner, outer], .25, pavement);
-    face([tip, inner, outer], -.06, shadow);
+  for (const { edge: beside, rim, off } of joins) {
+    beside.slice(1).forEach((q, i) => {
+      for (const [height, color] of [[.25, pavement], [-.06, shadow]] as const) {
+        face([beside[i], q, rim[i + 1]], height, color);
+        // It starts as a point.
+        if (i) face([beside[i], rim[i + 1], rim[i]], height, color);
+      }
+    });
     // Along its outer side. The road it leaves is on the other.
-    const side = strips([tip, outer], mesh), inward = join.off ? -1 : 1;
+    const side = strips(rim, mesh), inward = off ? -1 : 1;
     side.strip(0, -.25, 0, .25, pavement);
     side.strip(inward * .16, .265, inward * .1, .265, edge);
     side.strip(0, -.25, inward * .24, -.25, shadow);

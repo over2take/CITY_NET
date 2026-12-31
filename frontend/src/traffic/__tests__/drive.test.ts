@@ -8,7 +8,7 @@ import { pointToSegmentDist } from '../../utils/overpassHelpers';
 import { setBusy } from '../busy';
 import { carCount, MOST_CARS, Traffic, type Car, CAR_WIDTH, touch } from '../drive';
 import { trafficDecks } from '../fromMap';
-import { network, ON_STREET, type Deck, type Road, spot } from '../network';
+import { network, ON_STREET, type Deck, type Lane, type Road, spot } from '../network';
 
 const road = (x1: number, z1: number, x2: number, z2: number, width = 6): Road => ({ x1, z1, x2, z2, width });
 const cross = (width = 6, other = 6) => [road(-90, 0, 90, 0, width), road(0, -90, 0, 90, other)];
@@ -322,6 +322,142 @@ it.each([['RIVER', 3014551171, 642.39, 671.23, 'METROPOLIS'], ['LAKE', 234903998
     expect(off).toBe(0);
     expect(cars.stuck).toBe(0);
   });
+
+describe('cars on the ramps of a highway drawn by hand', () => {
+  it('go from the street onto the highway and off it, on the road all the way, none against the arrows and none stuck', () => {
+    const bent = Array.from({ length: 60 }, (_, i) => ({ x: -160 + 320 * i / 59, z: -40 * Math.sin(Math.PI * i / 59) ** 2 }));
+    for (const line of [[{ x: -160, z: 0 }, { x: 160, z: 0 }], bent]) {
+      const settings = { width: 9, ramp: 45 }, first = drawnOverpasses([line], { ...settings, height: 8, kind: 'HIGHWAY' }, { roads: [], overpasses: [] }).rows.map(r => ({ ...r, id: 1 }));
+      const made = drawnOverpasses([[{ x: 10, z: 170 }, { x: 0, z: line === bent ? -36 : 2 }]], { ...settings, height: 12, kind: 'STREET' }, { roads: [], overpasses: first });
+      const rows = [...first, ...made.rows.map((r, i) => ({ ...r, id: i + 2 }))], decks = trafficDecks(rows, []), top = mapDecks(rows), cars = traffic([], 30, decks);
+      expect([made.problem, decks.filter(d => d.way).map(d => d.way)]).toEqual([null, [1, 1]]);
+      // The place where the street parts, and the two where a ramp and the highway meet.
+      expect(cars.net.hubs.map(h => h.arms.length).sort()).toEqual([1, 1, 1, 3, 3, 3]);
+      const on = new Map<number, number>(), last = new Map<number, { x: number; z: number }>(), gone = new Set<string>(), slots = new Map<number, number>(), down = new Set<number>();
+      drive(cars, 90, shown => {
+        for (const id of [...last.keys()]) if (!shown.some(c => c.id === id)) { last.delete(id); on.delete(id); }
+        for (const car of shown) {
+          const p = place(cars, car), now = car.lane.street.id, before = on.get(car.id), was = last.get(car.id), y = deckAt(top, p.x, p.z);
+          if (was) expect(Math.hypot(p.x - was.x, p.z - was.z)).toBeLessThan(.75);
+          if (before !== undefined && before !== now) { gone.add(`${before} ${now}`); if (car.lane.street.way && !cars.net.streets.find(s => s.id === before)!.line.some(q => Math.abs(q.x) > 60)) down.add(slots.get(car.id)!); }
+          slots.set(car.id, car.lane.slot);
+          on.set(car.id, now);
+          last.set(car.id, p);
+          if (p.y > 7.5) { expect(y).not.toBeNull(); expect(Math.abs(p.y - y!)).toBeLessThan(.5); }
+        }
+      });
+      const ramps = cars.net.streets.filter(s => s.way).map(s => s.id);
+      // Onto each of the two and off again: four ways, and never back.
+      for (const id of ramps) expect([[...gone].filter(g => g.endsWith(` ${id}`)).length, [...gone].filter(g => g.startsWith(`${id} `)).length]).toEqual([1, 1]);
+      // Down from both lanes of the street.
+      expect(down.size).toBe(2);
+      expect(cars.stuck).toBe(0);
+    }
+  });
+});
+
+describe('cars on a raised road with two lanes each way', () => {
+  const bend = Array.from({ length: 90 }, (_, i) => ({ x: -250 + 500 * i / 89, z: 60 * Math.sin(Math.PI * 2 * i / 89) }));
+  const highway = drawnOverpasses([bend], { height: 8, width: 9, ramp: 45, kind: 'HIGHWAY' }, { roads: [], overpasses: [] }).rows.map(r => ({ ...r, id: 1 }));
+  /** A slow car on the outer lane with a fast one behind it, both going one way. */
+  const pair = (rows = highway, fast = 13, back = 60) => {
+    const cars = traffic([], 2, trafficDecks(rows, [])), lane = cars.net.streets[0].lanes.find(l => l.dir === 1 && l.slot === 1)!, all = (cars as unknown as { lanes: Map<Lane, Car[]> }).lanes;
+    for (const list of all.values()) list.length = 0;
+    const [slow, quick] = cars.cars;
+    for (const [car, s, wish] of [[slow, 80, 6], [quick, back, fast]] as const) Object.assign(car, { lane, s, wish, v: wish, fade: 1, turn: null, over: null, next: null, after: null, aside: null, granted: false });
+    all.get(lane)!.push(slow, quick);
+    return { cars, slow, quick, lane };
+  };
+
+  it.each([60, 78])('pass a slower one on the inside and move back to the right, a little at a time (from %s)', back => {
+    const { cars, slow, quick, lane } = pair(highway, 13, back), slots = [1];
+    // Right behind it, as after a while in a row.
+    if (back > 60) Object.assign(quick, { s: slow.s - slow.length - .6, v: 6 });
+    let was = place(cars, quick), ahead = 0;
+    drive(cars, 16, () => {
+      const p = place(cars, quick);
+      if (slots[slots.length - 1] !== quick.lane.slot) slots.push(quick.lane.slot);
+      if (!ahead && quick.lane === lane && quick.s > slow.s) ahead = cars.time;
+      expect(Math.hypot(p.x - was.x, p.z - was.z)).toBeLessThan(.75);
+      expect(touch(p, quick.length, place(cars, slow), slow.length)).toBe(false);
+      // It points the way it goes, also as it moves over.
+      if (quick.v > 5) expect(((p.x - was.x) * p.dx + (p.z - was.z) * p.dz) / Math.hypot(p.x - was.x, p.z - was.z) / Math.hypot(p.dx, p.dz)).toBeGreaterThan(.995);
+      was = p;
+    });
+    expect(slots).toEqual([1, 0, 1]);
+    expect(ahead).toBeGreaterThan(0);
+    expect(ahead).toBeLessThan(10);
+    // The slow one never left its lane, and never had to brake.
+    expect([slow.lane, slow.v]).toEqual([lane, 6]);
+  });
+
+  it('stay behind one that is hardly slower, and where there is one lane each way', () => {
+    const { cars, slow, quick, lane } = pair(highway, 6.9);
+    drive(cars, 12, () => expect(quick.lane).toBe(lane));
+    // Not so close that it couldn't steer out.
+    drive(cars, 12, () => expect(quick.lane).toBe(lane));
+    expect(slow.s - slow.length - quick.s).toBeGreaterThan(.45);
+    expect(slow.s - slow.length - quick.s).toBeLessThan(2);
+    const thin = drawnOverpasses([bend], { height: 8, width: 6, ramp: 45, kind: 'HIGHWAY' }, { roads: [], overpasses: [] }).rows.map(r => ({ ...r, id: 1 }));
+    const one = traffic([], 20, trafficDecks(thin, []));
+    drive(one, 20, shown => { for (const car of shown) expect(car.lane.slot).toBe(0); });
+  });
+
+  it('wait with it while another comes up on the inside', () => {
+    const { cars, slow, quick, lane } = pair(), inner = lane.street.lanes.find(l => l.dir === 1 && l.slot === 0)!;
+    const third: Car = { ...quick, id: 99, lane: inner, s: 58, wish: 13.5, v: 13.5 };
+    cars.cars.push(third);
+    (cars as unknown as { lanes: Map<Lane, Car[]> }).lanes.get(inner)!.push(third);
+    let first = 0;
+    drive(cars, 12, () => {
+      if (!first && quick.lane === inner) { first = cars.time; expect(third.s).toBeGreaterThan(quick.s); }
+      for (const [a, b] of [[quick, third], [quick, slow], [slow, third]]) expect(touch(place(cars, a), a.length, place(cars, b), b.length)).toBe(false);
+      expect(third.v).toBeGreaterThan(13);
+    });
+    expect(first).toBeGreaterThan(0);
+  });
+
+  it('keep to the outer lane before the ramp they want to take, or the turn to the right', () => {
+    const { cars, quick, lane } = pair(), fits = (to: object) => (cars as unknown as { fits: (car: Car, lane: Lane) => boolean }).fits({ ...quick, next: to } as Car, lane.street.lanes.find(l => l.dir === 1 && l.slot === 0)!);
+    const end = lane.line[lane.line.length - 1], before = lane.line[lane.line.length - 2], x = end.x - before.x, z = end.z - before.z;
+    const way = (dx: number, dz: number) => ({ from: lane, to: { street: lane.street, dir: 1, line: [end, { ...end, x: end.x + dx, z: end.z + dz }] } });
+    // On, to the left and to the right.
+    expect([fits(way(x, z)), fits(way(z, -x)), fits(way(-z, x))]).toEqual([true, true, false]);
+  });
+
+  it('seldom drive in a row behind a slow one, and never touch, not where a ramp leaves or joins either', () => {
+    const made = drawnOverpasses([[{ x: 10, z: 190 }, { x: 0, z: 2 }]], { height: 8, width: 9, ramp: 45, kind: 'STREET' }, { roads: [], overpasses: highway });
+    const decks = trafficDecks([...highway, ...made.rows.map((r, i) => ({ ...r, id: i + 2 }))], []);
+    // Among these are the ones where cars came near to it.
+    for (const seed of [5, 8]) {
+      const cars = traffic([], 80, decks, seed), used = new Set<string>();
+      const { forks } = cars as unknown as { forks: Map<Lane, unknown> };
+      const lanes = new Map<number, { lane: Lane; time: number; ramp: boolean }>();
+      let row = 0, all = 0, step = 0;
+      drive(cars, 60, shown => {
+        for (const car of shown) {
+          used.add(`${car.lane.street.way ? 'ramp' : 'road'} ${car.lane.slot}`);
+          const was = lanes.get(car.id), over = !!was && was.lane !== car.lane && was.lane.street === car.lane.street && was.lane.dir === car.lane.dir;
+          // Never past the ramp it wants.
+          if (over) { expect(cars.time - was.time).toBeGreaterThan(1); if (!car.lane.slot) { expect(was.ramp).toBe(false); if (forks.has(was.lane)) expect(car.s - car.length).toBeGreaterThan(10); } }
+          lanes.set(car.id, { lane: car.lane, time: over ? cars.time : was?.time ?? -9, ramp: !!car.next?.to.street.way && car.lane.hub.arms.some(arm => arm !== car.lane.street && !arm.way) });
+        }
+        if (step++ % 2) return;
+        const at = shown.map(car => place(cars, car));
+        shown.forEach((car, i) => {
+          for (let k = i + 1; k < shown.length; k++) if (Math.abs(at[i].x - at[k].x) + Math.abs(at[i].z - at[k].z) < 4) expect(touch(at[i], car.length, at[k], shown[k].length)).toBe(false);
+          if (car.lane.street.way || car.turn) return;
+          all++;
+          if (shown.some(o => o.lane === car.lane && o.s > car.s && o.s - o.length - car.s < 1.5)) row++;
+        });
+      });
+      // Four in ten without passing.
+      expect(row / all).toBeLessThan(.2);
+      expect([...used].sort()).toEqual(['ramp 0', 'road 0', 'road 1']);
+      expect(cars.stuck).toBe(0);
+    }
+  });
+});
 
 describe('cars where raised roads join', () => {
   const map = (lines: [number, number][][]) => drawnOverpasses(lines.map(l => l.map(([x, z]) => ({ x, z }))), { height: 8, width: 9, ramp: 50 }, { roads: [], overpasses: [] }).rows.map((r, i) => ({ ...r, id: i + 1 }));

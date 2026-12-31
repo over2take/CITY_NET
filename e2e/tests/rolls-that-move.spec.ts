@@ -77,7 +77,8 @@ test('at the table: points spent under their pick, a failed roll moves HUNGER, a
   await sheetTab(page, 'STATS');
   await page.getByRole('button', { name: 'Roll Rouse' }).first().click();
   if (!(await page.getByTestId('dice-history').isVisible())) await page.getByTitle('TOGGLE_HISTORY').click();
-  const log = page.getByTestId('dice-history').locator('> div');
+  // Their own lines only: the log is the whole table's, and a second try on CI finds those of the first there.
+  const log = page.getByTestId('dice-history').locator('> div').filter({ hasText: new RegExp(`${player.username}\\b`, 'i') });
   await expect(log.filter({ hasText: /rolled Rouse \(Grit\).*HUNGER 0 → 1/ })).toHaveCount(1, { timeout: 15_000 });
   await expect.poll(async () => String((await sheetOf()).hunger), { timeout: 15_000 }).toBe('1');
 

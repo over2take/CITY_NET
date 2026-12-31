@@ -137,7 +137,7 @@ import { GhostTraffic } from './components/GhostTraffic';
 import type { TrafficLevel } from './traffic/levels';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
 import { bridgeLandings } from './utils/overpassHelpers';
-import { drawnOverpasses, FIRST_RAMP, type DrawnLook } from './utils/drawnOverpass';
+import { drawnOverpasses, FIRST_RAMP, type DrawnKind, type DrawnLook } from './utils/drawnOverpass';
 import type { LookColumns } from './utils/bridgeLook';
 import { mapDecks } from './utils/decks';
 import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
@@ -603,6 +603,7 @@ function App() {
   const [remoteFonts, setRemoteFonts] = useState<RemoteFont[]>([]);
   const [overpassHeight, setOverpassHeight] = useState(8);
   const [overpassLook, setOverpassLook] = useState<DrawnLook>('2.0');
+  const [overpassKind, setOverpassKind] = useState<DrawnKind>('STREET');
   // Each look starts with a slope of its own, until someone moves the slider.
   const [setRampLength, setOverpassRampLength] = useState<number>();
   const overpassRampLength = setRampLength ?? FIRST_RAMP[overpassLook];
@@ -612,8 +613,8 @@ function App() {
   const overpassRampLengthStart = setRampStart ?? FIRST_RAMP[overpassLook], overpassRampLengthEnd = setRampEnd ?? FIRST_RAMP[overpassLook];
   // The overpasses drawn so far as they will be built. Those they join are drawn with them, open where they meet.
   const drawnRoads = useMemo(() => (roadLayerMode !== 'overpass' || overpassLook === 'LEGACY' || !roadTrail.length ? null : drawnOverpasses(roadTrail, {
-    height: overpassHeight, width: drawingRoadWidth, ramp: overpassRampLength, split: overpassSplitRamps ? [overpassRampLengthStart, overpassRampLengthEnd] : undefined,
-  }, { roads, overpasses })), [roadLayerMode, overpassLook, roadTrail, overpassHeight, drawingRoadWidth, overpassRampLength, overpassSplitRamps, overpassRampLengthStart, overpassRampLengthEnd, roads, overpasses]);
+    height: overpassHeight, width: drawingRoadWidth, ramp: overpassRampLength, split: overpassSplitRamps ? [overpassRampLengthStart, overpassRampLengthEnd] : undefined, kind: overpassKind,
+  }, { roads, overpasses })), [roadLayerMode, overpassLook, overpassKind, roadTrail, overpassHeight, drawingRoadWidth, overpassRampLength, overpassSplitRamps, overpassRampLengthStart, overpassRampLengthEnd, roads, overpasses]);
   const drawnJoins = drawnRoads?.joined.join() ?? '', redrawn = useMemo(() => (drawnJoins ? drawnJoins.split(',').map(Number) : undefined), [drawnJoins]);
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
   const [citySectionType, setCitySectionType] = useState<'MIXED' | 'CORPO' | 'URBAN' | 'SLUMS' | 'INDUSTRIAL'>('MIXED');
@@ -2349,6 +2350,8 @@ function App() {
                 overpassLook={overpassLook}
                 drawnRoads={drawnRoads}
                 setOverpassLook={setOverpassLook}
+                overpassKind={overpassKind}
+                setOverpassKind={setOverpassKind}
                 setOverpassHeight={setOverpassHeight}
                 overpassRampLength={overpassRampLength}
                 setOverpassRampLength={setOverpassRampLength}

@@ -65,7 +65,10 @@ describe('GhostTraffic', () => {
     const up = cars({ roads: CROSS, overpasses: HIGHWAY }).after(100).filter(c => c.at.y > 5);
     expect(up.length).toBeGreaterThan(5);
     // A car is .22 tall and the road's top is at 9.25.
-    for (const { at } of up) expect([+(at.y - .11).toFixed(2), +Math.abs(at.z - 300).toFixed(1)]).toEqual([9.27, expect.toSatisfy((n: number) => n === 2 || n === 5.6)]);
+    const places = up.map(({ at }) => { expect(+(at.y - .11).toFixed(2)).toBe(9.27); return +Math.abs(at.z - 300).toFixed(1); }), inLane = places.filter(n => n === 2 || n === 5.6);
+    // One that passes another is between the two lanes for a moment.
+    for (const n of places) expect(n >= 2 && n <= 5.6).toBe(true);
+    expect(inLane.length / places.length).toBeGreaterThan(.6);
   });
 
   it('fades them in', () => {

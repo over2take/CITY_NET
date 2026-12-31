@@ -411,6 +411,31 @@ describe('AdminPanel draw_roads view', () => {
       expect(setRoadTrail).not.toHaveBeenCalled();
     });
 
+    it('is a STREET or a HIGHWAY, says what each does, and LEGACY has no such choice', () => {
+      const setOverpassKind = vi.fn(), { rerender } = render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', setOverpassKind })} />);
+      const kind = () => within(screen.getByRole('group', { name: 'THIS ROAD IS A' }));
+      expect(kind().getByRole('button', { name: 'STREET' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText(/^IT JOINS OTHER STREETS FLAT/)).toBeInTheDocument();
+      fireEvent.click(kind().getByRole('button', { name: 'HIGHWAY' }));
+      expect(setOverpassKind).toHaveBeenCalledWith('HIGHWAY');
+      rerender(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'HIGHWAY' })} />);
+      expect(kind().getByRole('button', { name: 'HIGHWAY' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText(/^NOTHING JOINS IT FLAT/)).toBeInTheDocument();
+      rerender(<AdminPanel {...drawing({ overpassLook: 'LEGACY' })} />);
+      expect(screen.queryByRole('group', { name: 'THIS ROAD IS A' })).toBeNull();
+    });
+
+    it('that ends at a highway says it gets ramps, and is saved with them', async () => {
+      const spots = (list: number[][]) => list.map(([x, z]) => new THREE.Vector3(x, 0, z));
+      const highway = drawnOverpasses([spots([[-160, 0], [160, 0]])], { ...settings, kind: 'HIGHWAY' }, map).rows.map(r => ({ ...r, id: 5 }));
+      const drawnRoads = drawnOverpasses([spots([[0, 160], [0, 2]])], settings, { roads: [], overpasses: highway });
+      render(<AdminPanel {...drawing({ overpassLook: '2.0', overpasses: highway, drawnRoads })} />);
+      expect(screen.getByRole('status')).toHaveTextContent('TWO ONE-WAY RAMPS, ON AND OFF');
+      const made = await sent();
+      expect(made.map(o => [o.width, o.points[0].look.lanes, o.points[0].y === undefined])).toEqual([[9, 4, true], [4.5, 1, false], [4.5, 1, false]]);
+      expect(await screen.findByText('OVERPASS GENERATED: 1 SPAN / 2 RAMPS')).toBeInTheDocument();
+    });
+
     it('in LEGACY is saved as it always was', async () => {
       render(<AdminPanel {...drawing({ overpassLook: 'LEGACY' })} />);
       expect(await sent()).toEqual([{ points: [{ x: 0, z: 0 }, { x: 52.5, z: 19.6875 }, { x: 60, z: 90 }].map(p => ({ x: expect.any(Number), z: expect.any(Number), ...(p.x === 52.5 ? {} : p) })),

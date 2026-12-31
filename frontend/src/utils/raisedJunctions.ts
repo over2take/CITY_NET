@@ -1,13 +1,13 @@
 import { bridgeFrame } from '../cityGen/v2/crossings/styles';
 import { courseOf, type Course } from './deckCourse';
 import { SIDEWALK_WIDTH } from './junctions';
-import { comesDown, parseOverpassPoints, pointToSegmentDist, savedOverpasses, type BridgeLook, type OverpassRow } from './overpassHelpers';
+import { comesDown, parseOverpassPoints, pointToSegmentDist, raisedPath, savedOverpasses, type BridgeLook, type OverpassRow } from './overpassHelpers';
 import { isRamp, openings, rampJoins, type Opening } from './ramps';
 
 // Where raised roads meet up in the air. HEIGHT decides (the owner, 2026-12-30): two that cross at the same height join, and at different heights one
 // goes over the other. One of them goes through, and the other stops at a mouth on its side, or on both sides where it goes on, with rounded corners.
 // Nothing of it is saved but `joins` on a road drawn by hand: those of a saved city that cross at the same height stay as they were. One that ends
-// at the side of another has no such mark, as its end up in the air there says it all.
+// at the side of another has no such mark, as its end up in the air there says it all. One drawn as a HIGHWAY never joins (drawnRamps.ts).
 
 interface Spot { x: number; z: number }
 
@@ -124,17 +124,9 @@ export function crossings(a: Course, pathA: Spot[], b: Course, pathB: Spot[]) {
   return found;
 }
 
-const paths = new WeakMap<OverpassRow, ReturnType<typeof savedOverpasses>[number]['path']>();
-/** The middle of a raised road with the look of 2.0. */
-export const raisedPath = (row: OverpassRow) => {
-  let path = paths.get(row);
-  if (!path) paths.set(row, path = savedOverpasses([row], [])[0]?.path ?? []);
-  return path;
-};
-
 /** Every place where raised roads of these join, those of the first rows first. */
 export function raisedJunctions(rows: OverpassRow[]): RaisedJunction[] {
-  const all = rows.map(row => ({ row, points: parseOverpassPoints(row.points) })).filter(({ row, points }) => points.length > 1 && points[0].look && !isRamp(row));
+  const all = rows.map(row => ({ row, points: parseOverpassPoints(row.points) })).filter(({ row, points }) => points.length > 1 && points[0].look && !points[0].highway && !isRamp(row));
   const near = (p: Spot, points: Spot[]) => points.slice(1).reduce((least, q, i) => Math.min(least, pointToSegmentDist(p.x, p.z, points[i].x, points[i].z, q.x, q.z)), Infinity);
   const pairs: { one: OverpassRow; other: OverpassRow; end?: 0 | 1 }[] = [];
   for (const { row, points } of all) {

@@ -22,11 +22,13 @@ interface Ray { origin: { x: number; y: number; z: number }; direction: { x: num
 
 /** The tops of saved bridges and overpasses. `sidewalks`: whether those with a sidewalk show it. */
 export const mapDecks = (overpasses: OverpassRow[], sidewalks = true): Strip[] => [
-  ...savedOverpasses(overpasses, []).flatMap(({ row, look, tiles }) => {
+  ...savedOverpasses(overpasses, []).flatMap(({ row, points, look, tiles }) => {
     const half = row.width / 2 + (look?.walk && sidewalks ? SIDEWALK_WIDTH : 0);
+    /** A ramp between two raised roads reaches a little into both. */
+    const into = look?.lanes === 1 && points[0].y !== undefined ? .3 : 0;
     /** How far a tile reaches past its end: over the seam, where rounding can leave a hair's gap, and the gap on the outside of a bend. */
     const corner = (i: number) => {
-      if (i < 1 || i >= tiles.length) return 0;
+      if (i < 1 || i >= tiles.length) return into;
       const turn = Math.abs(Math.atan2(Math.sin(tiles[i].yaw - tiles[i - 1].yaw), Math.cos(tiles[i].yaw - tiles[i - 1].yaw)));
       return Math.min(half, half * Math.tan(turn / 2) + 0.01);
     };
@@ -39,9 +41,15 @@ export const mapDecks = (overpasses: OverpassRow[], sidewalks = true): Strip[] =
     });
   }),
   // Where a ramp widens beside the road it leaves.
-  ...rampJoins(overpasses).map(({ ramp, tip, inner, outer }) => {
+  ...rampJoins(overpasses).flatMap(({ ramp, tip, inner, outer, edge, rim }): Strip[] => {
+    // Around a bend, piece by piece, each a hair over the road and over the next piece, so there is no gap between them.
+    if (edge.length > 2) return edge.slice(1).map((q, i) => {
+      const past = (a: Spot, b: Spot) => ({ x: b.x + (b.x - a.x) * .01, z: b.z + (b.z - a.z) * .01 });
+      return { x: q.x, y: (q.y + edge[i].y) / 2 + DECK_THICKNESS / 2, z: q.z, ux: 1, uz: 0, grade: 0, back: 0, ahead: 0, half: 0,
+        shape: [past(rim[i], edge[i]), past(edge[i], past(rim[i + 1], q)), past(rim[i], rim[i + 1]), rim[i]] };
+    });
     const x = (inner.x + outer.x) / 2, z = (inner.z + outer.z) / 2, long = Math.hypot(x - tip.x, z - tip.z);
-    return { x, y: ramp.height + DECK_THICKNESS / 2, z, ux: (x - tip.x) / long, uz: (z - tip.z) / long, grade: 0, back: long, ahead: .01, half: ramp.width / 2 + .01, pointed: true };
+    return [{ x, y: ramp.height + DECK_THICKNESS / 2, z, ux: (x - tip.x) / long, uz: (z - tip.z) / long, grade: 0, back: long, ahead: .01, half: ramp.width / 2 + .01, pointed: true }];
   }),
   // The rounded corners where one joins another.
   ...raisedJunctions(overpasses).flatMap(({ at, mouths }) => mouths.map(({ mouth: { y, shape } }) => ({

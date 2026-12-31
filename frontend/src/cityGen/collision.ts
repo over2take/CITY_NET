@@ -1,6 +1,6 @@
 import type { Block, Obstacle, RoadSegment } from './types';
 import { footprintInWater, footprintOutsidePolygon, type WaterPolygon } from './water';
-import { elevationAt } from '../utils/overpassHelpers';
+import { rowElevation } from '../utils/overpassHelpers';
 
 /** Cell size of the uniform grid used to bucket obstacles. */
 const GRID_CELL = 20;
@@ -250,17 +250,15 @@ interface DeckLike {
   ramp_length_end?: number;
 }
 
-/** Distance along a polyline to the point nearest (px,pz), and the total length. */
+/** Distance along a polyline to the point nearest (px,pz). */
 function arcLengthToNearest(points: { x: number; z: number }[], px: number, pz: number) {
   let best = Infinity;
   let bestS = 0;
-  let total = 0;
   const lengths: number[] = [];
 
   for (let i = 0; i < points.length - 1; i++) {
     const len = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z);
     lengths.push(len);
-    total += len;
   }
 
   let run = 0;
@@ -281,7 +279,7 @@ function arcLengthToNearest(points: { x: number; z: number }[], px: number, pz: 
     run += lengths[i];
   }
 
-  return { distance: best, s: bestS, total };
+  return { distance: best, s: bestS };
 }
 
 /**
@@ -315,15 +313,10 @@ export function clampBuildingsUnderDecks<T extends { x: number; z: number; y: nu
     for (const deck of decks) {
       if (deck.points.length < 2) continue;
       const reach = deck.width / 2 + Math.max(b.width, b.depth) / 2;
-      const { distance, s, total } = arcLengthToNearest(deck.points, b.x, b.z);
+      const { distance, s } = arcLengthToNearest(deck.points, b.x, b.z);
       if (distance > reach) continue;
 
-      const deckY = elevationAt(
-        s, total, deck.height, deck.ramp_length,
-        false, false,
-        deck.ramp_length_start, deck.ramp_length_end, deck.points[0]?.eased
-      );
-      cap = Math.min(cap, deckY - DECK_CLEARANCE);
+      cap = Math.min(cap, rowElevation(deck.points, deck)(s) - DECK_CLEARANCE);
     }
     return cap;
   };

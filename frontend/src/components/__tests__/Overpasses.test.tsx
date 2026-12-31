@@ -129,14 +129,14 @@ describe('Overpasses', () => {
       return structure.mock.calls.map(([parts], i) => ({ ...parts, deck: deck.mock.calls[i][6] }));
     };
     const [high, own] = show(highway, ramp), open = [{ from: expect.closeTo(170), to: expect.closeTo(200), side: 1 }];
-    expect([high.open, high.deck.open, high.join, high.joined]).toEqual([open, open, undefined, [false, false]]);
-    expect(own).toMatchObject({ open: [], join: { off: true }, joined: [true, false], lamps: [], legs: { side: 0 } });
-    expect(own.deck.join).toBe(own.join);
+    expect([high.open, high.deck.open, high.joins, high.joined]).toEqual([open, open, [], [false, false]]);
+    expect(own).toMatchObject({ open: [], joins: [{ off: true }], joined: [true, false], lamps: [], legs: { side: 0 } });
+    expect(own.deck.joins).toBe(own.joins);
     expect(high.lamps.length).toBeGreaterThan(3);
     // One lane has no line down its middle.
     expect(line.mock.calls.map(call => call[2])).toEqual([4]);
     // Without its road it is closed there, and the road is whole without it.
-    expect(show(ramp)[0]).toMatchObject({ open: [], join: undefined, joined: [false, false] });
+    expect(show(ramp)[0]).toMatchObject({ open: [], joins: [], joined: [false, false] });
     expect(show(highway)[0].open).toEqual([]);
   });
 
