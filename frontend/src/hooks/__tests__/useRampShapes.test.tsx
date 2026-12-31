@@ -102,6 +102,33 @@ describe('a shape first, then where it goes', () => {
   });
 });
 
+describe('with one crossing on the map', () => {
+  it('a shape goes there as soon as it is picked, unless it cannot stand there', () => {
+    const { now, go } = open({ roads: [across] });
+    go(s => s.choose('NEAR SIDE'));
+    expect([now().held, now().picked]).toEqual(['NEAR SIDE', null]);
+    go(s => s.choose('DIAMOND'));
+    expect([now().held, now().picked!.key, now().shaped!.at[A].shape]).toEqual([null, A, 'DIAMOND']);
+  });
+});
+
+it('says how much longer the highway being drawn has to be, or the one that is picked', () => {
+  const small = { ...drawnOverpass(line([-90, 0], [90, 0]), { height: 8, width: 9, ramp: 50, kind: 'HIGHWAY' }, { roads: [], overpasses: [] })! } as OverpassRow;
+  expect(open({ roads: [across], overpasses: [], drawn: [{ ...small, id: -1 }] }).now().short).toMatch(/ MORE AT EACH END$/);
+  const { now, go } = open({ roads: [across], overpasses: [{ ...small, id: 1 }] });
+  expect(now().short).toBeNull();
+  go(s => s.press(A));
+  expect(now().short).toMatch(/ MORE AT EACH END$/);
+  expect(open().now().short).toBeNull();
+});
+
+it('says when the highway being drawn crosses a street only where it is still low', () => {
+  const drawn = (from: number, to: number) => [{ ...drawnOverpass(line([from, 0], [to, 0]), { height: 8, width: 9, ramp: 50, kind: 'HIGHWAY' }, { roads: [], overpasses: [] })!, id: -1 } as OverpassRow];
+  const at = (from: number, to: number, roads = [across]) => { const { rings, climbing } = open({ roads, overpasses: [], drawn: drawn(from, to) }).now(); return [rings.length, climbing]; };
+  expect([at(-20, 60), at(-10, 300), at(-300, 300), at(20, 300), at(-20, 60, [])]).toEqual([[0, true], [0, true], [1, false], [0, false], [0, false]]);
+  expect(open({ roads: [across], overpasses: [], drawn: drawn(-20, 60) }, false).now().climbing).toBe(false);
+});
+
 describe('MOVE', () => {
   it('takes a shape from one crossing to another as one thing', () => {
     const { now, go } = open(withShape('CLOVERLEAF'));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Shaped } from '../rampShapes';
 import { inTheWay, removalQuestion, saveShapes } from '../saveShapes';
 
-const nothing: Shaped = { rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], at: {}, problem: null };
+const nothing: Shaped = { rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], tried: { ramps: [], reach: [] }, at: {}, problem: null };
 const road = (id?: number) => ({ id, x1: 0, z1: 0, x2: 9, z2: 0 });
 
 describe('saving the shapes', () => {

@@ -4,6 +4,7 @@ import { Html } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import type { RampShapes } from '../hooks/useRampShapes';
 import { ThemeContext } from '../theme/themes';
+import { ribbon } from '../utils/ribbon';
 import type { Building } from '../utils/rampShapes';
 import { ringName } from '../utils/ringName';
 
@@ -50,8 +51,16 @@ export const RampRings = React.memo(({ shapes, buildings }: { shapes: RampShapes
   const box = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), []);
   useEffect(() => () => box.dispose(), [box]);
   const hit = useMemo(() => (shaped?.hits.length ? buildings.filter(b => shaped.hits.includes(b.id) || (b.parent_id != null && shaped.hits.includes(b.parent_id))) : []), [shaped, buildings]);
+  const tried = shaped?.tried, room = useMemo(() => {
+    if (!tried?.ramps.length) return null;
+    const made = new THREE.BufferGeometry();
+    made.setAttribute('position', new THREE.Float32BufferAttribute([...tried.ramps.flatMap(path => ribbon(path, 4)), ...tried.reach.flatMap(path => ribbon(path, 9))], 3));
+    return made;
+  }, [tried]);
+  useEffect(() => () => room?.dispose(), [room]);
   return (
     <group>
+      {room && <mesh geometry={room} raycast={() => null} renderOrder={9}><meshBasicMaterial color={warning} transparent opacity={.4} side={THREE.DoubleSide} depthWrite={false} /></mesh>}
       {rings.map((ring, i) => (
         <Html key={ring.key} position={[ring.at.x, ring.at.y, ring.at.z]} center zIndexRange={[50, 0]}>
           <button type="button" className="ramp-ring" aria-label={ringName(ring, i, shaped)} title={ringName(ring, i, shaped)} aria-pressed={picked?.key === ring.key}

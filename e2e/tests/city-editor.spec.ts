@@ -360,12 +360,12 @@ test('a shape of ramps is put where a highway passes over a street, asks before 
   for (const { id } of await roadsOf(request, gm)) await asGm(request, gm, 'delete', `/api/roads/${id}`);
   await asGm(request, gm, 'post', '/api/overpasses', { height: 8, width: 9, ramp_length: 40, pillar_spacing: 12,
     points: [{ x: -300, z: 0, eased: true, highway: true, look: { style: 'plain', sky: 0, banks: [0, 600], walk: false, lanes: 4 } }, { x: 300, z: 0 }] });
-  await asGm(request, gm, 'post', '/api/roads', [{ x1: 0, z1: 200, x2: 0, z2: -200, width: 6, joined: 1 }]);
+  await asGm(request, gm, 'post', '/api/roads', [{ x1: 0, z1: 200, x2: 0, z2: -200, width: 6, joined: 1 }, { x1: 230, z1: 200, x2: 230, z2: -200, width: 6, joined: 1 }]);
   // Where a ramp of a DIAMOND comes down.
   const made = await asGm(request, gm, 'post', '/api/locations', { name: 'RAMPSIDE DINER', x: 20, y: 0, z: 20, width: 12, height: 10, depth: 12, shape: 'box' });
   const diner = async () => (await list<{ id: number }>('locations')).filter((l) => l.id === made.data[0].id).length;
   const ramps = async () => (await list<Raised>('overpasses')).filter((o) => o.points.includes('"shape"')).length, all = async () => [await ramps(), (await roadsOf(request, gm)).length, await diner()];
-  expect(await all()).toEqual([0, 1, 1]);
+  expect(await all()).toEqual([0, 2, 1]);
   await signInAsGm(page);
   const open = async () => {
     await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
@@ -386,7 +386,7 @@ test('a shape of ramps is put where a highway passes over a street, asks before 
   page.once('dialog', (d) => { expect(d.message()).toContain('This removes 1 building (1 with a name).'); void d.accept(); });
   await generate.click();
   await alertSays(page, /RAMPS GENERATED: 4/);
-  expect(await all()).toEqual([4, 5, 0]);
+  expect(await all()).toEqual([4, 6, 0]);
   // Known again as one thing.
   await open();
   await expect(ring).toHaveAccessibleName('CROSSING 1: DIAMOND');
@@ -395,10 +395,19 @@ test('a shape of ramps is put where a highway passes over a street, asks before 
   await expect(ring).toHaveAccessibleName('CROSSING 1: NO RAMPS');
   await generate.click();
   await alertSays(page, /RAMPS REMOVED/);
-  expect(await all()).toEqual([0, 1, 0]);
+  expect(await all()).toEqual([0, 2, 0]);
   await page.getByTitle('UNDO LAST CHANGE').click();
-  await expect.poll(all).toEqual([4, 5, 0]);
+  await expect.poll(all).toEqual([4, 6, 0]);
   await expect(page.getByTitle('UNDO LAST CHANGE')).toBeEnabled();
   await page.getByTitle('UNDO LAST CHANGE').click();
-  await expect.poll(all).toEqual([0, 1, 1]);
+  await expect.poll(all).toEqual([0, 2, 1]);
+  // The other crossing is too near the end of the highway: said with a shape picked, and nothing is built.
+  await open();
+  await page.getByRole('button', { name: /^CROSSING 2: / }).focus();
+  await page.keyboard.press('Enter');
+  await panel.getByRole('button', { name: 'DIAMOND', exact: true }).click();
+  await expect(panel.getByRole('status')).toHaveText(/^NO ROOM FOR DIAMOND: THE HIGHWAY IS TOO SHORT\. IT NEEDS ABOUT \d+ MORE AT ONE END/);
+  await generate.click();
+  await alertSays(page, /THE HIGHWAY IS TOO SHORT/);
+  expect(await all()).toEqual([0, 2, 1]);
 });

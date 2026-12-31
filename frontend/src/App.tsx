@@ -150,6 +150,7 @@ import { battleMapsUrl, battlePlace, battlePlaceOf, isFightingAt, mapScale } fro
 import { askToEdit } from './utils/editRequests';
 import { TokenPreview } from './components/TokenPreview';
 import { mapStreets } from './utils/joinedStreets';
+import { feetOf, linksTo } from './utils/rampShapes';
 import { parseWaterBodies } from './cityGen/water';
 import { useRampShapes } from './hooks/useRampShapes';
 import { RampRings } from './components/RampRings';
@@ -201,9 +202,9 @@ function App() {
   /** The bridge in EDIT_BRIDGE with the look that is picked there, on this map alone until it is saved. */
   const [bridgeLook, setBridgeLook] = useState<{ id: number; columns: LookColumns } | null>(null);
   const shownOverpasses = useMemo(() => (bridgeLook ? overpasses.map(o => (o.id === bridgeLook.id ? { ...o, ...bridgeLook.columns } : o)) : overpasses), [overpasses, bridgeLook]);
-  // The streets change only where a bridge's sidewalk comes or goes, not with its towers.
-  const landings = useMemo(() => JSON.stringify(shownOverpasses.flatMap(bridgeLandings)), [shownOverpasses]);
-  const streets = useMemo(() => mapStreets(roads, JSON.parse(landings)), [roads, landings]);
+  // The streets change only where a bridge's sidewalk or a ramp's end comes or goes, not with its towers.
+  const landings = useMemo(() => JSON.stringify([shownOverpasses.flatMap(bridgeLandings), feetOf(shownOverpasses)]), [shownOverpasses]);
+  const streets = useMemo(() => { const [ends, feet] = JSON.parse(landings); return mapStreets(roads, ends, linksTo(feet, roads)); }, [roads, landings]);
   const tokenRows = useTokenRows(locations);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
   // Picking buildings is its own mode now, not a side effect of having a district open.
@@ -628,8 +629,9 @@ function App() {
   const preview = useMemo(() => {
     if (!shaped) return { drawn: drawnRoads, overpasses, streets, hidden: redrawn };
     const kept = overpasses.filter(o => !shaped.goneRamps.includes(o.id)), rows = [...drawnRoads?.rows ?? [], ...shaped.rows], joined = [...drawnRoads?.joined ?? [], ...shaped.meets.filter(id => id >= 0)];
+    const all = [...kept, ...rows], paved = [...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads];
     return { drawn: { rows, joined, problem: null, says: null }, overpasses: kept, hidden: [...joined, ...shaped.goneRamps],
-      streets: mapStreets([...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads], [...kept, ...rows].flatMap(bridgeLandings)) };
+      streets: mapStreets(paved, all.flatMap(bridgeLandings), linksTo(feetOf(all), paved)) };
   }, [shaped, drawnRoads, overpasses, streets, redrawn, roads]);
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
   const [citySectionType, setCitySectionType] = useState<'MIXED' | 'CORPO' | 'URBAN' | 'SLUMS' | 'INDUSTRIAL'>('MIXED');

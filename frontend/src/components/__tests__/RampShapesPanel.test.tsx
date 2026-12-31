@@ -7,9 +7,9 @@ import { RampShapesPanel } from '../RampShapesPanel';
 /** RAMPS TO THE STREET in DRAW_ROADS. */
 
 const ring: Ring = { key: 'a', at: { x: 0, y: 8, z: 0 }, kind: 'street', shapes: ['CLOVERLEAF', 'TWO LOOPS', 'DIAMOND'], stands: 'NONE', wants: 'NONE' };
-const shaped = (more: Partial<Shaped> = {}): Shaped => ({ rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], at: { a: { shape: 'DIAMOND', says: 'FOUR RAMPS.', problem: null } }, problem: null, ...more });
+const shaped = (more: Partial<Shaped> = {}): Shaped => ({ rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], tried: { ramps: [], reach: [] }, at: { a: { shape: 'DIAMOND', says: 'FOUR RAMPS.', problem: null } }, problem: null, ...more });
 const show = (more: Partial<RampShapes> = {}) => {
-  const shapes: RampShapes = { rings: [ring], shaped: null, picked: null, held: null, changed: false, choose: vi.fn(), press: vi.fn(), hover: vi.fn(), move: vi.fn(), letGo: vi.fn(), clear: vi.fn(), ...more };
+  const shapes: RampShapes = { rings: [ring], shaped: null, short: null, climbing: false, picked: null, held: null, changed: false, choose: vi.fn(), press: vi.fn(), hover: vi.fn(), move: vi.fn(), letGo: vi.fn(), clear: vi.fn(), ...more };
   const { unmount } = render(<RampShapesPanel shapes={shapes} />);
   return { shapes, unmount, buttons: () => screen.queryAllByRole('button').map(b => b.textContent), pressed: () => screen.queryAllByRole('button', { pressed: true }).map(b => b.textContent), status: () => screen.getByRole('status').textContent };
 };
@@ -61,6 +61,29 @@ describe('RAMPS TO THE STREET', () => {
     unmount();
     // Already on its way out.
     expect(show({ picked: { ...ring, stands: 'DIAMOND', wants: 'NONE' }, shaped: shaped({ at: { a: { shape: 'NONE', says: '', problem: null } } }) }).buttons()).not.toContain('REMOVE');
+  });
+
+  it('says why there is no ring where it is still climbing, and comes into sight when a ring is picked', () => {
+    const { status, unmount } = show({ rings: [], climbing: true });
+    expect(status()).toMatch(/^NO RAMPS YET: IT CROSSES A STREET WHERE IT IS STILL CLIMBING\. DRAW IT LONGER ON BOTH SIDES/);
+    unmount();
+    const seen = vi.fn();
+    Element.prototype.scrollIntoView = seen;
+    show().unmount();
+    expect(seen).not.toHaveBeenCalled();
+    show({ picked: ring });
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it('says before a shape is picked that the highway is too short', () => {
+    const { status, unmount } = show({ short: '90 MORE AT EACH END' });
+    expect(status()).toBe('TOO SHORT FOR RAMPS YET. THE HIGHWAY NEEDS ABOUT 90 MORE AT EACH END, OR A SHORTER RAMP_LENGTH.');
+    unmount();
+    const wrong = show({ short: '90 MORE AT EACH END', picked: ring, shaped: shaped({ problem: 'NO ROOM.' }) });
+    expect(wrong.status()).toBe('NO ROOM.');
+    wrong.unmount();
+    // One that fits elsewhere says its own.
+    expect(show({ short: '90 MORE AT EACH END', picked: ring, shaped: shaped({}) }).status()).not.toMatch(/TOO SHORT/);
   });
 
   it('says what is in the way, and first what is wrong', () => {

@@ -81,7 +81,12 @@ export interface Plan {
   /** Buildings in the way, by id. */
   hits: number[];
   problem: string | null;
+  /** How much longer a highway has to be for it, in words, if that is what is wrong. */
+  short: string | null;
+  /** Where it would go, for one there is no room for: its ramps, and how much farther a highway has to reach. */
+  tried: Tried;
 }
+export interface Tried { ramps: Station[][]; reach: Station[][] }
 
 // ---- where a shape can be ------------------------------------------------------------------------------------------------------------------------
 
@@ -124,7 +129,7 @@ function follow(road: ShapeRoad, at: ReturnType<typeof byEnds>) {
 export function shapeCrossings({ roads, overpasses }: ShapeMap): Crossing[] {
   const highways = rampable(overpasses).filter(({ row }) => isHighway(row)), found: Crossing[] = [];
   if (!highways.length) return found;
-  const links = linksOf(overpasses.filter(isRamp), roads), streets = roads.filter(r => !links.includes(r) && lengthOf(r) > .3), at = byEnds(streets);
+  const links = linksOf(overpasses, roads), streets = roads.filter(r => !links.includes(r) && lengthOf(r) > .3), at = byEnds(streets);
   const add = (high: Meets, s: number, kind: Crossing['kind'], low: Below, t: number) => {
     const p = high.course.at(s, 0), a = high.course.way(s), b = low.course.way(t), y = high.course.on(s).y;
     if (y - low.y < OVER - .01 || Math.abs(a.x * b.z - a.z * b.x) < SLANT || found.some(c => gap(c.at, p) < 1)) return;
@@ -173,15 +178,13 @@ export function shapeCrossings({ roads, overpasses }: ShapeMap): Crossing[] {
 
 const markOf = (row: { points: string | OverpassPoint[] }) => parseOverpassPoints(row.points)[0]?.shape;
 /** The ends of ramps that are on the ground. */
-const feetOf = (ramps: OverpassRow[]) => ramps.flatMap(row => {
+export const feetOf = (overpasses: OverpassRow[]): Spot[] => overpasses.filter(isRamp).flatMap(row => {
   const points = parseOverpassPoints(row.points);
-  return points.length > 1 && points[0].y !== undefined ? [points[0], points[points.length - 1]].filter(p => p.y! <= STREET + .01) : [];
+  return points.length > 1 && points[0].y !== undefined ? [points[0], points[points.length - 1]].filter(p => p.y! <= STREET + .01).map(({ x, z }) => ({ x, z })) : [];
 });
-/** The short streets that lead to these ramps and nowhere else. */
-export function linksOf(ramps: OverpassRow[], roads: ShapeRoad[]): ShapeRoad[] {
-  const feet = feetOf(ramps);
-  return feet.length ? roads.filter(r => ends(r).some(e => feet.some(p => gap(e, p) < .05))) : [];
-}
+/** The short streets that lead to the ramps that end at these places, and nowhere else. */
+export const linksTo = <R extends RoadSegment>(feet: Spot[], roads: R[]): R[] => (feet.length ? roads.filter(r => ends(r).some(e => feet.some(p => gap(e, p) < .05))) : []);
+export const linksOf = (ramps: OverpassRow[], roads: ShapeRoad[]) => linksTo(feetOf(ramps), roads);
 
 /** The links of the ramps of a shape that go with these raised roads. */
 export const linksWith = (ids: number[], overpasses: OverpassRow[], roads: ShapeRoad[]) => linksOf(overpasses.filter(r => ids.includes(r.id) && markOf(r)), roads);
@@ -340,14 +343,29 @@ export function planShape(c: Crossing, shape: Shape, { roads, overpasses, buildi
   const links = [...more.map(([p, q, width]) => street(p, q, width)), ...made.flatMap(({ from, on }, i) => { const p = rows[i].points[on ? 0 : rows[i].points.length - 1]; return from ? [street(from, p, WIDE)] : []; })];
 
   // What is wrong with it.
+  /** What is missing of a highway at each end for its ramps, if it is level in between. */
+  const lacks = (course: Course, y: number, row: OverpassRow, list: { at: number; way: number }[]) => {
+    const count = Math.ceil(course.length), rises = Array.from({ length: count + 1 }, (_, i) => course.on(course.length * i / count).y), level = rises.map(r => Math.abs(r - y) < .02);
+    const first = level.indexOf(true), last = level.lastIndexOf(true);
+    if (level.slice(first, last).includes(false)) return [];
+    const all = list.flatMap(({ at, way }) => [at, at + way * RAMP_TAPER]), step = course.length / count, least = Math.min(...all), most = Math.max(...all);
+    // One that only goes up and down again has no level part. Its slopes get as long as they were asked for first.
+    const slope = Math.max(row.ramp_length_start ?? row.ramp_length, row.ramp_length_end ?? row.ramp_length), [from, till] = first < 0 ? [slope, course.length - slope] : [first * step, last * step];
+    return [[least, from, -1], [most, till, 1]].filter(([to, end, way]) => (to - end) * way > 0).map(([to, end, way]) => {
+      const far = Math.abs(to - end) + 2, from = way < 0 ? 0 : course.length;
+      return { far, path: [from, from + way * far].map(s => ({ ...course.at(s, 0), y })) };
+    });
+  };
   const spans = (course: Course, y: number, row: OverpassRow, list: { at: number; way: number }[]) => {
     const all = list.map(({ at, way }) => [Math.min(at, at + way * RAMP_TAPER), Math.max(at, at + way * RAMP_TAPER)] as const), busy = taken({ row, course, path: [] }, overpasses);
     if (!all.every(([from, to]) => from > 1 && to < course.length - 1 && Array.from({ length: 16 }, (_, i) => course.on(from + (to - from) * i / 15)).every(p => Math.abs(p.y - y) < .02))) return 'level';
     return all.every(([from, to]) => busy.every(([p, q]) => p > to + .5 || q < from - .5)) ? null : 'busy';
   };
-  const tops = spans(high.course, high.row.height, high.row, made.map(({ top }) => ({ at: c.s + turn * top.u, way: turn * top.way })));
+  const above = made.map(({ top }) => ({ at: c.s + turn * top.u, way: turn * top.way })), below = low.row ? made.map(({ foot }) => ({ at: c.t + k * foot!.v, way: -k * foot!.way })) : [];
+  const tops = spans(high.course, high.row.height, high.row, above);
   // At its foot a ramp leaves the road the other way.
-  const feet = low.row ? spans(low.course, low.row.height, low.row, made.map(({ foot }) => ({ at: c.t + k * foot!.v, way: -k * foot!.way }))) : null;
+  const feet = low.row ? spans(low.course, low.row.height, low.row, below) : null;
+  const missing = [...(tops === 'level' ? lacks(high.course, high.row.height, high.row, above) : []), ...(feet === 'level' ? lacks(low.course, low.y, low.row!, below) : [])];
   // Every link leaves its street before that ends. Past where it ends at the highway, TRUMPET makes more of it.
   const short = made.some(({ from }) => { const s = from ? low.course.seen(from.x, from.z).s : 9; return (kind !== 'end' || (s - c.t) * k > 0) && (s < 2 || s > low.course.length - 2) && !!from; });
   const mine = new Set([...piecesOf(high, overpasses), ...(low.row ? piecesOf({ row: low.row, course: low.course }, overpasses) : [])]);
@@ -356,7 +374,9 @@ export function planShape(c: Crossing, shape: Shape, { roads, overpasses, buildi
   const lower = (path: Station[]) => path.filter(p => p.y < HEADROOM), wet = !low.row && water.length > 0 && (links.some(l => inWater(water, ...ends(l), l.width ?? WIDE)) || paths.some(path => path.slice(1).some((p, i) => p.y < 1.5 && inWater(water, path[i], p, WIDE))));
   // Its own street, where that bends back into them.
   const own = !low.row && paths.some((path, i) => lower(path).some(p => { const { s, side } = low.course.seen(p.x, p.z), foot = path[made[i].on ? 0 : path.length - 1]; return gap(p, foot) > 14 && s > 0 && s < low.course.length && Math.abs(side) < low.width / 2 + KEEP - 1; }));
-  const problem = tops === 'level' || feet === 'level' ? `NO ROOM FOR ${shape}: THE ${kind === 'highway' ? 'HIGHWAYS HAVE TO BE LEVEL AND LONG ENOUGH' : 'HIGHWAY HAS TO BE LEVEL AND LONG ENOUGH'} ON BOTH SIDES OF THE CROSSING.`
+  const tooShort = missing.length ? `${Math.ceil(Math.max(...missing.map(m => m.far)) / 5) * 5} MORE AT ${missing.length > 1 ? 'EACH END' : 'ONE END'}` : null;
+  const problem = tooShort ? `NO ROOM FOR ${shape}: THE HIGHWAY IS TOO SHORT. IT NEEDS ABOUT ${tooShort}, AS THE MAP SHOWS, OR A SHORTER RAMP_LENGTH.`
+    : tops === 'level' || feet === 'level' ? `NO ROOM FOR ${shape}: THE ${kind === 'highway' ? 'HIGHWAYS HAVE' : 'HIGHWAY HAS'} TO BE LEVEL ON BOTH SIDES OF THE CROSSING.`
     : tops || feet ? `NO ROOM FOR ${shape}: OTHER RAMPS, A JUNCTION OR A BRIDGE ARE IN THE WAY ON THE HIGHWAY.`
     : short ? `NO ROOM FOR ${shape}: THE STREET IS TOO SHORT. DRAW IT LONGER.`
     : third.some(row => decks.some(d => clash(d, row, true))) ? `NO ROOM FOR ${shape}: IT WOULD RUN INTO ANOTHER RAISED ROAD.`
@@ -385,7 +405,7 @@ export function planShape(c: Crossing, shape: Shape, { roads, overpasses, buildi
     const roof = (Number(o.y) || 0) + (Number(o.height) || 0);
     if (over.some(p => p.y - .5 < roof && away(o, p) < WIDE / 2 + .8) || walks.some(p => away(o, p) < WIDE / 2 + SIDEWALK_WIDTH)) hits.add(o.parent_id ?? o.id);
   }
-  return { shape, rows, roads: [...links, ...left], cut, hits: [...hits], problem };
+  return { shape, rows, roads: [...links, ...left], cut, hits: [...hits], problem, short: tooShort, tried: problem ? { ramps: paths, reach: missing.map(m => m.path) } : { ramps: [], reach: [] } };
 }
 
 /** What is left of a street that something low goes across: the pieces before and after it, or the street itself where nothing does. */
@@ -422,6 +442,8 @@ export interface Shaped {
   cut: number;
   /** The raised roads that the new ramps leave, or that lose theirs. */
   meets: number[];
+  /** Those there is no room for, drawn as what they would take. */
+  tried: Tried;
   /** What stands at each crossing that was asked about, in words, by its key. */
   at: Record<string, { shape: Shape | 'NONE'; says: string; problem: string | null }>;
   problem: string | null;
@@ -436,9 +458,12 @@ export function autoShape(c: Crossing, map: ShapeMap): Plan | null {
   return null;
 }
 
+/** How much longer the highway at a crossing has to be for any ramps at all, in words. Null if it is long enough. */
+export const shortBy = (c: Crossing, map: ShapeMap) => planShape(c, c.shapes[c.shapes.length - 1], { ...map, buildings: [], water: [] }).short;
+
 /** The map with the shapes the GM asks for, by the key of their crossing: what is new, what goes, and what is in the way. */
 export function shapeUp(map: ShapeMap, wanted: Record<string, Wanted>, crossings = shapeCrossings(map)): Shaped {
-  const out: Shaped = { rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], at: {}, problem: null };
+  const out: Shaped = { rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], tried: { ramps: [], reach: [] }, at: {}, problem: null };
   const placed = placedShapes(map.overpasses), asked = Object.keys(wanted).flatMap(key => {
     const c = crossings.find(o => o.key === key), old = shapeAt(placed, c?.at ?? placed.find(p => p.key === key)?.at ?? { x: NaN, z: NaN });
     return (c || old) && wanted[key] !== (old?.shape ?? 'NONE') ? [{ key, c, old, want: wanted[key] }] : [];
@@ -451,7 +476,7 @@ export function shapeUp(map: ShapeMap, wanted: Record<string, Wanted>, crossings
     overpasses = overpasses.filter(r => !gone.includes(r));
     roads = roads.filter(r => !out.goneRoads.includes(r));
   }
-  const hits = new Set<number>(), meets = new Set<number>();
+  const hits = new Set<number>(), meets = new Set<number>(), tryOut = ({ tried }: Plan) => { out.tried.ramps.push(...tried.ramps); out.tried.reach.push(...tried.reach); };
   for (const { key, c, want } of asked) {
     if (c) for (const id of [...piecesOf(c.high, overpasses), ...(c.low.row ? piecesOf({ row: c.low.row, course: c.low.course }, overpasses) : [])]) meets.add(id);
     if (!c || want === 'NONE') { out.at[key] = { shape: 'NONE', says: '', problem: null }; continue; }
@@ -462,13 +487,16 @@ export function shapeUp(map: ShapeMap, wanted: Record<string, Wanted>, crossings
     }
     const now = { ...map, roads, overpasses }, plan = want === 'AUTO' ? autoShape(c, now) : planShape(c, want, now);
     if (!plan) {
-      out.at[key] = { shape: 'NONE', says: '', problem: 'AUTO: NO ROOM FOR RAMPS HERE. PICK A SHAPE TO SEE WHAT IS IN ITS WAY.' };
+      // The one that takes the least room, where even that has none.
+      const least = planShape(c, c.shapes[c.shapes.length - 1], now);
+      out.at[key] = { shape: 'NONE', says: '', problem: least.problem ?? 'AUTO: NO ROOM FOR RAMPS HERE. PICK A SHAPE TO SEE WHAT IS IN ITS WAY.' };
       out.problem ??= out.at[key].problem;
+      tryOut(least);
       continue;
     }
     out.at[key] = { shape: plan.shape, says: `${want === 'AUTO' ? `AUTO: ${plan.shape} FITS HERE. ` : ''}${SHAPE_HINT[plan.shape]}`, problem: plan.problem };
     out.problem ??= plan.problem;
-    if (plan.problem) continue;
+    if (plan.problem) { tryOut(plan); continue; }
     const rows = plan.rows.map((row, i) => ({ ...row, id: -1000 - out.rows.length - i }));
     out.rows.push(...rows);
     overpasses = [...overpasses, ...rows];

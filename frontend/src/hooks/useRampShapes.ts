@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import type { Polygon } from '../cityGen/water';
 import type { OverpassRow } from '../utils/overpassHelpers';
-import { placedShapes, shapeAt, shapeCrossings, shapeUp, type Building, type Crossing, type Shape, type Shaped, type ShapeRoad, type Wanted } from '../utils/rampShapes';
+import { placedShapes, shapeAt, shapeCrossings, shapeUp, shortBy, type Building, type Crossing, type Shape, type Shaped, type ShapeRoad, type Wanted } from '../utils/rampShapes';
 
 const NOTHING: Record<string, Wanted> = {};
 const NO_ROWS: OverpassRow[] = [];
@@ -25,6 +25,10 @@ export interface RampShapes {
   picked: Ring | null;
   /** The shape that goes wherever is clicked next. */
   held: Wanted | null;
+  /** How much longer the highway being drawn, or the one of the ring that is picked, has to be for any ramps. */
+  short: string | null;
+  /** The highway being drawn crosses a street only where it is still too low on its slope for a ring. */
+  climbing: boolean;
   /** Something was asked for that isn't built yet. */
   changed: boolean;
   /** A shape for the ring that is picked, or to hold. */
@@ -58,13 +62,20 @@ export function useRampShapes(on: boolean, { roads, overpasses, buildings, water
   }, [crossings, placed, wanted]);
   const ring = rings.find(r => r.key === picked) ?? null;
 
+  const about = crossings.find(c => (picked ? c.key === picked : c.high.row.id < 0)), short = useMemo(() => (about ? shortBy(about, { roads, overpasses: all }) : null), [about, roads, all]);
+  const climbing = useMemo(() => on && rows.length > 0 && !crossings.some(c => c.high.row.id < 0)
+    && shapeCrossings({ roads, overpasses: rows.map(r => ({ ...r, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0 })) }).length > 0, [on, roads, rows, crossings]);
+
   const letGo = useCallback(() => { setHeld(null); setOver(null); setPicked(null); }, []);
   const clear = useCallback(() => { setWanted(NOTHING); letGo(); }, [letGo]);
   const ask = (key: string, shape: Wanted) => setWanted(had => ({ ...had, [key]: shape }));
   return {
-    rings, shaped, picked: ring, held: held?.shape ?? null, hover: setOver, letGo, clear, changed: rings.some(r => r.wants !== r.stands),
+    rings, shaped, short, climbing, picked: ring, held: held?.shape ?? null, hover: setOver, letGo, clear, changed: rings.some(r => r.wants !== r.stands),
     choose: shape => {
       if (ring) return ask(ring.key, shape);
+      // The only place there is needs no pointing at.
+      const [one, ...more] = rings;
+      if (one && !more.length && (shape === 'AUTO' || one.shapes.includes(shape as Shape))) { ask(one.key, shape); setHeld(null); return setPicked(one.key); }
       setOver(null);
       setHeld(held?.shape === shape || shape === 'NONE' ? null : { shape });
     },

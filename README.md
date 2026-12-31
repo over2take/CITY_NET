@@ -2316,12 +2316,14 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── drawnRamps.ts      # The ramps of a highway drawn by hand: where a road that ends at it parts, the one-way ramps to its near side, or all four with a bridge and a loop, what AUTO tries, the climb of one that crosses it, and what the page says where there is no room
 │   │       ├── raisedJunctions.ts # Where raised roads at the same height join: which one goes through, the mouth of the other with its rounded corners, and the pieces it is drawn in
 │   │       ├── rampShapes.ts      # DIAMOND, TWO LOOPS, CLOVERLEAF, NEAR SIDE and TRUMPET: where a highway can have one, its ramps and the short streets they come down on, what is in the way, AUTO
+│   │       ├── ribbon.ts          # A flat band along a path: a ramp there is no room for, on the map
 │   │       ├── ringName.ts        # What a ring on the map is called: its number and what stands there
 │   │       ├── saveShapes.ts      # The shapes saved in order as one change, and what they take away, in words
 │   │       ├── ramps.ts           # The ramps of a highway, straight down to a street or between two raised roads: which road each leaves and where, the open side of that road, where a road ends in two, and which way its cars go, all by where the ramp is
 │   │       ├── overpassLook.ts    # An overpass's lanes, where its legs and lamps stand: one leg under a ramp, beside the street it crosses, or on both sides of the one a highway runs along, clear of other raised roads; and whether another goes on from its end
 │   │       ├── overpassStructure.ts # Its walls with a lit line, open where a ramp leaves it, the one down the middle, legs, lamps, and its ends: solid down to the street, or closed up in the air. The towers too where a highway is a bridge
 │   │       ├── joinedStreets.ts   # Draws City Gen 2.0's streets (roads marked `joined`) from one outline: pavement, sidewalks, curbs, and center lines that stop at each junction. Other roads go to junctions.ts as before. A road drawn onto a 2.0 street gets the mark
+│   │       ├── linkStreets.ts     # Where the links of ramps meet an older street, the part of it that is drawn the 2.0 way
 │   │       ├── streetSidewalks.ts # Shared pavement, curved curb and slab seam geometry, the 2.0 streets' too
 │   │       ├── drawOrder.ts       # The order the city's flat, partly see-through surfaces are drawn in: grid, decks, pillars, streets, then water, so none of it changes as the camera turns
 │   │       ├── junctions.ts        # Street approach cuts and curved junction surfaces
@@ -2387,11 +2389,13 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── drawnRamps.test.ts      # Ramps where a road ends at a highway, straight or bent, at its height or another, at both ends; ITS RAMPS on NEAR SIDE, ALL WAYS and AUTO; the climb over one; each thing the page says; and hundreds of lines drawn at random
 │   │           ├── raisedJunctions.test.ts # Roads that end at another or cross it, their corners, what stands on them, and what the page says where there is no room
 │   │           ├── rampShapes.test.ts     # Each shape at straight, bent, slanted and high crossings meets the highway and the street, what it says is wrong, what it cuts and hits, AUTO, swapped and removed
+│   │           ├── ribbon.test.ts         # The band is as wide as asked and just above its path
 │   │           ├── saveShapes.test.ts     # The order the shapes are saved in, a stop at the first that fails, and the question before anything goes
 │   │           ├── ramps.test.ts           # Which road a ramp leaves, on both sides and at any slant, where that is open in one piece or three, and that its cars keep right
 │   │           ├── overpassLook.test.ts     # Legs at the edge of the sidewalk below, past other streets and never through a lower road, lamps clear of a higher one, lanes for any number of them
 │   │           ├── overpassStructure.test.ts # Walls that grow out of the road, the lit lines, solid ends, legs that reach the road, lamps over the lanes, the color of a mark, how dim all of it is, no wall where a ramp leaves, and a ramp's own
 │   │           ├── joinedStreets.test.ts    # The 2.0 streets: older roads untouched, no gap or overlap in whole cities, slab seams, open bridge ends and the sidewalk beside them, where center lines stop, and which drawn roads join
+│   │           ├── linkStreets.test.ts      # No curb across a link, the rest of the street as it was, crossings near it, and no middle line on a link
 │   │           ├── junctions.test.ts        # Junction seams, setbacks and clipped roads
 │   │           ├── roadHelpers.test.ts      # consolidateRoads, chainRoadPolylines, buildRoadRibbonGeometry
 │   │           ├── npcLibrary.test.ts        # FIND, folders and headers, sorting, picking, what deleting asks, the token PLACE makes and where, and PLACE made, linked and said where it goes wrong

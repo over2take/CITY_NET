@@ -4,7 +4,7 @@ import { steepest, tightest } from '../drawnRamps';
 import { mapStreets } from '../joinedStreets';
 import { bridgeLandings, isHighway, parseOverpassPoints, raisedPath, type OverpassRow } from '../overpassHelpers';
 import { isRamp, rampJoins } from '../ramps';
-import { autoShape, linksOf, linksWith, placedShapes, planShape, shapeCrossings, shapeUp, type Building, type Shape, type ShapeMap, type ShapeRoad, type Shaped } from '../rampShapes';
+import { autoShape, shortBy, feetOf, linksOf, linksTo, linksWith, placedShapes, planShape, shapeCrossings, shapeUp, type Building, type Shape, type ShapeMap, type ShapeRoad, type Shaped } from '../rampShapes';
 
 /** The shapes in DRAW_ROADS: ramps between a highway and what passes under it. */
 
@@ -121,8 +121,11 @@ describe('each shape', () => {
 describe('what it says is wrong', () => {
   const says = (map: ShapeMap, shape: Shape) => plan(map, shape).problem;
   it('names the thing that is in the way', () => {
-    expect(says({ ...plain, overpasses: [raisedRoad([-110, 0], [110, 0])] }, 'DIAMOND')).toBe('NO ROOM FOR DIAMOND: THE HIGHWAY HAS TO BE LEVEL AND LONG ENOUGH ON BOTH SIDES OF THE CROSSING.');
-    expect(says({ roads: [], overpasses: [two.overpasses[0], raisedRoad([0, 110], [0, -110], { id: 2 })] }, 'CLOVERLEAF')).toBe('NO ROOM FOR CLOVERLEAF: THE HIGHWAYS HAVE TO BE LEVEL AND LONG ENOUGH ON BOTH SIDES OF THE CROSSING.');
+    expect(says({ ...plain, overpasses: [raisedRoad([-110, 0], [110, 0])] }, 'DIAMOND')).toMatch(/^NO ROOM FOR DIAMOND: THE HIGHWAY IS TOO SHORT\. IT NEEDS ABOUT \d+ MORE AT EACH END, AS THE MAP SHOWS, OR A SHORTER RAMP_LENGTH\.$/);
+    expect(says({ roads: [], overpasses: [two.overpasses[0], raisedRoad([0, 110], [0, -110], { id: 2 })] }, 'CLOVERLEAF')).toMatch(/^NO ROOM FOR CLOVERLEAF: THE HIGHWAY IS TOO SHORT/);
+    // Long enough, but it climbs over something there.
+    const climbs = { ...highway, points: raisedPath(highway).map((p, i) => ({ ...p, y: 8 + 6 * Math.max(0, 1 - Math.abs(p.x - 75) / 20), ...(i ? {} : { ...parseOverpassPoints(highway.points)[0], y: 8 }) })) } as OverpassRow;
+    expect(says({ ...plain, overpasses: [climbs] }, 'DIAMOND')).toBe('NO ROOM FOR DIAMOND: THE HIGHWAY HAS TO BE LEVEL ON BOTH SIDES OF THE CROSSING.');
     expect(says({ ...plain, roads: street([{ x: 0, z: 40 }, { x: 0, z: -40 }]) }, 'CLOVERLEAF')).toBe('NO ROOM FOR CLOVERLEAF: THE STREET IS TOO SHORT. DRAW IT LONGER.');
     expect(says({ ...plain, overpasses: [highway, raisedRoad([-60, 200], [-60, -200], { id: 3, kind: 'STREET', height: 3 })] }, 'CLOVERLEAF')).toBe('NO ROOM FOR CLOVERLEAF: IT WOULD RUN INTO ANOTHER RAISED ROAD.');
     const pool = [[-90, 20], [90, 20], [90, 90], [-90, 90]].map(([x, z]) => ({ x, z }));
@@ -134,6 +137,41 @@ describe('what it says is wrong', () => {
     expect(beside(120).problem).toBe('NO ROOM FOR DIAMOND: IT WOULD RUN INTO ANOTHER RAISED ROAD.');
     expect(beside(170).problem).toBe('NO ROOM FOR DIAMOND: OTHER RAMPS, A JUNCTION OR A BRIDGE ARE IN THE WAY ON THE HIGHWAY.');
     expect(beside(240).problem).toBeNull();
+  });
+});
+
+it('finds the link of a ramp, and none at a road that comes down to the street by itself', () => {
+  const down = [{ x: 0, z: 0, y: 8 }, { x: 60, z: 0, y: -.2 }], road = { x1: 60, z1: 0, x2: 70, z2: 0, width: 4 }, row = (lanes: number) => ({ ...highway, points: down.map((p, i) => (i ? p : { ...p, look: { style: 'plain', sky: 0, banks: [0, 60], walk: false, lanes } })) }) as OverpassRow;
+  expect([linksTo(feetOf([row(1)]), [road]), linksTo(feetOf([row(2)]), [road])]).toEqual([[road], []]);
+});
+
+describe('a highway that is too short', () => {
+  const at = (from: number, to: number): ShapeMap => ({ ...plain, overpasses: [raisedRoad([from, 0], [to, 0])] });
+  it('fits once it is as much longer as it says, and not a little before', () => {
+    for (const shape of ['DIAMOND', 'CLOVERLEAF'] as const) {
+      const made = plan(at(-100, 100), shape), more = Number(made.short!.match(/^(\d+) MORE AT EACH END$/)![1]);
+      expect(plan(at(-100 - more, 100 + more), shape).problem).toBeNull();
+      expect(plan(at(-100 - more + 12, 100 + more - 12), shape).short).toMatch(/^1?[05] MORE/);
+    }
+    // Up and right down again.
+    const more = Number(plan(at(-40, 40), 'DIAMOND').short!.match(/^(\d+) MORE AT EACH END$/)![1]);
+    expect([plan(at(-40 - more, 40 + more), 'DIAMOND').problem, plan(at(-28 - more, 28 + more), 'DIAMOND').short]).toEqual([null, expect.any(String)]);
+    expect(plan(at(-300, 100), 'DIAMOND').short).toMatch(/ MORE AT ONE END$/);
+  });
+
+  it('is shown how far to go from its own ends, with the ramps it would have', () => {
+    const { tried, short } = plan(at(-100, 100), 'DIAMOND'), more = Number(short!.match(/\d+/)![0]);
+    expect([tried.ramps.length, tried.reach.length]).toEqual([4, 2]);
+    expect(tried.reach.map(([a]) => Math.round(a.x)).sort((a, b) => a - b)).toEqual([-100, 100]);
+    for (const [a, b] of tried.reach) { expect(Math.sign(b.x)).toBe(Math.sign(a.x)); expect(Math.abs(b.x) - Math.abs(a.x)).toBeGreaterThan(more - 6); expect(b.y).toBe(8); }
+    expect(plan(plain, 'DIAMOND').tried).toEqual({ ramps: [], reach: [] });
+  });
+
+  it('is known before a shape is picked, and AUTO says the same', () => {
+    expect([shortBy(only(at(-100, 100)), at(-100, 100)), shortBy(only(plain), plain)]).toEqual([expect.stringMatching(/ MORE AT EACH END$/), null]);
+    const made = shapeUp(at(-100, 100), { [key]: 'AUTO' });
+    expect([made.problem, made.tried.ramps.length, made.rows]).toEqual([expect.stringMatching(/^NO ROOM FOR DIAMOND: THE HIGHWAY IS TOO SHORT/), 4, []]);
+    expect(shapeUp(at(-100, 100), { [key]: 'CLOVERLEAF' }).tried.ramps).toHaveLength(8);
   });
 });
 

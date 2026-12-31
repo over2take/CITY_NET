@@ -39,7 +39,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   LOOPS or CLOVERLEAF, or NEAR SIDE and TRUMPET where the street ends at the highway. Two highways that cross can have a CLOVERLEAF. Or pick the shape
   first and click where it goes. You see the ramps, the lanes and the street as they will be before anything is built. AUTO takes the most that fits
   without touching a building or another street. Buildings in the way light up, streets in the way are cut back, and GENERATE_FROM_DRAWINGS asks before
-  anything goes. Click a ring again to MOVE or REMOVE the whole shape. One UNDO takes it all back, buildings included. A crossing starts with NONE, so
+  anything goes. Click a ring again to MOVE or REMOVE the whole shape. One UNDO takes it all back, buildings included. Ramps need a
+  long highway: while you draw one the page says how much longer it has to be, and a shape there is no room for is drawn on the map in the warning color, with
+  how far the highway has to go. Ramps join a street you drew by hand as cleanly as one from the generator. A crossing starts with NONE, so
   nothing changes on your map until you ask. Cars use the new ramps, one way each.
 
 ### Under the hood

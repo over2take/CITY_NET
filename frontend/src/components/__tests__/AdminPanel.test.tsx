@@ -508,7 +508,7 @@ describe('AdminPanel draw_roads view', () => {
       });
 
       it('PURGE_ALL_OVERPASSES takes the short streets of its ramps with them, and no other street', async () => {
-        const marked = { ...row, id: 21, points: JSON.stringify([{ x: 5, z: 5, y: -.2, shape: { name: 'DIAMOND', x: 0, z: 0 } }, { x: 40, z: 5, y: 8 }]) }, roads = [{ id: 31, x1: 0, z1: 0, x2: 5, z2: 5 }, { id: 32, x1: 0, z1: -90, x2: 0, z2: 90 }];
+        const marked = { ...row, id: 21, points: JSON.stringify([{ x: 5, z: 5, y: -.2, eased: true, shape: { name: 'DIAMOND', x: 0, z: 0 }, look: { style: 'plain', sky: 0, banks: [0, 35], walk: false, lanes: 1 } }, { x: 40, z: 5, y: 8 }]) }, roads = [{ id: 31, x1: 0, z1: 0, x2: 5, z2: 5 }, { id: 32, x1: 0, z1: -90, x2: 0, z2: 90 }];
         const post = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
         vi.stubGlobal('fetch', post);
         render(<AdminPanel {...drawing({ view: 'purge_roads', roads, overpasses: [marked] })} />);
