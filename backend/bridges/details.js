@@ -105,4 +105,16 @@ const update = (db, id, changes, cb) => {
     [...fields.map((field) => changes[field]), id], (err) => cb(err || null));
 };
 
-module.exports = { STYLES, HEIGHT, SCHEMA, readChanges, update };
+/** Where it runs, which a highway that is drawn on from its end changes. Kept apart, as only the drawing of roads may. */
+const PATH = ['points', 'ramp_length', 'ramp_length_start', 'ramp_length_end'];
+const readPath = (body) => {
+  const { points, ramp_length: ramp, ramp_length_start: start = null, ramp_length_end: end = null } = body ?? {};
+  const spot = (p) => p && number(p.x) && number(p.z) && (p.y === undefined || number(p.y));
+  if (!Array.isArray(points) || points.length < 2 || !points.every(spot)) return { error: 'points must be two places or more' };
+  if (!number(ramp) || ![start, end].every((v) => v === null || number(v))) return { error: 'ramp_length must be a number' };
+  return { changes: { points: JSON.stringify(points), ramp_length: ramp, ramp_length_start: start, ramp_length_end: end } };
+};
+const setPath = (db, id, path, cb) => db.run(`UPDATE overpasses SET ${PATH.map((field) => `${field} = ?`).join(', ')} WHERE id = ?`,
+  [...PATH.map((field) => path[field] ?? null), id], (err) => cb(err || null));
+
+module.exports = { STYLES, HEIGHT, SCHEMA, readChanges, update, PATH, readPath, setPath };

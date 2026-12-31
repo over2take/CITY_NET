@@ -379,7 +379,7 @@ CITY_NET/
 │   │   ├── roads.js            # Road CRUD; DELETE /:id removes a single segment
 │   │   ├── custom_dice.js      # GM-authored dice CRUD; GET is public so players see them, writes are admin-only; broadcasts customDiceUpdated after each change
 │   │   ├── system_dice.js      # Read-only dice that ship with a game system; no write routes exist by design; a published custom system's own dice too (6c4a), read-only, each face as the log writes it
-│   │   ├── overpasses.js       # Overpass CRUD (GET all / POST one / DELETE :id)
+│   │   ├── overpasses.js       # Overpass CRUD (GET all / POST one / PUT :id, PUT :id/path where it runs / DELETE :id)
 │   │   ├── signs.js            # Custom sign CRUD (GET all / POST / PATCH :id / DELETE :id); text optional when image_url set; rotation_x/y/z persisted, non-finite angles rejected
 │   │   ├── sign_art.js         # The GM's own pictures on the city's signs (GET / PUT :kind/:cell / DELETE one or all): the cut one for everyone, the one as picked for the GM; files under /uploads/sign_art/, deleted once nothing uses them
 │   │   ├── fonts.js            # Font file upload/list/delete (.ttf .otf .woff .woff2); served as static under /uploads/fonts/; its folder an option; refusals in the shared shape (uploadConstraints: the format named, a font over LIMITS.font a 413) and an upper-case extension no longer kept in the name (8z4a)
@@ -649,7 +649,7 @@ CITY_NET/
 │       ├── maps.global.test.js         # Map load/clear global preservation tests, and what everybody is told, before and after, and the undo history starting over with each map
 │       ├── music.test.js               # Radio Feed library endpoints; in a folder of its own, never uploads/music, and what upload and delete do on disk (8z4a); foreign keys left off, as the server leaves them (8z4b)
 │       ├── fonts.test.js               # The signs' fonts (8z4a): listed for anyone, kept as sent, a name made safe, the same name replacing, a format or a size refused in the shared words and nothing kept, a delete only in its own folder; in a folder of its own
-│       ├── overpasses.test.js          # Overpass API (GET / POST / DELETE :id, 400 validation)
+│       ├── overpasses.test.js          # Overpass API (GET / POST / PUT :id/path / DELETE :id, 400 validation)
 │       ├── bridge_battle_maps.test.js  # A bridge's battle maps apart from a building's with the same number, their scales, the picture kept while anything uses it, and all of it coming back with UNDO, a cleared area and a saved map
 │       ├── saved_battle_maps.test.js   # They come back with their city and never in another, older saved cities keep theirs, and players' tokens inside a building come out when the city changes
 │       ├── bridge_details.test.js      # A bridge's name, story, marks, look, photo and GM notes: who may change and read them, and all of it coming back with UNDO, a cleared area and a saved map
@@ -1315,6 +1315,7 @@ CITY_NET/
 │   │   │   ├── MyCharactersWindow.tsx   # MY_CHARACTERS.EXE (Phase 9): a player's characters as cards with a portrait and their own backdrop, each played, looked at, EXPORTed or DELETEd (their name typed exactly); NEW CHARACTER, and IMPORT of a saved one
 │   │   │   ├── NameBox.tsx              # A name typed in place, on a row or a header: Enter or the [>] at its end saves it, Esc doesn't; or kept open for one after another (2026-12-22)
 │   │   │   ├── WindowMenu.tsx           # A right-click menu, wholly on the screen, walked by the arrows (2026-12-22, NPC_LIBRARY.EXE first)
+│   │   │   ├── OpenEnds.tsx             # The dots in DRAW_ROADS at the ends a highway can go on from
 │   │   │   ├── RampRings.tsx            # The rings in DRAW_ROADS where a highway can have ramps to what it crosses, the nearest one a held shape snaps to, and the buildings in its way lit up
 │   │   │   ├── RampShapesPanel.tsx      # RAMPS TO THE STREET in DRAW_ROADS: the shapes that fit the picked ring, MOVE, REMOVE, and what is in the way
 │   │   │   ├── ReadWords.tsx            # Words as the character shown reads them, each {formula} its number (2026-12-22)
@@ -1440,6 +1441,8 @@ CITY_NET/
 │   │   │   ├── DevBuildsBox.tsx         # LOOK FOR DEV BUILDS under Check for update in SYSTEM_INFO (primary admin, Docker installs): ticking asks, then the server copies the database and sets IMAGE_TAG=dev in both .env files; unticking sets latest; greyed with the line to set by hand where the app cannot; on a dev build, GO BACK TO STABLE asks (naming the copy, nothing deleted) and waits for the restart
 │   │   │   └── __tests__/              # Component unit tests (Vitest + Testing Library)
 │   │   │       ├── AdminPanel.test.tsx # GM controls including the mesh lines default, checklist progress, failure recovery and generation button locking during saves, Locate, city layout choices, BSP default, high-density garage uploads and Locate, retained parking densities, courts and campus uploads
+│   │   │       ├── DrawRoadsView.test.tsx # The view in DRAW_ROADS stays where it is from ROAD to OVERPASS and back
+│   │   │       ├── OpenEnds.test.tsx # The dots at the ends a highway can go on from, and at those of a longer one while it is drawn
 │   │   │       ├── RampShapesPanel.test.tsx # RAMPS TO THE STREET: what can be picked with and without a ring, what each state says, MOVE, REMOVE and DONE
 │   │   │       ├── SystemPicker.test.tsx            # The game-system dropdown: search, keys, the themed container, asking before a switch, nothing asked about the running system, and a refused switch said so
 │   │   │       ├── systemPickerRules.test.ts        # Built-ins in their fixed order then custom A to Z, empty groups left out, every-word search, wrapping arrow keys, the version tag
@@ -1800,6 +1803,7 @@ CITY_NET/
 │   │   │   ├── usePlayerCharacters.ts # Every player's characters for the GM's library, asked again when a sheet or token changes, once for several (Phase 9)
 │   │   │   ├── useMyCharacters.ts # A player's own characters for MY_CHARACTERS.EXE, asked again after what could change them, once for several (Phase 9)
 │   │   │   ├── useKeepFocus.ts       # Keeps the keyboard in a window whose focused part goes away, a row moved or a name saved, so its keys go on working (2026-12-22)
+│   │   │   ├── useSettled.ts         # A value once it has stayed the same for a moment, for work too slow for every step of the mouse
 │   │   │   ├── useRampShapes.ts      # The shapes of ramps asked for in DRAW_ROADS until GENERATE: a ring then a shape, a shape then where it goes, MOVE, and the map as it will be
 │   │   │   ├── useReadWords.ts       # What the {formula}s in words come to on the character shown (2026-12-22), given by the sheet and the windows about one
 │   │   │   ├── useTheme.ts           # The theme (2026-12-12), one picked in the game kept on the account and in the browser under the login screen's own key, so a refresh, a sign-in and another computer keep it (useAccountSetting)
@@ -1854,6 +1858,7 @@ CITY_NET/
 │   │   │       ├── useTrySheet.test.tsx       # TRY IT's character: worked out at the start, each action asked with the sheet as it stands and AS THE GM only when asked, rolls kept and said, refusals, FIRE and RELOAD answered, typing kept and one ask for a run of keys, never undone by a late answer, RESET, no server (8t2a); conditions sent and the sheet worked out again on a change, THE GM'S HAND as the GM (8t3a); a typed hit worked out, none when refused (8t3b); a turn asked and its refusal (8t4a); the DYING box's ask and its refusal kept off the sheet (8t4b); CONDITION MODIFIERS sent and switched (8t4c); each roll made handed on, a strike and its refusal (8t5a); APPLY DAMAGE sent with a strike (8t5b); IT HITS BACK asked (8t5c)
 │   │   │       ├── useLevelReady.test.tsx # Asks only where levels go up, ready on XP, no one else's sheet, again when theirs moves
 │   │   │       ├── useNewCharacter.test.tsx # Asks only where it is on, again once identified, reading the socket as it runs; follows the sheet
+│   │   │       ├── useSettled.test.ts      # The first at once, a new one only when it has stayed
 │   │   │       ├── useRampShapes.test.tsx  # A ring first or a shape first, moved, let go, where it cannot stand, one that is being drawn, and one whose highway is gone
 │   │   │       ├── useNpcMapDrop.test.tsx  # Only what the library drags is taken by the map; what letting go does, said until it is done
 │   │   │       ├── useRecoveryOpen.test.tsx # Spending open only at 1; read at once and again when a setting changes; once without a socket; a failed read leaves it closed
@@ -2316,6 +2321,8 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── drawnRamps.ts      # The ramps of a highway drawn by hand: where a road that ends at it parts, the one-way ramps to its near side, or all four with a bridge and a loop, what AUTO tries, the climb of one that crosses it, and what the page says where there is no room
 │   │       ├── raisedJunctions.ts # Where raised roads at the same height join: which one goes through, the mouth of the other with its rounded corners, and the pieces it is drawn in
 │   │       ├── rampShapes.ts      # DIAMOND, TWO LOOPS, CLOVERLEAF, NEAR SIDE and TRUMPET: where a highway can have one, its ramps and the short streets they come down on, what is in the way, AUTO
+│   │       ├── openEnds.ts        # A highway that goes on from the end of another: the ends that are open, the way on from one, and the two saved as one
+│   │       ├── streetSides.ts     # A raised road that comes down beside a street: where it stops, and the short street that leads from there into the junction
 │   │       ├── ribbon.ts          # A flat band along a path: a ramp there is no room for, on the map
 │   │       ├── ringName.ts        # What a ring on the map is called: its number and what stands there
 │   │       ├── saveShapes.ts      # The shapes saved in order as one change, and what they take away, in words
@@ -2388,6 +2395,8 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── continuousDeck.test.ts   # The deck under the traffic, flush with the street at both ends, painted as the streets are, seams and center line; an overpass's dashes, its line up on the wall, and a ramp's arrows and where it widens
 │   │           ├── drawnRamps.test.ts      # Ramps where a road ends at a highway, straight or bent, at its height or another, at both ends; ITS RAMPS on NEAR SIDE, ALL WAYS and AUTO; the climb over one; each thing the page says; and hundreds of lines drawn at random
 │   │           ├── raisedJunctions.test.ts # Roads that end at another or cross it, their corners, what stands on them, and what the page says where there is no room
+│   │           ├── streetSides.test.ts    # It stops at the sidewalk from near, far and at a slant, the curb opens, cars turn, and the generator's own cities stay as they are
+│   │           ├── openEnds.test.ts       # Which ends are open, a highway made longer from either end or out of two, level where they meet, what it keeps, its ramps and cars
 │   │           ├── rampShapes.test.ts     # Each shape at straight, bent, slanted and high crossings meets the highway and the street, what it says is wrong, what it cuts and hits, AUTO, swapped and removed
 │   │           ├── ribbon.test.ts         # The band is as wide as asked and just above its path
 │   │           ├── saveShapes.test.ts     # The order the shapes are saved in, a stop at the first that fails, and the question before anything goes

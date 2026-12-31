@@ -616,6 +616,12 @@ function CityAdminPanel({
 
   // The server tells every open map what went back, this one too.
   const [undoing, setUndoing] = useState(false);
+  /** What is drawn in DRAW_ROADS is being saved. The page stays open for the next road, so a second press must not save it twice. */
+  const [savingRoads, setSavingRoads] = useState(false);
+  const saveRoads = async (save: () => Promise<void>) => {
+    setSavingRoads(true);
+    try { await save(); } finally { setSavingRoads(false); }
+  };
   const handleUndo = async () => {
     setUndoing(true);
     try {
@@ -1240,7 +1246,7 @@ function CityAdminPanel({
                           ))}
                       </div>
                       <p style={{fontSize: '0.65rem', opacity: 0.8, marginTop: '5px'}}>{overpassKind === 'HIGHWAY'
-                        ? 'NOTHING JOINS IT FLAT. A ROAD THAT ENDS AT IT GETS ONE-WAY RAMPS, AND ONE THAT CROSSES IT GOES OVER OR UNDER.'
+                        ? 'NOTHING JOINS IT FLAT. A ROAD THAT ENDS AT IT GETS ONE-WAY RAMPS, AND ONE THAT CROSSES IT GOES OVER OR UNDER. TO MAKE A HIGHWAY LONGER, DRAW ON FROM THE DOT AT ITS END.'
                         : 'IT JOINS OTHER STREETS FLAT WHERE THEY ARE THE SAME HEIGHT. AT A HIGHWAY IT GETS RAMPS.'}</p>
                       {(overpassKind === 'HIGHWAY' || (overpasses ?? []).some(isHighway)) && (
                         <>
@@ -1287,7 +1293,7 @@ function CityAdminPanel({
               )}
           </div>
           <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>PATHS_DRAWN: {roadTrail.length}</p><p>TOTAL_NODES: {roadTrail.reduce((acc, curr) => acc + curr.length, 0)}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO DRAW PATH</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => { setRoadTrail([]); rampShapes?.clear(); }}>CLEAR_ALL_DRAWINGS</button></div>
-          <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => {
+          <button className="upload-btn" style={{marginTop: '15px'}} disabled={savingRoads} onClick={() => saveRoads(async () => {
                 const shaped = roadLayerMode === 'overpass' && rampShapes?.changed ? rampShapes.shaped : null;
                 if (roadTrail.length === 0 && !shaped) return setAdminAlert("DRAW A PATH FIRST");
                 if (shaped?.problem ?? (shaped && drawnRoads?.problem)) return setAdminAlert(shaped?.problem ?? drawnRoads.problem);
@@ -1340,7 +1346,14 @@ function CityAdminPanel({
                     const made = drawnRoads?.rows ?? [];
                     if (made.length === 0 && !shaped) return setAdminAlert("NO VALID PATHS DRAWN");
                     if (drawnRoads?.problem) return setAdminAlert(drawnRoads.problem);
-                    for (const { id: _, ...overpass } of made) await send(overpass);
+                    // One that makes a highway on the map longer changes that one, and a second one that is part of it now goes.
+                    const headers = { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
+                    for (const { id, ...overpass } of made) {
+                      if (id < 0) { await send(overpass); continue; }
+                      const res = await fetch(`/api/overpasses/${id}/path`, { method: 'PUT', headers, body: JSON.stringify(overpass) }).catch(() => null);
+                      if (!res?.ok) { refreshOverpasses?.(); return setAdminAlert('THE HIGHWAY WAS NOT MADE LONGER. PRESS UNDO TO TAKE BACK WHAT WAS SAVED, THEN TRY AGAIN.'); }
+                    }
+                    for (const id of drawnRoads?.gone ?? []) if (!made.some(row => row.id === id)) await fetch(`/api/overpasses/${id}`, { method: 'DELETE', headers });
                     if (shaped) {
                       try {
                         await saveShapes(shaped, locations, async (method, url, body) => {
@@ -1355,7 +1368,7 @@ function CityAdminPanel({
                     }
                     const ramps = made.filter(isRamp).length + (shaped?.rows.length ?? 0), spans = made.filter(row => !isRamp(row)).length;
                     setAdminAlert(spans ? `OVERPASS GENERATED: ${spans} SPAN${spans > 1 ? 'S' : ''}${ramps ? ` / ${ramps} RAMPS` : ''}` : ramps ? `RAMPS GENERATED: ${ramps}` : 'RAMPS REMOVED');
-                    rampShapes?.clear(); refreshOverpasses?.(); if (shaped) refreshLocations(); setView('list'); setRoadTrail([]);
+                    rampShapes?.clear(); refreshOverpasses?.(); if (shaped) refreshLocations(); setRoadTrail([]);
                     return;
                   }
                   for (const pts of overpassPaths) {
@@ -1368,7 +1381,7 @@ function CityAdminPanel({
                     });
                   }
                   setAdminAlert(`OVERPASS GENERATED: ${overpassPaths.length} SPAN${overpassPaths.length > 1 ? 'S' : ''}`);
-                  refreshOverpasses?.(); setView('list'); setRoadTrail([]);
+                  refreshOverpasses?.(); setRoadTrail([]);
                   return;
                 }
 
@@ -1376,8 +1389,12 @@ function CityAdminPanel({
 
                 const finalSegments = joinDrawn(consolidateRoads(allNewSegments, roads), roads);
                 await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalSegments) });
-                setAdminAlert(`DRAWN NETWORK GENERATED: ${finalSegments.length} SEGMENTS`); refreshLocations(); setView('list'); setRoadTrail([]);
-            }}>GENERATE_FROM_DRAWINGS</button>
+                setAdminAlert(`DRAWN NETWORK GENERATED: ${finalSegments.length} SEGMENTS`); refreshLocations(); setRoadTrail([]);
+            })}>GENERATE_FROM_DRAWINGS</button>
+          {/* A line not saved yet goes first: it is the last thing done. Then what was saved, as on DRAW_WATER's page. */}
+          {roadTrail.length > 0
+            ? <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setRoadTrail(roadTrail.slice(0, -1))} disabled={savingRoads}>⟲ TAKE BACK LAST LINE</button>
+            : <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy || savingRoads} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>}
         </>
       )}
 

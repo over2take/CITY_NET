@@ -41,8 +41,9 @@ const onScreen = async (page: Page, x: number, z: number) => {
     const [a, b, , w] = by(camera.projectionMatrix, by(camera.matrixWorldInverse, [x, 0, z, 1])), box = document.querySelector('canvas')!.getBoundingClientRect();
     return { x: box.left + ((a / w + 1) / 2) * box.width, y: box.top + ((1 - b / w) / 2) * box.height };
   }, [x, z]);
-  let at = await now();
-  await expect.poll(async () => { const was = at; at = await now(); return Math.hypot(at.x - was.x, at.y - was.y); }, { intervals: [300] }).toBeLessThan(.05);
+  // The first look is only something to compare with: the poll asks a second time at once.
+  let at = { x: Infinity, y: Infinity };
+  await expect.poll(async () => { const was = at; at = await now(); return Number.isFinite(was.x) ? Math.hypot(at.x - was.x, at.y - was.y) : Infinity; }, { intervals: [300] }).toBeLessThan(.05);
   return at;
 };
 
@@ -53,6 +54,9 @@ const alertSays = async (page: Page, words: RegExp) => {
   await alert.getByRole('button', { name: 'ACKNOWLEDGE', exact: true }).click();
   await expect(alert).toBeHidden();
 };
+
+/** DRAW_ROADS and DRAW_WATER stay open until their X is pressed. */
+const leave = (page: Page, tool: string) => page.getByRole('heading', { name: tool, exact: true }).locator('..').getByRole('button', { name: 'X', exact: true }).click();
 
 test('roads drawn on the map: FREE_DRAW and STRAIGHT, an OVERPASS, then the ERASER, the SELECTOR and PURGE ALL OVERPASSES', async ({ page, request }) => {
   test.setTimeout(120_000);
@@ -73,8 +77,7 @@ test('roads drawn on the map: FREE_DRAW and STRAIGHT, an OVERPASS, then the ERAS
   const free = (await roadsOf(request, gm)).filter((r) => !known.has(r.id));
   for (const r of free) known.add(r.id);
 
-  // STRAIGHT: only where the drag began and ended, one segment, higher up the screen.
-  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  // STRAIGHT: only where the drag began and ended, one segment, higher up the screen. The page is still open for it.
   await page.getByRole('button', { name: 'STRAIGHT', exact: true }).click();
   await drag(page, 220, 250, 600);
   await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
@@ -85,7 +88,6 @@ test('roads drawn on the map: FREE_DRAW and STRAIGHT, an OVERPASS, then the ERAS
 
   // OVERPASS, on the same tool: one span.
   const overpassesBefore = (await overpassesOf(request, gm)).length;
-  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
   await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
   await drag(page, 580, 250, 600);
   await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
@@ -95,6 +97,7 @@ test('roads drawn on the map: FREE_DRAW and STRAIGHT, an OVERPASS, then the ERAS
   // PURGE_ROADS. The ERASER, to start: a click on the straight road takes that one segment, and one in the free road's
   // middle takes only that one, leaving the path in two.
   expect(free.length, 'segments enough for both halves to have several').toBeGreaterThanOrEqual(4);
+  await leave(page, 'DRAW_ROADS');
   await page.getByRole('button', { name: 'CLEAN_UP', exact: true }).click();
   await page.getByRole('button', { name: 'PURGE_ROADS', exact: true }).click();
   await expect(page.getByText('ERASER MODE: CLICK SEGMENT TO DELETE')).toBeVisible();
@@ -201,8 +204,8 @@ test('an overpass drawn around a bend: smooth, with lanes, and LEGACY as it was'
     await page.mouse.move(520, 260, { steps: 16 });
     await page.mouse.up();
   };
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
   const draw = async (look: string) => {
-    await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
     await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
     // As wide as four lanes.
     await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
@@ -253,7 +256,6 @@ test('an overpass drawn across another: too close is said and not built, and at 
   await generate.click();
   await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
 
-  await open();
   await height('10');
   await page.mouse.move(460, 200);
   await page.mouse.down();
@@ -301,12 +303,12 @@ test('a STREET drawn up to a highway gets its two ramps, and a HIGHWAY is drawn 
   await alertSays(page, /OVERPASS GENERATED: 1 SPAN \/ 2 RAMPS/);
   await expect.poll(lanes).toEqual([1, 1, 4, 4]);
 
-  await open();
   await kind.getByRole('button', { name: 'HIGHWAY' }).click();
   await drag(page, 640, 560, 830);
   await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
   await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
   await expect.poll(async () => (await all()).filter((o) => JSON.parse(o.points)[0].highway).length).toBe(2);
+  await leave(page, 'DRAW_ROADS');
   await open();
   await expect(kind.getByRole('button', { name: 'HIGHWAY' })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -347,8 +349,69 @@ test('ITS RAMPS at a highway: two on the NEAR SIDE, four with ALL WAYS, and AUTO
   await alertSays(page, /OVERPASS GENERATED: 1 SPAN \/ 4 RAMPS/);
   await expect.poll(async () => (await all()).map((o) => JSON.parse(o.points)[0].look.lanes).sort()).toEqual([1, 1, 1, 1, 4, 4]);
   // Still picked the next time.
+  await leave(page, 'DRAW_ROADS');
   await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
   await expect(ways.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+// CG/highways-go-on (2026-12-30): a highway drawn on from the dot at the end of another is that one, only longer.
+test('a HIGHWAY drawn on from the dot at the end of one makes that one longer, and one UNDO makes it as it was', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  type Raised = { id: number; points: string; height: number; description: string | null };
+  const gm = await gmToken(request), all = async (): Promise<Raised[]> => asGm(request, gm, 'get', '/api/overpasses');
+  const ends = async () => (await all()).map((o) => { const p = JSON.parse(o.points); return [Math.round(p[0].x / 10) * 10, Math.round(p[p.length - 1].x / 10) * 10]; });
+  for (const { id } of await all()) await asGm(request, gm, 'delete', `/api/overpasses/${id}`);
+  await asGm(request, gm, 'post', '/api/overpasses', { height: 6, width: 9, ramp_length: 40, pillar_spacing: 12,
+    points: [{ x: -300, z: 0, eased: true, highway: true, look: { style: 'plain', sky: 0, banks: [0, 290], walk: false, lanes: 4 } }, { x: -10, z: 0 }] });
+  const [{ id }] = await all();
+  await asGm(request, gm, 'put', `/api/overpasses/${id}`, { description: 'Tolls after dark.' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
+  const kind = page.getByRole('group', { name: 'THIS ROAD IS A' });
+  await kind.getByRole('button', { name: 'HIGHWAY' }).click();
+  const from = await onScreen(page, -10, 0);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 330, from.y - 60, { steps: 30 });
+  await page.mouse.up();
+  await expect(page.getByRole('status').filter({ hasText: 'GOES ON' })).toHaveText('IT GOES ON FROM THE HIGHWAY THERE, 6 HIGH AND 9 WIDE.');
+  await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
+  await expect.poll(async () => { const [o, ...more] = await all(); return [more.length, o.id, o.height, o.description, (await ends())[0][0], (await ends())[0][1] > 0]; }).toEqual([0, id, 6, 'Tolls after dark.', -300, true]);
+  await asGm(request, gm, 'post', '/api/undo');
+  await expect.poll(ends).toEqual([[-300, -10]]);
+});
+
+// CG/highways-go-on (2026-12-30): a raised road that comes down on the side of a street stops at its sidewalk, and the view stays from one layer to the other.
+test('a HIGHWAY drawn onto a street stops at its sidewalk, from the same view as the street was drawn', async ({ page, request }) => {
+  type Raised = { id: number; points: string };
+  const gm = await gmToken(request), all = async (): Promise<Raised[]> => asGm(request, gm, 'get', '/api/overpasses');
+  for (const { id } of await all()) await asGm(request, gm, 'delete', `/api/overpasses/${id}`);
+  for (const { id } of await roadsOf(request, gm)) await asGm(request, gm, 'delete', `/api/roads/${id}`);
+  await asGm(request, gm, 'post', '/api/roads', [{ x1: -120, z1: 30, x2: 0, z2: 30, width: 6 }, { x1: 0, z1: 30, x2: 120, z2: 30, width: 6 }]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  const high = () => page.evaluate(() => (window as unknown as { globalCamera: { position: { y: number } } }).globalCamera.position.y), first = await high();
+  await page.mouse.move(640, 400);
+  await expect.poll(async () => { if (await high() < first * 1.3) await page.mouse.wheel(0, 300); return high(); }, { timeout: 20_000 }).toBeGreaterThan(first * 1.3);
+  const street = await onScreen(page, -20, 30);
+  await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  await page.getByRole('button', { name: 'HIGHWAY', exact: true }).click();
+  await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
+  const now = await onScreen(page, -20, 30);
+  expect(Math.hypot(now.x - street.x, now.y - street.y)).toBeLessThan(3);
+  await page.mouse.move(now.x, 160);
+  await page.mouse.down();
+  await page.mouse.move(now.x, now.y, { steps: 20 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
+  // Half of the street and its sidewalk, from the middle: 4.5.
+  await expect.poll(async () => (await all()).map((o) => Math.abs(30 - 4.7 - JSON.parse(o.points).pop().z) < .4)).toEqual([true]);
 });
 
 // CG/ramp-shapes (2026-12-30): a shape of ramps put down on the map with the mouse, what it takes away, and one UNDO.
@@ -388,7 +451,6 @@ test('a shape of ramps is put where a highway passes over a street, asks before 
   await alertSays(page, /RAMPS GENERATED: 4/);
   expect(await all()).toEqual([4, 6, 0]);
   // Known again as one thing.
-  await open();
   await expect(ring).toHaveAccessibleName('CROSSING 1: DIAMOND');
   await ring.click();
   await panel.getByRole('button', { name: 'REMOVE', exact: true }).click();
@@ -396,13 +458,14 @@ test('a shape of ramps is put where a highway passes over a street, asks before 
   await generate.click();
   await alertSays(page, /RAMPS REMOVED/);
   expect(await all()).toEqual([0, 2, 0]);
-  await page.getByTitle('UNDO LAST CHANGE').click();
+  // UNDO is on the same page.
+  const undo = page.getByRole('button', { name: '⟲ UNDO', exact: true });
+  await undo.click();
   await expect.poll(all).toEqual([4, 6, 0]);
-  await expect(page.getByTitle('UNDO LAST CHANGE')).toBeEnabled();
-  await page.getByTitle('UNDO LAST CHANGE').click();
+  await expect(undo).toBeEnabled();
+  await undo.click();
   await expect.poll(all).toEqual([0, 2, 1]);
   // The other crossing is too near the end of the highway: said with a shape picked, and nothing is built.
-  await open();
   await page.getByRole('button', { name: /^CROSSING 2: / }).focus();
   await page.keyboard.press('Enter');
   await panel.getByRole('button', { name: 'DIAMOND', exact: true }).click();

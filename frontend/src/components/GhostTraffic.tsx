@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { pullsOf, setBusy, type Building, type Pull } from '../traffic/busy';
 import { CAR_HEIGHT, CAR_WIDTH, carCount, MOST_CARS, Traffic } from '../traffic/drive';
 import { trafficDecks } from '../traffic/fromMap';
+import { mouthsOf } from '../utils/streetSides';
 import { AMOUNTS, type TrafficLevel } from '../traffic/levels';
 import { network, type Road } from '../traffic/network';
 import type { OverpassRow } from '../utils/overpassHelpers';
@@ -19,7 +20,7 @@ const NO_BUILDINGS: Building[] = [], NO_DECKS: OverpassRow[] = [];
 export const GhostTraffic = React.memo(({ roads, overpasses = NO_DECKS, buildings = NO_BUILDINGS, level = 'NORMAL' }:
   { roads: Road[]; overpasses?: OverpassRow[]; buildings?: Building[]; level?: TrafficLevel }) => {
   const mesh = useRef<THREE.InstancedMesh>(null), traffic = useRef<Traffic>(null);
-  const net = useMemo(() => network(roads, trafficDecks(overpasses, roads)), [roads, overpasses]);
+  const net = useMemo(() => network([...roads, ...mouthsOf(overpasses, roads)], trafficDecks(overpasses, roads)), [roads, overpasses]);
   // Most changes to the locations are a token that moved. The cars only care where the buildings are.
   const found = useMemo(() => JSON.stringify(pullsOf(buildings)), [buildings]), pulls = useMemo<Pull[]>(() => JSON.parse(found), [found]);
 

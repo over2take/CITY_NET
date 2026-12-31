@@ -411,6 +411,26 @@ describe('AdminPanel draw_roads view', () => {
       expect(setRoadTrail).not.toHaveBeenCalled();
     });
 
+    it('makes a highway on the map longer by changing that one, takes away a second that is part of it now, and stops where that fails', async () => {
+      const on = (id: number, from: number, to: number) => ({ ...drawnOverpasses([[from, to].map(x => new THREE.Vector3(x, 0, 0))], { ...settings, kind: 'HIGHWAY' }, map).rows[0], id });
+      const two = [on(5, -200, 0), on(6, 160, 360)], drawnRoads = drawnOverpasses([[0, 160].map(x => new THREE.Vector3(x, 0, 0))], { ...settings, kind: 'HIGHWAY' }, { roads: [], overpasses: two }), setRoadTrail = vi.fn();
+      expect(drawnRoads).toMatchObject({ problem: null, gone: [5, 6] });
+      for (const ok of [false, true]) {
+        const post = vi.fn().mockResolvedValue({ ok, json: async () => ({}) });
+        vi.stubGlobal('fetch', post);
+        const { unmount } = render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'HIGHWAY', drawnRoads, overpasses: two, setRoadTrail })} />);
+        fireEvent.click(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }));
+        expect(await screen.findByText(ok ? 'OVERPASS GENERATED: 1 SPAN' : /^THE HIGHWAY WAS NOT MADE LONGER/)).toBeInTheDocument();
+        const calls = post.mock.calls.filter(([url]) => String(url).startsWith('/api/overpasses/'));
+        expect(calls.map(([url, { method }]) => `${method} ${url}`)).toEqual(['PUT /api/overpasses/5/path', ...(ok ? ['DELETE /api/overpasses/6'] : [])]);
+        expect(JSON.parse(calls[0][1].body)).toMatchObject({ height: 8, ramp_length_start: 50, points: expect.any(Array) });
+        expect(new Set(calls.map(([, { headers }]) => headers['X-Change'])).size).toBe(1);
+        expect(calls[0][1].headers['X-Change']).toBeTruthy();
+        expect(setRoadTrail).toHaveBeenCalledTimes(ok ? 1 : 0);
+        unmount();
+      }
+    });
+
     it('is a STREET or a HIGHWAY, says what each does, and LEGACY has no such choice', () => {
       const setOverpassKind = vi.fn(), { rerender } = render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', setOverpassKind })} />);
       const kind = () => within(screen.getByRole('group', { name: 'THIS ROAD IS A' }));
@@ -464,7 +484,7 @@ describe('AdminPanel draw_roads view', () => {
         expect(post.mock.calls[0][1].headers['X-Change']).toBeTruthy();
         expect(rampShapes.clear).toHaveBeenCalled();
         expect(props.refreshLocations).toHaveBeenCalled();
-        expect(props.setView).toHaveBeenCalledWith('list');
+        expect(props.setView).not.toHaveBeenCalled();
       });
 
       it('saves the highway drawn with it first', async () => {
@@ -481,6 +501,7 @@ describe('AdminPanel draw_roads view', () => {
         expect(ask).toHaveBeenCalledWith('The new ramps need room. This removes 1 building and cuts back 1 street. One UNDO brings it all back.');
         expect(post).not.toHaveBeenCalled();
         ask.mockReturnValue(true);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' })).toBeEnabled());
         go();
         await screen.findByText('RAMPS GENERATED: 2');
         expect(calls().slice(0, 2)).toEqual(['DELETE /api/roads/3', 'POST /api/locations/batch-delete']);
@@ -579,6 +600,48 @@ describe('AdminPanel draw_roads view', () => {
       });
       expect(JSON.parse(String(sent[1]!.body)).map((r: { joined?: number }) => r.joined)).toEqual(marks);
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('AdminPanel draw_roads stays open until the GM is done', () => {
+  const trail = [0, 60].map(z => [new THREE.Vector3(0, 0, z), new THREE.Vector3(40, 0, z)]);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([['road', {}, '/api/roads'], ['overpass', { overpassLook: 'LEGACY' }, '/api/overpasses'],
+    ['overpass', { overpassLook: '2.0', drawnRoads: drawnOverpasses(trail.slice(0, 1), { height: 8, width: 6, ramp: 10 }, { roads: [], overpasses: [] }) }, '/api/overpasses']])('after GENERATE_FROM_DRAWINGS of a %s %o, which a second press meanwhile does not save again', async (roadLayerMode, more, url) => {
+    let done: (answer: object) => void = () => {};
+    const post = vi.fn<(url: string) => Promise<object>>(() => new Promise(resolve => { done = resolve; })), props = { ...baseProps(), view: 'draw_roads', roadLayerMode, roadTrail: trail.slice(0, 1), setRoadTrail: vi.fn(), setView: vi.fn(), ...more };
+    vi.stubGlobal('fetch', post);
+    render(<AdminPanel {...props} />);
+    const go = screen.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS' }), saves = () => post.mock.calls.filter(([to]) => to === url).length;
+    fireEvent.click(go);
+    await waitFor(() => expect(saves()).toBe(1));
+    expect(go).toBeDisabled();
+    fireEvent.click(go);
+    done({ ok: true, json: async () => ({}) });
+    await waitFor(() => expect(props.setRoadTrail).toHaveBeenCalledWith([]));
+    await waitFor(() => expect(go).toBeEnabled());
+    expect([saves(), props.setView.mock.calls]).toEqual([1, []]);
+    // The X is the way out.
+    fireEvent.click(within(screen.getByRole('heading', { name: 'DRAW_ROADS' }).parentElement!).getByRole('button', { name: 'X' }));
+    expect(props.setView).toHaveBeenCalledWith('list');
+  });
+
+  it('takes back the last line drawn, and with none of them what was saved last', async () => {
+    const post = vi.fn<(url: string) => Promise<object>>(async () => ({ ok: true, json: async () => ({}) })), props = { ...baseProps(), view: 'draw_roads', roadTrail: trail, setRoadTrail: vi.fn() };
+    vi.stubGlobal('fetch', post);
+    const { rerender } = render(<AdminPanel {...props} />), undone = () => post.mock.calls.filter(([to]) => to === '/api/undo').length;
+    expect(screen.queryByRole('button', { name: '⟲ UNDO' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '⟲ TAKE BACK LAST LINE' }));
+    expect(props.setRoadTrail).toHaveBeenCalledWith([trail[0]]);
+    rerender(<AdminPanel {...props} roadTrail={trail.slice(0, 1)} />);
+    fireEvent.click(screen.getByRole('button', { name: '⟲ TAKE BACK LAST LINE' }));
+    expect(props.setRoadTrail).toHaveBeenLastCalledWith([]);
+    expect(undone()).toBe(0);
+    rerender(<AdminPanel {...props} roadTrail={[]} />);
+    expect(screen.queryByRole('button', { name: '⟲ TAKE BACK LAST LINE' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '⟲ UNDO' }));
+    await waitFor(() => expect(undone()).toBe(1));
   });
 });
 

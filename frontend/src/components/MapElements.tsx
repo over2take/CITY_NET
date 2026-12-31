@@ -40,6 +40,8 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
   useEffect(() => { now.current = { area: cityArea ?? now.current.area, line: genBoundaryTrail }; });
   const lineBefore = useRef<Spot[]>([]);
   const looked = useRef(false);
+  /** DRAW_ROADS was open already: another layer of it is drawn from where the GM is. */
+  const drawing = useRef(false);
 
   useFrame((state, delta) => {
     if (view === 'draw_roads' && isPainting && mouseScreenPos.current && controls) {
@@ -102,6 +104,21 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
     // Back to picking after looking around: over the area there is, not the middle of the map.
     const area = picking && looked.current ? now.current.area : null;
     looked.current = view === 'city_gen' && lookingAround;
+    const own = mapControls(controls), layer = drawing.current && view === 'draw_roads';
+    drawing.current = view === 'draw_roads' && !!controls;
+    if (own && layer) {
+      const over = roadLayerMode === 'overpass';
+      if (!over) {
+        // A ROAD is drawn from straight above: over the ground in the middle of the screen, as far off as it was.
+        const from = camera.position, to = camera.getWorldDirection(new THREE.Vector3()), far = Math.min(to.y < -0.05 ? -from.y / to.y : own.distance, own.maxDistance);
+        const x = from.x + to.x * far, z = from.z + to.z * far;
+        own.stop();
+        own.setFocalOffset(0, 0, 0, false);
+        own.setLookAt(x, far, z + 0.1, x, 0, z, false);
+      }
+      own.maxPolarAngle = over ? Math.PI / 2 : 0.01;
+      return;
+    }
     if ((view === 'district' || view === 'draw_roads' || view === 'draw_water' || picking || isBatchSelecting) && controls) {
       if ((controls as any).setLookAt) {
           const { x, z, height } = area ? viewFromAbove(area, camera as THREE.PerspectiveCamera, mapControls(controls)?.maxDistance) : { x: 0, z: 0, height: 100 };

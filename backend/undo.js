@@ -57,6 +57,7 @@ const KINDS = {
   overpass_create: { reads: (p) => p.id != null, undo: (db, p, cb) => deleteByIds(db, [{ table: 'overpasses', ids: [p.id] }], cb) },
   overpass_delete: bringBack('overpasses'),
   overpass_update: { reads: hasOld, undo: (db, p, cb) => bridgeDetails.update(db, p.id, p.old_data, cb) },
+  overpass_path: { reads: hasOld, undo: (db, p, cb) => bridgeDetails.setPath(db, p.id, p.old_data, cb) },
   sign_create: { reads: (p) => p.id != null, undo: (db, p, cb) => db.run('DELETE FROM signs WHERE id = ?', [p.id], cb) },
   sign_delete: bringBack('signs'),
   sign_update: { reads: hasOld, undo: (db, p, cb) => putBack(db, 'signs', [p], cb) },
