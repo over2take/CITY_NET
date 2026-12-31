@@ -4,6 +4,7 @@ import type { Station } from './deckParts';
 import { arrive, clash, climbing, fartherAway, halves, moved, needs, OVER, partsAt, piecesOf, rampable, targetOf, tries, type Climb, type Meets, type NewRamp, type RampWays, type Ways } from './drawnRamps';
 import { asOne, ledFrom, openEnds, SNAP, type OpenEnd } from './openEnds';
 import { crossings, raisedJunctions } from './raisedJunctions';
+import { deadEnds, isOff, toStreet, type Street } from './streetSides';
 import { isRamp } from './ramps';
 import { isHighway, pointToSegmentDist, raisedPath, RAMP_TAPER, snapToOverpassEdge, DECK_THICKNESS, parseOverpassPoints, type OverpassPoint, type OverpassRow } from './overpassHelpers';
 
@@ -89,20 +90,21 @@ export interface DrawnSettings {
   /** ITS RAMPS at a highway. NEAR SIDE where nothing is said. */
   ways?: RampWays;
 }
-interface DrawnMap { roads: { x1: number; z1: number; x2: number; z2: number }[]; overpasses: OverpassRow[] }
+interface DrawnMap { roads: Street[]; overpasses: OverpassRow[] }
 
 const flat = (line: Spot[]) => line.map(p => ({ ...p, y: 0 }));
 const meetsAt = (a: Spot[], b: Spot[]) => crossings(courseOf(flat(a)), a, courseOf(flat(b)), b).length > 0;
 
 type Drawn = Pick<OverpassRow, 'points' | 'height' | 'width' | 'ramp_length' | 'ramp_length_start' | 'ramp_length_end' | 'pillar_spacing'> & { points: OverpassPoint[] };
 
-/** The overpass a drawn line makes, as it is saved; null for a line too short to be one. An end near the end of a street starts there. One
+/** The overpass a drawn line makes, as it is saved; null for a line too short to be one. An end near the end of a street starts there, and one
+ * beside a street stops at its sidewalk and meets it there (streetSides.ts). One
  * that comes to another raised road as high as this one stops at its edge and stays up, and the two join. `high` are the ends that stay up where they are. */
 export function drawnOverpass(line: Spot[], { height, width, ramp, split, kind }: DrawnSettings, map: DrawnMap, high = [false, false]): Drawn | null {
   if (line.length < 2) return null;
-  const ends = map.roads.flatMap(r => [{ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 }]);
+  const ends = deadEnds(map.roads);
   const others = map.overpasses.map(row => ({ row, points: parseOverpassPoints(row.points), width: row.width || 4 }));
-  const start = (p: Spot): { at: Spot; joins?: typeof others[number] } => {
+  const start = (p: Spot): { at: Spot; joins?: typeof others[number]; up?: boolean } => {
     for (const other of others) {
       const on = snapToOverpassEdge(p, [other]), top = on && deckAt(mapDecks([other.row]), on.x, on.z);
       if (on && top != null && Math.abs(top - DECK_THICKNESS / 2 - height) < SAME) return { at: on, joins: other };
@@ -110,14 +112,25 @@ export function drawnOverpass(line: Spot[], { height, width, ramp, split, kind }
     const near = ends.reduce<Spot | null>((best, e) => (gap(e, p) < REACH && (!best || gap(e, p) < gap(best, p)) ? e : best), null);
     return { at: near ?? p };
   };
-  const [from, to] = [line[0], line[line.length - 1]].map((p, i) => (high[i] ? { at: p, joins: undefined } : start(p)));
-  let points = smoothLine([from.at, ...line.slice(1, -1), to.at], Math.max(8, width));
+  const [from, to] = [line[0], line[line.length - 1]].map((p, i) => (high[i] ? { at: p, joins: undefined, up: true } : start(p)));
+  let led = [from.at, ...line.slice(1, -1), to.at];
+  // Each end that comes down to the side of a street, or to its end from the side.
+  const sides = [from, to].map(({ joins, up }, i) => {
+    const on = joins || up ? null : toStreet(i ? led : [...led].reverse(), map.roads, REACH);
+    if (on) led = i ? on : on.reverse();
+    return !!on;
+  });
+  let points = smoothLine(led, Math.max(8, width));
   // Off the other road, up to its edge.
   const off = (other: typeof others[number]) => (p: Spot) => other.points.slice(1).every((q, i) =>
     pointToSegmentDist(p.x, p.z, other.points[i].x, other.points[i].z, q.x, q.z) >= other.width / 2);
   const fine = even(points, .25);
-  const first = from.joins ? fine.findIndex(off(from.joins)) : 0;
-  const left = to.joins ? [...fine].reverse().findIndex(off(to.joins)) : 0;
+  const offStreets = (p: Spot, i: number, all: Spot[]) => {
+    const q = all[i + 1], far = q && gap(p, q);
+    return !far || isOff(p, { x: (q.x - p.x) / far, z: (q.z - p.z) / far }, width, map.roads.filter(r => pointToSegmentDist(p.x, p.z, r.x1, r.z1, r.x2, r.z2) < (r.width ?? 4) / 2 + width + REACH));
+  };
+  const first = from.joins ? fine.findIndex(off(from.joins)) : sides[0] ? fine.findIndex(offStreets) : 0;
+  const left = to.joins ? [...fine].reverse().findIndex(off(to.joins)) : sides[1] ? [...fine].reverse().findIndex(offStreets) : 0;
   if (first < 0 || left < 0) return null;
   if (first || left) points = even(fine.slice(first, fine.length - left), STEP);
   if (points.length < 2 || long(points) < 4) return null;

@@ -62,7 +62,7 @@ describe('an overpass drawn by hand with the look of 2.0', () => {
   });
 
   it('starts at the end of a street near it, the nearest one', () => {
-    const roads = [{ x1: -50, z1: 3, x2: -4, z2: 3 }, { x1: 1, z1: 1, x2: 1, z2: -40 }, { x1: 3, z1: 3, x2: 40, z2: 40 }];
+    const roads = [{ x1: -50, z1: 3, x2: -4, z2: 3 }, { x1: 1, z1: 1, x2: -40, z2: 1 }, { x1: 3, z1: 3, x2: 40, z2: 40 }];
     const { points } = drawnOverpass(straight, wide, { ...bare, roads })!;
     expect(points[0]).toMatchObject({ x: 1, z: 1 });
     expect(points[points.length - 1]).toMatchObject({ x: 160, z: 0 });

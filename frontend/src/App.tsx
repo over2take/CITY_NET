@@ -151,6 +151,8 @@ import { askToEdit } from './utils/editRequests';
 import { TokenPreview } from './components/TokenPreview';
 import { mapStreets } from './utils/joinedStreets';
 import { feetOf, linksTo } from './utils/rampShapes';
+import { mouthsOf, type Mouth } from './utils/streetSides';
+import { useSettled } from './hooks/useSettled';
 import { parseWaterBodies } from './cityGen/water';
 import { useRampShapes } from './hooks/useRampShapes';
 import { RampRings } from './components/RampRings';
@@ -204,8 +206,8 @@ function App() {
   const [bridgeLook, setBridgeLook] = useState<{ id: number; columns: LookColumns } | null>(null);
   const shownOverpasses = useMemo(() => (bridgeLook ? overpasses.map(o => (o.id === bridgeLook.id ? { ...o, ...bridgeLook.columns } : o)) : overpasses), [overpasses, bridgeLook]);
   // The streets change only where a bridge's sidewalk or a ramp's end comes or goes, not with its towers.
-  const landings = useMemo(() => JSON.stringify([shownOverpasses.flatMap(bridgeLandings), feetOf(shownOverpasses)]), [shownOverpasses]);
-  const streets = useMemo(() => { const [ends, feet] = JSON.parse(landings); return mapStreets(roads, ends, linksTo(feet, roads)); }, [roads, landings]);
+  const landings = useMemo(() => JSON.stringify([shownOverpasses.flatMap(bridgeLandings), feetOf(shownOverpasses), mouthsOf(shownOverpasses, roads)]), [shownOverpasses, roads]);
+  const streets = useMemo(() => { const [ends, feet, mouths] = JSON.parse(landings); return mapStreets([...roads, ...mouths], ends, [...linksTo(feet, roads), ...mouths]); }, [roads, landings]);
   const tokenRows = useTokenRows(locations);
   const [editingDistrict, setEditingDistrict] = useState<District | null>(null);
   // Picking buildings is its own mode now, not a side effect of having a district open.
@@ -626,15 +628,24 @@ function App() {
   // The ramps between a highway and what it crosses, up to GENERATE.
   const water = useMemo(() => parseWaterBodies(waterBodies), [waterBodies]);
   const rampShapes = useRampShapes(view === 'draw_roads' && roadLayerMode === 'overpass' && overpassLook !== 'LEGACY', { roads, overpasses, buildings: locations, water, drawn: drawnRoads?.rows, gone: drawnRoads?.gone }), { shaped } = rampShapes;
+  // The streets open where a road that is drawn comes to their side, once the line stays where it is: a whole city's take a moment.
+  const sides = useSettled(useMemo(() => JSON.stringify(mouthsOf(drawnRoads?.rows ?? [], roads)), [drawnRoads, roads]));
+  const opened = useMemo(() => {
+    const mouths: Mouth[] = JSON.parse(sides);
+    if (!mouths.length) return streets;
+    type Spot = { x: number; z: number };
+    const [ends, feet, there]: [(Spot & { walk?: boolean })[], Spot[], Mouth[]] = JSON.parse(landings), all = [...there.filter(m => !mouths.some(n => n.id === m.id && n.end === m.end)), ...mouths];
+    return mapStreets([...roads, ...all], [...ends, ...mouths.map(m => ({ x: m.x1, z: m.z1, walk: false }))], [...linksTo(feet, roads), ...all]);
+  }, [sides, streets, landings, roads]);
   /** All that isn't built yet, drawn as it will be, in place of what is there. */
   const preview = useMemo(() => {
     const gone = drawnRoads?.gone ?? [];
-    if (!shaped) return { drawn: drawnRoads, overpasses: gone.length ? overpasses.filter(o => !gone.includes(o.id)) : overpasses, streets, hidden: redrawn };
+    if (!shaped) return { drawn: drawnRoads, overpasses: gone.length ? overpasses.filter(o => !gone.includes(o.id)) : overpasses, streets: opened, hidden: redrawn };
     const kept = overpasses.filter(o => !shaped.goneRamps.includes(o.id) && !gone.includes(o.id)), rows = [...drawnRoads?.rows ?? [], ...shaped.rows], joined = [...drawnRoads?.joined ?? [], ...shaped.meets.filter(id => id >= 0)];
-    const all = [...kept, ...rows], paved = [...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads];
+    const all = [...kept, ...rows], ground = [...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads], mouths = mouthsOf(all, ground), paved = [...ground, ...mouths];
     return { drawn: { rows, joined, gone, problem: null, says: null }, overpasses: kept, hidden: [...joined, ...gone, ...shaped.goneRamps],
-      streets: mapStreets(paved, all.flatMap(bridgeLandings), linksTo(feetOf(all), paved)) };
-  }, [shaped, drawnRoads, overpasses, streets, redrawn, roads]);
+      streets: mapStreets(paved, all.flatMap(bridgeLandings), [...linksTo(feetOf(all), ground), ...mouths]) };
+  }, [shaped, drawnRoads, overpasses, opened, redrawn, roads]);
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
   const [citySectionType, setCitySectionType] = useState<'MIXED' | 'CORPO' | 'URBAN' | 'SLUMS' | 'INDUSTRIAL'>('MIXED');
   const [genExcludeRoads, setGenExcludeRoads] = useState(false);

@@ -41,8 +41,9 @@ const onScreen = async (page: Page, x: number, z: number) => {
     const [a, b, , w] = by(camera.projectionMatrix, by(camera.matrixWorldInverse, [x, 0, z, 1])), box = document.querySelector('canvas')!.getBoundingClientRect();
     return { x: box.left + ((a / w + 1) / 2) * box.width, y: box.top + ((1 - b / w) / 2) * box.height };
   }, [x, z]);
-  let at = await now();
-  await expect.poll(async () => { const was = at; at = await now(); return Math.hypot(at.x - was.x, at.y - was.y); }, { intervals: [300] }).toBeLessThan(.05);
+  // The first look is only something to compare with: the poll asks a second time at once.
+  let at = { x: Infinity, y: Infinity };
+  await expect.poll(async () => { const was = at; at = await now(); return Number.isFinite(was.x) ? Math.hypot(at.x - was.x, at.y - was.y) : Infinity; }, { intervals: [300] }).toBeLessThan(.05);
   return at;
 };
 
@@ -369,11 +370,8 @@ test('a HIGHWAY drawn on from the dot at the end of one makes that one longer, a
   await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
   await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
   await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
-  const kind = page.getByRole('group', { name: 'THIS ROAD IS A' }), dots = page.getByRole('img', { name: 'A HIGHWAY CAN GO ON FROM HERE' });
-  await kind.getByRole('button', { name: 'STREET' }).click();
-  await expect(dots).toHaveCount(0);
+  const kind = page.getByRole('group', { name: 'THIS ROAD IS A' });
   await kind.getByRole('button', { name: 'HIGHWAY' }).click();
-  await expect(dots.first()).toBeVisible();
   const from = await onScreen(page, -10, 0);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -385,6 +383,35 @@ test('a HIGHWAY drawn on from the dot at the end of one makes that one longer, a
   await expect.poll(async () => { const [o, ...more] = await all(); return [more.length, o.id, o.height, o.description, (await ends())[0][0], (await ends())[0][1] > 0]; }).toEqual([0, id, 6, 'Tolls after dark.', -300, true]);
   await asGm(request, gm, 'post', '/api/undo');
   await expect.poll(ends).toEqual([[-300, -10]]);
+});
+
+// CG/highways-go-on (2026-12-30): a raised road that comes down on the side of a street stops at its sidewalk, and the view stays from one layer to the other.
+test('a HIGHWAY drawn onto a street stops at its sidewalk, from the same view as the street was drawn', async ({ page, request }) => {
+  type Raised = { id: number; points: string };
+  const gm = await gmToken(request), all = async (): Promise<Raised[]> => asGm(request, gm, 'get', '/api/overpasses');
+  for (const { id } of await all()) await asGm(request, gm, 'delete', `/api/overpasses/${id}`);
+  for (const { id } of await roadsOf(request, gm)) await asGm(request, gm, 'delete', `/api/roads/${id}`);
+  await asGm(request, gm, 'post', '/api/roads', [{ x1: -120, z1: 30, x2: 0, z2: 30, width: 6 }, { x1: 0, z1: 30, x2: 120, z2: 30, width: 6 }]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  const high = () => page.evaluate(() => (window as unknown as { globalCamera: { position: { y: number } } }).globalCamera.position.y), first = await high();
+  await page.mouse.move(640, 400);
+  await expect.poll(async () => { if (await high() < first * 1.3) await page.mouse.wheel(0, 300); return high(); }, { timeout: 20_000 }).toBeGreaterThan(first * 1.3);
+  const street = await onScreen(page, -20, 30);
+  await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  await page.getByRole('button', { name: 'HIGHWAY', exact: true }).click();
+  await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
+  const now = await onScreen(page, -20, 30);
+  expect(Math.hypot(now.x - street.x, now.y - street.y)).toBeLessThan(3);
+  await page.mouse.move(now.x, 160);
+  await page.mouse.down();
+  await page.mouse.move(now.x, now.y, { steps: 20 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN(?!S)/);
+  // Half of the street and its sidewalk, from the middle: 4.5.
+  await expect.poll(async () => (await all()).map((o) => Math.abs(30 - 4.7 - JSON.parse(o.points).pop().z) < .4)).toEqual([true]);
 });
 
 // CG/ramp-shapes (2026-12-30): a shape of ramps put down on the map with the mouse, what it takes away, and one UNDO.

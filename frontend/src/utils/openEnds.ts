@@ -3,11 +3,11 @@ import { bend, cents, gap, OVER, tightest, type Spot } from './drawnRamps';
 import { comesDown, parseOverpassPoints, pointToSegmentDist, raisedPath, rowElevation, type OverpassPoint, type OverpassRow } from './overpassHelpers';
 import { crossings } from './raisedJunctions';
 import { isRamp, rampSplits } from './ramps';
+import { mouthsOf, type Street } from './streetSides';
 
 // A highway goes on from the end of another (2026-12-30). The two are saved as one, so cars, lamps, walls and ramps know nothing of where they met.
 // An end up in the air is open, and so is one that comes down where there is no street: that end is lifted to go on.
 
-interface Street { x1: number; z1: number; x2: number; z2: number; width?: number }
 export interface OpenEnd {
   row: OverpassRow;
   end: 0 | 1;
@@ -28,12 +28,13 @@ export function openEnds(overpasses: OverpassRow[], roads: Street[]): OpenEnd[] 
     return path.length > 1 && (row.style ?? first.look?.style ?? 'plain') === 'plain' ? [{ row, path }] : [];
   });
   if (!highways.length) return [];
-  const splits = rampSplits(overpasses);
+  const splits = rampSplits(overpasses), mouths = mouthsOf(highways.map(h => h.row), roads);
   return highways.flatMap(({ row, path }) => {
     const down = comesDown(row), course = courseOf(path);
     return ([0, 1] as const).flatMap((end): OpenEnd[] => {
       const p = path[end ? path.length - 1 : 0], w = course.way(end ? course.length : 0), sign = end ? 1 : -1;
       if (splits.some(s => s.road.id === row.id && s.roadEnd === end)) return [];
+      if (mouths.some(m => m.id === row.id && m.end === end)) return [];
       if (down[end] && roads.some(r => pointToSegmentDist(p.x, p.z, r.x1, r.z1, r.x2, r.z2) < (r.width ?? 4) / 2 + 1)) return [];
       return [{ row, end, at: { x: p.x, z: p.z }, y: p.y, way: { x: w.x * sign, z: w.z * sign } }];
     });
