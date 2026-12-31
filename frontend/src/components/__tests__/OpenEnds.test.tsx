@@ -29,6 +29,11 @@ describe('OpenEnds', () => {
     expect([uniforms.color.value.getHexString(), uniforms.size.value]).toEqual(['ff0000', 32]);
     rerender(<OpenEnds overpasses={[there]} drawn={drawnOverpasses([line(0, 150)], settings, { roads: [], overpasses: [there] })} roads={[]} />);
     expect(dots()).toEqual([-200, 8.5, 0, 150, 8.5, 0]);
+    // The ends of streets with ramps, on the ground, also where only streets can go on.
+    rerender(<OpenEnds overpasses={[there]} drawn={null} roads={[]} streets={[{ x: 5, z: 90 }]} />);
+    expect(dots()).toEqual([-200, 8.5, 0, 0, 8.5, 0, 5, .5, 90]);
+    rerender(<OpenEnds overpasses={[there]} drawn={null} roads={[]} highways={false} streets={[{ x: 5, z: 90 }]} />);
+    expect(dots()).toEqual([5, .5, 90]);
     rerender(<OpenEnds overpasses={[]} drawn={null} roads={[]} />);
     expect(container.querySelector('points')).toBeNull();
   });

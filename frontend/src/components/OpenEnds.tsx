@@ -19,15 +19,18 @@ const makeDot = () => new THREE.ShaderMaterial({
   }`,
 });
 
-/** In DRAW_ROADS, a dot on every end that the next HIGHWAY can go on from. */
-export const OpenEnds = React.memo(({ overpasses, drawn, roads }: { overpasses: OverpassRow[]; drawn: DrawnRoads | null; roads: Street[] }) => {
+const NO_SPOTS: { x: number; z: number }[] = [];
+
+/** In DRAW_ROADS, a dot on every end that the next road can go on from: those of highways, and `streets`, the ends of the streets that ramps come down to. */
+export const OpenEnds = React.memo(({ overpasses, drawn, roads, highways = true, streets = NO_SPOTS }: { overpasses: OverpassRow[]; drawn: DrawnRoads | null; roads: Street[]; highways?: boolean; streets?: { x: number; z: number }[] }) => {
   const { gl } = useThree(), theme = useContext(ThemeContext);
   // A line being drawn comes first.
   const now = useDeferredValue(drawn);
   const dots = useMemo(() => {
-    const ends = openEnds(now ? [...overpasses.filter(o => !now.gone.includes(o.id)), ...now.rows] : overpasses, roads);
-    return ends.length ? new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ends.flatMap(({ at, y }) => [at.x, y + .5, at.z]), 3)) : null;
-  }, [overpasses, now, roads]);
+    const ends = highways ? openEnds(now ? [...overpasses.filter(o => !now.gone.includes(o.id)), ...now.rows] : overpasses, roads) : [];
+    const all = [...ends.map(({ at, y }) => [at.x, y + .5, at.z]), ...streets.map(({ x, z }) => [x, .5, z])];
+    return all.length ? new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(all.flat(), 3)) : null;
+  }, [overpasses, now, roads, highways, streets]);
   useEffect(() => () => dots?.dispose(), [dots]);
   const dot = useMemo(() => {
     const made = makeDot();

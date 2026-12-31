@@ -147,7 +147,7 @@ export interface DrawnRoads {
   rows: (Drawn & { id: number })[];
   /** Those already on the map that a drawn one joins. */
   joined: number[];
-  /** Highways on the map that are part of a longer one now. */
+  /** Highways on the map, or of a shape put down before it, that are part of a longer one now. */
   gone: number[];
   /** What is wrong with where one crosses another, in words; null if nothing is. */
   problem: string | null;
@@ -328,7 +328,7 @@ export function drawnOverpasses(lines: Spot[][], settings: DrawnSettings, { road
         problem ??= made.problem ?? one.problem;
         says = [`${other ? 'IT MAKES ONE HIGHWAY OF THE TWO' : 'IT GOES ON FROM THE HIGHWAY THERE'}, ${from.height} HIGH AND ${from.width} WIDE.`, made.says].filter(Boolean).join(' ');
         for (const id of made.meets) joined.add(id);
-        for (const { id } of [from, ...(other ? [other] : [])]) if (id >= 0) gone.add(id);
+        for (const { id } of [from, ...(other ? [other] : [])]) if (overpasses.some(row => row.id === id)) gone.add(id);
         rows = rows.filter(row => row.id !== from.id && row.id !== other?.id);
         put(one.row, rest);
         for (const row of made.rows.slice(1)) put(row, rest);

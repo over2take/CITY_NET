@@ -539,7 +539,7 @@ describe('AdminPanel draw_roads view', () => {
         expect(post.mock.calls.map(([url]) => url)).toEqual(['/api/overpasses/21', '/api/roads/31']);
       });
 
-      it('has the panel for a highway or where there are rings, not in LEGACY, and CLEAR_ALL_DRAWINGS clears it', () => {
+      it('has the panel for either kind of road, not in LEGACY, and CLEAR_ALL_DRAWINGS and closing the page clear it', () => {
         const rampShapes = shapes(), { rerender } = render(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'HIGHWAY', rampShapes })} />), panel = () => screen.queryByRole('region', { name: 'RAMPS TO THE STREET' });
         expect(panel()).toBeInTheDocument();
         fireEvent.click(screen.getByText('CLEAR_ALL_DRAWINGS'));
@@ -547,10 +547,34 @@ describe('AdminPanel draw_roads view', () => {
         rerender(<AdminPanel {...drawing({ overpassLook: 'LEGACY', overpassKind: 'HIGHWAY', rampShapes })} />);
         expect(panel()).toBeNull();
         rerender(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', rampShapes })} />);
-        expect(panel()).toBeNull();
-        const ring = { key: 'a', at: { x: 0, y: 0, z: 0 }, kind: 'street', shapes: ['DIAMOND'], stands: 'NONE', wants: 'NONE' };
-        rerender(<AdminPanel {...drawing({ overpassLook: '2.0', overpassKind: 'STREET', rampShapes: { ...rampShapes, rings: [ring] } })} />);
         expect(panel()).toBeInTheDocument();
+        rampShapes.clear.mockClear();
+        fireEvent.click(within(screen.getByRole('heading', { name: 'DRAW_ROADS' }).parentElement!).getByRole('button', { name: 'X' }));
+        expect(rampShapes.clear).toHaveBeenCalled();
+      });
+
+      it('takes back the last one with roads of its own before anything that is saved', () => {
+        const takeBack = vi.fn(), rampShapes = shapes({}, { put: 2, takeBack }), { post, props } = press({ rampShapes });
+        expect(screen.queryByRole('button', { name: '⟲ UNDO' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: '⟲ TAKE BACK LAST SHAPE' }));
+        expect([takeBack.mock.calls.length, post.mock.calls.length]).toEqual([1, 0]);
+        cleanup();
+        // A line goes before it, and on ROAD there is none.
+        render(<AdminPanel {...props} roadTrail={[line]} />);
+        expect(screen.getByRole('button', { name: '⟲ TAKE BACK LAST LINE' })).toBeInTheDocument();
+        cleanup();
+        render(<AdminPanel {...props} roadLayerMode="road" />);
+        expect(screen.getByRole('button', { name: '⟲ UNDO' })).toBeInTheDocument();
+      });
+
+      it('a street drawn close to the dot of one with ramps starts there', async () => {
+        const lane = { id: 32, x1: 0, z1: -90, x2: 0, z2: 90, width: 6 }, link = { id: 31, x1: 0, z1: 60, x2: 5, z2: 55, width: 4 };
+        const marked = { ...row, id: 21, points: JSON.stringify([{ x: 5, z: 55, y: -.2, eased: true, shape: { name: 'DIAMOND', x: 0, z: 0 }, look: { style: 'plain', sky: 0, banks: [0, 35], walk: false, lanes: 1 } }, { x: 40, z: 5, y: 8 }]) };
+        const { post, go } = press({ roadLayerMode: 'road', roads: [lane, link], overpasses: [marked], roadTrail: [[new THREE.Vector3(7, 0, 98), new THREE.Vector3(60, 0, 200)]] });
+        go();
+        await screen.findByText(/^DRAWN NETWORK GENERATED/);
+        const sent = JSON.parse(post.mock.calls.find(([url]) => url === '/api/roads')![1].body);
+        expect([sent[0].x1, sent[0].z1]).toEqual([0, 90]);
       });
     });
 

@@ -39,16 +39,18 @@ const WIDE = 4, CLEAR = 1.2;
 /** The slant a link leaves its street at, the least radius of a loop, and the steepest and the tightest a ramp is made. */
 const LEAN = Math.PI / 6, LOOP = 14, STEEP = .18, TIGHT = 9;
 /** How high a ramp is where a street still passes under it, and what is kept between the two where it is lower. */
-const HEADROOM = 5, KEEP = WIDE / 2 + SIDEWALK_WIDTH + .5;
+export const HEADROOM = 5;
+const KEEP = WIDE / 2 + SIDEWALK_WIDTH + .5;
 /** A shorter piece of a street that was cut is taken away with the rest: one with an end left, and one between two cuts. */
 const STUB = 16, BETWEEN = 40;
 /** How far past a highway a street may go and still end there, and how far before it. */
-const PAST = 21, BEFORE = 20;
+export const PAST = 21;
+const BEFORE = 20;
 /** The least slant two roads can cross at, as a sine. */
 const SLANT = .6;
 /** How far from a crossing a street is followed. */
 const FAR = 230;
-const STREET = -.2;
+export const STREET = -.2;
 
 /** A street or a highway below. */
 interface Below { course: Course; width: number; y: number; row?: OverpassRow; roads: ShapeRoad[]; joined?: number | boolean }
@@ -92,7 +94,7 @@ export interface Tried { ramps: Station[][]; reach: Station[][] }
 
 const ends = (r: RoadSegment): [Spot, Spot] => [{ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 }];
 const lengthOf = (r: RoadSegment) => Math.hypot(r.x2 - r.x1, r.z2 - r.z1);
-const keyOf = ({ x, z }: Spot) => `${x.toFixed(1)},${z.toFixed(1)}`;
+export const keyOf = ({ x, z }: Spot) => `${x.toFixed(1)},${z.toFixed(1)}`;
 
 /** The roads by where they end. */
 function byEnds(roads: ShapeRoad[]) {
@@ -318,7 +320,7 @@ function rampsOf({ high, low, s, t, kind }: Crossing, shape: Shape) {
   return { made, more, H, b, turn, k };
 }
 
-const inWater = (water: Polygon[], a: Spot, b: Spot, width: number) => {
+export const inWater = (water: Polygon[], a: Spot, b: Spot, width: number) => {
   const w = unit(b.x - a.x, b.z - a.z);
   return [-1, 0, 1].some(side => submergedSpans(water, { x1: a.x - w.z * side * width / 2, z1: a.z + w.x * side * width / 2, x2: b.x - w.z * side * width / 2, z2: b.z + w.x * side * width / 2 }).length > 0);
 };
@@ -327,6 +329,20 @@ const inWater = (water: Polygon[], a: Spot, b: Spot, width: number) => {
 function away(b: Building, p: Spot) {
   const turn = Number(b.rotation) || 0, c = Math.cos(turn), n = Math.sin(turn), x = p.x - b.x, z = p.z - b.z;
   return Math.hypot(Math.max(0, Math.abs(x * c - z * n) - (Number(b.width) || 0) / 2), Math.max(0, Math.abs(x * n + z * c) - (Number(b.depth) || 0) / 2));
+}
+
+/** The buildings, by id, that raised roads would run into and streets would run over, sidewalks and all. */
+export function inTheWayOf(buildings: Building[], decks: { path: Station[]; width: number }[], streets: { path: Station[]; width: number }[]): number[] {
+  const all = [...decks, ...streets].flatMap(d => d.path), hits = new Set<number>();
+  if (!all.length) return [];
+  const [x, z] = (['x', 'z'] as const).map(axis => all.reduce(([least, most], p) => [Math.min(least, p[axis]), Math.max(most, p[axis])], [Infinity, -Infinity]));
+  for (const o of buildings) {
+    const wide = Math.hypot(Number(o.width) || 0, Number(o.depth) || 0) / 2 + 12;
+    if (isTokenShape(o.shape ?? '') || o.battle_map_id != null || o.x < x[0] - wide || o.x > x[1] + wide || o.z < z[0] - wide || o.z > z[1] + wide) continue;
+    const roof = (Number(o.y) || 0) + (Number(o.height) || 0);
+    if (decks.some(d => d.path.some(p => p.y - .5 < roof && away(o, p) < d.width / 2 + .8)) || streets.some(s => s.path.some(p => away(o, p) < s.width / 2 + SIDEWALK_WIDTH))) hits.add(o.parent_id ?? o.id);
+  }
+  return [...hits];
 }
 
 /** Where a shape would go at a crossing, with what is in its way, and what is wrong with it, in words. The map is the one without the shape that stands there. */
@@ -398,18 +414,12 @@ export function planShape(c: Crossing, shape: Shape, { roads, overpasses, buildi
   }
   /** Where they widen beside the highway. */
   const wider = made.flatMap(({ top }) => Array.from({ length: 11 }, (_, i) => ({ ...H(top.u + top.way * RAMP_TAPER * i / 10, top.side * b), y: high.row.height })));
-  const over = [...paths.flat(), ...wider], walks = links.flatMap(l => raised(ends(l), () => 0)), hits = new Set<number>();
-  for (const o of buildings) {
-    const wide = Math.hypot(Number(o.width) || 0, Number(o.depth) || 0) / 2 + 8;
-    if (isTokenShape(o.shape ?? '') || o.battle_map_id != null || !near(o.x, o.z, wide)) continue;
-    const roof = (Number(o.y) || 0) + (Number(o.height) || 0);
-    if (over.some(p => p.y - .5 < roof && away(o, p) < WIDE / 2 + .8) || walks.some(p => away(o, p) < WIDE / 2 + SIDEWALK_WIDTH)) hits.add(o.parent_id ?? o.id);
-  }
-  return { shape, rows, roads: [...links, ...left], cut, hits: [...hits], problem, short: tooShort, tried: problem ? { ramps: paths, reach: missing.map(m => m.path) } : { ramps: [], reach: [] } };
+  const hits = inTheWayOf(buildings, [{ path: [...paths.flat(), ...wider], width: WIDE }], [{ path: links.flatMap(l => raised(ends(l), () => 0)), width: WIDE }]);
+  return { shape, rows, roads: [...links, ...left], cut, hits, problem, short: tooShort, tried: problem ? { ramps: paths, reach: missing.map(m => m.path) } : { ramps: [], reach: [] } };
 }
 
 /** What is left of a street that something low goes across: the pieces before and after it, or the street itself where nothing does. */
-function cutRoad(road: ShapeRoad, low: Spot[]): ShapeRoad[] {
+export function cutRoad(road: ShapeRoad, low: Spot[]): ShapeRoad[] {
   const long = lengthOf(road), [a] = ends(road), w = unit(road.x2 - road.x1, road.z2 - road.z1), half = (road.width ?? 4) / 2, count = Math.max(1, Math.ceil(long / .5));
   const close = low.filter(p => { const x = p.x - a.x, z = p.z - a.z, s = x * w.x + z * w.z; return s > -KEEP && s < long + KEEP && Math.abs(z * w.x - x * w.z) < half + KEEP; });
   if (!close.length) return [road];
@@ -461,9 +471,15 @@ export function autoShape(c: Crossing, map: ShapeMap): Plan | null {
 /** How much longer the highway at a crossing has to be for any ramps at all, in words. Null if it is long enough. */
 export const shortBy = (c: Crossing, map: ShapeMap) => planShape(c, c.shapes[c.shapes.length - 1], { ...map, buildings: [], water: [] }).short;
 
+/** How many of these buildings have a name someone gave them. */
+export const namedIn = (buildings: Building[], ids: number[]) => buildings.filter(b => ids.includes(b.id) && isUserDefinedName(b.name ?? '')).length;
+
+/** Nothing new and nothing gone. */
+export const unshaped = (): Shaped => ({ rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], tried: { ramps: [], reach: [] }, at: {}, problem: null });
+
 /** The map with the shapes the GM asks for, by the key of their crossing: what is new, what goes, and what is in the way. */
 export function shapeUp(map: ShapeMap, wanted: Record<string, Wanted>, crossings = shapeCrossings(map)): Shaped {
-  const out: Shaped = { rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], tried: { ramps: [], reach: [] }, at: {}, problem: null };
+  const out = unshaped();
   const placed = placedShapes(map.overpasses), asked = Object.keys(wanted).flatMap(key => {
     const c = crossings.find(o => o.key === key), old = shapeAt(placed, c?.at ?? placed.find(p => p.key === key)?.at ?? { x: NaN, z: NaN });
     return (c || old) && wanted[key] !== (old?.shape ?? 'NONE') ? [{ key, c, old, want: wanted[key] }] : [];
@@ -509,6 +525,6 @@ export function shapeUp(map: ShapeMap, wanted: Record<string, Wanted>, crossings
   }
   out.meets = [...meets];
   out.hits = [...hits];
-  out.named = (map.buildings ?? []).filter(b => hits.has(b.id) && isUserDefinedName(b.name ?? '')).length;
+  out.named = namedIn(map.buildings ?? [], out.hits);
   return out;
 }

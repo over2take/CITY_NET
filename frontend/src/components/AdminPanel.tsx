@@ -51,6 +51,8 @@ import { RAMP_HINT, RAMP_WAYS } from '../utils/drawnRamps';
 import { isHighway } from '../utils/overpassHelpers';
 import { isRamp } from '../utils/ramps';
 import { linksWith } from '../utils/rampShapes';
+import { streetDots } from '../utils/freeShapes';
+import { SNAP } from '../utils/openEnds';
 import { inTheWay, removalQuestion, saveShapes } from '../utils/saveShapes';
 import { RampShapesPanel } from './RampShapesPanel';
 import { BuildCity, CityGenButton, CleanUp, MapSettings } from './CityTab';
@@ -324,7 +326,7 @@ function CityAdminPanel({
       setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
       setView('generator'); generateBlock();
     }
-    if (tool === 'DRAW_ROADS') { setRoadTrail([]); setView('draw_roads'); }
+    if (tool === 'DRAW_ROADS') { setRoadTrail([]); rampShapes?.clear(); setView('draw_roads'); }
     if (tool === 'DRAW_WATER') { setWaterTrail([]); setView('draw_water'); }
     if (tool === 'MNG_DISTRICT') { setDistrictSelection([]); setEditingDistrict(null); setAssigningDistrict(null); setView('district'); }
     if (tool === 'COMBINE_STRUCTURES') { setJoinSelection([]); setView('join'); }
@@ -1212,7 +1214,7 @@ function CityAdminPanel({
 
       {view === 'draw_roads' && (
         <>
-          <header style={{marginBottom: '10px'}}><h3>DRAW_ROADS</h3><button onClick={() => { setView('list'); setRoadTrail([]); }} className="close-btn" style={{position: 'static'}}>X</button></header>
+          <header style={{marginBottom: '10px'}}><h3>DRAW_ROADS</h3><button onClick={() => { setView('list'); setRoadTrail([]); rampShapes?.clear(); }} className="close-btn" style={{position: 'static'}}>X</button></header>
           <div className="editor-controls">
               <label style={{fontSize: '0.7rem'}}>LAYER</label>
               <div className="button-group" style={{marginTop: '5px'}}>
@@ -1261,7 +1263,7 @@ function CityAdminPanel({
                       )}
                     </>
                   )}
-                  {rampShapes && overpassLook !== 'LEGACY' && (rampShapes.rings.length > 0 || overpassKind === 'HIGHWAY') && <RampShapesPanel shapes={rampShapes} />}
+                  {rampShapes && overpassLook !== 'LEGACY' && <RampShapesPanel shapes={rampShapes} />}
                   <p role="status" style={{fontSize: '0.7rem', color: drawnRoads?.problem ? 'var(--warning)' : 'var(--cyan)', margin: drawnRoads?.problem || drawnRoads?.says ? '10px 0 0' : 0}}>{drawnRoads?.problem ?? drawnRoads?.says}</p>
                   <div style={{marginTop: '10px'}}>
                     <label style={{fontSize: '0.7rem'}}>HEIGHT: {(overpassHeight ?? 8).toFixed(1)}</label>
@@ -1301,6 +1303,7 @@ function CityAdminPanel({
                 const roadWidth = drawingRoadWidth;
                 let allNewSegments: any[] = [];
                 const overpassPaths: { x: number; z: number }[][] = [];
+                const dots = roadLayerMode === 'overpass' ? [] : streetDots(overpasses ?? [], roads);
 
                 for (const path of roadTrail) {
                     if (path.length < 2) continue;
@@ -1310,6 +1313,9 @@ function CityAdminPanel({
                     const snapDist = 5;
                     const snapToExisting = (pos: THREE.Vector3) => {
                       let bestDist = snapDist; let bestPos = pos;
+                      // From farther to a dot, as a highway does.
+                      const dot = dots.map(p => new THREE.Vector3(p.x, 0, p.z)).filter(p => pos.distanceTo(p) < SNAP).sort((a, b) => pos.distanceTo(a) - pos.distanceTo(b))[0];
+                      if (dot) return dot;
                       roads.forEach(r => {
                         const p1 = new THREE.Vector3(r.x1, 0, r.z1); const p2 = new THREE.Vector3(r.x2, 0, r.z2);
                         const d1 = pos.distanceTo(p1); const d2 = pos.distanceTo(p2);
@@ -1394,6 +1400,8 @@ function CityAdminPanel({
           {/* A line not saved yet goes first: it is the last thing done. Then what was saved, as on DRAW_WATER's page. */}
           {roadTrail.length > 0
             ? <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setRoadTrail(roadTrail.slice(0, -1))} disabled={savingRoads}>⟲ TAKE BACK LAST LINE</button>
+            : roadLayerMode === 'overpass' && rampShapes?.put
+            ? <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={rampShapes.takeBack} disabled={savingRoads}>⟲ TAKE BACK LAST SHAPE</button>
             : <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy || savingRoads} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>}
         </>
       )}
