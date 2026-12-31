@@ -3,6 +3,7 @@ import { outlineRoads } from '../cityGen/v2/roads/outline';
 import { combine, type Loop } from '../cityGen/v2/roads/regions';
 import { segmentCrossing } from '../cityGen/water';
 import { SIDEWALK_WIDTH, streetSurfaces } from './junctions';
+import { aroundLinks } from './linkStreets';
 import { pointToSegmentDist } from './overpassHelpers';
 import { chainRoadPolylines, type RoadSegment, type StreetChain } from './roadHelpers';
 
@@ -60,8 +61,8 @@ function covered(r: RoadSegment, by: RoadSegment, reach: number): [number, numbe
   return from < to ? [from, to] : undefined;
 }
 
-/** Center lines that stop where another street's sidewalk would begin. */
-function centerLines(roads: RoadSegment[]): StreetChain[] {
+/** Center lines that stop where another street's sidewalk would begin. The one-way links to ramps have none. */
+function centerLines(roads: RoadSegment[], links: RoadSegment[]): StreetChain[] {
   const streets = roads.filter(r => lengthOf(r) >= TOUCH);
   const meeting = (p: Point) => streets.filter(s => pointToSegmentDist(p.x, p.z, s.x1, s.z1, s.x2, s.z2) < TOUCH);
   // Pieces that carry on from each other, with nothing else there, are one street. A curve is many.
@@ -84,6 +85,7 @@ function centerLines(roads: RoadSegment[]): StreetChain[] {
   }));
   const pieces: RoadSegment[] = [];
   for (const [i, r] of streets.entries()) {
+    if (links.includes(r)) continue;
     const length = lengthOf(r), dx = (r.x2 - r.x1) / length, dz = (r.z2 - r.z1) / length;
     const gaps: [number, number][] = [];
     for (const [j, s] of streets.entries()) {
@@ -114,7 +116,7 @@ function centerLines(roads: RoadSegment[]): StreetChain[] {
 }
 
 /** `landings` are the ends of bridges, where a street runs on without a curb across it. */
-export function joinStreets(roads: RoadSegment[], landings: Landing[] = []): JoinedStreets {
+export function joinStreets(roads: RoadSegment[], landings: Landing[] = [], links: RoadSegment[] = []): JoinedStreets {
   const { curbs, walks } = outlineRoads(roads, {
     sidewalk: SIDEWALK_WIDTH,
     open: p => {
@@ -122,14 +124,15 @@ export function joinStreets(roads: RoadSegment[], landings: Landing[] = []): Joi
       return landing?.walk ? 'walk' : !!landing;
     },
   });
-  return { curbs, walks, strips: combine([...walks, ...curbs.map(l => ({ ...l, cut: true }))]), lanes: centerLines(roads) };
+  return { curbs, walks, strips: combine([...walks, ...curbs.map(l => ({ ...l, cut: true }))]), lanes: centerLines(roads, links) };
 }
 
-/** Everything the map draws as streets. Roads without the 2.0 mark are drawn as they always were. */
-export function mapStreets(roads: RoadSegment[], landings: Landing[] = []): Streets {
-  const joined = roads.filter(r => r.joined);
-  if (!joined.length) return streetSurfaces(roads, landings);
-  return { ...streetSurfaces(roads.filter(r => !r.joined), landings), joined: joinStreets(joined, landings) };
+/** Everything the map draws as streets. Roads without the 2.0 mark are drawn as they always were, but for the part where the `links` of ramps meet them. */
+export function mapStreets(roads: RoadSegment[], landings: Landing[] = [], links: RoadSegment[] = []): Streets {
+  const joined = roads.filter(r => r.joined && !links.includes(r)), older = roads.filter(r => !r.joined);
+  if (!links.length) return joined.length ? { ...streetSurfaces(older, landings), joined: joinStreets(joined, landings) } : streetSurfaces(roads, landings);
+  const { rest, joined: near, seams } = aroundLinks(older, links, covered, SIDEWALK_WIDTH);
+  return { ...streetSurfaces(rest, landings), joined: joinStreets([...joined, ...near], [...landings, ...seams], links) };
 }
 
 /** Roads drawn onto a 2.0 street join it, so they are 2.0 roads too. Any others are left as they are. */

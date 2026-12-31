@@ -144,7 +144,7 @@ function cutRoads(roads: Road[], feet: Flat[]) {
 }
 
 interface Node { x: number; z: number; links: number[]; high: boolean }
-interface Link { a: number; b: number; width: number; deck?: Deck }
+interface Link { a: number; b: number; width: number; deck?: Deck; way?: 1 | -1 }
 
 /** The roundabouts: where pieces that turn evenly go all the way around one point. */
 function findRings(nodes: Node[], links: Link[]) {
@@ -205,6 +205,13 @@ export function network(roads: Road[], decks: Deck[]): Network {
   const feet = decks.flatMap(({ path, ends }) => [path[0], path[path.length - 1]].filter((_, i) => !ends?.[i]));
   for (const { a, b, width } of cutRoads(roads, feet)) link(nodeAt(a, SAME), nodeAt(b, SAME), width);
   for (const deck of decks) link(nodeAt(deck.path[0], FOOT, deck.ends?.[0]), nodeAt(deck.path[deck.path.length - 1], FOOT, deck.ends?.[1]), deck.width, deck);
+  // A short street that leads from where streets meet to the foot of a ramp goes the ramp's way too: there is nothing else to drive there for.
+  nodes.forEach((n, i) => {
+    const [ramp, street] = n.links.map(l => links[l]).sort((p, q) => (q.deck?.way ? 1 : 0) - (p.deck?.way ? 1 : 0));
+    if (n.links.length !== 2 || !ramp.deck?.way || street.deck || nodes[street.a === i ? street.b : street.a].links.length < 3) return;
+    const up = (ramp.a === i) === (ramp.deck.way === 1);
+    street.way = (street.b === i) === up ? 1 : -1;
+  });
   const rings = findRings(nodes, links), ringOf = links.map((_, i) => rings.findIndex(r => r.links.has(i)));
 
   // Pieces end to end become one street, up to the next place where streets meet.
@@ -230,9 +237,9 @@ export function network(roads: Road[], decks: Deck[]): Network {
       if (done.has(l)) break;
     }
     if (line.length < 2) return;
-    const cum = lengths(line), { deck, a } = links[first];
+    const cum = lengths(line), { deck, a, way = deck?.way } = links[first];
     streets.push({ id: streets.length, line, cum, length: cum[cum.length - 1], width: Math.min(...line.map(p => p.width)), hubs: [from, at], ring: ringOf[first],
-      way: deck?.way && (a === from ? deck.way : -deck.way as 1 | -1), high: line.some(p => p.y > 1), busy: 1, weight: 1, lanes: [] });
+      way: way && (a === from ? way : -way as 1 | -1), high: line.some(p => p.y > 1), busy: 1, weight: 1, lanes: [] });
   };
   nodes.forEach((n, i) => { if (stops[i]) for (const l of n.links) if (!done.has(l)) walk(i, l); });
   links.forEach((l, i) => { if (!done.has(i)) walk(l.a, i); });

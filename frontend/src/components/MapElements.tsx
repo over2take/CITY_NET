@@ -14,6 +14,8 @@ import { standsLowIn } from '../utils/standsLow';
 import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { ThemeContext } from '../theme/themes';
 import { landing, type Decks } from '../utils/decks';
+import { newChange } from '../utils/oneChange';
+import { linksWith } from '../utils/rampShapes';
 
 export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd, lookingAround = false, cityArea = null, decks = null }: any) => {
   const theme = useContext(ThemeContext);
@@ -597,7 +599,9 @@ export const RoadEraser = React.memo(({ roads, overpasses = [], token, eraseMode
   };
 
   const deleteOverpass = async (id: number) => {
-    await fetch(`/api/overpasses/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    const init = { method: 'DELETE', headers: { ...newChange(), Authorization: `Bearer ${token}` } }, links = linksWith([id], overpasses, roads);
+    await Promise.all([`/api/overpasses/${id}`, ...links.map(r => `/api/roads/${r.id}`)].map(url => fetch(url, init)));
+    if (links.length) refreshRoads();
     refreshOverpasses?.();
   };
 

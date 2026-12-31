@@ -1884,3 +1884,8 @@ button.choice-off:disabled {
 .city-scale input[type=number] { width: 60px; box-sizing: border-box; background: var(--black); color: var(--green); border: 1px solid var(--green); padding: 5px; }
 .city-boxes { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .city-box { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+
+/* The rings in DRAW_ROADS where a highway can have ramps to what it crosses (RampRings.tsx). */
+.ramp-ring { width: 26px; height: 26px; padding: 0; border: 2px solid var(--cyan); border-radius: 50%; background: color-mix(in srgb, var(--black) 45%, transparent); box-shadow: 0 0 0 2px var(--black); cursor: pointer; }
+.ramp-ring:hover, .ramp-ring:focus-visible { background: color-mix(in srgb, var(--cyan) 45%, transparent); }
+.ramp-ring[aria-pressed="true"] { width: 32px; height: 32px; border-width: 4px; background: color-mix(in srgb, var(--cyan) 30%, transparent); }

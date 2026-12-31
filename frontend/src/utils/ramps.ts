@@ -28,7 +28,8 @@ export interface RampJoin<T = OverpassRow> {
   off: boolean;
   /** Which end of the ramp it is: 0 is its first point. */
   end: 0 | 1;
-  /** The road's edge and the ramp's outer side from the tip on, which follow the road around a bend and up a slope. */
+  /** The road's edge and the ramp's outer side from the tip on, which follow the road around a bend and up a slope. As far apart at the tip as at the ramp
+   * where that shares its lane with the next one. */
   edge: Station[];
   rim: Station[];
 }
@@ -58,16 +59,26 @@ function atEnds<R>(rows: OverpassRow[], find: (ramp: OverpassRow, place: Place) 
   });
 }
 
-const flushJoins = (rows: OverpassRow[]) => atEnds(rows, (ramp, { road, course, p, way, end }): RampJoin | null => {
-  const { s, side } = course.seen(p.x, p.z), run = course.way(s), cos = way.x * run.x + way.z * run.z, hand = Math.sign(side), sign = Math.sign(cos), from = s - sign * RAMP_TAPER;
-  if (Math.abs(Math.abs(side) - (road.width + ramp.width) / 2) > NEAR || Math.abs(cos) < .95 || Math.abs(course.on(s).y - p.y) > NEAR || Math.min(from, s) < 0 || Math.max(from, s) > course.length) return null;
-  const line = (out: (t: number) => number) => Array.from({ length: PIECES + 1 }, (_, i): Station => {
-    const at = from + (s - from) * i / PIECES;
-    return { ...course.at(at, hand * (road.width / 2 + out(i / PIECES))), y: course.on(at).y };
+/** Where the ramps with heights of their own lie beside a road. Two that face each other on one side of it, nearer than both would need to come to a point,
+ * as the loops of a cloverleaf do, have a lane between them instead, as wide as they are, and meet in the middle of it. */
+function flushJoins(rows: OverpassRow[]): RampJoin[] {
+  const beside = atEnds(rows, (ramp, place) => {
+    const { road, course, p, way, end } = place, { s, side } = course.seen(p.x, p.z), run = course.way(s), cos = way.x * run.x + way.z * run.z;
+    if (Math.abs(Math.abs(side) - (road.width + ramp.width) / 2) > NEAR || Math.abs(cos) < .95 || Math.abs(course.on(s).y - p.y) > NEAR) return null;
+    return { ramp, road, course, end, s, run, hand: Math.sign(side), sign: Math.sign(cos) };
   });
-  const edge = line(() => 0), rim = line(t => ramp.width * t);
-  return { ramp, road, end, edge, rim, tip: edge[0], inner: edge[PIECES], outer: rim[PIECES], along: { x: run.x * sign, z: run.z * sign }, off: hand * sign > 0 };
-});
+  return beside.flatMap(({ ramp, road, course, end, s, run, hand, sign }) => {
+    const facing = beside.filter(o => o.road === road && o.hand === hand && o.sign === -sign && (s - o.s) * sign > 0 && (s - o.s) * sign < 2 * RAMP_TAPER).sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s))[0];
+    const from = facing ? (s + facing.s) / 2 : s - sign * RAMP_TAPER;
+    if (Math.min(from, s) < 0 || Math.max(from, s) > course.length) return [];
+    const line = (out: (t: number) => number) => Array.from({ length: PIECES + 1 }, (_, i): Station => {
+      const at = from + (s - from) * i / PIECES;
+      return { ...course.at(at, hand * (road.width / 2 + out(i / PIECES))), y: course.on(at).y };
+    });
+    const edge = line(() => 0), rim = line(t => ramp.width * (facing ? 1 : t));
+    return [{ ramp, road, end, edge, rim, tip: edge[0], inner: edge[PIECES], outer: rim[PIECES], along: { x: run.x * sign, z: run.z * sign }, off: hand * sign > 0 }];
+  });
+}
 
 /** Where a raised road ends up in the air in ramps, side by side. */
 export interface RampSplit { ramp: OverpassRow; end: 0 | 1; road: OverpassRow; roadEnd: 0 | 1 }

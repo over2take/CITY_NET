@@ -5,6 +5,7 @@ import { seededRng } from '../../cityGen/rng';
 import { deckAt, mapDecks } from '../../utils/decks';
 import { drawnOverpasses } from '../../utils/drawnOverpass';
 import { pointToSegmentDist } from '../../utils/overpassHelpers';
+import { shapeUp } from '../../utils/rampShapes';
 import { setBusy } from '../busy';
 import { carCount, MOST_CARS, Traffic, type Car, CAR_WIDTH, touch } from '../drive';
 import { trafficDecks } from '../fromMap';
@@ -353,6 +354,29 @@ describe('cars on the ramps of a highway drawn by hand', () => {
       expect(down.size).toBe(2);
       expect(cars.stuck).toBe(0);
     }
+  });
+});
+
+describe('a shape between a highway and a street', () => {
+  it.each(['DIAMOND', 'CLOVERLEAF', 'TRUMPET'] as const)('has cars on every ramp of a %s, up those that go up and down the others, and none turn back there', shape => {
+    const highway = drawnOverpasses([[{ x: -260, z: 0 }, { x: 260, z: 0 }]], { height: 8, width: 9, ramp: 45, kind: 'HIGHWAY' }, { roads: [], overpasses: [] }).rows.map(r => ({ ...r, id: 1 }));
+    const map = { roads: [{ ...road(0, 200, 0, shape === 'TRUMPET' ? 9 : -200), width: 6, joined: 1 }], overpasses: highway }, made = shapeUp(map, { '0.0,0.0': shape });
+    const rows = [...highway, ...made.rows], roads = [...map.roads, ...made.roads] as never, net = network(roads, trafficDecks(rows, roads)), links = net.streets.filter(s => s.way && !s.high), ramps = net.streets.filter(s => s.way && s.high);
+    expect([made.problem, ramps.length, links.length]).toEqual([null, made.rows.length, made.rows.length]);
+    const cars = new Traffic(net, seededRng(4)), on = new Map<number, Lane>(), been = new Set<number>();
+    cars.fill(40);
+    drive(cars, 150, shown => {
+      for (const { id, lane } of shown) {
+        const was = on.get(id);
+        on.set(id, lane);
+        if (!was || was === lane || !(was.street.way || lane.street.way)) continue;
+        been.add(lane.street.id);
+        const [p, q] = was.line.slice(-2), [a, b] = lane.line, cos = ((q.x - p.x) * (b.x - a.x) + (q.z - p.z) * (b.z - a.z)) / Math.hypot(q.x - p.x, q.z - p.z) / Math.hypot(b.x - a.x, b.z - a.z);
+        expect(cos).toBeGreaterThan(-.35);
+      }
+    });
+    expect([...ramps, ...links].filter(s => !been.has(s.id))).toEqual([]);
+    expect(cars.stuck).toBe(0);
   });
 });
 

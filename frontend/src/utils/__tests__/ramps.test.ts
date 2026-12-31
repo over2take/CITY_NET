@@ -40,6 +40,20 @@ describe('the road a ramp leaves', () => {
     expect(joins.map(j => j.along.x)).toEqual([1, 1, -1, -1]);
   });
 
+  it('has one lane between two that face each other nearer than both need, as wide as they are, and they meet in its middle', () => {
+    // Beside the road, flat: one ends going east at `x`, the next begins there going on east.
+    const beside = (id: number, x: number, sign: 1 | -1) => row(id, [x, 9.6], [x + sign * 40, 9.6], 1, { points: JSON.stringify([{ x, z: 9.6, y: 9, eased: true, look: look(1) }, { x: x + sign * 20, z: 9.6, y: 9 }, { x: x + sign * 40, z: 30, y: 6 }]) });
+    const joins = (gap: number) => rampJoins([...highway, beside(10, -gap / 2, -1), beside(11, gap / 2, 1)]).map(j => [j.tip.x, j.rim[0].z - j.edge[0].z].map(n => +n.toFixed(1)));
+    expect(joins(40)).toEqual([[0, 4.4], [0, 4.4]]);
+    // Each to a point of its own with room for both.
+    expect(joins(70)).toEqual([[-5, 0], [5, 0]]);
+    // One after the other, both the same way.
+    expect(rampJoins([...highway, beside(10, -20, 1), beside(11, 25, 1)]).map(j => +(j.rim[0].z - j.edge[0].z).toFixed(1))).toEqual([0, 0]);
+    // One on the other side of the road is no neighbor.
+    const other = { ...beside(11, 20, 1), points: beside(11, 20, 1).points.toString().replaceAll('9.6', '-9.6') };
+    expect(rampJoins([...highway, beside(10, -20, -1), other]).map(j => +Math.abs(j.rim[0].z - j.edge[0].z).toFixed(1))).toEqual([0, 0]);
+  });
+
   it('is found whichever way that runs, and when it was built the other way around', () => {
     const turn = ([x, z]: Place): Place => [.6 * x - .8 * z + 5, .8 * x + .6 * z - 9];
     const slanted = row(1, turn([200, 0]), turn([-200, 0]), 4), own = row(2, turn([-.616, 9.512]), turn([71.384, 30.512]), 1);

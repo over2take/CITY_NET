@@ -14,6 +14,7 @@ CHANGELOG.md has the full list.
 - **Overpasses that curve.** Draw one around a bend in DRAW_ROADS and it is one smooth road with walls, lamps and lanes, just as you see it while you draw. LOOK has LEGACY for the ones of before.
 - **Overpasses that join.** Draw two that cross at the same HEIGHT and they meet in a junction where cars turn. At different heights one goes over the other.
 - **Highways with ramps.** In DRAW_ROADS an OVERPASS can be a HIGHWAY. End a road at it for ramps on and off, or a whole interchange with a loop. Cross it and your road climbs over. Fast cars pass slow ones there.
+- **Cloverleafs and more.** Where a highway passes over a street, click the ring in DRAW_ROADS and pick a DIAMOND, TWO LOOPS, CLOVERLEAF or TRUMPET. See it before you build it, move it or remove it as one.
 
 ## 2.0.0
 

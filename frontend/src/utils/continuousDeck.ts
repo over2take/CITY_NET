@@ -148,8 +148,8 @@ export function continuousDeck(stations: Station[], width: number, sidewalks: bo
     beside.slice(1).forEach((q, i) => {
       for (const [height, color] of [[.25, pavement], [-.06, shadow]] as const) {
         face([beside[i], q, rim[i + 1]], height, color);
-        // It starts as a point.
-        if (i) face([beside[i], rim[i + 1], rim[i]], height, color);
+        // It starts as a point, but for one that shares its lane with the next ramp.
+        if (i || Math.hypot(rim[0].x - beside[0].x, rim[0].z - beside[0].z) > .01) face([beside[i], rim[i + 1], rim[i]], height, color);
       }
     });
     // Along its outer side. The road it leaves is on the other.
