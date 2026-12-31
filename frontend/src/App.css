@@ -1780,6 +1780,8 @@ button.choice-off:disabled {
 .city-tick { display: flex; align-items: center; gap: 7px; padding: 4px 0; cursor: pointer; }
 .city-tick:has(:disabled) { opacity: .6; cursor: default; }
 .city-tick input { width: 13px; height: 13px; margin: 0; accent-color: var(--green); }
+.city-ramp svg { flex: none; width: 46px; height: 46px; background: var(--black); border: 1px solid var(--dark-green); }
+.city-ramp input { flex: none; }
 .city-share { display: block; padding: 4px 0; }
 .city-share input { display: block; width: 100%; padding: 0; margin: 5px 0; accent-color: var(--green); cursor: pointer; }
 .city-page .city-hint { margin: 4px 0; font-size: .68rem; }

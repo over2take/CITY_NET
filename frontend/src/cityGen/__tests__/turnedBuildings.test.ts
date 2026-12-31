@@ -113,12 +113,12 @@ describe('turning things and back', () => {
 
 describe('the lots in neighborhoods', () => {
   const sidewalk = 1.5;
-  function lay(seed: number, kind: WaterType = 'NONE', amount: NeighborhoodAmount = 'normal', existing: Obstacle[] = []) {
+  function lay(seed: number, kind: WaterType = 'NONE', amount: NeighborhoodAmount = 'normal', existing: Obstacle[] = [], above = 0) {
     const bounds = box(640, 520), water = generateWater(kind, bounds, seededRng(seed));
     const plan = planNeighborhoods({ bounds, water, river: kind === 'RIVER' ? water[0] : undefined, amount, seed, widths: { main: 9, between: 7, edge: 5 } });
     const { roads: local, cells } = neighborhoodStreets({ bounds, ...plan, seed, widths: { row: 5, column: 4 }, blocks: { central: { w: 82, d: 88 }, outer: { w: 61, d: 64 } } });
     const wide = plan.neighborhoods.flatMap(({ sides, bank }) => sidesOf(bank?.sides ?? sides).flatMap(({ from, to }): RoadSegment[] => from.width ? [{ x1: from.x, z1: from.z, x2: to.x, z2: to.z, width: from.width }] : []));
-    const roads = [...local, ...wide], frames = neighborhoodLots({ neighborhoods: plan.neighborhoods, cells, roads, sidewalk, existing, water, seed });
+    const roads = [...local, ...wide], reserved = above ? wide.map(r => ({ ...r, width: above })) : undefined, frames = neighborhoodLots({ neighborhoods: plan.neighborhoods, cells, roads, sidewalk, existing, water, seed, reserved });
     const lots = frames.flatMap(({ angle, blocks }) => blocks.map(b => ({ b, angle, print: standingOn({ ...turn(b, angle), width: b.w, depth: b.d, rotation: angle }) })));
     return { ...plan, cells, roads, wide, water, frames, lots };
   }
@@ -162,6 +162,13 @@ describe('the lots in neighborhoods', () => {
       const large = cells.filter(c => c.whole && c.large).length;
       expect(groups.filter(g => g.end - g.first === 1 && g.f.blocks[g.first].w === g.site.w && g.f.blocks[g.first].d === g.site.d).length).toBeGreaterThanOrEqual(large);
     }
+  });
+
+  it('stand back from what is raised above a wide street, in rows as near to it as there is room for', () => {
+    const above = 26, { lots, wide } = lay(988, 'NONE', 'normal', [], above), ground = wide.map(r => footprintOf({ ...r, width: above - .02 }, 0)), beside = wide.map(r => footprintOf({ ...r, width: above + 8 }, 0));
+    for (const { print } of lots) expect(ground.some(g => !apart(print, g))).toBe(false);
+    expect(lots.filter(({ print }) => beside.some(g => !apart(print, g))).length).toBeGreaterThan(80);
+    expect(lots.length).toBeGreaterThan(200);
   });
 
   it('line both sides of a wide street and leave none far from a street', () => {

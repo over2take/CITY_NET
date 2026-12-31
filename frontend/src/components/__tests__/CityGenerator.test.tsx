@@ -4,6 +4,7 @@ import { CityGenerator, type CityGeneratorProps } from '../CityGenerator';
 import { alleyDefaults } from '../../cityGen/v2/blocks/alleyDetails';
 import { resolveDetails } from '../../cityGen/v2/details/detailSettings';
 import type { CityDetails } from '../../cityGen/types';
+import { SHAPES } from '../../utils/rampShapes';
 
 // CITY_GENERATOR's pages by themselves (docs/mockups/city-menu.html, all A). What they do to a city is in AdminPanel.test.tsx.
 
@@ -12,6 +13,7 @@ const props = (over: Partial<CityGeneratorProps> = {}): CityGeneratorProps => ({
   layout: 'METROPOLIS', onLayout: vi.fn(), zoning: 'MIXED', onZoning: vi.fn(), mode: 'rect', onMode: vi.fn(),
   bounds: { min: { x: -100, z: -50 }, max: { x: 100, z: 50 } }, onBounds: vi.fn(), trail: [], onClearTrail: vi.fn(),
   seed: '', onSeed: vi.fn(), roads: true, onRoads: vi.fn(), neighborhoods: 'off', onNeighborhoods: vi.fn(), bridges: 'normal', onBridges: vi.fn(), overpasses: true, onOverpasses: vi.fn(),
+  ramps: SHAPES, onRamps: vi.fn(),
   roundabouts: 'off', onRoundabouts: vi.fn(), water: 'NONE', onWater: vi.fn(), ponds: false, onPonds: vi.fn(),
   details: {}, active: resolveDetails({ layout: 'METROPOLIS', sectionType: 'MIXED', excludeRoads: false }), updateDetails: vi.fn(),
   onLocate: vi.fn(), steps: [], busy: false, changed: false, lookingAround: false, onLookAround: vi.fn(), onUndo: vi.fn(), undoing: false,
@@ -35,29 +37,59 @@ describe('the pages', () => {
       .toEqual([['draw'], [false], ['many'], ['heavy'], [false], ['sparse'], ['LAKE'], [true]].map(call => [call]));
   });
 
-  it('offers neighborhoods for the 2.0 layouts, says when an area has no room for them, and has no overpass with them', () => {
+  it('offers neighborhoods for the 2.0 layouts, and says when an area has no room for them', () => {
     const big = { min: { x: -150, z: -150 }, max: { x: 150, z: 150 } }, row = (name: string) => within(screen.getByRole('group', { name }));
     const { rerender } = render(<CityGenerator {...props({ neighborhoods: 'normal', bounds: big })} />);
     fireEvent.click(tab('STREETS'));
     expect(row('NEIGHBORHOODS').getAllByRole('button', { name: /^(OFF|FEW|NORMAL|MANY)$/ }).map(b => [b.textContent, b.getAttribute('aria-pressed')]))
       .toEqual([['OFF', 'false'], ['FEW', 'false'], ['NORMAL', 'true'], ['MANY', 'false']]);
     expect(screen.queryByText(/TOO SMALL/)).toBeNull();
-    // OVERPASSES waits: off, and says why.
-    expect(row('OVERPASSES').getByText('NOT WITH NEIGHBORHOODS YET')).toBeInTheDocument();
-    expect(row('OVERPASSES').getByRole('button', { name: 'OFF' })).toHaveAttribute('aria-pressed', 'true');
-    for (const name of ['OFF', 'ON']) expect(row('OVERPASSES').getByRole('button', { name })).toBeDisabled();
-    // In a small area it is an ordinary city, overpass and all.
+    // OVERPASSES goes with them.
+    const overpasses = () => { for (const name of ['OFF', 'ON']) expect(row('OVERPASSES').getByRole('button', { name })).toBeEnabled(); expect(row('OVERPASSES').getByRole('button', { name: 'ON' })).toHaveAttribute('aria-pressed', 'true'); };
+    overpasses();
+    // In a small area it is an ordinary city.
     rerender(<CityGenerator {...props({ neighborhoods: 'normal' })} />);
     expect(row('NEIGHBORHOODS').getByText(/^THIS AREA IS TOO SMALL.* 280 × 280$/)).toBeInTheDocument();
-    expect(screen.queryByText('NOT WITH NEIGHBORHOODS YET')).toBeNull();
-    expect(row('OVERPASSES').getByRole('button', { name: 'ON' })).toHaveAttribute('aria-pressed', 'true');
-    expect(row('OVERPASSES').getByRole('button', { name: 'ON' })).toBeEnabled();
+    overpasses();
     // By the area drawn by hand too.
     const trail = [[-150, -150], [150, -150], [150, 150], [-150, 150]].map(([x, z]) => ({ x, z }));
     rerender(<CityGenerator {...props({ neighborhoods: 'normal', mode: 'draw', trail })} />);
     expect(screen.queryByText(/TOO SMALL/)).toBeNull();
     rerender(<CityGenerator {...props({ neighborhoods: 'normal', layout: 'RING', bounds: big })} />);
     expect(screen.queryByRole('group', { name: 'NEIGHBORHOODS' })).toBeNull();
+  });
+
+  it('keeps the shapes of the ramps behind a cog, each with its picture, and says in a line which are ticked', () => {
+    const p = props(), { rerender } = render(<CityGenerator {...p} />), row = () => within(screen.getByRole('group', { name: 'OVERPASSES' }));
+    fireEvent.click(tab('STREETS'));
+    expect(row().getByText('RAMPS: ALL 5 SHAPES')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    const cog = () => screen.getByRole('button', { name: 'Details of OVERPASSES' });
+    expect(cog()).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(cog());
+    expect(cog()).toHaveAttribute('aria-expanded', 'true');
+    const ticks = screen.getAllByRole('checkbox');
+    expect(ticks.map(t => (t as HTMLInputElement).checked)).toEqual([true, true, true, true, true]);
+    expect(ticks.map(t => t.parentElement!.querySelectorAll('polyline').length)).toEqual([4, 6, 8, 2, 4]);
+    fireEvent.click(screen.getByRole('checkbox', { name: /^CLOVERLEAF Eight ramps/ }));
+    expect(p.onRamps).toHaveBeenLastCalledWith(['DIAMOND', 'TWO LOOPS', 'NEAR SIDE', 'TRUMPET']);
+    // Always in the same order, however they are ticked.
+    rerender(<CityGenerator {...p} ramps={['TRUMPET']} />);
+    expect(row().getByText('RAMPS: TRUMPET')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^DIAMOND/ }));
+    expect(p.onRamps).toHaveBeenLastCalledWith(['DIAMOND', 'TRUMPET']);
+    rerender(<CityGenerator {...p} ramps={[]} />);
+    expect(row().getByText('NO RAMPS TICKED: THE HIGHWAY GETS NONE')).toBeInTheDocument();
+    // Nothing to set while there is no highway to be.
+    for (const off of [{ overpasses: false }, { roads: false }]) {
+      rerender(<CityGenerator {...p} {...off} />);
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Details of OVERPASSES' })).toBeNull();
+      expect(row().queryByText(/RAMPS/)).toBeNull();
+    }
+    rerender(<CityGenerator {...p} />);
+    fireEvent.click(cog());
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
   it('goes to PLAN when the page it was on is gone with the layout', () => {

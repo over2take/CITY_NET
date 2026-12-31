@@ -29,6 +29,11 @@ describe('which raised roads are bridges', () => {
       ['', ' / 1 BRIDGE', ' / 1 OVERPASS', ' / 2 BRIDGES / 1 OVERPASS', ' / 1 BRIDGE / 2 OVERPASSES']);
   });
 
+  it('knows a highway that comes down by itself, over water too', () => {
+    const own = (from: number, to: number) => ({ points: [{ x: from, z: 4, highway: true }, { x: to, z: 4 }], ramp_length: 60 });
+    expect([raisedNote([own(20, 90)], [river]), raisedNote([own(-90, 90)], [river])]).toEqual([' / 1 HIGHWAY', ' / 1 BRIDGE / 1 HIGHWAY']);
+  });
+
   it('counts a highway once, however many bridges it has', () => {
     const piece = (from: number, to: number) => ({ points: [{ x: from, z: 4 }, { x: to, z: 4 }], ramp_length: 0 });
     expect(raisedNote([piece(-90, -15), piece(-15, 15), piece(15, 90)], [river])).toBe(' / 1 BRIDGE / 1 HIGHWAY');

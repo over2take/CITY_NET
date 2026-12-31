@@ -2,14 +2,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Vector3 } from 'three';
 import { CityBlocksPage } from './CityBlocksPage';
 import { Choice, OnOffChoice, SettingRow } from './CityMenuRow';
+import { CityRampTicks } from './CityRampTicks';
 import { CityResults } from './CityResults';
 import { HelpHint } from './HelpHint';
 import { areaPoints } from '../utils/cityArea';
-import { areaNote, CITY_SETTING_HELP, cityPages, hasBlocks, LAYOUT_GROUPS, makesNeighborhoods, NEIGHBORHOODS, neighborhoodsNote, WATERS, type CityPage, type Neighborhoods } from '../utils/cityMenu';
+import { areaNote, CITY_SETTING_HELP, cityPages, hasBlocks, LAYOUT_GROUPS, NEIGHBORHOODS, neighborhoodsNote, rampsNote, WATERS, type CityPage, type Neighborhoods } from '../utils/cityMenu';
 import type { LayoutType, OverpassDensity, RoundaboutDensity, SectionType, WaterType } from '../cityGen';
 import type { resolveDetails } from '../cityGen/v2/details/detailSettings';
 import type { PlacementRow } from '../cityGen/v2/details/placementReport';
 import type { Bounds, CityDetails } from '../cityGen/types';
+import type { Shape } from '../utils/rampShapes';
 import type { CameraTarget } from '../types';
 
 // CITY_GENERATOR (docs/mockups/city-menu.html, all A, 2026-12-25): its settings on short pages, and under them, always in the same place, the size and
@@ -60,6 +62,8 @@ export interface CityGeneratorProps {
   neighborhoods: Neighborhoods; onNeighborhoods: (amount: Neighborhoods) => void;
   bridges: OverpassDensity; onBridges: (density: OverpassDensity) => void;
   overpasses: boolean; onOverpasses: (on: boolean) => void;
+  /** The shapes the ramps of its highway may have. */
+  ramps: readonly Shape[]; onRamps: (shapes: Shape[]) => void;
   roundabouts: RoundaboutDensity; onRoundabouts: (density: RoundaboutDensity) => void;
   water: WaterType; onWater: (water: WaterType) => void;
   ponds: boolean; onPonds: (on: boolean) => void;
@@ -103,15 +107,16 @@ function PlanPage(p: CityGeneratorProps) {
 }
 
 function StreetsPage(p: CityGeneratorProps) {
-  const area = areaPoints(p.mode, p.bounds, p.trail), leaning = makesNeighborhoods(p.neighborhoods, area);
+  const [open, setOpen] = useState(false), raised = p.overpasses && p.roads;
   return <>
     <SettingRow name="ROADS"><OnOffChoice on={p.roads} onChange={p.onRoads} /></SettingRow>
-    {hasBlocks(p.layout) && <SettingRow name="NEIGHBORHOODS" note={neighborhoodsNote(p.neighborhoods, area)}>
+    {hasBlocks(p.layout) && <SettingRow name="NEIGHBORHOODS" note={neighborhoodsNote(p.neighborhoods, areaPoints(p.mode, p.bounds, p.trail))}>
       <Choice of={NEIGHBORHOODS} value={p.neighborhoods} says={upper} onChange={p.onNeighborhoods} />
     </SettingRow>}
     <SettingRow name="BRIDGES"><Choice of={DENSITIES} value={p.bridges} says={upper} disabled={!p.roads} onChange={p.onBridges} /></SettingRow>
-    {hasBlocks(p.layout) && <SettingRow name="OVERPASSES" note={leaning ? 'NOT WITH NEIGHBORHOODS YET' : undefined}>
-      <OnOffChoice on={p.overpasses && !leaning} disabled={!p.roads || leaning} onChange={p.onOverpasses} />
+    {hasBlocks(p.layout) && <SettingRow name="OVERPASSES" note={raised ? rampsNote(p.ramps) : undefined} open={open} onOpen={() => setOpen(!open)}
+      more={raised && <CityRampTicks shapes={p.ramps} onChange={p.onRamps} />}>
+      <OnOffChoice on={p.overpasses} disabled={!p.roads} onChange={p.onOverpasses} />
     </SettingRow>}
     <SettingRow name="ROUNDABOUTS"><Choice of={ROUNDS} value={p.roundabouts} says={upper} disabled={!p.roads} onChange={p.onRoundabouts} /></SettingRow>
     <SettingRow name="WATER"><Choice of={WATERS} value={p.water} onChange={p.onWater} /></SettingRow>

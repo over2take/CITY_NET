@@ -124,11 +124,11 @@ export function bridgeSite(span: OverpassSpec, { streets, buildings, water, rais
  * A sidewalk needs a street to come from, so a road whose ends stay up in the air has none. That is a highway, and it keeps its lanes over the water.
  * Runs last, draws no random numbers and moves nothing, so a seed gives the same city whatever its bridges look like. */
 export function planLooks(spans: OverpassSpec[], around: Omit<Surroundings, 'raised'>, { gatesUnder, plainFrom, lanes, ...room }: LookProfile): OverpassSpec[] {
-  const lines = spans.map(({ points: [a, b], width }) => ({ x1: a.x, z1: a.z, x2: b.x, z2: b.z, width }));
+  const lines = spans.map(({ points, width }) => points.slice(1).map((b, i) => ({ x1: points[i].x, z1: points[i].z, x2: b.x, z2: b.z, width })));
   // A ramp is a part of the road it leaves, and comes with the look it has.
   const own = ({ points: [first] }: { points: OverpassPoint[] }) => !!first.look;
   const all = spans.map((span, i) => {
-    const site = bridgeSite(span, { ...around, raised: lines.filter((_, k) => k !== i) }, { ...room, ...(span.ramp_length ? {} : { lanes }) });
+    const site = bridgeSite(span, { ...around, raised: lines.flatMap((line, k) => (k === i ? [] : line)) }, { ...room, ...(span.ramp_length ? {} : { lanes }) });
     /** The first of these that fits. An overpass on dry land gets lanes instead. */
     const as = (styles: BridgeStyle[]) => site.wet && site.length < plainFrom ? styles.map(style => site.stand({ style })).find(({ problem }) => !problem)?.look : undefined;
     return { span, site, as };

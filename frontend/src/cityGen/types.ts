@@ -41,6 +41,7 @@ import type { RoadSegment } from '../utils/roadHelpers';
 export type { RoadSegment };
 
 import type { OverpassDensity, OverpassSpec } from './bridges';
+import type { Shape } from '../utils/rampShapes';
 import type { Polygon } from './water';
 import type { LayoutType } from './layouts';
 import type { WaterType } from './waterGen';
@@ -145,8 +146,11 @@ export interface GenerateCityOptions {
   overpassDensity?: OverpassDensity;
   /** Raise one wide street over the other where they cross, if there is room. METROPOLIS only. Off when omitted. */
   overpasses?: boolean;
+  /** What the ramps of the highway may look like, each where it fits. With none it gets no ramps. Omitted, it has the straight ones it always had, and
+   * a city in neighborhoods has no highway. */
+  ramps?: Shape[];
   /** Neighborhoods with streets that run their own way. METROPOLIS only, and off when omitted. An area without room for
-   * two is made without them. Nothing is raised over a street that leans. */
+   * two is made without them. */
   neighborhoods?: 'few' | 'normal' | 'many';
 }
 

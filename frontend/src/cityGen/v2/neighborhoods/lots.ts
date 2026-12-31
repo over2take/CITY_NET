@@ -28,6 +28,8 @@ interface LotsInput {
   water: Polygon[];
   boundary?: Polygon;
   seed: number;
+  /** Ground that something raised takes, a highway above a street or a ramp. */
+  reserved?: RoadSegment[];
 }
 
 /** From the middle of a street on each side to the lots of a block. */
@@ -39,6 +41,8 @@ const TRIMS = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
 const LEAST = 12;
 /** From a sidewalk to a lot, and between two lots that stand different ways. */
 const STREET = .4, BETWEEN = .3;
+/** How much farther back a row starts where something raised takes the ground beside the street, the least that does. */
+const FARTHER = [0, 3.2, 5.5, 8, 11];
 /** Along a wide street: from its corners, how wide lots are, how far back the second row starts, and on when none fits. */
 const ROW = { from: 6, wide: [13, 11], back: 21, step: 2.5, gap: .6, least: 7 };
 /** What is tried at each place there, as a share of the width and how deep. */
@@ -48,7 +52,7 @@ const CORNERS = [[17, 15], [13, 12], [10, 9]], STEP = 3, NEAR = 24, AWAY = .8;
 
 /** Building lots for neighborhoods, once the streets are final: whole blocks as in any city, a straight row along every wide
  * street, and what fits of the blocks a wide street or a bank cuts. No two touch, whichever way they stand. The first frame isn't turned. */
-export function neighborhoodLots({ neighborhoods, cells, roads, sidewalk, existing, water, boundary, seed }: LotsInput): LotFrame[] {
+export function neighborhoodLots({ neighborhoods, cells, roads, sidewalk, existing, water, boundary, seed, reserved = [] }: LotsInput): LotFrame[] {
   const frames: LotFrame[] = [{ angle: 0, blocks: [], groups: [] }];
   const frameAt = (angle: number) => {
     let found = frames.find(f => Math.abs(f.angle - angle) < 1e-6);
@@ -63,7 +67,8 @@ export function neighborhoodLots({ neighborhoods, cells, roads, sidewalk, existi
   const rims = (boundary ? [...water, boundary] : water).flatMap(({ points }) => sidesOf(points).filter(({ from, to }) => distance(from, to) > .01)
     .map(({ from, to }) => reaching(footprintOf({ x1: from.x, z1: from.z, x2: to.x, z2: to.z, width: 0 }, STREET))));
   const things = existing.filter(o => Number(o.width) > 0 && Number(o.depth) > 0).map(o => reaching(standingOn(o)));
-  const taken: Taken[] = [], fixed = [...paved, ...rims, ...things];
+  const raised = reserved.map(r => reaching(footprintOf(r, 0)));
+  const taken: Taken[] = [], fixed = [...paved, ...rims, ...things, ...raised];
 
   /** A lot as it stands in the city, a little larger all around. */
   const standing = ({ x, z, w, d }: Block, angle: number, more = 0) =>
@@ -77,7 +82,7 @@ export function neighborhoodLots({ neighborhoods, cells, roads, sidewalk, existi
   const homeOf = (cell: Cell) => neighborhoods[cell.owner];
 
   // The street in front takes its own sidewalk off a lot there. A whole block has room for that already.
-  const kerbs = [...roads.filter(r => Math.hypot(r.x2 - r.x1, r.z2 - r.z1) > .01).map(r => reaching(footprintOf(r, sidewalk))), ...rims, ...things];
+  const kerbs = [...roads.filter(r => Math.hypot(r.x2 - r.x1, r.z2 - r.z1) > .01).map(r => reaching(footprintOf(r, sidewalk))), ...rims, ...things, ...raised];
   const cut = cells.filter(cell => {
     const home = homeOf(cell), { angle } = home, { x, z, w, d } = siteOf(cell);
     const site = cell.whole && w >= LEAST && d >= LEAST && TRIMS.map(([i, j]): Block => ({
@@ -98,12 +103,15 @@ export function neighborhoodLots({ neighborhoods, cells, roads, sidewalk, existi
       // Straight along the street, or straight up and down beside it: the same grid either way.
       const way = heading(from, to), angle = gridAngle(way), frame = frameAt(angle), upright = Math.abs(Math.sin(way - angle)) > .5;
       const start = turn(from, -way), into = Math.sign(turn(middleOf(sides), -way).z - start.z), long = distance(from, to);
+      // Only what is near this street can be in the way beside it.
+      const around = fixed.filter(o => near(o, { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 }, long / 2 + 2 * ROW.back + NEAR));
       for (const row of [0, 1]) for (let at = ROW.from; at < long - ROW.from;) {
         const wide = ROW.wide[0] + rng() * ROW.wide[1], back = from.width / 2 + sidewalk + STREET + .2 + row * ROW.back;
-        const lot = FRONTS.map(([share, d]): Block => {
-          const w = wide * share - ROW.gap, middle = turn({ x: start.x + at + wide * share / 2, z: start.z + into * (back + d / 2) }, way - angle);
+        const beside = turn({ x: start.x + at, z: start.z }, way);
+        const lot = (raised.some(o => near(o, beside, NEAR)) ? FARTHER : [0]).flatMap(more => FRONTS.map(([share, d]): Block => {
+          const w = wide * share - ROW.gap, middle = turn({ x: start.x + at + wide * share / 2, z: start.z + into * (back + more + d / 2) }, way - angle);
           return { ...middle, ...upright ? { w: d, d: w } : { w, d }, lot: true };
-        }).find(option => Math.min(option.w, option.d) > ROW.least && free(option, angle, home));
+        })).find(option => Math.min(option.w, option.d) > ROW.least && free(option, angle, home, BETWEEN, taken, around));
         if (!lot) { at += ROW.step; continue; }
         taken.push(standing(lot, angle));
         frame.blocks.push(lot);

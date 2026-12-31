@@ -12,7 +12,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **NEIGHBORHOODS in CITY_GENERATOR.** On the STREETS page, for METROPOLIS: each part of the city gets streets and buildings that run their own way,
   with a wide street between two of them. FEW makes large ones, MANY small ones, and it starts on NORMAL. OFF makes the city a seed made before, to
   the last building. An area without room for two neighborhoods is made as with OFF, and the page says so and how large it needs to be. OVERPASSES
-  waits while neighborhoods are made: nothing is raised over a street that leans yet. Cities already on a map or saved don't change.
+  works with them too. Cities already on a map or saved don't change.
+- **Ramps in CITY_GENERATOR.** A city with NEIGHBORHOODS now gets its highway: it follows the wide streets from edge to edge, bends with them, and is the
+  bridge where it crosses a river. And its ramps are no longer all alike. A cog beside OVERPASSES on the STREETS page has a tick for each shape, with a picture:
+  DIAMOND, TWO LOOPS, CLOVERLEAF, NEAR SIDE and TRUMPET. All five are ticked to start. The city gets as many as there is room for, usually one to three, at the
+  widest streets first, and the blocks are planned around them. RESULT lists the highway and every shape you ticked, with a LOCATE for each, or says why
+  there is none. If nothing you ticked fits, the highway gets no ramps. The same seed, area and settings still make the same city, and with NEIGHBORHOODS
+  off and only DIAMOND ticked it is the city that seed made before, to the last building. Not every city has room for a highway, above all around a lake or on
+  a coast. What was made can be changed in DRAW_ROADS like anything drawn by hand.
 - **Overpasses that cross join up, or go over.** HEIGHT decides. Two at the same height meet in a junction up in the air: the walls open
   and go around rounded corners, the lines stop, and cars turn from one onto the other. That goes for one that ends at the side of
   another and for two that cross, straight, bent or at a slant. At different heights one goes over, on legs that stay off the lower one,
