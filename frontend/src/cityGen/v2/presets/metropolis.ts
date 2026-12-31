@@ -35,6 +35,7 @@ import { siteLots } from '../blocks/emptySites';
 import { outlineRoads } from '../roads/outline';
 import { plazas } from '../sites/plaza';
 import { waterside } from '../sites/waterside';
+import { loopYards } from '../sites/loopYards';
 import { openSpots } from '../sites/openSpots';
 import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
 import { clipSegmentToBoundary, clipSegmentToLand, pointInPolygon, segmentCrossing, submergedSpans } from '../../water';
@@ -393,6 +394,13 @@ export function metropolisPlazas({ walks }: Walks, bounds: Bounds, spans: Overpa
 export function metropolisOpenSpots({ walks }: Walks, bounds: Bounds, spans: OverpassSpec[], share: number, around: Omit<Parameters<typeof openSpots>[2], 'within' | 'decks'>) {
   const inside = within(bounds);
   return openSpots(walks, share, { ...around, decks: underDecks(spans), within: p => inside(p, 0) });
+}
+
+/** Trees, a works yard or a storage yard inside each loop of the ramps. */
+export function metropolisYards({ sets }: Raised, sidewalk: number, spans: OverpassSpec[], around: Omit<Parameters<typeof loopYards>[2], 'sidewalk' | 'decks'>) {
+  if (!sets?.loops.length) return [];
+  // The main stream isn't touched, so where the ramps are stands in for the seed.
+  return loopYards(sets.loops, seedFrom(sets.placed.flatMap(({ at }) => [at.x.toFixed(2), at.z.toFixed(2)]).join('/')), { ...around, sidewalk, decks: underDecks(spans) });
 }
 
 /** The boulevard under a highway as buildings face it, which stand 2.5 back from the edge of a street. */

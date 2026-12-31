@@ -1045,6 +1045,7 @@ CITY_NET/
 │   │   │   │   │   ├── blockGround.ts # A block as the map outlines it: its middle, its straight sides, what is still open in it and what fits there
 │   │   │   │   │   ├── openSpots.ts # The free places left on the blocks of a finished city, what suits each block, and where a crane can turn
 │   │   │   │   │   ├── fillers.ts # What stands on them: landing pads, food and ball courts, an unfinished tower, tanks, container homes and a holo globe
+│   │   │   │   │   ├── loopYards.ts # What stands inside the loops of a highway's ramps: trees, a works yard or a storage yard, taking turns by the seed
 │   │   │   │   │   ├── partSizes.ts # The room turned parts take, and their size when a structure is stretched
 │   │   │   │   │   ├── plaza.ts # The square on a roomy block that is still empty: a monument, a path straight to each side, benches, lamps, planters and stands
 │   │   │   │   │   ├── siteCatalog.ts # What the generator puts on whole blocks, for the premade list: corner building, overlook, shipping dock, plaza, and every look of the fillers
@@ -1134,6 +1135,7 @@ CITY_NET/
 │   │   │       ├── streetPlan.test.ts # Shared presets, legacy draw order, optional infrastructure and stream isolation
 │   │   │       ├── neighborhoods.test.ts # Where the city is cut, room in each, how many, a wide street between two, the river and its main street, streets along the water, directions next door
 │   │   │       ├── curvedHighway.test.ts # Ways across a city along its wide streets, corners rounded off, streets cut back, the ground under a bend, and where a highway along bent streets has room
+│   │   │       ├── loopYards.test.ts # The yards inside the loops of ramps: which one goes where, all of it inside its loop and apart, what is left out for a street, raised road, building or water, their color, and whole cities
 │   │   │       ├── interchanges.test.ts # Which ramp shapes fit where, by the seed, off buildings, water and firm streets; loops; blocks that lost ground; whole cities with and without neighborhoods, the same as before with only DIAMOND, and what RESULT says
 │   │   │       ├── districts.test.ts # Land value, waterfront industry, road access, zone overrides and height scaling
 │   │   │       ├── plazas.test.ts # Corporate site selection, street access and token clearance on dry and river maps

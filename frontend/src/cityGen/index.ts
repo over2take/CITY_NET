@@ -26,7 +26,7 @@ import { corporatePool } from './v2/buildings/towerSelection';
 import { ORIGINAL_CORPORATE_COUNT } from './corporatePool';
 import { alignFrontages } from './v2/blocks/alignFrontages';
 import { envelope, polygonEdges } from './frontage';
-import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisCurvedHighway, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisInterchanges, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisLots, metropolisMarkets, metropolisNeighborhoods, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoom, metropolisRoundabouts, metropolisShaped, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, raisedGround, raisedReserve, type HoodPlan, type Raised } from './metropolis';
+import { BOULEVARD_WIDTH, highwayDecks, joinRaised, metropolisBridges, metropolisCurvedHighway, metropolisFacing, metropolisFlyover, metropolisFronts, metropolisInterchanges, metropolisJunctions, metropolisLandings, metropolisLooks, metropolisLots, metropolisMarkets, metropolisNeighborhoods, metropolisPlazas, metropolisRaised, metropolisRim, metropolisRoom, metropolisRoundabouts, metropolisShaped, metropolisShore, metropolisTurns, metropolisWalks, metropolisWater, metropolisWaterBridges, metropolisWaterside, metropolisOpenSpots, metropolisWithSites, metropolisYards, raisedGround, raisedReserve, type HoodPlan, type Raised } from './metropolis';
 import { bestCampuses, planCampuses, type Campus, type SiteGroup } from './v2/blocks/plazas';
 import { layRoundabouts } from './v2/roads/roundabouts';
 import { besideRamps } from './v2/crossings/flyover';
@@ -784,6 +784,8 @@ function* citySteps(
   const fills = mixedCity && walks ? metropolisOpenSpots(walks, bounds, spans, active.openSpots, {
     ...around, buildings: [...around.buildings, ...banks, ...squares.flat()], parks,
   }) : [];
+  const yards = metropolisYards(raised, SIDEWALK_WIDTH, spans, { streets: [...context.roads, ...paved], buildings: around.buildings, water: around.water });
+  const extras = [...markets.flat(), ...banks, ...squares.flat(), ...fills.flatMap(f => f.parts), ...yards.flatMap(y => y.parts)];
   const result: GenerateCityResult = {
     blocks: built,
     ...(service ? { alleyCounts: service.counts } : {}),
@@ -794,7 +796,7 @@ function* citySteps(
     ...(plazas.length ? { plazas } : {}),
     // The saved mark that tells the map which roads are 2.0's.
     roads: layout === 'METROPOLIS' ? paved.map(r => ({ ...r, joined: 1 })) : paved,
-    buildings: markets.length || banks.length || squares.length || fills.length ? [...standing, ...markets.flat(), ...banks, ...squares.flat(), ...fills.flatMap(f => f.parts)] : standing,
+    buildings: extras.length ? [...standing, ...extras] : standing,
     overpasses: spans,
     waterBodies: [...shores, ...pondPolys],
   };
@@ -802,7 +804,7 @@ function* citySteps(
     result.report = placementReport(result, active, strips, service?.sites,
       city.customModels.filter(model => active.usesRole(model.role)).length,
       Object.values(options.modelRoles ?? {}).some(active.usesRole),
-      raises || (shapes && leaning) ? raised : undefined, markets, options.ramps);
+      raises || (shapes && leaning) ? raised : undefined, markets, options.ramps, yards);
   }
   return result;
 }
