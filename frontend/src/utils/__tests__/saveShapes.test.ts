@@ -11,7 +11,7 @@ describe('saving the shapes', () => {
     await saveShapes({ ...nothing, rows, roads: [road()], goneRamps: [5, 6], goneRoads: [road(7), road()], hits: [1] }, [{ id: 1 }, { id: 2, parent_id: 1 }, { id: 3 }] as never, async (...call) => { sent.push(call); });
     expect(sent).toEqual([
       ['DELETE', '/api/overpasses/5'], ['DELETE', '/api/overpasses/6'], ['DELETE', '/api/roads/7'],
-      ['POST', '/api/locations/batch-delete', { ids: [1, 2] }], ['POST', '/api/roads', [road()]], ['POST', '/api/overpasses', { height: 8 }], ['POST', '/api/overpasses', { height: 9 }]]);
+      ['POST', '/api/locations/batch-delete', { ids: [1, 2] }], ['POST', '/api/roads', [road()]], ['POST', '/api/overpasses', [{ height: 8 }, { height: 9 }]]]);
   });
 
   it('sends nothing it has nothing of, and stops at the first that fails', async () => {

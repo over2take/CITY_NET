@@ -61,7 +61,8 @@ export function neighborhoodLots({ neighborhoods, cells, roads, sidewalk, existi
   };
   const reaching = (own: Footprint) => ({ own, reach: Math.hypot(...own.axes.map(a => a.radius)) });
   type Taken = ReturnType<typeof reaching>;
-  const near = (o: Taken, p: Point, reach: number) => distance(o.own, p) < o.reach + reach;
+  // Asked millions of times in a large city, so without a square root.
+  const near = (o: Taken, p: Point, reach: number) => (o.own.x - p.x) ** 2 + (o.own.z - p.z) ** 2 < (o.reach + reach) ** 2;
   // Streets with their sidewalks, and the edges of the water and of an area drawn by hand.
   const paved = roads.filter(r => Math.hypot(r.x2 - r.x1, r.z2 - r.z1) > .01).map(r => reaching(footprintOf(r, sidewalk + STREET)));
   const rims = (boundary ? [...water, boundary] : water).flatMap(({ points }) => sidesOf(points).filter(({ from, to }) => distance(from, to) > .01)
@@ -104,15 +105,16 @@ export function neighborhoodLots({ neighborhoods, cells, roads, sidewalk, existi
       const way = heading(from, to), angle = gridAngle(way), frame = frameAt(angle), upright = Math.abs(Math.sin(way - angle)) > .5;
       const start = turn(from, -way), into = Math.sign(turn(middleOf(sides), -way).z - start.z), long = distance(from, to);
       // Only what is near this street can be in the way beside it.
-      const around = fixed.filter(o => near(o, { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 }, long / 2 + 2 * ROW.back + NEAR));
+      const [around, others] = [fixed, taken].map(list => list.filter(o => near(o, { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 }, long / 2 + 2 * ROW.back + NEAR)));
       for (const row of [0, 1]) for (let at = ROW.from; at < long - ROW.from;) {
         const wide = ROW.wide[0] + rng() * ROW.wide[1], back = from.width / 2 + sidewalk + STREET + .2 + row * ROW.back;
         const beside = turn({ x: start.x + at, z: start.z }, way);
         const lot = (raised.some(o => near(o, beside, NEAR)) ? FARTHER : [0]).flatMap(more => FRONTS.map(([share, d]): Block => {
           const w = wide * share - ROW.gap, middle = turn({ x: start.x + at + wide * share / 2, z: start.z + into * (back + more + d / 2) }, way - angle);
           return { ...middle, ...upright ? { w: d, d: w } : { w, d }, lot: true };
-        })).find(option => Math.min(option.w, option.d) > ROW.least && free(option, angle, home, BETWEEN, taken, around));
+        })).find(option => Math.min(option.w, option.d) > ROW.least && free(option, angle, home, BETWEEN, others, around));
         if (!lot) { at += ROW.step; continue; }
+        others.push(standing(lot, angle));
         taken.push(standing(lot, angle));
         frame.blocks.push(lot);
         at += (upright ? lot.d : lot.w) + ROW.gap + BETWEEN;

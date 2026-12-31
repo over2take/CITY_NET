@@ -71,6 +71,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Drawing roads no longer lags.** With a city on the map, each step of the mouse remade the whole page, every line drawn before it, and at times all the streets
   and sidewalks. Now the line follows your hand, the road behind it catches up as fast as your computer can, and the streets change once you let go.
 - **The page no longer goes black** when you start an overpass or a highway on the side of a street.
+- **Large cities are made faster.** The plan of a METROPOLIS of 1400 by 1400 with NEIGHBORHOODS takes about a third of the time, and all the bridges, overpasses
+  and ramps of a new city are saved at once. Before, the whole map was fetched and drawn again after each one. The cities themselves are the same.
 
 ### Under the hood
 

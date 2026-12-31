@@ -493,13 +493,14 @@ test('a shape of ramps goes on empty ground, joins the street close by, a street
   await signInAsGm(page);
   await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
   await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
-  const panel = page.getByRole('region', { name: 'RAMPS TO THE STREET' }), says = panel.getByRole('status'), ring = page.getByRole('button', { name: /^CROSSING 1: / }), generate = page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true });
+  const panel = page.getByRole('region', { name: 'RAMPS TO THE STREET' }), says = panel.getByRole('status'), ring = page.getByRole('button', { name: /^CROSSING \d: DIAMOND$/ }), generate = page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true });
   await panel.getByRole('button', { name: 'DIAMOND', exact: true }).click();
   const here = await onScreen(page, 0, 0);
   await page.mouse.move(here.x - 40, here.y);
   await page.keyboard.press('r');
   await expect(panel.getByRole('slider', { name: 'TURNED: 15°' })).toBeVisible();
   await page.keyboard.press('Shift+R');
+  await expect(panel.getByRole('slider', { name: 'TURNED: 0°' })).toBeVisible();
   await page.mouse.click(here.x, here.y);
   await expect(says).toHaveText(/^FOUR RAMPS\..* JOINED TO A STREET CLOSE BY\.$/);
   await expect(ring).toHaveAccessibleName('CROSSING 1: DIAMOND');
@@ -525,13 +526,14 @@ test('a shape of ramps goes on empty ground, joins the street close by, a street
   await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
   await ring.click();
   await panel.getByRole('button', { name: 'MOVE', exact: true }).click();
-  const there = await onScreen(page, -40, -20);
+  // Clear of the end of the street that was drawn, or that is in the way, and has a ring of its own.
+  const there = await onScreen(page, -40, 10);
   await page.mouse.move(there.x + 30, there.y);
   await page.mouse.click(there.x, there.y);
   await expect(ring).toHaveAttribute('aria-pressed', 'true');
   await generate.click();
   await alertSays(page, /OVERPASS GENERATED: 1 SPAN \/ 4 RAMPS/);
-  expect([(await counts())[0], await middle(), (await highway())!.id]).toEqual([5, [-40, -20], id]);
+  expect([(await counts())[0], await middle(), (await highway())!.id]).toEqual([5, [-40, 10], id]);
   await ring.click();
   await panel.getByRole('button', { name: 'REMOVE', exact: true }).click();
   await expect(ring).toHaveCount(0);

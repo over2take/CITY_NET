@@ -90,7 +90,8 @@ export function planCurvedHighway(streets: RoadSegment[], ways: RoadSegment[], b
     // Its foot stands clear of the street along the edge, whichever way that runs.
     const rims = [way[0], way[way.length - 1]].map((end, i) => {
       const on = i ? way[way.length - 2] : way[1], w = { x: (on.x - end.x) / gap(end, on), z: (on.z - end.z) / gap(end, on) };
-      return streets.filter(r => [[r.x1, r.z1, r.x2, r.z2], [r.x2, r.z2, r.x1, r.z1]].some(([x, z, ox, oz]) => gap({ x, z }, end) < 1.5 && ((ox - x) * w.x + (oz - z) * w.z) / Math.hypot(ox - x, oz - z) < .9));
+      // One that runs on past it, or two that end there.
+      return streets.filter(r => pointToSegmentDist(end.x, end.z, r.x1, r.z1, r.x2, r.z2) < 1.5 && Math.abs((r.x2 - r.x1) * w.x + (r.z2 - r.z1) * w.z) < .9 * Math.hypot(r.x2 - r.x1, r.z2 - r.z1));
     });
     const start = (line: Point[], streetsThere: RoadSegment[]) => {
       const rim = streetsThere.filter(r => Math.hypot(r.x2 - r.x1, r.z2 - r.z1) > .01).map(r => footprintOf(r, sidewalk));
@@ -116,10 +117,8 @@ export function planCurvedHighway(streets: RoadSegment[], ways: RoadSegment[], b
       const a = end[Math.max(0, i - 1)], b = end[Math.min(end.length - 1, i + 1)], far = gap(a, b), x = (a.z - b.z) / far, z = (b.x - a.x) / far;
       return [-1, 0, 1].map(side => ({ x: p.x + x * side * (width / 2 - 2), z: p.z + z * side * (width / 2 - 2) }));
     }));
-    // The street under it stops at the last one that passes below on each side.
-    const below = (r: RoadSegment) => path.some(p => gap(p, { x: (r.x1 + r.x2) / 2, z: (r.z1 + r.z2) / 2 }) < width / 2);
     const from = path[0], to = path[path.length - 1], { x, z } = path[Math.floor(path.length / 2)];
-    return { center: { x, z }, deck, ground, streets: cutStreets(streets, across, { whole: below, keep: r => rims.flat().includes(r) }),
+    return { center: { x, z }, deck, ground, streets: cutStreets(streets, across, r => rims.flat().includes(r)),
       links: [piece(way[0], from, width), piece(to, way[way.length - 1], width)] };
   }
 }

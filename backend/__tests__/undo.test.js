@@ -238,6 +238,17 @@ describe('POST /api/admin/undo — overpass_create', () => {
   });
 });
 
+describe('POST /api/admin/undo — overpass_create, all of a city\'s at once', () => {
+  it('deletes those, and no other', async () => {
+    const add = () => run(db, `INSERT INTO overpasses (points, height, width, ramp_length, pillar_spacing) VALUES ('[{"x":0,"z":0},{"x":50,"z":0}]', 8, 6, 20, 12)`);
+    const [one, two, other] = [await add(), await add(), await add()];
+    await seedHistory(db, 'overpass_create', { ids: [one.lastID, two.lastID] });
+    const res = await request(app).post('/api/admin/undo').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(res.status).toBe(200);
+    expect((await all(db, 'SELECT id FROM overpasses')).map((r) => r.id)).toEqual([other.lastID]);
+  });
+});
+
 describe('POST /api/admin/undo — overpass_delete', () => {
   it('restores the deleted overpass with all columns', async () => {
     const overpassData = {

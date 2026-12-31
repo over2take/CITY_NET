@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { drawnOverpass } from '../../utils/drawnOverpass';
 import { feetOf, SHAPES, type Shape } from '../../utils/rampShapes';
-import { raisedPath, type OverpassRow } from '../../utils/overpassHelpers';
+import { pointToSegmentDist, raisedPath, type OverpassRow } from '../../utils/overpassHelpers';
 import { generateCity } from '../index';
 import { seededRng } from '../rng';
 import type { Block, GenerateCityContext, GenerateCityOptions, GenerateCityResult, Obstacle, OverpassSpec, RoadSegment } from '../types';
@@ -256,6 +256,21 @@ describe('a city with NEIGHBORHOODS off', () => {
     const none = city(34, { ramps: [] });
     expect([highways(none).length, none.overpasses.length]).toEqual([1, 1]);
   });
+});
+
+/** The ends of streets that meet no other street and no ramp or bridge. */
+const looseEnds = ({ roads, overpasses }: GenerateCityResult) => {
+  const streets = roads.filter(r => Math.hypot(r.x2 - r.x1, r.z2 - r.z1) > .5), feet = overpasses.flatMap(({ points }) => [points[0], points[points.length - 1]]);
+  return streets.flatMap(r => [[r.x1, r.z1], [r.x2, r.z2]].filter(([x, z]) =>
+    !streets.some(o => o !== r && pointToSegmentDist(x, z, o.x1, o.z1, o.x2, o.z2) < 1.2) && !feet.some(p => Math.hypot(p.x - x, p.z - z) < 2)));
+};
+
+// Each had two to six of them, some just short of the short road at the foot of a ramp, and at the edge of the city under the highway.
+it.each([[34, 900, 760, 'normal'], [2, 700, 560, 'normal'], [5, 700, 560, undefined]] as const)('leaves no street that stops short of the next one (seed %i, %i by %i, neighborhoods %s)', (seed, width, depth, neighborhoods) => {
+  const made = generateCity({ min: { x: -width / 2, z: -depth / 2 }, max: { x: width / 2, z: depth / 2 } } as never,
+    { layout: 'METROPOLIS', sectionType: 'SLUMS', overpassDensity: 'normal', water: 'NONE', neighborhoods, overpasses: true, ramps: [...SHAPES] } as never, { roads: [], locations: [] } as never, seededRng(seed));
+  expect(made.overpasses.some(o => o.points[0].shape)).toBe(true);
+  expect(looseEnds(made)).toEqual([]);
 });
 
 describe('what stands on more than one lot, or on what is left over', () => {

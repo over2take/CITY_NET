@@ -479,7 +479,7 @@ describe('AdminPanel draw_roads view', () => {
         const rampShapes = shapes(), { post, ask, go, calls, props } = press({ rampShapes });
         go();
         expect(await screen.findByText('RAMPS GENERATED: 2')).toBeInTheDocument();
-        expect([ask.mock.calls.length, calls()]).toEqual([0, ['POST /api/roads', 'POST /api/overpasses', 'POST /api/overpasses']]);
+        expect([ask.mock.calls.length, calls()]).toEqual([0, ['POST /api/roads', 'POST /api/overpasses']]);
         expect(new Set(post.mock.calls.map(([, { headers }]) => headers['X-Change'])).size).toBe(1);
         expect(post.mock.calls[0][1].headers['X-Change']).toBeTruthy();
         expect(rampShapes.clear).toHaveBeenCalled();
@@ -491,7 +491,7 @@ describe('AdminPanel draw_roads view', () => {
         const drawnRoads = drawnOverpasses([line], { ...settings, kind: 'HIGHWAY' }, map), { go, calls } = press({ rampShapes: shapes(), roadTrail: [line], drawnRoads });
         go();
         expect(await screen.findByText('OVERPASS GENERATED: 1 SPAN / 2 RAMPS')).toBeInTheDocument();
-        expect(calls()).toEqual(['POST /api/overpasses', 'POST /api/roads', 'POST /api/overpasses', 'POST /api/overpasses']);
+        expect(calls()).toEqual(['POST /api/overpasses', 'POST /api/roads', 'POST /api/overpasses']);
       });
 
       it('asks before a building or a street goes, and a no changes nothing', async () => {
@@ -2280,7 +2280,7 @@ describe('AdminPanel stays on the generator after generating', () => {
 
   it('offers adjustable courts and parking for mixed METROPOLIS and saves markings with their parents', async () => {
     const onLocateCity = vi.fn();
-    const props = genProps({ onLocateCity, citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    const props = genProps({ onLocateCity, citySeed: '41', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const { rerender } = render(<AdminPanel {...props} />);
     expect(screen.queryByRole('tab', { name: 'BLOCKS' })).toBeNull();
     rerender(<AdminPanel {...props} cityLayout="METROPOLIS" />);

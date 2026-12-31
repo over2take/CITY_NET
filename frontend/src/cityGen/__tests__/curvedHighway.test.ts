@@ -70,34 +70,42 @@ describe('streets in the way', () => {
 
   it('are cut, and go back to the last street they meet', () => {
     const across = road(-100, 0, 100, 0), side = road(-30, 0, -30, 80);
-    // To the side street on the left, and on the right, where the next one is too far, as far as the cut.
-    const left = roads(cutStreets([across, side], low));
-    expect(left).toContain('-100 0 -30 0');
-    expect(left).toContain('-30 0 -30 80');
-    expect(left).toHaveLength(3);
-    const right = left.find(r => r.endsWith('100 0'))!;
-    expect(Number(right.split(' ')[0])).toBeGreaterThan(3);
-    expect(Number(right.split(' ')[0])).toBeLessThan(15);
-    // Further than that too, for one that has to go back all the way. With nothing left to meet, it goes.
-    expect(roads(cutStreets([across, side], low, { whole: r => r.width === 5 }))).toEqual(['-100 0 -30 0', '-30 0 -30 80']);
-    expect(roads(cutStreets([across, road(-60, 0, -60, 80)], low))).not.toContain('-100 0 -60 0');
+    // To the side street on the left. On the right there is none, so that piece goes.
+    expect(roads(cutStreets([across, side], low))).toEqual(['-100 0 -30 0', '-30 0 -30 80']);
+    // However far back that is.
+    expect(roads(cutStreets([across, road(-90, 0, -90, 80), road(70, -40, 70, 40)], low))).toEqual(['-100 0 -90 0', '70 0 100 0', '-90 0 -90 80', '70 -40 70 40']);
   });
 
   it('stay whole when they are to be kept, or nowhere near', () => {
     const across = road(-100, 0, 100, 0), far = road(-100, 60, 100, 60);
-    expect(cutStreets([across, far], low, { keep: r => r === across })).toEqual([across, far]);
+    expect(cutStreets([across, far], low, r => r === across)).toEqual([across, far]);
     const streets = [far], left = cutStreets(streets, low);
     expect(left[0]).toBe(far);
   });
 
   it('keep an end that was there before, even one that leads nowhere', () => {
-    const stub = road(0, 0, 20, 0), was = [at(0, 0), at(20, 0)];
-    expect(trimTails([stub], new Set([stub]), was)).toEqual([stub]);
-    // Not cut: not looked at. Cut, with a loose end and nothing it meets: gone.
-    expect(trimTails([stub], new Set(), [])).toEqual([stub]);
-    expect(trimTails([stub], new Set([stub]), [at(0, 0)])).toEqual([]);
+    const stub = road(0, 0, 20, 0);
+    expect(trimTails([stub], [stub])).toEqual([stub]);
+    // An end that met something before, and nothing now: gone. One that is firm stays.
+    const met = road(20, -20, 20, 20);
+    expect(trimTails([stub], [stub, met])).toEqual([]);
+    expect(trimTails([stub], [stub, met], r => r === stub)).toEqual([stub]);
     // It goes back to where another one crosses it, not only to ends.
-    expect(roads(trimTails([stub, road(8, -20, 8, 20)], new Set([stub]), [at(0, 0)]))).toEqual(['0 0 8 0', '8 -20 8 20']);
+    const crossing = road(8, -20, 8, 20);
+    expect(roads(trimTails([stub, crossing], [stub, crossing, met]))).toEqual(['0 0 8 0', '8 -20 8 20']);
+  });
+
+  it('are done with once there is nothing to take off, where two end just over 1 apart', () => {
+    const first = road(0, 0, 40, 0), second = road(40.9, .9, 40.9, 50), start = road(0, -30, 0, 30), end = road(20, 50, 60, 50), gone = road(40, 0, 80, 0);
+    expect(trimTails([start, first, second, end], [start, first, second, end, gone, road(40.9, .9, 80, .9)])).toEqual([start, first, second, end]);
+  });
+
+  it('leave none behind that only led to one of them', () => {
+    // The last one ended at the second, which ended at the one that is gone.
+    const first = road(0, 0, 40, 0), second = road(40, 0, 40, 50), third = road(40, 50, 90, 50), start = road(0, -30, 0, 30), end = road(90, 20, 90, 80);
+    expect(trimTails([start, second, third], [start, first, second, third, end])).toEqual([start]);
+    // Nor a stub past the last street that crosses it.
+    expect(roads(trimTails([start, road(0, 0, 60, 0), road(40, -9, 40, 9)], [start, road(0, 0, 60, 0), road(40, -9, 40, 9), road(60, 0, 60, 50)]))).toEqual(['0 -30 0 30', '0 0 40 0', '40 -9 40 9']);
   });
 });
 
@@ -148,13 +156,14 @@ describe('a highway along bent streets', () => {
   });
 
   it('leaves the streets that pass below, and takes what is in the way of its ends', () => {
-    const { streets } = plan([near])!, left = roads(streets);
+    const other = road(-60, -150, -60, 150), meets = [80, -80].map(z => road(-275, z, -200, z)), { streets } = plan([near, other, ...meets])!, left = roads(streets);
     for (const kept of [...rims, side]) expect(left).toContain(roads([kept])[0]);
     // The street under it, from the first one that still meets it to the last.
-    const below = streets.filter(r => r.width === 9);
-    expect(below.length).toBeGreaterThan(0);
-    expect(Math.max(...below.flatMap(r => [Math.abs(r.x1), Math.abs(r.x2)]))).toBeLessThan(60);
-    // One across the low end is in two parts.
+    const below = streets.filter(r => r.width === 9), xs = below.flatMap(r => [r.x1, r.x2]);
+    expect([Math.min(...xs), Math.max(...xs)].map(Math.round)).toEqual([-60, 40]);
+    // With only one that meets it, it leads nowhere.
+    expect(plan([near])!.streets.some(r => r.width === 9)).toBe(false);
+    // One across the low end is in two parts, each from the last street it meets.
     expect(left).not.toContain(roads([near])[0]);
     expect(streets.filter(r => Math.round(r.x1) === -275 && Math.round(r.x2) === -275)).toHaveLength(2);
   });

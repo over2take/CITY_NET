@@ -111,7 +111,10 @@ function mouthAt(through: Raised, side: Raised, cross: number, out: 1 | -1): Rai
 /** Where the middles of two raised roads cross, by how far along each. */
 export function crossings(a: Course, pathA: Spot[], b: Course, pathB: Spot[]) {
   const found: { a: number; b: number; at: Spot }[] = [];
-  for (let i = 1; i < pathA.length; i++) for (let k = 1; k < pathB.length; k++) {
+  // The box around the other one: most pieces are nowhere near it.
+  const xs = pathB.map(p => p.x), zs = pathB.map(p => p.z), [x0, x1, z0, z1] = [Math.min(...xs) - .1, Math.max(...xs) + .1, Math.min(...zs) - .1, Math.max(...zs) + .1];
+  const away = (p: Spot, q: Spot) => Math.max(p.x, q.x) < x0 || Math.min(p.x, q.x) > x1 || Math.max(p.z, q.z) < z0 || Math.min(p.z, q.z) > z1;
+  for (let i = 1; i < pathA.length; i++) if (!away(pathA[i - 1], pathA[i])) for (let k = 1; k < pathB.length; k++) {
     const [p, q, r, s] = [pathA[i - 1], pathA[i], pathB[k - 1], pathB[k]];
     const ax = q.x - p.x, az = q.z - p.z, bx = s.x - r.x, bz = s.z - r.z, det = ax * bz - az * bx;
     if (Math.abs(det) < 1e-9) continue;

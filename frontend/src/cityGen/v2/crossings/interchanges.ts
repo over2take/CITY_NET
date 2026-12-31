@@ -90,9 +90,9 @@ export function planInterchanges({ shapes, seed, streets, firm, highway, bridges
       if (!plan || own!.some(p => taken.some(q => gap(p, q) < apart))) continue;
       taken.push(...own!);
       placed.push({ shape, at });
-      const cut = new Set(plan.cut), was = plan.cut.flatMap(r => [{ x: r.x1, z: r.z1 }, { x: r.x2, z: r.z2 }]), added = new Set(plan.roads);
-      for (const link of linksOf(plan.rows, plan.roads)) { added.delete(link); fixed.add(link); }
-      const roads = trimTails([...map.roads.filter(r => !cut.has(r)), ...plan.roads], added, was);
+      const cut = new Set(plan.cut);
+      for (const link of linksOf(plan.rows, plan.roads)) fixed.add(link);
+      const roads = trimTails([...map.roads.filter(r => !cut.has(r)), ...plan.roads], map.roads, r => fixed.has(r));
       const made = plan.rows.map(row => {
         const deck: OverpassSpec & { id?: number } = { ...row, ramp_length_start: row.ramp_length_start ?? 0, ramp_length_end: row.ramp_length_end ?? 0 };
         delete deck.id;

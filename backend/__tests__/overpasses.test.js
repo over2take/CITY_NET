@@ -109,6 +109,25 @@ describe('POST /api/overpasses', () => {
     expect(res.status).toBe(400);
   });
 
+  it('stores all of a city\'s at once, told to everyone once and taken back as one', async () => {
+    const told = [], kept = [], busy = express();
+    busy.use(express.json());
+    busy.use('/', overpassesRouteFactory(db, { emit: () => {} }, { emitUpdate: () => told.push(1), recordAction: (...entry) => kept.push(entry) }));
+    const send = (body) => request(busy).post('/').set('Authorization', `Bearer ${ADMIN_TOKEN}`).set('X-Change', 'city-1').send(body);
+    const res = await send([validBody, { ...validBody, points: JSON.stringify(samplePoints), height: 5, ramp_length_start: 0, ramp_length_end: 7, pillar_spacing: undefined }]);
+    expect(res.status).toBe(200);
+    const rows = await all(db, 'SELECT * FROM overpasses ORDER BY id');
+    expect(rows.map((r) => [r.height, r.ramp_length_start, r.ramp_length_end, r.pillar_spacing, JSON.parse(r.points)])).toEqual([[10, null, null, 12, samplePoints], [5, 0, 7, 12, samplePoints]]);
+    expect(res.body.ids).toEqual(rows.map((r) => r.id));
+    expect([told.length, kept]).toEqual([1, [['overpass_create', { ids: res.body.ids }, 'city-1']]]);
+    // All of them, or none.
+    for (const bad of [[], [validBody, { points: samplePoints, height: 10 }], [validBody, null]]) expect((await send(bad)).status).toBe(400);
+    expect(await all(db, 'SELECT * FROM overpasses')).toHaveLength(2);
+    // One alone is answered as it always was.
+    expect((await send(validBody)).body.id).toBe(rows[1].id + 1);
+    expect(kept[1][1]).toEqual({ id: rows[1].id + 1 });
+  });
+
   it('returns 401 without a token', async () => {
     const res = await request(app).post('/api/overpasses').send(validBody);
     expect(res.status).toBe(401);

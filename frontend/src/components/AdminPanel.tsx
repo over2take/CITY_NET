@@ -771,9 +771,9 @@ function CityAdminPanel({
                   if (!rRes.ok) throw new Error(`Road creation failed: ${rRes.status}`);
                 }
 
-                if (newOverpasses.length) start('Save bridges');
-                for (const o of newOverpasses) {
-                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
+                if (newOverpasses.length) {
+                  start('Save bridges');
+                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(newOverpasses) });
                   if (!oRes.ok) throw new Error(`Overpass creation failed: ${oRes.status}`);
                 }
                 

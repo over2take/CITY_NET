@@ -54,7 +54,8 @@ const KINDS = {
   road_delete_all: bringBack('roads'),
   road_delete_segment: bringBack('roads'),
   water_create: removeAll('water_bodies'),
-  overpass_create: { reads: (p) => p.id != null, undo: (db, p, cb) => deleteByIds(db, [{ table: 'overpasses', ids: [p.id] }], cb) },
+  // One, or all of a city's.
+  overpass_create: { reads: (p) => p.id != null || Array.isArray(p.ids), undo: (db, p, cb) => deleteByIds(db, [{ table: 'overpasses', ids: p.ids ?? [p.id] }], cb) },
   overpass_delete: bringBack('overpasses'),
   overpass_update: { reads: hasOld, undo: (db, p, cb) => bridgeDetails.update(db, p.id, p.old_data, cb) },
   overpass_path: { reads: hasOld, undo: (db, p, cb) => bridgeDetails.setPath(db, p.id, p.old_data, cb) },
