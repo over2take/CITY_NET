@@ -155,6 +155,8 @@ import { mouthsOf, type Mouth } from './utils/streetSides';
 import { useSettled } from './hooks/useSettled';
 import { parseWaterBodies } from './cityGen/water';
 import { useRampShapes } from './hooks/useRampShapes';
+import { useStamps } from './hooks/useStamps';
+import { streetDots, withDrawn } from './utils/freeShapes';
 import { RampRings } from './components/RampRings';
 import { OpenEnds } from './components/OpenEnds';
 import { StreetLights } from './modules/lights/StreetLights';
@@ -620,14 +622,16 @@ function App() {
   const [setRampStart, setOverpassRampLengthStart] = useState<number>();
   const [setRampEnd, setOverpassRampLengthEnd] = useState<number>();
   const overpassRampLengthStart = setRampStart ?? FIRST_RAMP[overpassLook], overpassRampLengthEnd = setRampEnd ?? FIRST_RAMP[overpassLook];
+  // The ramps between a highway and what it crosses, up to GENERATE. A shape can bring roads of its own, and what is drawn then goes on from those.
+  const water = useMemo(() => parseWaterBodies(waterBodies), [waterBodies]), shaping = view === 'draw_roads' && roadLayerMode === 'overpass' && overpassLook !== 'LEGACY';
+  const stamps = useStamps(shaping, { roads, overpasses, buildings: locations, water }, { height: overpassHeight, width: drawingRoadWidth, ramp: overpassRampLength }), { made: stamped } = stamps;
   // The overpasses drawn so far as they will be built. Those they join are drawn with them, open where they meet.
-  const drawnRoads = useMemo(() => (roadLayerMode !== 'overpass' || overpassLook === 'LEGACY' || !roadTrail.length ? null : drawnOverpasses(roadTrail, {
+  const drawnLines = useMemo(() => (roadLayerMode !== 'overpass' || overpassLook === 'LEGACY' || !roadTrail.length ? null : drawnOverpasses(roadTrail, {
     height: overpassHeight, width: drawingRoadWidth, ramp: overpassRampLength, split: overpassSplitRamps ? [overpassRampLengthStart, overpassRampLengthEnd] : undefined, kind: overpassKind, ways: rampWays,
-  }, { roads, overpasses })), [roadLayerMode, overpassLook, overpassKind, rampWays, roadTrail, overpassHeight, drawingRoadWidth, overpassRampLength, overpassSplitRamps, overpassRampLengthStart, overpassRampLengthEnd, roads, overpasses]);
+  }, { roads: stamped?.roadsNow ?? roads, overpasses: stamped?.overpassesNow ?? overpasses })), [roadLayerMode, overpassLook, overpassKind, rampWays, roadTrail, overpassHeight, drawingRoadWidth, overpassRampLength, overpassSplitRamps, overpassRampLengthStart, overpassRampLengthEnd, roads, overpasses, stamped]);
+  const drawnRoads = useMemo(() => (stamped ? withDrawn(stamped, drawnLines) : drawnLines), [stamped, drawnLines]);
   const drawnJoins = [...drawnRoads?.joined ?? [], ...drawnRoads?.gone ?? []].join(), redrawn = useMemo(() => (drawnJoins ? drawnJoins.split(',').map(Number) : undefined), [drawnJoins]);
-  // The ramps between a highway and what it crosses, up to GENERATE.
-  const water = useMemo(() => parseWaterBodies(waterBodies), [waterBodies]);
-  const rampShapes = useRampShapes(view === 'draw_roads' && roadLayerMode === 'overpass' && overpassLook !== 'LEGACY', { roads, overpasses, buildings: locations, water, drawn: drawnRoads?.rows, gone: drawnRoads?.gone }), { shaped } = rampShapes;
+  const rampShapes = useRampShapes(shaping, { roads, overpasses, buildings: locations, water, drawn: drawnLines?.rows, gone: drawnLines?.gone, stamps }), { shaped } = rampShapes;
   // The streets open where a road that is drawn comes to their side, once the line stays where it is: a whole city's take a moment.
   const sides = useSettled(useMemo(() => JSON.stringify(mouthsOf(drawnRoads?.rows ?? [], roads)), [drawnRoads, roads]));
   const opened = useMemo(() => {
@@ -646,6 +650,8 @@ function App() {
     return { drawn: { rows, joined, gone, problem: null, says: null }, overpasses: kept, hidden: [...joined, ...gone, ...shaped.goneRamps],
       streets: mapStreets(paved, all.flatMap(bridgeLandings), [...linksTo(feetOf(all), ground), ...mouths]) };
   }, [shaped, drawnRoads, overpasses, opened, redrawn, roads]);
+  // Where the next road can go on from: a street in ROAD, and either in OVERPASS.
+  const dotted = useMemo(() => (view !== 'draw_roads' ? [] : shaped ? streetDots([...preview.overpasses, ...(preview.drawn?.rows ?? [])], [...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads]) : streetDots(overpasses, roads)), [view, shaped, preview, overpasses, roads]);
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
   const [citySectionType, setCitySectionType] = useState<'MIXED' | 'CORPO' | 'URBAN' | 'SLUMS' | 'INDUSTRIAL'>('MIXED');
   const [genExcludeRoads, setGenExcludeRoads] = useState(false);
@@ -2232,7 +2238,7 @@ function App() {
                 {cameraTarget && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_ACTION: ZOOM TO POI IN PROGRESS `}<span style={{ width: '10px', display: 'inline-block' }}>{['|', '/', '-', '\\'][Math.floor(Date.now() / 150) % 4]}</span></div>}
                 {showZoomComplete && !cameraTarget && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_STATUS: ZOOM COMPLETE`}</div>}
                 {view === 'city_gen' && !lookingAround && !cityArea && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_PROMPT: LEFT-CLICK + DRAG TO SELECT GENERATION AREA`}</div>}
-                {view === 'draw_roads' && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{`SYSTEM_PROMPT: HOLD LEFT-CLICK + DRAG TO DRAW PATH`}</div>}
+                {view === 'draw_roads' && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', textShadow: 'var(--glow)', padding: '5px 15px', background: 'color-mix(in srgb, var(--black) 40%, transparent)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300 }}>{rampShapes.held ? 'SYSTEM_PROMPT: LEFT-CLICK WHERE IT GOES' : 'SYSTEM_PROMPT: HOLD LEFT-CLICK + DRAG TO DRAW PATH'}</div>}
                 {view === 'purge_roads' && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '20px', color: '#ff3300', fontSize: '0.8rem', fontWeight: 'bold', textShadow: '0 0 8px #ff3300', padding: '5px 15px', background: 'rgba(20, 0, 0, 0.6)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300, border: '1px solid #ff3300' }}>{roadEraseMode === 'segment' ? 'ERASER MODE: CLICK SEGMENT TO DELETE' : 'SELECTOR MODE: CLICK SEGMENT TO DELETE PATH'}</div>}
                 {measureMode && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: view === 'battle_map' ? '140px' : '20px', color: '#ff4444', fontSize: '0.8rem', fontWeight: 'bold', textShadow: '0 0 5px var(--danger)', padding: '5px 15px', background: 'rgba(20, 0, 0, 0.6)', letterSpacing: '2px', display: 'flex', alignItems: 'center', gap: '10px', zIndex: 300, border: '1px solid #ff4444' }}>{`SYSTEM_ALERT: MAP CAMERA LOCKED // MEASUREMENT ACTIVE`}</div>}
                 <div style={{display: 'flex', gap: '10px'}}>
@@ -3429,8 +3435,8 @@ function App() {
               onSelect={isAdmin ? setSelectedSignId : undefined}
               onMeshRef={isAdmin ? setSignMesh : undefined}
             />
-            {view === 'draw_roads' && roadLayerMode === 'overpass' && overpassLook !== 'LEGACY' && overpassKind === 'HIGHWAY' && <OpenEnds overpasses={overpasses} drawn={drawnRoads} roads={roads} />}
-            {rampShapes.rings.length > 0 && <RampRings shapes={rampShapes} buildings={locations} />}
+            {view === 'draw_roads' && (roadLayerMode === 'road' || shaping) && <OpenEnds overpasses={overpasses} drawn={drawnRoads} roads={stamped?.roadsNow ?? roads} highways={shaping && (overpassKind === 'HIGHWAY' || !!stamped)} streets={dotted} />}
+            {(rampShapes.rings.length > 0 || rampShapes.held || shaped) && <RampRings shapes={rampShapes} buildings={locations} />}
             {roadLayerMode === 'overpass' && (roadTrail.length > 0 || shaped) && (
               <OverpassPreview
                 drawn={preview.drawn}

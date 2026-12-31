@@ -474,3 +474,74 @@ test('a shape of ramps is put where a highway passes over a street, asks before 
   await alertSays(page, /THE HIGHWAY IS TOO SHORT/);
   expect(await all()).toEqual([0, 2, 1]);
 });
+
+// CG/ramps-anywhere (2026-12-30): a shape of ramps with roads of its own, on ground where nothing crosses.
+test('a shape of ramps goes on empty ground, joins the street close by, a street goes on from its dot, and it moves and goes as one', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  type Raised = { id: number; points: string };
+  const gm = await gmToken(request), all = async (): Promise<Raised[]> => asGm(request, gm, 'get', '/api/overpasses');
+  for (const { id } of await all()) await asGm(request, gm, 'delete', `/api/overpasses/${id}`);
+  for (const { id } of await roadsOf(request, gm)) await asGm(request, gm, 'delete', `/api/roads/${id}`);
+  // A building another test left there would be in the way.
+  const built = (await asGm(request, gm, 'get', '/api/locations') as { id: number; shape: string }[]).filter((l) => l.shape === 'box').map((l) => l.id);
+  if (built.length) await asGm(request, gm, 'post', '/api/locations/batch-delete', { ids: built });
+  await asGm(request, gm, 'post', '/api/roads', [{ x1: 0, z1: 60, x2: 0, z2: 120, width: 5 }]);
+  /** The highway of the shape, and how many ramps and streets there are. */
+  const highway = async () => (await all()).find((o) => o.points.includes('"piece"')), counts = async () => [(await all()).length, (await roadsOf(request, gm)).length];
+  const middle = async () => { const p: { x: number; z: number }[] = JSON.parse((await highway())!.points); return [p[0], p[p.length - 1]].reduce((sum, { x, z }) => [sum[0] + x / 2, sum[1] + z / 2], [0, 0]).map(Math.round); };
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'RAMPS TO THE STREET' }), says = panel.getByRole('status'), ring = page.getByRole('button', { name: /^CROSSING 1: / }), generate = page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true });
+  await panel.getByRole('button', { name: 'DIAMOND', exact: true }).click();
+  const here = await onScreen(page, 0, 0);
+  await page.mouse.move(here.x - 40, here.y);
+  await page.keyboard.press('r');
+  await expect(panel.getByRole('slider', { name: 'TURNED: 15°' })).toBeVisible();
+  await page.keyboard.press('Shift+R');
+  await page.mouse.click(here.x, here.y);
+  await expect(says).toHaveText(/^FOUR RAMPS\..* JOINED TO A STREET CLOSE BY\.$/);
+  await expect(ring).toHaveAccessibleName('CROSSING 1: DIAMOND');
+  await generate.click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN \/ 4 RAMPS/);
+  const [raised, streets] = await counts();
+  expect([raised, await middle()]).toEqual([5, [0, 0]]);
+  // The street of the shape, what leads from it to the other, that one, and one at the foot of each ramp.
+  expect(streets).toBeGreaterThan(6);
+  // From near the dot at the other end of its street, a street drawn by hand goes on from it.
+  await page.getByRole('button', { name: 'ROAD', exact: true }).click();
+  const dot = await onScreen(page, 5, -37), far = await onScreen(page, 5, -60);
+  await page.mouse.move(dot.x, dot.y);
+  await page.mouse.down();
+  await page.mouse.move(far.x, far.y, { steps: 6 });
+  await page.mouse.up();
+  await generate.click();
+  await alertSays(page, /DRAWN NETWORK GENERATED/);
+  const ends = async () => { const own: { roads: number[][] } = JSON.parse((await highway())!.points)[0].piece; const [x1, z1] = own.roads[0]; return (await roadsOf(request, gm)).filter((r) => Math.hypot(r.x1 - x1, r.z1 - z1) < .1 || Math.hypot(r.x2 - x1, r.z2 - z1) < .1).length; };
+  await expect.poll(ends).toBe(2);
+  const drawn = (await counts())[1] - streets, id = (await highway())!.id;
+  // All of it as one: turned and moved, with the same highway, then gone. The two other streets stay.
+  await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  await ring.click();
+  await panel.getByRole('button', { name: 'MOVE', exact: true }).click();
+  const there = await onScreen(page, -40, -20);
+  await page.mouse.move(there.x + 30, there.y);
+  await page.mouse.click(there.x, there.y);
+  await expect(ring).toHaveAttribute('aria-pressed', 'true');
+  await generate.click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN \/ 4 RAMPS/);
+  expect([(await counts())[0], await middle(), (await highway())!.id]).toEqual([5, [-40, -20], id]);
+  await ring.click();
+  await panel.getByRole('button', { name: 'REMOVE', exact: true }).click();
+  await expect(ring).toHaveCount(0);
+  await generate.click();
+  await alertSays(page, /RAMPS REMOVED/);
+  expect(await counts()).toEqual([0, 1 + drawn]);
+  const undo = page.getByRole('button', { name: '⟲ UNDO', exact: true });
+  await undo.click();
+  await expect.poll(async () => (await counts())[0]).toBe(5);
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect.poll(async () => (await highway()) && middle()).toEqual([0, 0]);
+});

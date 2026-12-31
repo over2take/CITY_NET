@@ -5,6 +5,7 @@ import type { OverpassRow } from '../../utils/overpassHelpers';
 import { shapeUp, type ShapeRoad } from '../../utils/rampShapes';
 import { ringName } from '../../utils/ringName';
 import { useRampShapes } from '../useRampShapes';
+import { useStamps } from '../useStamps';
 
 /** The ramp shapes in DRAW_ROADS, from the first click on a ring up to GENERATE. */
 
@@ -13,8 +14,11 @@ const highway = { ...drawnOverpass(line([-300, 0], [560, 0]), { height: 8, width
 const across: ShapeRoad = { id: 1, x1: 0, z1: 220, x2: 0, z2: -220, width: 6, joined: 1 }, second = { ...across, id: 2, x1: 300, x2: 300 }, ends = { ...across, id: 3, x1: 300, x2: 300, z2: 9 };
 const A = '0.0,0.0', B = '300.0,0.0';
 const map = { roads: [across, second], overpasses: [highway], buildings: [], water: [] };
-const open = (more: Partial<Parameters<typeof useRampShapes>[1]> = {}, on = true) => {
-  const first = { on, ...map, ...more }, { result, rerender } = renderHook(({ on, ...rest }: typeof first) => useRampShapes(on, rest), { initialProps: first });
+const sizes = { height: 8, width: 9, ramp: 50 };
+/** Both halves, as the page has them. */
+const useShapes = (on: boolean, map: Omit<Parameters<typeof useRampShapes>[1], 'stamps'>) => { const stamps = useStamps(on, map, sizes); return { ...useRampShapes(on, { ...map, stamps }), stamps }; };
+const open = (more: Partial<Parameters<typeof useShapes>[1]> = {}, on = true) => {
+  const first = { on, ...map, ...more }, { result, rerender } = renderHook(({ on, ...rest }: typeof first) => useShapes(on, rest), { initialProps: first });
   return { now: () => result.current, set: (next: Partial<typeof first>) => rerender({ ...first, ...next }), go: (f: (s: typeof result.current) => void) => act(() => f(result.current)) };
 };
 /** The map with a shape saved on it. */
@@ -70,7 +74,7 @@ describe('a shape first, then where it goes', () => {
   it('shows it at the nearest ring, and a click leaves it there', () => {
     const { now, go } = open();
     go(s => s.choose('CLOVERLEAF'));
-    expect([now().held, now().shaped]).toEqual(['CLOVERLEAF', null]);
+    expect([now().held!.shape, now().shaped]).toEqual(['CLOVERLEAF', null]);
     go(s => s.hover(B));
     expect([now().shaped!.at[B].shape, now().changed]).toEqual(['CLOVERLEAF', false]);
     go(s => s.hover(null));
@@ -96,19 +100,31 @@ describe('a shape first, then where it goes', () => {
     const { now, go } = open({ roads: [across, ends] });
     go(s => s.choose('CLOVERLEAF'));
     go(s => s.press(B));
-    expect([now().held, now().picked, now().changed, now().shaped!.problem]).toEqual(['CLOVERLEAF', null, false, 'CLOVERLEAF IS FOR TWO ROADS THAT BOTH GO ON. HERE IT CAN BE TRUMPET OR NEAR SIDE.']);
+    expect([now().held!.shape, now().picked, now().changed, now().shaped!.problem]).toEqual(['CLOVERLEAF', null, false, 'CLOVERLEAF IS FOR TWO ROADS THAT BOTH GO ON. HERE IT CAN BE TRUMPET OR NEAR SIDE.']);
     go(s => s.press(A));
     expect([now().held, now().shaped!.problem]).toEqual([null, null]);
   });
 });
 
 describe('with one crossing on the map', () => {
-  it('a shape goes there as soon as it is picked, unless it cannot stand there', () => {
+  it('a shape shows there as soon as it is picked, unless it cannot stand there, and AUTO goes there', () => {
     const { now, go } = open({ roads: [across] });
     go(s => s.choose('NEAR SIDE'));
-    expect([now().held, now().picked]).toEqual(['NEAR SIDE', null]);
+    expect([now().held!.shape, now().shaped]).toEqual(['NEAR SIDE', null]);
     go(s => s.choose('DIAMOND'));
-    expect([now().held, now().picked!.key, now().shaped!.at[A].shape]).toEqual([null, A, 'DIAMOND']);
+    expect([now().held!.shape, now().picked, now().shaped!.at[A].shape, now().changed]).toEqual(['DIAMOND', null, 'DIAMOND', false]);
+    // One that has a shape keeps it.
+    const has = open({ roads: [across] });
+    has.go(s => s.press(A));
+    has.go(s => s.choose('DIAMOND'));
+    has.go(s => s.letGo());
+    has.go(s => s.choose('CLOVERLEAF'));
+    expect([has.now().held!.shape, has.now().shaped!.at[A].shape]).toEqual(['CLOVERLEAF', 'DIAMOND']);
+    // Not over it any more.
+    go(s => s.hover(null));
+    expect(now().shaped).toBeNull();
+    go(s => s.choose('AUTO'));
+    expect([now().held, now().picked!.key, now().shaped!.at[A].shape, now().changed]).toEqual([null, A, 'CLOVERLEAF', true]);
   });
 });
 
@@ -134,7 +150,7 @@ describe('MOVE', () => {
     const { now, go } = open(withShape('CLOVERLEAF'));
     go(s => s.press(A));
     go(s => s.move());
-    expect([now().held, now().picked]).toEqual(['CLOVERLEAF', null]);
+    expect([now().held!.shape, now().picked]).toEqual(['CLOVERLEAF', null]);
     go(s => s.hover(B));
     expect(now().shaped).toMatchObject({ at: { [A]: { shape: 'NONE' }, [B]: { shape: 'CLOVERLEAF' } } });
     go(s => s.press(B));
@@ -154,7 +170,7 @@ describe('MOVE', () => {
     expect(other.now().held).toBeNull();
     other.go(s => s.choose('AUTO'));
     other.go(s => s.move());
-    expect(other.now().held).toBe('CLOVERLEAF');
+    expect(other.now().held!.shape).toBe('CLOVERLEAF');
     other.go(s => s.press(B));
     expect(Object.entries(other.now().shaped!.at).map(([k, v]) => [k, v.shape])).toEqual([[B, 'CLOVERLEAF']]);
   });

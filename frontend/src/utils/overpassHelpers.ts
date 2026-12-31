@@ -31,6 +31,8 @@ export interface OverpassPoint {
   highway?: boolean;
   /** On the first point of a ramp that belongs to a shape between a highway and what it crosses: which, and where (rampShapes.ts). */
   shape?: { name: string; x: number; z: number };
+  /** On the first point of a highway that came with a shape put down where there was none: that shape, and the streets that came with it (freeShapes.ts). */
+  piece?: { x: number; z: number; turn: number; low: 'street' | 'highway'; roads: [number, number, number, number][] };
   /** How high its deck is there, the middle of its thickness, on every point of one whose height changes along the way: a ramp between two raised
    * roads, or one that climbs over another. Without them it is as high as its row says, with a slope at each end. */
   y?: number;

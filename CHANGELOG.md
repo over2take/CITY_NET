@@ -52,6 +52,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   long highway: while you draw one the page says how much longer it has to be, and a shape there is no room for is drawn on the map in the warning color, with
   how far the highway has to go. Ramps join a street you drew by hand as cleanly as one from the generator. A crossing starts with NONE, so
   nothing changes on your map until you ask. Cars use the new ramps, one way each.
+- **Ramps go anywhere on the map.** RAMPS TO THE STREET no longer needs roads to be there first. Pick a shape and it follows the pointer: click, and it stands there
+  with a highway and a street of its own, as long as its ramps need. Turn it with R (SHIFT and R turns it back) or with TURNED. A CLOVERLEAF can pass over
+  a street or over a second highway. It is as high as HEIGHT says and as wide as ROAD_THICKNESS, or 9 where that is less than a highway needs. A road that
+  ends close by and points its way is joined to it by itself, and the page says so. The other ends show a dot, where you can draw on at any time: a highway in
+  OVERPASS, a street in ROAD. Buildings in the way light up, and GENERATE_FROM_DRAWINGS asks before they go. Click its ring to turn it, change its
+  shape, MOVE it or REMOVE it with its roads, and one UNDO takes that back. Once you draw its highway longer that stays, and MOVE and REMOVE take only the ramps.
 
 ### Under the hood
 

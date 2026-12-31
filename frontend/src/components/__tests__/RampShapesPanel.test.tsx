@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RampShapes, Ring } from '../../hooks/useRampShapes';
+import type { Held } from '../../hooks/useStamps';
+import type { Entry, Whole } from '../../utils/freeShapes';
 import type { Shaped } from '../../utils/rampShapes';
 import { RampShapesPanel } from '../RampShapesPanel';
 
@@ -9,31 +11,64 @@ import { RampShapesPanel } from '../RampShapesPanel';
 const ring: Ring = { key: 'a', at: { x: 0, y: 8, z: 0 }, kind: 'street', shapes: ['CLOVERLEAF', 'TWO LOOPS', 'DIAMOND'], stands: 'NONE', wants: 'NONE' };
 const shaped = (more: Partial<Shaped> = {}): Shaped => ({ rows: [], roads: [], goneRamps: [], goneRoads: [], hits: [], named: 0, cut: 0, meets: [], tried: { ramps: [], reach: [] }, at: { a: { shape: 'DIAMOND', says: 'FOUR RAMPS.', problem: null } }, problem: null, ...more });
 const show = (more: Partial<RampShapes> = {}) => {
-  const shapes: RampShapes = { rings: [ring], shaped: null, short: null, climbing: false, picked: null, held: null, changed: false, choose: vi.fn(), press: vi.fn(), hover: vi.fn(), move: vi.fn(), letGo: vi.fn(), clear: vi.fn(), ...more };
+  const shapes: RampShapes = { rings: [ring], shaped: null, short: null, climbing: false, picked: null, held: null, ghost: null, changed: false, put: 0, choose: vi.fn(), press: vi.fn(), hover: vi.fn(), aim: vi.fn(), place: vi.fn(), turn: vi.fn(), cross: vi.fn(), move: vi.fn(), remove: vi.fn(), takeBack: vi.fn(), letGo: vi.fn(), clear: vi.fn(), ...more };
   const { unmount } = render(<RampShapesPanel shapes={shapes} />);
   return { shapes, unmount, buttons: () => screen.queryAllByRole('button').map(b => b.textContent), pressed: () => screen.queryAllByRole('button', { pressed: true }).map(b => b.textContent), status: () => screen.getByRole('status').textContent };
 };
+const held = (shape: Held['shape'], more: Partial<Held> = {}): Held => ({ shape, turn: 0, low: 'street', ...more });
 
 describe('RAMPS TO THE STREET', () => {
-  it('says how to get a ring where there is none', () => {
+  it('has every shape with no crossing on the map too, but not AUTO', () => {
     const { buttons } = show({ rings: [] });
-    expect(screen.getByText(/^DRAW A HIGHWAY OVER A STREET/)).toBeInTheDocument();
-    expect(buttons()).toEqual([]);
+    expect(screen.getByText(/^PICK A SHAPE AND CLICK WHERE IT GOES\. IT BRINGS ITS OWN ROADS\./)).toBeInTheDocument();
+    expect(buttons()).toEqual(['DIAMOND', 'TWO LOOPS', 'CLOVERLEAF', 'NEAR SIDE', 'TRUMPET']);
+  });
+
+  it('turns what is held, and lets a CLOVERLEAF pass over a highway', () => {
+    const { shapes, unmount } = show({ rings: [], held: held('DIAMOND', { turn: 30 }) });
+    expect(screen.getByText(/^CLICK WHERE THE DIAMOND GOES: ANYWHERE ON THE MAP\./)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('slider', { name: 'TURNED: 30°' }), { target: { value: '15' } });
+    expect(shapes.turn).toHaveBeenCalledWith(-15);
+    expect(screen.queryByRole('group', { name: 'IT PASSES OVER' })).toBeNull();
+    unmount();
+    const leaf = show({ rings: [], held: held('CLOVERLEAF', { low: 'highway' }) }), under = within(screen.getByRole('group', { name: 'IT PASSES OVER' }));
+    expect(under.getByRole('button', { pressed: true })).toHaveTextContent('A HIGHWAY');
+    fireEvent.click(under.getByRole('button', { name: 'A STREET' }));
+    expect(leaf.shapes.cross).toHaveBeenCalledWith('street');
+    leaf.unmount();
+    // On a ring there is nothing to turn.
+    const auto = show({ held: held('AUTO') });
+    expect(screen.queryByRole('slider')).toBeNull();
+    auto.unmount();
+    show({ picked: { ...ring, wants: 'CLOVERLEAF' }, shaped: shaped() });
+    expect([screen.queryByRole('slider'), screen.queryByRole('group', { name: 'IT PASSES OVER' })]).toEqual([null, null]);
+  });
+
+  it('can be any shape where it has roads of its own, put down just now or on the map', () => {
+    const put = { shape: 'DIAMOND' as const, at: { x: 0, z: 0 }, turn: 45, low: 'street' as const }, entry: Entry = { id: 1, put }, whole = { ...put, key: 'a', highways: [], ramps: [], roads: [] } as Whole;
+    for (const picked of [{ ...ring, wants: 'DIAMOND' as const, entry }, { ...ring, stands: 'DIAMOND' as const, wants: 'DIAMOND' as const, whole }]) {
+      const { buttons, pressed, shapes, unmount } = show({ rings: [picked], picked });
+      expect([buttons(), pressed()]).toEqual([['DIAMOND', 'TWO LOOPS', 'CLOVERLEAF', 'NEAR SIDE', 'TRUMPET', 'MOVE', 'REMOVE', 'DONE'], ['DIAMOND']]);
+      expect([screen.getByText('THIS SHAPE HAS ROADS OF ITS OWN. MOVE AND REMOVE TAKE THEM TOO.'), screen.getByRole('slider', { name: 'TURNED: 45°' })]).toHaveLength(2);
+      fireEvent.click(screen.getByRole('button', { name: 'REMOVE' }));
+      expect(shapes.remove).toHaveBeenCalled();
+      unmount();
+    }
   });
 
   it('has every shape to hold while no ring is picked, and says what to do with it', () => {
     const { shapes, buttons, pressed, unmount } = show();
     expect(buttons()).toEqual(['AUTO', 'DIAMOND', 'TWO LOOPS', 'CLOVERLEAF', 'NEAR SIDE', 'TRUMPET']);
-    expect([pressed(), screen.getByText(/^CLICK A RING ON THE MAP/).textContent]).toEqual([[], 'CLICK A RING ON THE MAP, OR PICK A SHAPE AND CLICK WHERE IT GOES.']);
+    expect([pressed(), screen.getByText(/^CLICK A RING ON THE MAP/).textContent]).toEqual([[], 'CLICK A RING ON THE MAP, OR PICK A SHAPE AND CLICK WHERE IT GOES. IT NEEDS NO ROADS TO BE THERE.']);
     fireEvent.click(screen.getByRole('button', { name: 'TRUMPET' }));
     expect(shapes.choose).toHaveBeenCalledWith('TRUMPET');
     unmount();
-    const held = show({ held: 'TRUMPET' });
-    expect(held.pressed()).toEqual(['TRUMPET']);
-    expect(screen.getByText('CLICK WHERE THE TRUMPET GOES. IT SNAPS TO THE NEAREST RING. ESC LETS GO.')).toBeInTheDocument();
+    const trumpet = show({ held: held('TRUMPET') });
+    expect(trumpet.pressed()).toEqual(['TRUMPET']);
+    expect(screen.getByText('CLICK WHERE THE TRUMPET GOES: A RING, OR ANYWHERE ON THE MAP. THERE IT BRINGS ITS OWN HIGHWAY AND STREET. R TURNS IT, ESC LETS GO. IT IS LARGE: ZOOM OUT FIRST.')).toBeInTheDocument();
     expect(screen.getByText('FOUR RAMPS, ONE OF THEM A LOOP. EVERY WAY ON AND OFF.')).toBeInTheDocument();
-    held.unmount();
-    show({ held: 'AUTO' });
+    trumpet.unmount();
+    show({ held: held('AUTO') });
     expect(screen.getByText(/^CLICK WHERE THE RAMPS GO\./)).toBeInTheDocument();
   });
 
@@ -57,7 +92,7 @@ describe('RAMPS TO THE STREET', () => {
     fireEvent.click(screen.getByRole('button', { name: 'MOVE' }));
     fireEvent.click(screen.getByRole('button', { name: 'REMOVE' }));
     expect(shapes.move).toHaveBeenCalled();
-    expect(shapes.choose).toHaveBeenCalledWith('NONE');
+    expect(shapes.remove).toHaveBeenCalled();
     unmount();
     // Already on its way out.
     expect(show({ picked: { ...ring, stands: 'DIAMOND', wants: 'NONE' }, shaped: shaped({ at: { a: { shape: 'NONE', says: '', problem: null } } }) }).buttons()).not.toContain('REMOVE');
