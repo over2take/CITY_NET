@@ -1315,6 +1315,7 @@ CITY_NET/
 │   │   │   ├── MyCharactersWindow.tsx   # MY_CHARACTERS.EXE (Phase 9): a player's characters as cards with a portrait and their own backdrop, each played, looked at, EXPORTed or DELETEd (their name typed exactly); NEW CHARACTER, and IMPORT of a saved one
 │   │   │   ├── NameBox.tsx              # A name typed in place, on a row or a header: Enter or the [>] at its end saves it, Esc doesn't; or kept open for one after another (2026-12-22)
 │   │   │   ├── WindowMenu.tsx           # A right-click menu, wholly on the screen, walked by the arrows (2026-12-22, NPC_LIBRARY.EXE first)
+│   │   │   ├── HandLines.tsx            # The roads drawn by hand so far, flat on the ground; the one under the hand follows it in every frame
 │   │   │   ├── OpenEnds.tsx             # The dots in DRAW_ROADS at the ends a highway, or a street with ramps, can go on from
 │   │   │   ├── RampRings.tsx            # The rings in DRAW_ROADS where a highway can have ramps to what it crosses, the shape the pointer carries, which snaps to one close by or goes on the ground, and the buildings in its way lit up
 │   │   │   ├── RampShapesPanel.tsx      # RAMPS TO THE STREET in DRAW_ROADS: the shapes that fit the picked ring or go anywhere, TURNED, IT PASSES OVER, MOVE, REMOVE, and what is in the way
@@ -1442,6 +1443,7 @@ CITY_NET/
 │   │   │   └── __tests__/              # Component unit tests (Vitest + Testing Library)
 │   │   │       ├── AdminPanel.test.tsx # GM controls including the mesh lines default, checklist progress, failure recovery and generation button locking during saves, Locate, city layout choices, BSP default, high-density garage uploads and Locate, retained parking densities, courts and campus uploads
 │   │   │       ├── DrawRoadsView.test.tsx # The view in DRAW_ROADS stays where it is from ROAD to OVERPASS and back
+│   │   │       ├── HandLines.test.tsx # One flat shape for what is drawn, and one that keeps up with the hand
 │   │   │       ├── OpenEnds.test.tsx # The dots at the ends a highway can go on from, and at those of a longer one while it is drawn
 │   │   │       ├── RampRings.test.tsx # The pointer with a shape in hand: tried where it rests, put down on the ground or a ring close by, R turns it, ESC lets go
 │   │   │       ├── RampShapesPanel.test.tsx # RAMPS TO THE STREET: what can be picked with and without a ring, what each state says, MOVE, REMOVE and DONE
@@ -1804,8 +1806,9 @@ CITY_NET/
 │   │   │   ├── usePlayerCharacters.ts # Every player's characters for the GM's library, asked again when a sheet or token changes, once for several (Phase 9)
 │   │   │   ├── useMyCharacters.ts # A player's own characters for MY_CHARACTERS.EXE, asked again after what could change them, once for several (Phase 9)
 │   │   │   ├── useKeepFocus.ts       # Keeps the keyboard in a window whose focused part goes away, a row moved or a name saved, so its keys go on working (2026-12-22)
+│   │   │   ├── useStroke.ts          # A line while it is drawn by hand: the page gets it as often as it can keep up with, and all of it at the end
 │   │   │   ├── useStamps.ts          # The shapes of ramps in DRAW_ROADS that bring roads of their own: the one in hand, those put down, moved or taken away, up to GENERATE
-│   │   │   ├── useSettled.ts         # A value once it has stayed the same for a moment, for work too slow for every step of the mouse
+│   │   │   ├── useSettled.ts         # A value once it has stayed the same for a moment, for work too slow for every step of the mouse, or not while the hand is on it
 │   │   │   ├── useRampShapes.ts      # The shapes of ramps asked for in DRAW_ROADS until GENERATE: a ring then a shape, a shape then where it goes, MOVE, and the map as it will be
 │   │   │   ├── useReadWords.ts       # What the {formula}s in words come to on the character shown (2026-12-22), given by the sheet and the windows about one
 │   │   │   ├── useTheme.ts           # The theme (2026-12-12), one picked in the game kept on the account and in the browser under the login screen's own key, so a refresh, a sign-in and another computer keep it (useAccountSetting)
@@ -1860,6 +1863,7 @@ CITY_NET/
 │   │   │       ├── useTrySheet.test.tsx       # TRY IT's character: worked out at the start, each action asked with the sheet as it stands and AS THE GM only when asked, rolls kept and said, refusals, FIRE and RELOAD answered, typing kept and one ask for a run of keys, never undone by a late answer, RESET, no server (8t2a); conditions sent and the sheet worked out again on a change, THE GM'S HAND as the GM (8t3a); a typed hit worked out, none when refused (8t3b); a turn asked and its refusal (8t4a); the DYING box's ask and its refusal kept off the sheet (8t4b); CONDITION MODIFIERS sent and switched (8t4c); each roll made handed on, a strike and its refusal (8t5a); APPLY DAMAGE sent with a strike (8t5b); IT HITS BACK asked (8t5c)
 │   │   │       ├── useLevelReady.test.tsx # Asks only where levels go up, ready on XP, no one else's sheet, again when theirs moves
 │   │   │       ├── useNewCharacter.test.tsx # Asks only where it is on, again once identified, reading the socket as it runs; follows the sheet
+│   │   │       ├── useStroke.test.ts       # Every point at once, the page a moment later, a slow page less often, the whole line when the hand lets go
 │   │   │       ├── useStamps.test.tsx      # One put down, turned, changed, moved, taken back and removed, before it is built and after
 │   │   │       ├── useSettled.test.ts      # The first at once, a new one only when it has stayed
 │   │   │       ├── useRampShapes.test.tsx  # A ring first or a shape first, moved, let go, where it cannot stand, one that is being drawn, and one whose highway is gone
@@ -2323,6 +2327,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── continuousDeck.ts  # Its smooth deck in the streets' own colors: road, sidewalks with slab seams, rails and the line down the middle; an overpass's has lines between its lanes and no rails, and a ramp arrows
 │   │       ├── drawnRamps.ts      # The ramps of a highway drawn by hand: where a road that ends at it parts, the one-way ramps to its near side, or all four with a bridge and a loop, what AUTO tries, the climb of one that crosses it, and what the page says where there is no room
 │   │       ├── raisedJunctions.ts # Where raised roads at the same height join: which one goes through, the mouth of the other with its rounded corners, and the pieces it is drawn in
+│   │       ├── handLine.ts        # Lines on the ground as one flat shape
 │   │       ├── freeShapes.ts      # A shape of ramps where nothing crosses yet: how long its own highway and street are, the roads close by it joins, what is in the way, and the whole of one on the map
 │   │       ├── rampShapes.ts      # DIAMOND, TWO LOOPS, CLOVERLEAF, NEAR SIDE and TRUMPET: where a highway can have one, its ramps and the short streets they come down on, what is in the way, AUTO
 │   │       ├── openEnds.ts        # A highway that goes on from the end of another: the ends that are open, the way on from one, and the two saved as one

@@ -120,6 +120,7 @@ export function drawnOverpass(line: Spot[], { height, width, ramp, split, kind }
     if (on) led = i ? on : on.reverse();
     return !!on;
   });
+  if (led.length < 2) return null;
   let points = smoothLine(led, Math.max(8, width));
   // Off the other road, up to its edge.
   const off = (other: typeof others[number]) => (p: Spot) => other.points.slice(1).every((q, i) =>
@@ -131,7 +132,8 @@ export function drawnOverpass(line: Spot[], { height, width, ramp, split, kind }
   };
   const first = from.joins ? fine.findIndex(off(from.joins)) : sides[0] ? fine.findIndex(offStreets) : 0;
   const left = to.joins ? [...fine].reverse().findIndex(off(to.joins)) : sides[1] ? [...fine].reverse().findIndex(offStreets) : 0;
-  if (first < 0 || left < 0) return null;
+  // All of it still lies on what it starts from.
+  if (first < 0 || left < 0 || fine.length - first - left < 2) return null;
   if (first || left) points = even(fine.slice(first, fine.length - left), STEP);
   if (points.length < 2 || long(points) < 4) return null;
   const lanes = lanesFor(width), length = cents(long(points)), [a, b] = split ?? [null, null];

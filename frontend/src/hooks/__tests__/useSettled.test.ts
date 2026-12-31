@@ -14,4 +14,14 @@ describe('useSettled', () => {
     act(() => { vi.advanceTimersByTime(50); });
     expect(result.current).toBe('d');
   });
+
+  it('stays what it was for as long as it is held', () => {
+    const { result, rerender } = renderHook(({ v, held }) => useSettled(v, 100, held), { initialProps: { v: 'a', held: true } });
+    rerender({ v: 'b', held: true });
+    act(() => { vi.advanceTimersByTime(900); });
+    expect(result.current).toBe('a');
+    rerender({ v: 'b', held: false });
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(result.current).toBe('b');
+  });
 });

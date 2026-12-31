@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { Polygon } from '../cityGen/water';
 import { gap, type Spot } from '../utils/drawnRamps';
 import { rowIdOf, type Entry, type Low, type Whole } from '../utils/freeShapes';
@@ -66,13 +66,12 @@ const NEW: Omit<Held, 'shape'> = { turn: 0, low: 'street' };
 
 /** The ramp shapes in DRAW_ROADS, up to GENERATE. `drawn` are the raised roads drawn so far, and `gone` those that are part of a longer one now.
  * `stamps` are the shapes that come with roads of their own: the drawn ones are drawn on the map with those. */
-export function useRampShapes(on: boolean, { roads: before, overpasses: standing, buildings, water, drawn = NO_ROWS, gone = NONE_GONE, stamps }: {
+export function useRampShapes(on: boolean, { roads: before, overpasses: standing, buildings, water, drawn: rows = NO_ROWS, gone: part = NONE_GONE, stamps }: {
   roads: ShapeRoad[]; overpasses: OverpassRow[]; buildings: Building[]; water: Polygon[]; drawn?: OverpassRow[]; gone?: number[]; stamps: Stamps;
 }): RampShapes {
   const [wanted, setWanted] = useState(NOTHING), [picked, setPicked] = useState<string | null>(null), [over, setOver] = useState<string | null>(null);
   const { held, made, entries, trying, whole, hold } = stamps, roads = made?.roadsNow ?? before, overpasses = made?.overpassesNow ?? standing;
-  // A line being drawn comes first.
-  const rows = useDeferredValue(drawn), part = useDeferredValue(gone), all = useMemo(() => (rows.length ? [...overpasses.filter(o => !part.includes(o.id)), ...rows] : overpasses), [overpasses, rows, part]);
+  const all = useMemo(() => (rows.length ? [...overpasses.filter(o => !part.includes(o.id)), ...rows] : overpasses), [overpasses, rows, part]);
   const isDrawn = (c: Crossing) => rows.some(row => row.id === c.high.row.id);
   const crossings = useMemo(() => (on ? shapeCrossings({ roads, overpasses: all }) : []), [on, roads, all]), placed = useMemo(() => (on ? placedShapes(all) : []), [on, all]);
   const there = useMemo(() => !on ? [] : [...entries.filter(e => e.id !== held?.entry?.id), ...(trying ? [trying] : [])].filter(e => e.put), [on, entries, held, trying]);

@@ -1,4 +1,4 @@
-import React, { useContext, useDeferredValue, useEffect, useMemo } from 'react';
+import React, { useContext, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { ThemeContext } from '../theme/themes';
@@ -25,12 +25,11 @@ const NO_SPOTS: { x: number; z: number }[] = [];
 export const OpenEnds = React.memo(({ overpasses, drawn, roads, highways = true, streets = NO_SPOTS }: { overpasses: OverpassRow[]; drawn: DrawnRoads | null; roads: Street[]; highways?: boolean; streets?: { x: number; z: number }[] }) => {
   const { gl } = useThree(), theme = useContext(ThemeContext);
   // A line being drawn comes first.
-  const now = useDeferredValue(drawn);
   const dots = useMemo(() => {
-    const ends = highways ? openEnds(now ? [...overpasses.filter(o => !now.gone.includes(o.id)), ...now.rows] : overpasses, roads) : [];
+    const ends = highways ? openEnds(drawn ? [...overpasses.filter(o => !drawn.gone.includes(o.id)), ...drawn.rows] : overpasses, roads) : [];
     const all = [...ends.map(({ at, y }) => [at.x, y + .5, at.z]), ...streets.map(({ x, z }) => [x, .5, z])];
     return all.length ? new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(all.flat(), 3)) : null;
-  }, [overpasses, now, roads, highways, streets]);
+  }, [overpasses, drawn, roads, highways, streets]);
   useEffect(() => () => dots?.dispose(), [dots]);
   const dot = useMemo(() => {
     const made = makeDot();

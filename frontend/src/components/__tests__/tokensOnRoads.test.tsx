@@ -227,4 +227,22 @@ describe('put on the map', () => {
     const [[start]] = draw.mock.calls[0][0]([]);
     expect([start.x, start.y, start.z]).toEqual([expect.closeTo(30, 4), 0, expect.closeTo(60 - 60 * 60 / 51.75, 4)]);
   });
+
+  it.each([['free', 4], ['straight', 2]])('a road drawn %s says so while the hand is on it, and has %i points at its end', (roadDrawMode, points) => {
+    const camera = new THREE.PerspectiveCamera(50, 800 / 600, 0.1, 1000);
+    camera.position.set(0, 100, .01);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    view.camera = camera;
+    let lines: THREE.Vector3[][] = [];
+    const setRoadTrail = (change: (had: THREE.Vector3[][]) => THREE.Vector3[][]) => { lines = change(lines); }, onRoadDrawing = vi.fn();
+    render(<DistrictInteractions {...{ view: 'draw_roads', roadDrawMode, locations: [], roadTrail: [], setRoadTrail, onRoadDrawing, rhombusState: { active: false }, decks } as unknown as React.ComponentProps<typeof DistrictInteractions>} />);
+    act(() => canvas.on.pointerdown({ button: 0, clientX: 400, clientY: 300 }));
+    expect([lines[0].length, onRoadDrawing.mock.calls]).toEqual([2, [[true]]]);
+    // The third is too near the second to be a point of its own.
+    for (const clientX of [430, 460, 461]) act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX, clientY: 300 })); });
+    act(() => { window.dispatchEvent(new MouseEvent('pointerup')); });
+    expect([lines.length, lines[0].length, onRoadDrawing.mock.calls]).toEqual([1, points, [[true], [false]]]);
+    expect(lines[0][points - 1].x).toBeGreaterThan(5);
+  });
 });

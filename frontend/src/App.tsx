@@ -632,8 +632,8 @@ function App() {
   const drawnRoads = useMemo(() => (stamped ? withDrawn(stamped, drawnLines) : drawnLines), [stamped, drawnLines]);
   const drawnJoins = [...drawnRoads?.joined ?? [], ...drawnRoads?.gone ?? []].join(), redrawn = useMemo(() => (drawnJoins ? drawnJoins.split(',').map(Number) : undefined), [drawnJoins]);
   const rampShapes = useRampShapes(shaping, { roads, overpasses, buildings: locations, water, drawn: drawnLines?.rows, gone: drawnLines?.gone, stamps }), { shaped } = rampShapes;
-  // The streets open where a road that is drawn comes to their side, once the line stays where it is: a whole city's take a moment.
-  const sides = useSettled(useMemo(() => JSON.stringify(mouthsOf(drawnRoads?.rows ?? [], roads)), [drawnRoads, roads]));
+  // The streets open where a road that is drawn comes to their side, once the hand lets go of it: a whole city's take a moment.
+  const [isRoadDrawing, setIsRoadDrawing] = useState(false), sides = useSettled(useMemo(() => JSON.stringify(mouthsOf(drawnRoads?.rows ?? [], roads)), [drawnRoads, roads]), 120, isRoadDrawing);
   const opened = useMemo(() => {
     const mouths: Mouth[] = JSON.parse(sides);
     if (!mouths.length) return streets;
@@ -641,15 +641,20 @@ function App() {
     const [ends, feet, there]: [(Spot & { walk?: boolean })[], Spot[], Mouth[]] = JSON.parse(landings), all = [...there.filter(m => !mouths.some(n => n.id === m.id && n.end === m.end)), ...mouths];
     return mapStreets([...roads, ...all], [...ends, ...mouths.map(m => ({ x: m.x1, z: m.z1, walk: false }))], [...linksTo(feet, roads), ...all]);
   }, [sides, streets, landings, roads]);
+  /** The streets with the shapes of ramps and all that is drawn, which wait for the hand as well. */
+  const ground = useMemo(() => {
+    if (!shaped) return null;
+    const gone = [...drawnRoads?.gone ?? [], ...shaped.goneRamps], all = [...overpasses.filter(o => !gone.includes(o.id)), ...drawnRoads?.rows ?? [], ...shaped.rows], under = [...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads], mouths = mouthsOf(all, under);
+    return { paved: [...under, ...mouths], landed: all.flatMap(bridgeLandings), links: [...linksTo(feetOf(all), under), ...mouths] };
+  }, [shaped, drawnRoads, overpasses, roads]), laid = useSettled(ground, 0, isRoadDrawing);
+  const shapedStreets = useMemo(() => (laid ? mapStreets(laid.paved, laid.landed, laid.links) : null), [laid]);
   /** All that isn't built yet, drawn as it will be, in place of what is there. */
   const preview = useMemo(() => {
     const gone = drawnRoads?.gone ?? [];
     if (!shaped) return { drawn: drawnRoads, overpasses: gone.length ? overpasses.filter(o => !gone.includes(o.id)) : overpasses, streets: opened, hidden: redrawn };
     const kept = overpasses.filter(o => !shaped.goneRamps.includes(o.id) && !gone.includes(o.id)), rows = [...drawnRoads?.rows ?? [], ...shaped.rows], joined = [...drawnRoads?.joined ?? [], ...shaped.meets.filter(id => id >= 0)];
-    const all = [...kept, ...rows], ground = [...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads], mouths = mouthsOf(all, ground), paved = [...ground, ...mouths];
-    return { drawn: { rows, joined, gone, problem: null, says: null }, overpasses: kept, hidden: [...joined, ...gone, ...shaped.goneRamps],
-      streets: mapStreets(paved, all.flatMap(bridgeLandings), [...linksTo(feetOf(all), ground), ...mouths]) };
-  }, [shaped, drawnRoads, overpasses, opened, redrawn, roads]);
+    return { drawn: { rows, joined, gone, problem: null, says: null }, overpasses: kept, hidden: [...joined, ...gone, ...shaped.goneRamps], streets: shapedStreets ?? opened };
+  }, [shaped, shapedStreets, drawnRoads, overpasses, opened, redrawn]);
   // Where the next road can go on from: a street in ROAD, and either in OVERPASS.
   const dotted = useMemo(() => (view !== 'draw_roads' ? [] : shaped ? streetDots([...preview.overpasses, ...(preview.drawn?.rows ?? [])], [...roads.filter(r => !shaped.goneRoads.includes(r)), ...shaped.roads]) : streetDots(overpasses, roads)), [view, shaped, preview, overpasses, roads]);
   const [roadEraseMode, setRoadEraseMode] = useState<'segment' | 'path'>('segment');
@@ -3460,7 +3465,7 @@ function App() {
                 onReady={setMapExportApi}
               />
             )}
-            <DistrictInteractions decks={decks} view={view} locations={locations} onSelectionChange={(data: any) => { if (view === 'city_gen') { setRoadSelectionBounds(data); } else if (view === 'district' && assigningDistrict) { setDistrictSelection(prev => [...new Set([...prev, ...data])]); } else if (isBatchSelecting) { setSelectedIds(prev => [...new Set([...prev, ...data])]); } }} roadTrail={roadTrail} setRoadTrail={setRoadTrail} waterTrail={waterTrail} setWaterTrail={setWaterTrail} onWaterDrawEnd={handleWaterDrawn} roadDrawMode={roadDrawMode} snapToGrid={snapToGrid} drawingRoadWidth={drawingRoadWidth} isBatchSelecting={isBatchSelecting} setSelectedIds={setSelectedIds} rhombusState={rhombusState} setRhombusState={setRhombusState} userName={userName} refreshLocations={fetchLocations} token={token || playerToken} roadLayerMode={roadLayerMode} cityGenDrawMode={cityGenDrawMode} genBoundaryTrail={genBoundaryTrail} setGenBoundaryTrail={setGenBoundaryTrail} onBoundaryDrawEnd={(pts: any[]) => setGenBoundaryTrail(pts)} lookingAround={lookingAround} cityArea={cityArea} />
+            <DistrictInteractions decks={decks} view={view} locations={locations} onSelectionChange={(data: any) => { if (view === 'city_gen') { setRoadSelectionBounds(data); } else if (view === 'district' && assigningDistrict) { setDistrictSelection(prev => [...new Set([...prev, ...data])]); } else if (isBatchSelecting) { setSelectedIds(prev => [...new Set([...prev, ...data])]); } }} roadTrail={roadTrail} setRoadTrail={setRoadTrail} onRoadDrawing={setIsRoadDrawing} waterTrail={waterTrail} setWaterTrail={setWaterTrail} onWaterDrawEnd={handleWaterDrawn} roadDrawMode={roadDrawMode} snapToGrid={snapToGrid} drawingRoadWidth={drawingRoadWidth} isBatchSelecting={isBatchSelecting} setSelectedIds={setSelectedIds} rhombusState={rhombusState} setRhombusState={setRhombusState} userName={userName} refreshLocations={fetchLocations} token={token || playerToken} roadLayerMode={roadLayerMode} cityGenDrawMode={cityGenDrawMode} genBoundaryTrail={genBoundaryTrail} setGenBoundaryTrail={setGenBoundaryTrail} onBoundaryDrawEnd={(pts: any[]) => setGenBoundaryTrail(pts)} lookingAround={lookingAround} cityArea={cityArea} />
             {view === 'city_gen' && lookingAround && cityArea && <CityAreaOutline points={cityArea} />}
             {roadSelectionBounds && view === 'city_gen' && !lookingAround && cityGenDrawMode !== 'draw' && (
               <mesh position={[(roadSelectionBounds.min.x + roadSelectionBounds.max.x) / 2, 0.02, (roadSelectionBounds.min.z + roadSelectionBounds.max.z) / 2]}>
