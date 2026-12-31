@@ -1,6 +1,6 @@
 import { bridgeFrame } from '../cityGen/v2/crossings/styles';
 import { parseWaterBodies, submergedSpans, type WaterPolygon } from '../cityGen/water';
-import { bridgePoints, parseOverpassPoints, wholeDecks, type BridgeStyle, type OverpassPoint, type OverpassRow } from './overpassHelpers';
+import { bridgePoints, isHighway, parseOverpassPoints, wholeDecks, type BridgeStyle, type OverpassPoint, type OverpassRow } from './overpassHelpers';
 import { SIDEWALK_WIDTH } from './junctions';
 import { isRamp } from './ramps';
 import { isDescribed } from './placeMarks';
@@ -53,12 +53,12 @@ const measure = (points: OverpassPoint[]) => {
   return { length, middle: { x: half.a.x + (half.b.x - half.a.x) * t, z: half.a.z + (half.b.z - half.a.z) * t } };
 };
 
-/** What a new city's raised roads are, for the line that says it is done. One without a slope of its own is a highway, and where it crosses water a bridge as well. */
+/** What a new city's raised roads are, for the line that says it is done. One without a slope of its own is a highway, or one that says so, and where it crosses water a bridge as well. */
 export function raisedNote(paths: Array<{ points: OverpassPoint[]; ramp_length?: number }>, waterBodies: unknown[]): string {
   const roads = paths.filter(o => !isRamp(o)), water = parseWaterBodies(waterBodies), dry = roads.filter(({ points }) => !crossesWater(points, water));
-  const high = wholeDecks(roads.filter(o => o.ramp_length === 0)).length;
+  const isHigh = (o: (typeof roads)[number]) => o.ramp_length === 0 || isHighway(o), high = wholeDecks(roads.filter(isHigh)).length;
   return ([[roads.length - dry.length, 'BRIDGE', 'S'], [high, 'HIGHWAY', 'S'], [paths.length - roads.length, 'RAMP', 'S'],
-    [dry.filter(o => o.ramp_length !== 0).length, 'OVERPASS', 'ES']] as const)
+    [dry.filter(o => !isHigh(o)).length, 'OVERPASS', 'ES']] as const)
     .map(([n, name, more]) => !n ? '' : ` / ${n} ${name}${n === 1 ? '' : more}`).join('');
 }
 

@@ -15,19 +15,21 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
   });
 
   router.post('/', authenticate, (req, res) => {
-    const { points, height, width, ramp_length, ramp_length_start, ramp_length_end, pillar_spacing } = req.body;
-    if (!points || height == null || width == null || ramp_length == null) {
+    // One, or all of a city's at once: everyone's map is fetched and drawn again after each request, seconds each time on a large one.
+    const many = Array.isArray(req.body), overpasses = many ? req.body : [req.body];
+    if (!overpasses.length || overpasses.some((o) => !o?.points || o.height == null || o.width == null || o.ramp_length == null)) {
       return res.status(400).json({ error: 'points, height, width, and ramp_length are required' });
     }
-    const pointsJson = typeof points === 'string' ? points : JSON.stringify(points);
-    db.run(
-      `INSERT INTO overpasses (points, height, width, ramp_length, ramp_length_start, ramp_length_end, pillar_spacing) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [pointsJson, height, width, ramp_length, ramp_length_start ?? null, ramp_length_end ?? null, pillar_spacing ?? 12],
-      function (err) {
+    // One statement, so all of them are stored or none.
+    db.all(
+      `INSERT INTO overpasses (points, height, width, ramp_length, ramp_length_start, ramp_length_end, pillar_spacing) VALUES ${overpasses.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')} RETURNING id`,
+      overpasses.flatMap((o) => [typeof o.points === 'string' ? o.points : JSON.stringify(o.points), o.height, o.width, o.ramp_length, o.ramp_length_start ?? null, o.ramp_length_end ?? null, o.pillar_spacing ?? 12]),
+      (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
-        recordAction('overpass_create', { id: this.lastID }, changeOf(req));
+        const ids = rows.map((row) => row.id);
+        recordAction('overpass_create', many ? { ids } : { id: ids[0] }, changeOf(req));
         emitUpdate();
-        res.json({ id: this.lastID, message: 'Overpass created' });
+        res.json(many ? { ids, message: `Stored ${ids.length} overpasses` } : { id: ids[0], message: 'Overpass created' });
       }
     );
   });

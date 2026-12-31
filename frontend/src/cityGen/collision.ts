@@ -199,6 +199,9 @@ export function footprintOnRoad(
     const pad = (r.width ?? 0) / 2 + ROAD_MARGIN;
     const halfW = w / 2 + pad;
     const halfD = d / 2 + pad;
+    // Most roads are nowhere near, which their ends alone say.
+    if (Math.max(r.x1, r.x2) < x - halfW || Math.min(r.x1, r.x2) > x + halfW
+      || Math.max(r.z1, r.z2) < z - halfD || Math.min(r.z1, r.z2) > z + halfD) continue;
     if (segmentHitsBox(
       r.x1, r.z1, r.x2, r.z2,
       x - halfW, z - halfD, x + halfW, z + halfD
@@ -307,12 +310,19 @@ export function clampBuildingsUnderDecks<T extends { x: number; z: number; y: nu
 ): T[] {
   if (decks.length === 0) return buildings;
 
+  // The box around each deck: most buildings are nowhere near one, which this alone says.
+  const boxes = decks.map(({ points }) => {
+    const xs = points.map(p => p.x), zs = points.map(p => p.z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+
   /** Lowest deck overhead for a footprint, or Infinity when it is in the open. */
   const capFor = (b: T): number => {
     let cap = Infinity;
-    for (const deck of decks) {
+    for (const [i, deck] of decks.entries()) {
       if (deck.points.length < 2) continue;
-      const reach = deck.width / 2 + Math.max(b.width, b.depth) / 2;
+      const reach = deck.width / 2 + Math.max(b.width, b.depth) / 2, box = boxes[i];
+      if (b.x < box.x0 - reach || b.x > box.x1 + reach || b.z < box.z0 - reach || b.z > box.z1 + reach) continue;
       const { distance, s } = arcLengthToNearest(deck.points, b.x, b.z);
       if (distance > reach) continue;
 

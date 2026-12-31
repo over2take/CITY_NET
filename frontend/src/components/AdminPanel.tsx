@@ -50,7 +50,7 @@ import { DRAWN_KINDS, DRAWN_LOOKS } from '../utils/drawnOverpass';
 import { RAMP_HINT, RAMP_WAYS } from '../utils/drawnRamps';
 import { isHighway } from '../utils/overpassHelpers';
 import { isRamp } from '../utils/ramps';
-import { linksWith } from '../utils/rampShapes';
+import { linksWith, SHAPES, type Shape } from '../utils/rampShapes';
 import { streetDots } from '../utils/freeShapes';
 import { SNAP } from '../utils/openEnds';
 import { inTheWay, removalQuestion, saveShapes } from '../utils/saveShapes';
@@ -226,12 +226,13 @@ function CityAdminPanel({
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
   const [raiseStreets, setRaiseStreets] = useState(true);
+  const [cityRamps, setCityRamps] = useState<Shape[]>([...SHAPES]);
   const [report, setReport] = useState<{ rows: PlacementRow[]; seed: number }>();
   const [lastPlan, setLastPlan] = useState<string>();
   const planKey = view === 'city_gen' ? JSON.stringify([
     // An inactive standalone preference cannot change the generated map.
     { ...generation, garageDensity: active.designs.length ? active.garageDensity : undefined },
-    overpassDensity, metropolis && raiseStreets, modelRoles, citySeed, cityGenDrawMode,
+    overpassDensity, metropolis && raiseStreets && cityRamps, modelRoles, citySeed, cityGenDrawMode,
     cityGenDrawMode === 'draw' ? genBoundaryTrail : roadSelectionBounds,
   ]) : undefined;
   const [allowedShapes, setAllowedShapes] = useState<string[]>(['box', 'cylinder', 'sphere']);
@@ -743,7 +744,7 @@ function CityAdminPanel({
                 const { report: rows, blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = await generateCityChunked(
                   genBounds,
                   {
-                    ...generation, overpassDensity, overpasses: raiseStreets, modelRoles, includeReport: true,
+                    ...generation, overpassDensity, overpasses: raiseStreets, ramps: cityRamps, modelRoles, includeReport: true,
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
                   { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, library },
@@ -770,9 +771,9 @@ function CityAdminPanel({
                   if (!rRes.ok) throw new Error(`Road creation failed: ${rRes.status}`);
                 }
 
-                if (newOverpasses.length) start('Save bridges');
-                for (const o of newOverpasses) {
-                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
+                if (newOverpasses.length) {
+                  start('Save bridges');
+                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(newOverpasses) });
                   if (!oRes.ok) throw new Error(`Overpass creation failed: ${oRes.status}`);
                 }
                 
@@ -1683,7 +1684,7 @@ function CityAdminPanel({
           seed={citySeed ?? ''} onSeed={seed => setCitySeed?.(seed)} lastSeed={lastCitySeed}
           roads={!generation.excludeRoads} onRoads={on => setGenExcludeRoads(!on)}
           neighborhoods={neighborhoods} onNeighborhoods={amount => setCityNeighborhoods?.(amount)}
-          bridges={overpassDensity} onBridges={setOverpassDensity} overpasses={raiseStreets} onOverpasses={setRaiseStreets}
+          bridges={overpassDensity} onBridges={setOverpassDensity} overpasses={raiseStreets} onOverpasses={setRaiseStreets} ramps={cityRamps} onRamps={setCityRamps}
           roundabouts={generation.roundabouts} onRoundabouts={density => setCityRoundabouts?.(density)}
           water={generation.water} onWater={water => setCityWater?.(water)} ponds={generation.parkPonds} onPonds={on => setCityParkPonds?.(on)}
           details={details} active={active} updateDetails={updateDetails} report={report} onLocate={onLocateCity}

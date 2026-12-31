@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { areaNote, CITY_SETTING_HELP, cityPages, DEFAULT_LAYOUT, DEFAULT_NEIGHBORHOODS, LAYOUT_GROUPS, makesNeighborhoods, NEIGHBORHOODS, neighborhoodsNote, settingNotes } from '../cityMenu';
+import { areaNote, CITY_SETTING_HELP, cityPages, DEFAULT_LAYOUT, DEFAULT_NEIGHBORHOODS, LAYOUT_GROUPS, makesNeighborhoods, NEIGHBORHOODS, neighborhoodsNote, RAMP_SAYS, rampsNote, settingNotes } from '../cityMenu';
+import { rampPicture } from '../rampPicture';
+import { SHAPES } from '../rampShapes';
 import { resolveDetails } from '../../cityGen/v2/details/detailSettings';
 import { LAYOUTS } from '../../cityGen/layouts';
 import { alleyDefaults } from '../../cityGen/v2/blocks/alleyDetails';
@@ -21,6 +23,28 @@ describe('the pages', () => {
 
   it('explains every setting in a sentence', () => {
     for (const [name, words] of Object.entries(CITY_SETTING_HELP)) expect(words, name).toMatch(/^[A-Z].*\.$/s);
+  });
+});
+
+describe('the shapes of the ramps', () => {
+  it('are named in one line, in their own order', () => {
+    expect(rampsNote(SHAPES)).toBe('RAMPS: ALL 5 SHAPES');
+    expect(rampsNote(['CLOVERLEAF', 'DIAMOND'])).toBe('RAMPS: DIAMOND · CLOVERLEAF');
+    expect(rampsNote([])).toBe('NO RAMPS TICKED: THE HIGHWAY GETS NONE');
+  });
+
+  it('have a picture with as many ramps as their words say, inside its frame', () => {
+    const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+    for (const shape of SHAPES) {
+      const { ends, ramps } = rampPicture(shape), says = RAMP_SAYS[shape];
+      expect(ramps).toHaveLength(words.indexOf(says.split(' ')[0]));
+      expect(ends).toBe(says.includes('ends'));
+      const points = ramps.flatMap(r => r.split(' ').map(p => p.split(',').map(Number)));
+      expect(points.length).toBeGreaterThan(20);
+      expect(Math.max(...points.map(([, z]) => z))).toBeLessThan(ends ? 106 : 88);
+      expect(Math.min(...points.map(([, z]) => z))).toBeGreaterThan(ends ? -70 : -88);
+      expect(rampPicture(shape)).toBe(rampPicture(shape));
+    }
   });
 });
 

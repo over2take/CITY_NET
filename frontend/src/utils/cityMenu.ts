@@ -5,6 +5,7 @@ import { campusLabels } from '../cityGen/v2/sites/campusLayouts';
 import { roomFor, roomNeeded, type NeighborhoodAmount } from '../cityGen/v2/neighborhoods/plan';
 import type { Bounds, CityDetails } from '../cityGen/types';
 import type { Spot } from './cityArea';
+import { SHAPES, type Shape } from './rampShapes';
 
 // CITY_GENERATOR's menu (docs/mockups/city-menu.html, all A, 2026-12-25): its pages, its lists, what the ? beside each setting says, and the short
 // line under a setting that says what its cog holds. The components only draw it.
@@ -45,6 +46,18 @@ export const makesNeighborhoods = (amount: Neighborhoods, area: Spot[] | null) =
 export const neighborhoodsNote = (amount: Neighborhoods, area: Spot[] | null) => amount === 'off' || makesNeighborhoods(amount, area) ? undefined
   : `THIS AREA IS TOO SMALL, SO IT IS MADE AS WITH OFF. NEEDS ABOUT ${roomNeeded(amount)} × ${roomNeeded(amount)}`;
 
+/** What each shape of ramps is, beside its tick. */
+export const RAMP_SAYS: Record<Shape, string> = {
+  DIAMOND: 'Four ramps. The least room.',
+  'TWO LOOPS': 'Six ramps, two of them loops.',
+  CLOVERLEAF: 'Eight ramps, four of them loops. The most room.',
+  'NEAR SIDE': 'Two ramps, where a street ends at it.',
+  TRUMPET: 'Four ramps, one a loop, where a street ends at it.',
+};
+/** What stands under OVERPASSES: the shapes that are ticked. */
+export const rampsNote = (shapes: readonly Shape[]) => !shapes.length ? 'NO RAMPS TICKED: THE HIGHWAY GETS NONE'
+  : `RAMPS: ${shapes.length === SHAPES.length ? `ALL ${SHAPES.length} SHAPES` : SHAPES.filter(s => shapes.includes(s)).join(' · ')}`;
+
 const ROLES = ' Your own models can stand here too: give them a role in + COMBINE_STRUCTURES.';
 /** What the ? beside each setting says. */
 export const CITY_SETTING_HELP = {
@@ -53,9 +66,9 @@ export const CITY_SETTING_HELP = {
   AREA: 'Drag a rectangle on the map, or draw any shape. A size typed here, 1 to 1,000, keeps the middle where it is. Once a city is made, NEW_AREA picks another place.',
   SEED: 'Same seed, same area and same settings make the same city. Leave it empty for a new one each time.',
   ROADS: 'OFF places buildings only.',
-  NEIGHBORHOODS: 'Each part of the city gets streets and buildings that run their own way, with a wide street between two of them. FEW makes large ones, MANY small ones. OFF runs every street one of two ways, as before 2.1, and there the same seed still makes the same city.',
+  NEIGHBORHOODS: 'Each part of the city gets streets and buildings that run their own way, with a wide street between two of them. FEW makes large ones, MANY small ones. OFF runs every street one of two ways, as before 2.1. There the same seed still makes the same city, if DIAMOND is all that is ticked behind the cog of OVERPASSES.',
   BRIDGES: 'How often a road that reaches water is carried over it. Very wide water never is.',
-  OVERPASSES: 'A highway from edge to edge above the widest street where there is room, else one wide street over the other. Needs dry land for its ramps, so not every city gets one. Not in a city with NEIGHBORHOODS yet.',
+  OVERPASSES: 'A highway from edge to edge above the wide streets, where there is a way across. It is the bridge itself where it crosses a river. Its ramps take the shapes you tick behind the cog, wherever each has room, and RESULT says where they are. Not every city has room for a highway. With NEIGHBORHOODS off, one wide street may go over the other instead.',
   ROUNDABOUTS: 'Where wide streets meet, with a monument or trees in the middle.',
   WATER: 'Goes in before the streets, which go around it: a river through the city, a coast on one edge, or a lake inside it. NONE keeps what you drew yourself.',
   PARK_PONDS: 'Some parks get a pond. It changes no streets.',

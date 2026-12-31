@@ -1004,8 +1004,12 @@ CITY_NET/
 │   │   │   │   ├── crossings/
 │   │   │   │   │   ├── bridge.ts      # Pair waterfront junctions and fit grades inside each crossing; none where the way around is hardly longer, and a short one where nothing else crosses
 │   │   │   │   │   ├── clearance.ts   # Reject bridge conflicts across sloped decks, traffic space and piers, and with buildings however they are turned
+│   │   │   │   │   ├── curvedHighway.ts # A highway above the wide streets of a city with neighborhoods, bent with them, from edge to edge and over the water: where it comes down, the ground under it, the streets that make way
+│   │   │   │   │   ├── cutStreets.ts # Streets cut back where a ramp or the end of a highway comes down, to the last street they still meet
 │   │   │   │   │   ├── flyover.ts     # One street raised over another: room for its ramps, the flat link from each ramp to the last junction, the ground it takes, and the finished streets joined to it
 │   │   │   │   │   ├── highway.ts     # A highway above a street that runs from edge to edge: where it comes down to the street at both ends, room for its ramps, the ground it takes, where the street under it stops, older streets that may pass below, a bridge of its own over each water, and its stretches on land, for ramps
+│   │   │   │   │   ├── interchanges.ts # Ramps between the highway and the streets, in the shapes that are ticked: the widest streets first, never two beside each other, which one by the seed; the room in each loop, and why a shape is nowhere
+│   │   │   │   │   ├── wayAcross.ts # The ways from one edge of a city to another along its wide streets, with the fewest and widest bends first, and a line with its corners rounded
 │   │   │   │   │   ├── ramp.ts        # A ramp between a raised road and a street that passes under it: where it leaves the one and meets the other, clear of streets, water and buildings, the streets that move to pass under it, and how far the blocks beside it stand back
 │   │   │   │   │   ├── looks.ts       # What fits on one bridge and what is in the way, asked by the generator and by EDIT_BRIDGE; and each finished bridge's look: a needle tower on the highway's or else the longest, gates on short ones, cable towers on the rest, plain where they don't fit, lanes for an overpass; skyline height, where gates stand, sidewalk
 │   │   │   │   │   └── styles.ts      # The dimensions of gates, towers, arches and suspension bridges, shared by the planner, the drawing and the map export
@@ -1022,6 +1026,7 @@ CITY_NET/
 │   │   │   │   │   ├── alleys.ts # Split deep through lots into two staggered street-facing rows with clear service lanes
 │   │   │   │   │   ├── districts.ts # Scores sites by centrality, main road access, waterfront and proximity to a freight hub before assigning zones
 │   │   │   │   │   ├── emptySites.ts # Blocks where a large complex or a campus was meant to stand and nothing does, with the lots to fill instead
+│   │   │   │   │   ├── clearLots.ts # Blocks after ramps took ground from them: whole ones stay, and what is left of the others is built up in lots
 │   │   │   │   │   ├── plazas.ts # Tracks frontage sides for lot groups, ranks corporate blocks and fits towers beside street-facing open courts; a block beside a ramp faces a street of its own
 │   │   │   │   │   └── streetRows.ts # Density-based urban frontages and rear housing along service lanes
 │   │   │   │   ├── buildings/
@@ -1056,7 +1061,7 @@ CITY_NET/
 │   │   │   │   │   └── surfaceParking.ts # Shared parking constraints, frontage offsets, street rows and per-block density
 │   │   │   │   ├── details/
 │   │   │   │   │   ├── detailSettings.ts # ParkingPreset defaults, layout capabilities, available standalone models and active generator and panel settings
-│   │   │   │   │   └── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages, and the ramp markets
+│   │   │   │   │   └── placementReport.ts # Per-run site coordinates and zero-placement guidance including standalone garages, the ramp markets, and the highway with each ramp shape that was ticked
 │   │   │   │   └── presets/
 │   │   │   │       └── metropolis.ts  # Seeded street layout, site groups, and which of the two wide streets goes over the other, as long and as high as there is room for
 │   │   │   ├── metropolis.ts   # Compatibility exports for existing layout callers
@@ -1128,6 +1133,8 @@ CITY_NET/
 │   │   │       ├── leaningStreets.test.ts # Streets inside neighborhoods: their own way, their distance along a wide street, blocks in the middle, their own bank; whole cities of them joined, dry and with a main bridge
 │   │   │       ├── streetPlan.test.ts # Shared presets, legacy draw order, optional infrastructure and stream isolation
 │   │   │       ├── neighborhoods.test.ts # Where the city is cut, room in each, how many, a wide street between two, the river and its main street, streets along the water, directions next door
+│   │   │       ├── curvedHighway.test.ts # Ways across a city along its wide streets, corners rounded off, streets cut back, the ground under a bend, and where a highway along bent streets has room
+│   │   │       ├── interchanges.test.ts # Which ramp shapes fit where, by the seed, off buildings, water and firm streets; loops; blocks that lost ground; whole cities with and without neighborhoods, the same as before with only DIAMOND, and what RESULT says
 │   │   │       ├── districts.test.ts # Land value, waterfront industry, road access, zone overrides and height scaling
 │   │   │       ├── plazas.test.ts # Corporate site selection, street access and token clearance on dry and river maps
 │   │   │       ├── campusLayouts.test.ts # Corporate template fit, custom roles, fallback and repeat avoidance
@@ -1168,6 +1175,7 @@ CITY_NET/
 │   │   │   ├── CityBlocksPage.tsx      # CITY_GENERATOR's BLOCKS page: alleys, parking, open courts, campuses, terraces, infill and open spots, what each cog opens under its setting, and what is needed first when zoning or roads pause them
 │   │   │   ├── CityGenerator.tsx       # CITY_GENERATOR: its pages PLAN, STREETS, BLOCKS and RESULT, the size typed for a dragged area, and the buttons that stay under every page; goes to RESULT once a city is made
 │   │   │   ├── CityMenuRow.tsx         # One setting on a line, CITY_GENERATOR's or the GAME tab's: name, ?, cog and choice; the buttons side by side it is picked with
+│   │   │   ├── CityRampTicks.tsx # Behind the cog of OVERPASSES: a tick, a picture and a few words for each shape its ramps may have
 │   │   │   ├── AdminPanel.tsx          # GM dashboard with shared Mesh Lines and single-run city generation and regeneration — CITY / EXPORT / GAME / PLAYERS tabs (GAME is GameTab.tsx); CITY_GENERATOR's settings and its run (clear, generate, save, report), drawn by CityGenerator.tsx; CUSTOM type integrates into NEXT_STYLE cycle using cross-map custom_structure_library; data-driven HouseRulesPanel for CP:R, CWN, and SR6; SR6 Edge replenishment (reset all / give 1 to player); a built-in game's own CONDITIONS for the main admin (TableConditionsPanel); a custom game's RESTS for the GM and editors (GameRestsPanel), with the NPCs on the map being viewed; a custom game's own house rules beside the shared ones in HOUSE RULES, one APPLY for all, following the game when it changes. The GAME tab's RESTS and BANK are folders of its own (R2b, GameFolder.tsx), RESTS out of TTRPG_SYSTEM, a line before what the GM hands out; AWARD_EXPERIENCE where XP is spent (7f2c2); AdminPanel itself only picks the battle map's panel or the city's (CityAdminPanel), two components so their hooks never mix; HOUSE RULES offers a custom system's SHOW ENCUMBRANCE, BAND CONDITIONS and APPLY CONDITION MODIFIERS where it has what each switches (8a6b); BUILDING TYPE grouped as FEATURES groups them: the game's own shops first under THIS GAME'S SHOPS, then SHOPS and OTHER BUILDINGS, and shows a type the game hasn't got as it is so saving keeps it (8a7b3a); HOUSE RULES' choices (8b5b): APPLY DAMAGE and WORK OUT RESISTANCES picked from a few, the system's marked and kept as following it
 │   │   │   ├── GameTab.tsx            # The GAME tab, the city's and a battle map's: the game being run, and PLAY, RULES, MONEY and TABLE under it, a page at a time, open on the one looked at last; chat and roll history cleared once asked
 │   │   │   ├── GameHouseRules.tsx     # HOUSE RULES on the GAME tab: every system's, a built-in game's and a custom game's own, OFF or ON, one APPLY for all, and how many are on
@@ -2301,7 +2309,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── cityArea.ts        # The area picked for CITY_GENERATOR, dragged or drawn, as the points around it; what is too small a drag to be one
 │   │       ├── gamePages.ts       # The GAME tab's pages: which a game has, and the one this browser was on last
 │   │       ├── saveSetting.ts     # One of the table's settings saved for everyone
-│   │       ├── cityMenu.ts        # CITY_GENERATOR's pages, layouts (2.0 first, METROPOLIS the default), the words behind each ?, and the short line under a setting that is on, and whether an area has room for NEIGHBORHOODS
+│   │       ├── cityMenu.ts        # CITY_GENERATOR's pages, layouts (2.0 first, METROPOLIS the default), the words behind each ?, and the short line under a setting that is on, and whether an area has room for NEIGHBORHOODS; what each ramp shape is, and the line that says which are ticked
 │   │       ├── cameraMoves.ts     # How the cameras move, math only: the point looked at, an area seen whole from above, the ground under the mouse, the keys and their speed, a whole battle map, and what the stream needs to show all the GM sees; what the controls are set to
 │   │       ├── structureColor.ts  # What a part of a structure is drawn in: its own color, its district's or the theme's; the details' colors of the first building styles and the trees' green are left out
 │   │       ├── renderDistance.ts  # RENDER DISTANCE: how far NEAR, FAR and NO LIMIT see, fade and zoom out on the city map, and how near the camera starts to draw
@@ -2334,6 +2342,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │       ├── streetSides.ts     # A raised road that comes down beside a street: where it stops, and the short street that leads from there into the junction
 │   │       ├── ribbon.ts          # A flat band along a path: a ramp there is no room for, on the map
 │   │       ├── ringName.ts        # What a ring on the map is called: its number and what stands there
+│   │       ├── rampPicture.ts # A small picture of each ramp shape from above, made by the planner that puts it on the map
 │   │       ├── saveShapes.ts      # The shapes saved in order as one change, and what they take away, in words
 │   │       ├── ramps.ts           # The ramps of a highway, straight down to a street or between two raised roads: which road each leaves and where, the open side of that road, where a road ends in two, and which way its cars go, all by where the ramp is
 │   │       ├── overpassLook.ts    # An overpass's lanes, where its legs and lamps stand: one leg under a ramp, beside the street it crosses, or on both sides of the one a highway runs along, clear of other raised roads; and whether another goes on from its end
@@ -2437,7 +2446,7 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 │   │           ├── standsLow.test.ts # Which parts count as low and in the water; never a token
 │   │           ├── cityTools.test.ts        # What MAP_SETTINGS says beside its name
 │   │           ├── gamePages.test.ts        # Which pages a game has, the one left open, and a browser that keeps nothing
-│   │           ├── cityMenu.test.ts         # Which layout has BLOCKS, every layout listed once, what the line under each setting says, how large an area NEIGHBORHOODS need
+│   │           ├── cityMenu.test.ts         # Which layout has BLOCKS, every layout listed once, what the line under each setting says, how large an area NEIGHBORHOODS need, the ramp shapes and their pictures
 │   │           ├── clearMap.test.ts         # What is asked before the map is emptied, and what is said when the server doesn't do it
 │   │           ├── waterShapes.test.ts      # A plain line as it is, both halves of a figure eight, the land inside a ring drawn in one go; SMOOTH on ponds, large lakes and narrow creeks
 │   │           ├── decks.test.ts            # The road above a spot: ramps, any width, bends, crossings, joined roads, a 2.0 bridge's sidewalks; the spot pointed at; a token's height on its way

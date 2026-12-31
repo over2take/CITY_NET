@@ -479,7 +479,7 @@ describe('AdminPanel draw_roads view', () => {
         const rampShapes = shapes(), { post, ask, go, calls, props } = press({ rampShapes });
         go();
         expect(await screen.findByText('RAMPS GENERATED: 2')).toBeInTheDocument();
-        expect([ask.mock.calls.length, calls()]).toEqual([0, ['POST /api/roads', 'POST /api/overpasses', 'POST /api/overpasses']]);
+        expect([ask.mock.calls.length, calls()]).toEqual([0, ['POST /api/roads', 'POST /api/overpasses']]);
         expect(new Set(post.mock.calls.map(([, { headers }]) => headers['X-Change'])).size).toBe(1);
         expect(post.mock.calls[0][1].headers['X-Change']).toBeTruthy();
         expect(rampShapes.clear).toHaveBeenCalled();
@@ -491,7 +491,7 @@ describe('AdminPanel draw_roads view', () => {
         const drawnRoads = drawnOverpasses([line], { ...settings, kind: 'HIGHWAY' }, map), { go, calls } = press({ rampShapes: shapes(), roadTrail: [line], drawnRoads });
         go();
         expect(await screen.findByText('OVERPASS GENERATED: 1 SPAN / 2 RAMPS')).toBeInTheDocument();
-        expect(calls()).toEqual(['POST /api/overpasses', 'POST /api/roads', 'POST /api/overpasses', 'POST /api/overpasses']);
+        expect(calls()).toEqual(['POST /api/overpasses', 'POST /api/roads', 'POST /api/overpasses']);
       });
 
       it('asks before a building or a street goes, and a no changes nothing', async () => {
@@ -1800,11 +1800,13 @@ describe('AdminPanel stays on the generator after generating', () => {
     await set('NEIGHBORHOODS', 'FEW');
     expect(setCityNeighborhoods).toHaveBeenCalledWith('few');
     // Streets that run neither straight across nor straight up, as a share of them all.
+    const highways: boolean[] = [];
     const leaning = async () => {
       for (const url of Object.keys(sent)) delete sent[url];
       await runCityAction('GENERATE_CITY_GRID');
-      expect((await screen.findByText(/CITY GENERATED:/)).textContent).not.toMatch(/HIGHWAY|OVERPASS/);
+      const said = (await screen.findByText(/CITY GENERATED:/)).textContent!;
       await userEvent.click(screen.getByText('ACKNOWLEDGE'));
+      highways.push(/ 1 HIGHWAY/.test(said));
       const roads = sent['/api/roads'].flat();
       return roads.filter((r: any) => Math.abs(r.x1 - r.x2) > 1 && Math.abs(r.z1 - r.z2) > 1).length / roads.length;
     };
@@ -1815,6 +1817,41 @@ describe('AdminPanel stays on the generator after generating', () => {
     await page('STREETS');
     await set('OVERPASSES', 'OFF');
     expect(await leaning()).toBeLessThan(.2);
+    // The first had its highway, and the second was made without.
+    expect(highways).toEqual([true, false]);
+    vi.unstubAllGlobals();
+  });
+
+  it('gives the highway ramps in the shapes that are ticked, and RESULT says where they are', async () => {
+    const saved: { points: string }[] = [], onLocateCity = vi.fn();
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && url === '/api/overpasses') saved.push(...[JSON.parse(String(init.body))].flat());
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response);
+    }));
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '34', cityWater: 'NONE', cityNeighborhoods: 'off', onLocateCity, roadSelectionBounds: { min: { x: -350, z: -280 }, max: { x: 350, z: 280 } } });
+    render(<AdminPanel {...props} />);
+    const shapes = () => [...new Set(saved.map(o => { const points = typeof o.points === 'string' ? JSON.parse(o.points) : o.points; return points[0].shape?.name; }))].filter(Boolean);
+    const generate = async () => {
+      saved.length = 0;
+      await runCityAction('GENERATE_CITY_GRID');
+      await screen.findByText(/CITY GENERATED:.* 1 HIGHWAY/);
+      await userEvent.click(screen.getByText('ACKNOWLEDGE'));
+    };
+    await page('STREETS');
+    expect(setting('OVERPASSES').getByText('RAMPS: ALL 5 SHAPES')).toBeInTheDocument();
+    await generate();
+    expect(shapes().length).toBeGreaterThan(0);
+    await page('STREETS');
+    await details('OVERPASSES');
+    for (const box of screen.getAllByRole('checkbox')) if (!/^CLOVERLEAF/.test(box.closest('label')!.textContent!)) await userEvent.click(box);
+    expect(setting('OVERPASSES').getByText('RAMPS: CLOVERLEAF')).toBeInTheDocument();
+    expect(screen.getByText(/CHANGES PENDING/)).toBeInTheDocument();
+    await generate();
+    expect(shapes()).toEqual(['CLOVERLEAF']);
+    await page('RESULT');
+    await userEvent.click(screen.getByRole('button', { name: /Cloverleaf/ }));
+    expect(onLocateCity).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Trumpet/)).toBeNull();
     vi.unstubAllGlobals();
   });
 
@@ -1873,7 +1910,7 @@ describe('AdminPanel stays on the generator after generating', () => {
   });
 
   it('fills three in four open spots until another share is picked, and says how many it filled', async () => {
-    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '731', cityWater: 'NONE', roadSelectionBounds: { min: { x: -200, z: -200 }, max: { x: 200, z: 200 } } });
+    const props = genProps({ cityLayout: 'METROPOLIS', citySeed: '731', cityWater: 'NONE', cityNeighborhoods: 'off', roadSelectionBounds: { min: { x: -200, z: -200 }, max: { x: 200, z: 200 } } });
     const saved: { temp_block_id?: string; parent_name?: string }[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       const rows = init?.body && url === '/api/locations' ? JSON.parse(init.body) : [];
@@ -2243,7 +2280,7 @@ describe('AdminPanel stays on the generator after generating', () => {
 
   it('offers adjustable courts and parking for mixed METROPOLIS and saves markings with their parents', async () => {
     const onLocateCity = vi.fn();
-    const props = genProps({ onLocateCity, citySeed: '43', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
+    const props = genProps({ onLocateCity, citySeed: '41', roadSelectionBounds: { min: { x: -350, z: -300 }, max: { x: 350, z: 300 } } });
     const { rerender } = render(<AdminPanel {...props} />);
     expect(screen.queryByRole('tab', { name: 'BLOCKS' })).toBeNull();
     rerender(<AdminPanel {...props} cityLayout="METROPOLIS" />);
