@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { createRoot, extend, useThree } from '@react-three/fiber';
+import { advance, createRoot, extend, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RENDER_DISTANCE_KEY, useRenderDistance } from '../../hooks/useRenderDistance';
-import { reachOf, RENDER_DISTANCES } from '../../utils/renderDistance';
-import { RenderDistanceLimit } from '../RenderDistance';
+import { CLOSE, nearFrom, reachOf, RENDER_DISTANCES, roomOf, type MapRoom } from '../../utils/renderDistance';
+import { RenderDistanceLimit, SteadyDepth } from '../RenderDistance';
 import { SystemInfoMenu } from '../Sidebar';
 
 // RENDER DISTANCE (the user, 2026-12-26): NEAR, FAR or NO LIMIT, each person's own.
@@ -61,6 +61,37 @@ describe('the distances', () => {
   });
 });
 
+describe('how near the camera draws', () => {
+  const room: MapRoom = { x0: -700, x1: 700, z0: -700, z1: 700, top: 200 };
+  // The steps a graphics card tells near from far in, at a distance, with 24 bits.
+  const step = (near: number, far: number) => far ** 2 / (near * 2 ** 24);
+
+  it('grows as the camera goes out, so a sign and the box behind it, .04 apart, are told apart from as far as the zoom goes', () => {
+    for (const y of [400, 800, 1200, 1800]) expect(step(nearFrom({ x: 0, y, z: 0 }, y, room), y)).toBeLessThan(.02);
+    // From the side too, low and outside the city.
+    expect(step(nearFrom({ x: 1700, y: 300, z: 0 }, 1700, room), 1700)).toBeLessThan(.02);
+    // It was over ten times too coarse.
+    expect(step(CLOSE, 1000)).toBeGreaterThan(.5);
+  });
+
+  it('never cuts off what is near: half of what is clear at most, little among the towers, and nothing close up', () => {
+    expect(nearFrom({ x: 0, y: 1000, z: 0 }, 1000, room)).toBe(400);
+    // Toward a corner it is the straight line there, and the ground counts everywhere.
+    expect(nearFrom({ x: 1000, y: 180, z: 1100 }, 900, room)).toBe(90);
+    expect(nearFrom({ x: 730, y: 150, z: 740 }, 900, room)).toBe(25);
+    expect([nearFrom({ x: 0, y: 150, z: 0 }, 900, room), nearFrom({ x: 0, y: 150, z: 0 }, 100, room), nearFrom({ x: 0, y: 5, z: 0 }, 4, room)]).toEqual([2, 1, CLOSE]);
+  });
+
+  it('knows the room everything takes: buildings, turned or not, bridges with their towers, and what is over the roofs', () => {
+    const made = roomOf([{ x: 10, y: 5, z: -20, width: 8, height: 60, depth: 4 }, { x: NaN, z: 0 }], [{ points: [{ x: 300, z: 0 }, { x: 400, z: 30 }], height: 9 }]);
+    expect(made).toEqual({ x0: -42, x1: 560, z0: -160, z1: 190, top: 169 });
+    // One that stands on another counts from the ground.
+    expect(roomOf([{ x: 0, y: 100, z: 0, height: 200 }], [])).toEqual({ x0: -40, x1: 40, z0: -40, z1: 40, top: 340 });
+    // With nothing on the map, only the ground counts.
+    expect(nearFrom({ x: 0, y: 200, z: 250 }, 320, roomOf([], []))).toBe(100);
+  });
+});
+
 describe('on the map', () => {
   const setup = async () => {
     extend(THREE);
@@ -82,6 +113,26 @@ describe('on the map', () => {
     await show('near');
     await show(null);
     expect([scene.fog, clicks()]).toEqual([null, Infinity]);
+    await act(async () => { root.unmount(); });
+  });
+
+  it('sets the camera as it moves, right away when something comes near, and back for a walk', async () => {
+    extend(THREE);
+    const canvas = document.createElement('canvas'), camera = new THREE.PerspectiveCamera(50, 1, CLOSE, 20000), root = createRoot(canvas);
+    await root.configure({ camera, frameloop: 'never', gl: { render: vi.fn(), setSize: vi.fn(), setPixelRatio: vi.fn(), domElement: canvas } as unknown as THREE.WebGLRenderer });
+    const show = async (on: boolean) => { await act(async () => { root.render(on ? <SteadyDepth room={roomOf([{ x: 0, z: 0, height: 60 }], [])} /> : null); }); };
+    let time = 0;
+    const at = (y: number) => { camera.position.set(0, y, 0); act(() => { advance(time += 16); }); return camera.near; };
+    await show(true);
+    expect(at(900)).toBe(400);
+    expect(camera.projectionMatrix.elements[14]).toBeCloseTo(-2 * 400 * 20000 / 19600);
+    // Small steps out are left, any step in is not.
+    expect([at(920), at(1000), at(990)]).toEqual([400, 450, 445]);
+    expect(at(40)).toBe(CLOSE);
+    at(900);
+    await show(false);
+    expect(camera.near).toBe(CLOSE);
+    expect(camera.projectionMatrix.elements[14]).toBeCloseTo(-2 * CLOSE, 3);
     await act(async () => { root.unmount(); });
   });
 });

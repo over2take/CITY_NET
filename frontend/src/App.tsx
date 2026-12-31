@@ -10,8 +10,8 @@ import { zoomOf } from './sheets/textSize';
 import { useRenderDistance } from './hooks/useRenderDistance';
 import { useTokensMove } from './hooks/useTokensMove';
 import { TokenRing } from './components/TokenRing';
-import { reachOf, START_DISTANCE } from './utils/renderDistance';
-import { RenderDistanceLimit } from './components/RenderDistance';
+import { reachOf, roomOf, START_DISTANCE } from './utils/renderDistance';
+import { RenderDistanceLimit, SteadyDepth } from './components/RenderDistance';
 import { createPortal } from 'react-dom';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, CameraControls, PerspectiveCamera, TransformControls, Bvh, Html, OrthographicCamera } from '@react-three/drei';
@@ -136,7 +136,7 @@ import { DistrictInteractions, WaterBody, WaterBodies, Roads, RoadEraser } from 
 import { GhostTraffic } from './components/GhostTraffic';
 import type { TrafficLevel } from './traffic/levels';
 import { Overpasses, OverpassPreview } from './components/Overpasses';
-import { bridgeLandings } from './utils/overpassHelpers';
+import { parseOverpassPoints, bridgeLandings } from './utils/overpassHelpers';
 import type { LookColumns } from './utils/bridgeLook';
 import { mapDecks } from './utils/decks';
 import { bridgePing, bridgeShot, findBridge, mapBridges, type Bridge, type PickedBridge } from './utils/bridges';
@@ -1434,6 +1434,7 @@ function App() {
   useEffect(() => (walking ? endWalk : undefined), [walking, endWalk]);
 
   // High-performance render list split
+  const mapRoom = useMemo(() => roomOf(locations, overpasses.map((o) => ({ points: parseOverpassPoints(o.points), height: o.height }))), [locations, overpasses]);
   const renderLists = useMemo(() => {
     const roots = groupedLocations['root'] || [];
     const simple: any[] = [];
@@ -3309,6 +3310,7 @@ function App() {
               <>
                 <PerspectiveCamera makeDefault name={CITY_CAMERA} position={[0, 200, 250]} far={reach.see} />
             <RenderDistanceLimit reach={reach} background={THEMES[currentTheme].background} />
+            {!walking && <SteadyDepth room={mapRoom} />}
             <CameraControls ref={controlsRef} makeDefault enabled={!isDragging && !measureMode && !IS_SPECTATOR && !walking} {...CITY_CONTROLS} maxDistance={reach.zoomOut} />
             {!IS_SPECTATOR && !walking && <AboveGround />}
             {!IS_SPECTATOR && !walking && <KeepView keptRef={cityView} />}
