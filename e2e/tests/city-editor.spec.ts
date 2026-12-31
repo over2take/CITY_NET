@@ -295,3 +295,41 @@ test('a STREET drawn up to a highway gets its two ramps, and a HIGHWAY is drawn 
   await open();
   await expect(kind.getByRole('button', { name: 'HIGHWAY' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+// CG/its-ramps (2026-12-30): what each pick of ITS RAMPS makes of the same line, and what is saved.
+test('ITS RAMPS at a highway: two on the NEAR SIDE, four with ALL WAYS, and AUTO picks what fits', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  type Raised = { id: number; points: string };
+  const gm = await gmToken(request), all = async (): Promise<Raised[]> => asGm(request, gm, 'get', '/api/overpasses');
+  for (const { id } of await all()) await asGm(request, gm, 'delete', `/api/overpasses/${id}`);
+  // Level all along what is seen of it, however far the wheel takes the map.
+  await asGm(request, gm, 'post', '/api/overpasses', { height: 8, width: 9, ramp_length: 40, pillar_spacing: 12,
+    points: [{ x: -600, z: 0, eased: true, highway: true, look: { style: 'plain', sky: 0, banks: [0, 1200], walk: false, lanes: 4 } }, { x: 600, z: 0 }] });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAsGm(page);
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  await page.getByRole('button', { name: 'OVERPASS', exact: true }).click();
+  await page.getByText(/^ROAD_THICKNESS:/).locator('..').getByRole('slider').fill('9');
+  await page.getByText('RAMP_LENGTH', { exact: true }).locator('../..').getByRole('slider').fill('15');
+  const ways = page.getByRole('group', { name: 'ITS RAMPS' }), says = page.getByRole('status').filter({ hasText: 'RAMPS' }), pick = (name: string) => ways.getByRole('button', { name, exact: true }).click();
+  await expect(ways.getByRole('button', { name: 'NEAR SIDE' })).toHaveAttribute('aria-pressed', 'true');
+  // From farther off over the middle of the map, which stays where it is, until the lower half has room for all of it.
+  const high = () => page.evaluate(() => (window as unknown as { globalCamera: { position: { y: number } } }).globalCamera.position.y), first = await high();
+  await page.mouse.move(640, 400);
+  await expect.poll(async () => { if (await high() < first * 3.5) await page.mouse.wheel(0, 300); return high(); }, { timeout: 30_000 }).toBeGreaterThan(first * 3.5);
+  await page.mouse.move(640, 780);
+  await page.mouse.down();
+  await page.mouse.move(640, 402, { steps: 30 });
+  await page.mouse.up();
+  await expect(says).toHaveText('TWO ONE-WAY RAMPS, ON AND OFF, FOR THE SIDE IT COMES TO.');
+  await pick('ALL WAYS');
+  await expect(says).toHaveText('FOUR ONE-WAY RAMPS, EVERY WAY ON AND OFF, WITH A BRIDGE AND A LOOP.');
+  await pick('AUTO');
+  await expect(says).toHaveText(/^AUTO: ALL WAYS FITS HERE\. FOUR ONE-WAY RAMPS/);
+  await page.getByRole('button', { name: 'GENERATE_FROM_DRAWINGS', exact: true }).click();
+  await alertSays(page, /OVERPASS GENERATED: 1 SPAN \/ 4 RAMPS/);
+  await expect.poll(async () => (await all()).map((o) => JSON.parse(o.points)[0].look.lanes).sort()).toEqual([1, 1, 1, 1, 4, 4]);
+  // Still picked the next time.
+  await page.getByRole('button', { name: '+ DRAW_ROADS', exact: true }).click();
+  await expect(ways.getByRole('button', { name: 'AUTO' })).toHaveAttribute('aria-pressed', 'true');
+});

@@ -47,6 +47,8 @@ import { battlePlace, battlePlaceOf, mapScale, withMapScale } from '../utils/bat
 import { findBridge, knownBridgesIn, raisedNote, type Bridge, type PickedBridge } from '../utils/bridges';
 import { siteOf, type LookColumns } from '../utils/bridgeLook';
 import { DRAWN_KINDS, DRAWN_LOOKS } from '../utils/drawnOverpass';
+import { RAMP_HINT, RAMP_WAYS } from '../utils/drawnRamps';
+import { isHighway } from '../utils/overpassHelpers';
 import { isRamp } from '../utils/ramps';
 import { BuildCity, CityGenButton, CleanUp, MapSettings } from './CityTab';
 import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
@@ -173,7 +175,7 @@ function CityAdminPanel({
   joinSelection, setJoinSelection, selectedClassification, setSelectedClassification, roadSelectionBounds, setRoadSelectionBounds,
   roadTrail, setRoadTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
-  roadLayerMode, setRoadLayerMode, overpassLook = 'LEGACY', setOverpassLook, overpassKind = 'STREET', setOverpassKind, drawnRoads, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
+  roadLayerMode, setRoadLayerMode, overpassLook = 'LEGACY', setOverpassLook, overpassKind = 'STREET', setOverpassKind, rampWays = 'NEAR SIDE', setRampWays, drawnRoads, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
   refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
   renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
@@ -1237,6 +1239,17 @@ function CityAdminPanel({
                       <p style={{fontSize: '0.65rem', opacity: 0.8, marginTop: '5px'}}>{overpassKind === 'HIGHWAY'
                         ? 'NOTHING JOINS IT FLAT. A ROAD THAT ENDS AT IT GETS ONE-WAY RAMPS, AND ONE THAT CROSSES IT GOES OVER OR UNDER.'
                         : 'IT JOINS OTHER STREETS FLAT WHERE THEY ARE THE SAME HEIGHT. AT A HIGHWAY IT GETS RAMPS.'}</p>
+                      {(overpassKind === 'HIGHWAY' || (overpasses ?? []).some(isHighway)) && (
+                        <>
+                          <label style={{fontSize: '0.7rem', marginTop: '10px', display: 'block'}}>ITS RAMPS</label>
+                          <div className="button-group" role="group" aria-label="ITS RAMPS" style={{marginTop: '5px'}}>
+                              {RAMP_WAYS.map(ways => (
+                                <button key={ways} className={rampWays === ways ? 'active' : ''} aria-pressed={rampWays === ways} onClick={() => setRampWays?.(ways)}>{ways}</button>
+                              ))}
+                          </div>
+                          <p style={{fontSize: '0.65rem', opacity: 0.8, marginTop: '5px'}}>{RAMP_HINT[rampWays as keyof typeof RAMP_HINT]}</p>
+                        </>
+                      )}
                     </>
                   )}
                   <p role="status" style={{fontSize: '0.7rem', color: drawnRoads?.problem ? 'var(--warning)' : 'var(--cyan)', margin: drawnRoads?.problem || drawnRoads?.says ? '10px 0 0' : 0}}>{drawnRoads?.problem ?? drawnRoads?.says}</p>

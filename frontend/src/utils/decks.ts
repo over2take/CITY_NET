@@ -1,6 +1,6 @@
 import { DECK_THICKNESS, savedOverpasses, type OverpassRow } from './overpassHelpers';
 import { raisedJunctions } from './raisedJunctions';
-import { rampJoins } from './ramps';
+import { rampJoins, type RampJoin } from './ramps';
 import { SIDEWALK_WIDTH } from './junctions';
 import { glide } from './tokenMotion';
 
@@ -19,6 +19,18 @@ export type Decks = Strip[] | null;
 export interface Spot { x: number; z: number }
 /** As much of a ray as this reads. */
 interface Ray { origin: { x: number; y: number; z: number }; direction: { x: number; y: number; z: number } }
+
+/** Where a flush ramp widens beside the road it leaves, piece by piece around a bend, and this much farther out. Each is a hair over the road and over the
+ * next piece, so there is no gap between them. */
+const taperDeck = ({ edge, rim }: RampJoin, margin = 0): Strip[] => edge.slice(1).map((q, i) => {
+  const past = (a: Spot, b: Spot, by = .01) => ({ x: b.x + (b.x - a.x) * by, z: b.z + (b.z - a.z) * by });
+  const long = Math.hypot(rim[i + 1].x - q.x, rim[i + 1].z - q.z), out = { x: (rim[i + 1].x - q.x) / long * margin, z: (rim[i + 1].z - q.z) / long * margin };
+  const [r, s] = [rim[i], rim[i + 1]].map(p => ({ x: p.x + out.x, z: p.z + out.z }));
+  return { x: q.x, y: (q.y + edge[i].y) / 2 + DECK_THICKNESS / 2, z: q.z, ux: 1, uz: 0, grade: 0, back: 0, ahead: 0, half: 0,
+    shape: [past(r, edge[i]), past(edge[i], past(s, q)), past(r, s), r] };
+});
+/** All of those on a map, for what stands below them. */
+export const taperDecks = (overpasses: OverpassRow[], margin: number): Strip[] => rampJoins(overpasses).filter(join => join.edge.length > 2).flatMap(join => taperDeck(join, margin));
 
 /** The tops of saved bridges and overpasses. `sidewalks`: whether those with a sidewalk show it. */
 export const mapDecks = (overpasses: OverpassRow[], sidewalks = true): Strip[] => [
@@ -41,13 +53,9 @@ export const mapDecks = (overpasses: OverpassRow[], sidewalks = true): Strip[] =
     });
   }),
   // Where a ramp widens beside the road it leaves.
-  ...rampJoins(overpasses).flatMap(({ ramp, tip, inner, outer, edge, rim }): Strip[] => {
-    // Around a bend, piece by piece, each a hair over the road and over the next piece, so there is no gap between them.
-    if (edge.length > 2) return edge.slice(1).map((q, i) => {
-      const past = (a: Spot, b: Spot) => ({ x: b.x + (b.x - a.x) * .01, z: b.z + (b.z - a.z) * .01 });
-      return { x: q.x, y: (q.y + edge[i].y) / 2 + DECK_THICKNESS / 2, z: q.z, ux: 1, uz: 0, grade: 0, back: 0, ahead: 0, half: 0,
-        shape: [past(rim[i], edge[i]), past(edge[i], past(rim[i + 1], q)), past(rim[i], rim[i + 1]), rim[i]] };
-    });
+  ...rampJoins(overpasses).flatMap((join): Strip[] => {
+    const { ramp, tip, inner, outer, edge } = join;
+    if (edge.length > 2) return taperDeck(join);
     const x = (inner.x + outer.x) / 2, z = (inner.z + outer.z) / 2, long = Math.hypot(x - tip.x, z - tip.z);
     return [{ x, y: ramp.height + DECK_THICKNESS / 2, z, ux: (x - tip.x) / long, uz: (z - tip.z) / long, grade: 0, back: long, ahead: .01, half: ramp.width / 2 + .01, pointed: true }];
   }),

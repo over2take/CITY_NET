@@ -1,9 +1,10 @@
 import { deckAt, mapDecks } from './decks';
 import { courseOf } from './deckCourse';
-import { clash, climbing, fartherAway, halves, nearSide, OVER, partsAt, rampable, targetOf, type Climb, type NewRamp } from './drawnRamps';
+import type { Station } from './deckParts';
+import { arrive, clash, climbing, fartherAway, halves, moved, needs, OVER, partsAt, rampable, targetOf, tries, type Climb, type Meets, type NewRamp, type RampWays, type Ways } from './drawnRamps';
 import { crossings, raisedJunctions } from './raisedJunctions';
 import { isRamp } from './ramps';
-import { isHighway, pointToSegmentDist, raisedPath, snapToOverpassEdge, DECK_THICKNESS, parseOverpassPoints, type OverpassPoint, type OverpassRow } from './overpassHelpers';
+import { isHighway, pointToSegmentDist, raisedPath, RAMP_TAPER, snapToOverpassEdge, DECK_THICKNESS, parseOverpassPoints, type OverpassPoint, type OverpassRow } from './overpassHelpers';
 
 // An overpass drawn by hand with the look of City Gen 2.0: the line the hand made, smoothed into bends that a road this wide can take, on one eased
 // slope at each end. LEGACY is what a drawn one always was, and is made in AdminPanel as before.
@@ -84,6 +85,8 @@ export interface DrawnSettings {
   /** With SPLIT, each end's own. */
   split?: [start: number, end: number];
   kind?: DrawnKind;
+  /** ITS RAMPS at a highway. NEAR SIDE where nothing is said. */
+  ways?: RampWays;
 }
 interface DrawnMap { roads: { x1: number; z1: number; x2: number; z2: number }[]; overpasses: OverpassRow[] }
 
@@ -140,11 +143,22 @@ export interface DrawnRoads {
 const LEAST = TWO_LANES;
 
 type Row = DrawnRoads['rows'][number];
-interface Made { rows: Omit<Row, 'id'>[]; meets: number[]; problem: string | null; says: string | null }
+interface Made { rows: Omit<Row, 'id'>[]; meets: number[]; problem: string | null; says: string | null;
+  /** For each end, whether it has ramps and nothing is wrong with them there; and whether anything is wrong with the rest. */
+  fits: [boolean, boolean]; sound: boolean }
+
+const COUNT = ['', '', 'TWO', '', 'FOUR', '', 'SIX', '', 'EIGHT'];
+/** What the ramps at a road's ends are, in words. */
+const rampWords = (ways: Ways[]) => {
+  const all = ways.filter(w => w === 'ALL WAYS').length, count = COUNT[ways.length * 2 + all * 2];
+  if (!all) return `${count} ONE-WAY RAMPS, ON AND OFF, FOR THE SIDE IT COMES TO.`;
+  return all === ways.length ? `${count} ONE-WAY RAMPS, EVERY WAY ON AND OFF, WITH A BRIDGE AND A LOOP${all > 1 ? ' AT EACH END' : ''}.`
+    : `${count} ONE-WAY RAMPS: EVERY WAY ON AND OFF AT ONE END, AND FOR THE SIDE IT COMES TO AT THE OTHER.`;
+};
 
 /** What one line makes where a highway is about, itself or one it comes to: the road, up to its ramps and with its climbs over others, and the ramps. */
-function withHighways(line: Spot[], settings: DrawnSettings, { roads, overpasses }: DrawnMap): Made | null {
-  const { width, kind } = settings, own = kind === 'HIGHWAY', main = rampable(overpasses).filter(({ row }) => own || isHighway(row));
+function withHighways(line: Spot[], settings: DrawnSettings, { roads, overpasses }: DrawnMap, main: Meets[], ways: [Ways, Ways]): Made | null {
+  const { width, kind } = settings, own = kind === 'HIGHWAY';
   const targets = ([0, 1] as const).map(end => targetOf(line, end, main)), [a, b] = targets, high = targets.map(t => !!t);
   // Those it still joins or stops at, as any other road does.
   const others = overpasses.filter(row => !own && !isHighway(row) && !isRamp(row));
@@ -152,27 +166,38 @@ function withHighways(line: Spot[], settings: DrawnSettings, { roads, overpasses
   const made = drawnOverpass([...spot(a), ...line.slice(a ? a.clear : 0, b ? b.clear + 1 : line.length), ...spot(b)], settings, { roads, overpasses: others }, high);
   if (!made) return null;
   const head: OverpassPoint = made.points[0];
-  const out: Made = { rows: [], meets: [], problem: null, says: null }, say = (text: string | null) => { out.problem ??= text; };
+  const out: Made = { rows: [], meets: [], problem: null, says: null, fits: [false, false], sound: true };
+  const say = (text: string | null) => { out.problem ??= text; if (text) out.sound = false; };
   if (width < LEAST && (own || a || b)) say(`${own ? 'A HIGHWAY' : 'A ROAD WITH RAMPS'} IS ${LEAST} WIDE OR MORE. SET ROAD_THICKNESS TO ${LEAST} OR MORE.`);
   let ramps: NewRamp[] = [], road = made;
   const whole = raisedPath({ ...made, id: 0 }), course = courseOf(whole);
+  /** Where on it another climb may be. */
+  let room: [number, number] | undefined;
   if (a || b) {
-    const from = a ? partsAt(course, 0, a) : 0, to = b ? partsAt(course, 1, b) : course.length;
+    const from = a ? partsAt(course, 0, a, ways[0]) : 0, to = b ? partsAt(course, 1, b, ways[1]) : course.length, all = targets.map((t, end) => !!t && ways[end] === 'ALL WAYS');
+    /** Where its ramps widen beside the road itself. */
+    const beside = all.map(is => (is ? RAMP_TAPER : 0));
     // Level where its ramps part, and a little road between the two ends.
-    const short = Math.max(b ? (made.ramp_length_start ?? 0) + 2 - to : 0, a ? from - (course.length - (made.ramp_length_end ?? 0) - 2) : 0, from + 6 - to);
-    if (short > 0) say(fartherAway(short));
+    const short = Math.max(b ? needs(made.ramp_length_start ?? 0, ways[1]) - to : 0, a ? from - (course.length - needs(made.ramp_length_end ?? 0, ways[0])) : 0, from + beside[0] + 6 + beside[1] - to);
+    if (short > 0) say(fartherAway(short, all.includes(true)));
     else {
-      const count = Math.max(2, Math.round((to - from) / STEP)), points = Array.from({ length: count + 1 }, (_, i): OverpassPoint => { const p = course.on(from + (to - from) * i / count); return { x: cents(p.x), z: cents(p.z) }; });
-      points[0] = { ...head, ...points[0], look: { ...head.look!, banks: [0, cents(to - from)] } };
-      road = { ...made, points };
-      targets.forEach((target, end) => {
-        if (!target) return;
-        const s = end ? to : from, way = course.way(s), sides = nearSide(course.on(s), end ? way : { x: -way.x, z: -way.z }, width, target, overpasses);
-        ramps = [...ramps, ...sides.ramps];
-        say(sides.problem);
+      const arrivals = targets.map((target, end) => {
+        if (!target) return null;
+        const s = end ? to : from, way = course.way(s), there = arrive(course.on(s), end ? way : { x: -way.x, z: -way.z }, width, target, overpasses, ways[end]);
+        ramps = [...ramps, ...there.ramps];
+        out.problem ??= there.problem;
+        out.fits[end] = !there.problem;
         out.meets.push(...overpasses.filter(row => row.id === target.to.row.id || (row.height === target.to.row.height && raisedPath(row).length > 1 && raisedPath(row).every(p => Math.abs(target.to.course.seen(p.x, p.z).side) < .1))).map(row => row.id));
+        return there;
       });
-      out.says = `${ramps.length === 2 ? 'TWO' : 'FOUR'} ONE-WAY RAMPS, ON AND OFF, FOR THE SIDE IT COMES TO.`;
+      const count = Math.max(2, Math.round((to - from) / STEP)), middle = Array.from({ length: count + 1 }, (_, i) => course.on(from + (to - from) * i / count));
+      // With ALL WAYS it goes on over the other one, so it has heights of its own.
+      const [first, last] = arrivals.map(there => there?.over ?? []), line = [...[...first].reverse().slice(0, -1), ...middle, ...last.slice(1)], up = first.length + last.length > 0;
+      const points = line.map((p): OverpassPoint => ({ x: cents(p.x), z: cents(p.z), ...(up ? { y: cents(p.y) } : {}) })), length = long(line), before = long(first);
+      points[0] = { ...head, ...points[0], look: { ...head.look!, banks: [0, cents(length)] } };
+      road = { ...made, points };
+      if (up) room = [before + beside[0], before + to - from - beside[1]];
+      out.says = rampWords(ways.filter((_, end) => targets[end]));
     }
   }
   const path = raisedPath({ ...road, id: 0 }), along = courseOf(path), half = width / 2;
@@ -186,17 +211,65 @@ function withHighways(line: Spot[], settings: DrawnSettings, { roads, overpasses
     return found;
   });
   if (climbs.length) {
-    const up = climbing(path, climbs), points = up.path.map((p): OverpassPoint => ({ x: cents(p.x), z: cents(p.z), y: cents(p.y) }));
+    const up = climbing(path, climbs, room), points = up.path.map((p): OverpassPoint => ({ x: cents(p.x), z: cents(p.z), y: cents(p.y) }));
     points[0] = { ...head, look: road.points[0].look, ...points[0] };
     say(up.problem);
     if (!up.problem) { road = { ...road, points }; out.says = [out.says, 'IT CLIMBS OVER WHAT IT MEETS AT ITS OWN HEIGHT AND COMES BACK DOWN.'].filter(Boolean).join(' '); }
   }
   out.rows = [road, ...ramps.map(({ points, width, height }) => ({ points, height, width, ramp_length: 0, ramp_length_start: 0, ramp_length_end: 0, pillar_spacing: 12 }))];
   const decks = out.rows.map(row => ({ path: raisedPath({ ...row, id: 0 }), width: row.width }));
-  if (decks.some((deck, i) => decks.slice(i + 1).some(other => clash(deck, other)))) say('ITS RAMPS WOULD RUN INTO EACH OTHER OR INTO IT. END IT MORE SQUARELY.');
+  // Not even at one height do two of them cross.
+  const cross = (p: Station[], q: Station[]) => { const [m, n] = [courseOf(p), courseOf(q)]; return crossings(m, p, n, q).some(({ a, b }) => Math.abs(m.on(a).y - n.on(b).y) < OVER - .1); };
+  if (decks.some((deck, i) => decks.slice(i + 1).some(other => clash(deck, other) || cross(deck.path, other.path)))) say(`ITS RAMPS WOULD RUN INTO EACH OTHER OR INTO IT. END IT MORE SQUARELY${room ? ', OR USE NEAR SIDE' : ''}.`);
   const third = overpasses.filter(row => !out.meets.includes(row.id) && raisedPath(row).length > 1);
   if (decks.slice(1).some(deck => third.some(row => clash(deck, { path: raisedPath(row), width: row.width }, true)))) say('ITS RAMPS WOULD RUN INTO ANOTHER ROAD. END IT SOMEWHERE ELSE.');
   return out;
+}
+
+/** A road or a ramp on the map: what it joins there, and what is wrong where it is too close to another, in words. */
+function onMap(row: Row, before: OverpassRow[]): { joins: number[]; problem: string | null } {
+  let problem: string | null = null;
+  const path = raisedPath(row), course = courseOf(path), junctions = raisedJunctions([...before, row]).filter(j => j.side === row.id || j.through === row.id);
+  for (const other of before) {
+    const points = parseOverpassPoints(other.points), top = mapDecks([other]), same = Math.abs(other.height - row.height) < .01 && !!points[0]?.look;
+    const mine = junctions.filter(j => j.side === other.id || j.through === other.id);
+    /** Where one of its ends stops at the other but can't join it. */
+    const stuck = same && [0, path.length - 1].some(k => (k ? row.ramp_length_end : row.ramp_length_start) === 0
+      && points.slice(1).some((q, n) => pointToSegmentDist(path[k].x, path[k].z, points[n].x, points[n].z, q.x, q.z) < (other.width || 4) / 2 + 1) && !mine.some(j => gap(j.at, path[k]) < 2 * (other.width || 4)));
+    const near = points.length > 1 ? crossings(course, path, courseOf(flat(points)), points).filter(({ at }) => !mine.some(j => gap(j.at, at) < 1)).flatMap(({ a, at }) => {
+      const there = deckAt(top, at.x, at.z);
+      return there !== null && Math.abs(there - course.on(a).y - DECK_THICKNESS / 2) < OVER - .01 ? [there - DECK_THICKNESS / 2] : [];
+    }) : [];
+    if (!near.length && !stuck) continue;
+    const over = halves(Math.max(other.height, ...near) + OVER), meet = !row.points[0].highway && !isHighway(other) && !isRamp(other) && !isRamp(row);
+    problem ??= same && meet
+      ? `IT CAN'T JOIN THE OVERPASS IT MEETS THERE. CROSS IT MORE SQUARELY, WHERE BOTH ARE LEVEL AND AWAY FROM ENDS, RAMPS AND OTHER JUNCTIONS, OR SET HEIGHT TO ${over} OR MORE TO GO OVER IT.`
+      : `TOO CLOSE TO THE OVERPASS IT CROSSES. SET HEIGHT TO ${over} OR MORE TO GO OVER IT${points[0]?.look && meet ? `, OR TO ${other.height} TO JOIN IT` : ''}. A SHORTER RAMP_LENGTH HELPS WHERE IT CROSSES ON A SLOPE.`;
+  }
+  return { joins: junctions.map(j => (j.side === row.id ? j.through : j.side)), problem };
+}
+
+/** The same with ITS RAMPS on AUTO: for each end that comes to a highway the best that fits, the nearest to where the line ended. */
+function atItsBest(line: Spot[], settings: DrawnSettings, map: DrawnMap, main: Meets[]): Made | null {
+  const first = withHighways(line, settings, map, main, ['NEAR SIDE', 'NEAR SIDE']), targets = ([0, 1] as const).map(end => targetOf(line, end, main)), ends = ([0, 1] as const).filter(end => targets[end]);
+  if (!first || !ends.length) return first;
+  const sound = (made: Made) => !made.problem && made.rows.every(row => !onMap({ ...row, id: 0 }, map.overpasses).problem);
+  let best = { line, ways: ['NEAR SIDE', 'NEAR SIDE'] as [Ways, Ways], made: first, along: false };
+  for (const end of ends) {
+    const last = end === ends[ends.length - 1];
+    let found: typeof best | null = null;
+    for (const { ways, by } of tries) {
+      const drawn = moved(best.line, end, targets[end]!, by), pick: [Ways, Ways] = end ? [best.ways[0], ways] : [ways, best.ways[1]], made = withHighways(drawn, settings, map, main, pick);
+      // The first of two only has to fit where it is. The last has to leave nothing wrong.
+      if (!made?.fits[end] || !(last ? sound(made) : made.sound)) continue;
+      found = { line: drawn, ways: pick, made, along: best.along || by !== 0 };
+      break;
+    }
+    if (!found) return first;
+    best = found;
+  }
+  const picked = [...new Set(ends.map(end => best.ways[end]))];
+  return { ...best.made, says: `AUTO: ${picked.join(' AND ')} ${picked.length > 1 ? 'FIT' : 'FITS'}${best.along ? ', A LITTLE ALONG FROM WHERE YOU ENDED IT' : ' HERE'}. ${best.made.says}` };
 }
 
 /** All the overpasses drawn so far, each one with those before it on the map. Where two cross at the same height they join, and at others one goes over.
@@ -204,32 +277,20 @@ function withHighways(line: Spot[], settings: DrawnSettings, { roads, overpasses
 export function drawnOverpasses(lines: Spot[][], settings: DrawnSettings, { roads, overpasses }: DrawnMap): DrawnRoads {
   const rows: DrawnRoads['rows'] = [], joined = new Set<number>();
   let problem: string | null = null, says: string | null = null;
-  /** A road or a ramp put on the map, with what it joins there and what it is too close to. */
   const put = (made: Omit<Row, 'id'>, before: OverpassRow[]) => {
-    const row = { ...made, id: -1 - rows.length }, path = raisedPath(row), course = courseOf(path);
-    const junctions = raisedJunctions([...before, row]).filter(j => j.side === row.id || j.through === row.id);
+    const row = { ...made, id: -1 - rows.length }, there = onMap(row, before);
     rows.push(row);
-    for (const j of junctions) joined.add(j.side === row.id ? j.through : j.side);
-    for (const other of before) {
-      const points = parseOverpassPoints(other.points), top = mapDecks([other]), same = Math.abs(other.height - row.height) < .01 && !!points[0]?.look;
-      const mine = junctions.filter(j => j.side === other.id || j.through === other.id);
-      /** Where one of its ends stops at the other but can't join it. */
-      const stuck = same && [0, path.length - 1].some(k => (k ? made.ramp_length_end : made.ramp_length_start) === 0
-        && points.slice(1).some((q, n) => pointToSegmentDist(path[k].x, path[k].z, points[n].x, points[n].z, q.x, q.z) < (other.width || 4) / 2 + 1) && !mine.some(j => gap(j.at, path[k]) < 2 * (other.width || 4)));
-      const near = points.length > 1 ? crossings(course, path, courseOf(flat(points)), points).filter(({ at }) => !mine.some(j => gap(j.at, at) < 1)).flatMap(({ a, at }) => {
-        const there = deckAt(top, at.x, at.z);
-        return there !== null && Math.abs(there - course.on(a).y - DECK_THICKNESS / 2) < OVER - .01 ? [there - DECK_THICKNESS / 2] : [];
-      }) : [];
-      if (!near.length && !stuck) continue;
-      const over = halves(Math.max(other.height, ...near) + OVER), meet = !row.points[0].highway && !isHighway(other) && !isRamp(other) && !isRamp(row);
-      problem ??= same && meet
-        ? `IT CAN'T JOIN THE OVERPASS IT MEETS THERE. CROSS IT MORE SQUARELY, WHERE BOTH ARE LEVEL AND AWAY FROM ENDS, RAMPS AND OTHER JUNCTIONS, OR SET HEIGHT TO ${over} OR MORE TO GO OVER IT.`
-        : `TOO CLOSE TO THE OVERPASS IT CROSSES. SET HEIGHT TO ${over} OR MORE TO GO OVER IT${points[0]?.look && meet ? `, OR TO ${other.height} TO JOIN IT` : ''}. A SHORTER RAMP_LENGTH HELPS WHERE IT CROSSES ON A SLOPE.`;
-    }
+    for (const id of there.joins) joined.add(id);
+    problem ??= there.problem;
+  };
+  const { ways = 'NEAR SIDE' } = settings;
+  const highways = (line: Spot[], before: OverpassRow[]) => {
+    const map = { roads, overpasses: before }, main = rampable(before).filter(({ row }) => settings.kind === 'HIGHWAY' || isHighway(row));
+    return ways === 'AUTO' ? atItsBest(line, settings, map, main) : withHighways(line, settings, map, main, [ways, ways]);
   };
   for (const line of lines) {
     const before = [...overpasses, ...rows], own = settings.kind === 'HIGHWAY';
-    const made = line.length > 1 && (own || before.some(row => isHighway(row) || isRamp(row))) ? withHighways(line, settings, { roads, overpasses: before }) : null;
+    const made = line.length > 1 && (own || before.some(row => isHighway(row) || isRamp(row))) ? highways(line, before) : null;
     if (made) {
       problem ??= made.problem;
       says = made.says ?? says;

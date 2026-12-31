@@ -1,5 +1,5 @@
 import { courseOf } from './deckCourse';
-import { deckAt, mapDecks } from './decks';
+import { deckAt, mapDecks, taperDecks } from './decks';
 import { SIDEWALK_WIDTH } from './junctions';
 import { DECK_THICKNESS, parseOverpassPoints, pointToSegmentDist, type OverpassRow } from './overpassHelpers';
 import type { RoadSegment } from './roadHelpers';
@@ -41,8 +41,8 @@ const along = (path: Station[]) => {
 /** Where the legs of a raised road stand: how far out from its middle on both sides, and the places along it. */
 export interface Legs { side: number; at: number[] }
 
-/** The tops of other raised roads, each this much wider than it is. */
-const around = (others: OverpassRow[], margin: number) => others.map(o => mapDecks([{ ...o, width: o.width + 2 * margin }]));
+/** The tops of other raised roads, and of where ramps widen beside them, each this much wider than it is. */
+const around = (others: OverpassRow[], margin: number) => [...others.map(o => mapDecks([{ ...o, width: o.width + 2 * margin }])), taperDecks(others, margin)];
 
 /** Where a pair of legs stands along the deck. From the middle out, each as near as the last one lets it: so the first stand on both
  * sides of the street that passes under it, at the edge of its sidewalk. None in a street, on a sidewalk or down through a lower road.
