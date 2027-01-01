@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **The Windows setup no longer says CITY_NET IS RUNNING when it isn't.** If Docker couldn't build or start it, `setup.bat` showed the error and then announced success and an address that didn't open. It now says CITY_NET DID NOT START and what to do, and a manual install is checked the same way at each step. The Mac and Linux setup already stopped there; now it says why.
+- **A download cut off during the install is tried again.** The server's database package fetches a file from GitHub while Docker builds, and one dropped connection ended the whole install.
+- INSTALL.md: the password shows stars on Windows, the first build can sit on one line for a while, and what to do when the setup stops.
+
+---
+
 ## [2.0.0] - 2027-01-01
 
 Make any game with the System Builder, and a new city generator. RELEASE_NOTES.md has the short version.
