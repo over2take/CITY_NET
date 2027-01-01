@@ -34,7 +34,7 @@ const courtNames = { market: 'Market Court', garden: 'Garden Court', garage: 'Ga
 /** Snapshot only coordinates, so inspecting the last run never retains the city meshes. */
 export function placementReport(
   city: GenerateCityResult, active: ReturnType<typeof resolveDetails>, bays: RawBuilding[],
-  props: (Point & { kind: AlleyKind })[] = [], models = 0, assigned = false, raised?: { highway?: { center: Point }; curved?: { center: Point }; flyover?: { center: Point }; sets?: Pick<Interchanges, 'placed' | 'missing'>; ramps?: Pick<Ramp, 'link'>[] }, markets: RawBuilding[][] = [], shapes?: readonly Shape[], yards: readonly Yard[] = [],
+  props: (Point & { kind: AlleyKind })[] = [], models = 0, assigned = false, raised?: { highway?: { center: Point }; curved?: { center: Point }; kept?: { centers: Point[]; highway?: { center: Point } }; flyover?: { center: Point }; sets?: Pick<Interchanges, 'placed' | 'missing'>; ramps?: Pick<Ramp, 'link'>[] }, markets: RawBuilding[][] = [], shapes?: readonly Shape[], yards: readonly Yard[] = [],
 ) {
   const rows: PlacementRow[] = [];
   const { alleys = [], openCourts = [], campusLayouts = [], buildings } = city;
@@ -45,9 +45,10 @@ export function placementReport(
     rows.push({ label, sites, hint: sites.length ? undefined : reason });
   }
 
-  const highway = raised?.highway ?? raised?.curved;
+  const highway = raised?.highway ?? raised?.curved ?? raised?.kept?.highway;
+  if (raised?.kept) add('Overpasses that were here', raised.kept.centers, '');
   if (raised && shapes) {
-    add('Highway', highway ? [highway.center] : [], 'No way for one from edge to edge along the wide streets, or no room where it comes down. Try another seed, a larger area or less water.');
+    if (!raised.kept) add('Highway', highway ? [highway.center] : [], 'No way for one from edge to edge along the wide streets, or no room where it comes down. Try another seed, a larger area or less water.');
     const { placed, missing } = raised.sets ?? { placed: straightSets(raised.ramps ?? []), missing: {} };
     if (highway) for (const shape of shapes) add(shapeLabels[shape], placed.filter(p => p.shape === shape).map(p => p.at), why[missing[shape] ?? 'room'](shape));
     else if (raised.flyover) add('Overpass', [raised.flyover.center], '');
@@ -62,7 +63,7 @@ export function placementReport(
     add('Highway', [raised.highway.center], '');
     add('Ramp markets', markets.map(([stall]) => stall), 'They need clear ground between the highway and its ramps.');
   }
-  else if (raised) add('Overpass', raised.flyover ? [raised.flyover.center] : [], 'The two widest streets must cross on dry land, with room on both sides for the ramps.');
+  else if (raised && !raised.kept) add('Overpass', raised.flyover ? [raised.flyover.center] : [], 'The two widest streets must cross on dry land, with room on both sides for the ramps.');
   const noLane = 'No alley was placed. Try a larger area with eligible blocks.';
   if (active.alleys) {
     add('Alleys', alleys, 'No eligible lane fit. Try a larger area or another seed.');

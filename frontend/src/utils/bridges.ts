@@ -1,6 +1,6 @@
 import { bridgeFrame } from '../cityGen/v2/crossings/styles';
 import { parseWaterBodies, submergedSpans, type WaterPolygon } from '../cityGen/water';
-import { bridgePoints, isHighway, parseOverpassPoints, wholeDecks, type BridgeStyle, type OverpassPoint, type OverpassRow } from './overpassHelpers';
+import { bridgePoints, isDrawn, isHighway, parseOverpassPoints, wholeDecks, type BridgeStyle, type OverpassPoint, type OverpassRow } from './overpassHelpers';
 import { SIDEWALK_WIDTH } from './junctions';
 import { isRamp } from './ramps';
 import { isDescribed } from './placeMarks';
@@ -96,10 +96,10 @@ export const findBridge = (bridges: Bridge[], picked: PickedBridge | null): Brid
 
 /** How many bridges with something about them a REGENERATE takes down: with its streets and river gone, a bridge goes by the same rule as they do
  * (backend/routes/locations.js, purge-region). */
-export const knownBridgesIn = (bridges: Bridge[], inside: (x: number, z: number) => boolean) => bridges.filter(({ known, row }) => {
+export const knownBridgesIn = (bridges: Bridge[], inside: (x: number, z: number) => boolean, keepDrawn = false) => bridges.filter(({ known, row }) => {
   const points = parseOverpassPoints(row.points), [a, b] = points;
   const mid = points.length === 2 ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : points[Math.floor(points.length / 2)];
-  return known && inside(mid.x, mid.z);
+  return known && inside(mid.x, mid.z) && !(keepDrawn && isDrawn(row));
 }).length;
 
 /** Where a ping on it goes: its road, and no larger than a building's. By its length it would be a ring over half the city. */

@@ -48,7 +48,7 @@ import { findBridge, knownBridgesIn, raisedNote, type Bridge, type PickedBridge 
 import { siteOf, type LookColumns } from '../utils/bridgeLook';
 import { DRAWN_KINDS, DRAWN_LOOKS } from '../utils/drawnOverpass';
 import { RAMP_HINT, RAMP_WAYS } from '../utils/drawnRamps';
-import { isHighway } from '../utils/overpassHelpers';
+import { byHand, isHighway } from '../utils/overpassHelpers';
 import { isRamp } from '../utils/ramps';
 import { linksWith, SHAPES, type Shape } from '../utils/rampShapes';
 import { streetDots } from '../utils/freeShapes';
@@ -688,9 +688,12 @@ function CityAdminPanel({
                 let worldLocations = locations;
                 let worldRoads = roads;
                 let worldWater = waterBodies;
+                let worldOverpasses = overpasses;
+                // The 2.0 streets go around a highway drawn by hand, so it stays.
+                const keepDrawn = generation.layout === 'METROPOLIS';
                 if (purgeFirst) {
                   const doomed = countGeneratedInRegion(locations, genBounds, drawing ? tracedPoints : null);
-                  const lost = knownBridgesIn(bridges, makeRegionTest(genBounds, drawing ? tracedPoints : null));
+                  const lost = knownBridgesIn(bridges, makeRegionTest(genBounds, drawing ? tracedPoints : null), keepDrawn);
                   if (doomed.removed + lost > 0) {
                     const kept = doomed.kept > 0
                       ? ` ${doomed.kept} named structure${doomed.kept > 1 ? 's' : ''} will be kept.`
@@ -711,7 +714,7 @@ function CityAdminPanel({
                   const purgeRes = await fetch('/api/locations/purge-region', {
                     method: 'POST',
                     headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify(drawing ? { polygon: tracedPoints } : { bounds: genBounds }),
+                    body: JSON.stringify({ ...(drawing ? { polygon: tracedPoints } : { bounds: genBounds }), ...(keepDrawn ? { keepDrawn } : {}) }),
                   });
                   if (!purgeRes.ok) throw new Error(`Purge failed: ${purgeRes.status}`);
 
@@ -719,14 +722,16 @@ function CityAdminPanel({
                   // purge deleted the last river, and generating against the stale list
                   // means the new city avoids water that is no longer there — a dead
                   // band of empty ground tracing where the old river used to run.
-                  const [freshLocs, freshRoads, freshWater] = await Promise.all([
+                  const [freshLocs, freshRoads, freshWater, freshOverpasses] = await Promise.all([
                     fetch('/api/locations').then(r => r.json()).catch(() => locations),
                     fetch('/api/roads').then(r => r.json()).catch(() => roads),
                     fetch('/api/water').then(r => r.json()).catch(() => waterBodies),
+                    fetch('/api/overpasses').then(r => r.json()).catch(() => overpasses),
                   ]);
                   if (Array.isArray(freshLocs)) worldLocations = freshLocs;
                   if (Array.isArray(freshRoads)) worldRoads = freshRoads;
                   if (Array.isArray(freshWater)) worldWater = freshWater;
+                  if (Array.isArray(freshOverpasses)) worldOverpasses = freshOverpasses;
                 }
 
                 // A typed seed is used as typed and never rewritten — normalising it
@@ -747,7 +752,7 @@ function CityAdminPanel({
                     ...generation, overpassDensity, overpasses: raiseStreets, ramps: cityRamps, modelRoles, includeReport: true,
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
-                  { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, library },
+                  { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, overpasses: worldOverpasses, library },
                   seededRng(seed)
                 );
 
@@ -1348,7 +1353,7 @@ function CityAdminPanel({
                 if (roadLayerMode === 'overpass') {
                   if (overpassPaths.length === 0 && !shaped) return setAdminAlert("NO VALID PATHS DRAWN");
                   const change = newChange();
-                  const send = (body: object) => fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(body) });
+                  const send = <T extends Parameters<typeof byHand>[0]>(body: T) => fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(byHand(body)) });
                   if (overpassLook !== 'LEGACY') {
                     const made = drawnRoads?.rows ?? [];
                     if (made.length === 0 && !shaped) return setAdminAlert("NO VALID PATHS DRAWN");
@@ -1357,7 +1362,7 @@ function CityAdminPanel({
                     const headers = { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
                     for (const { id, ...overpass } of made) {
                       if (id < 0) { await send(overpass); continue; }
-                      const res = await fetch(`/api/overpasses/${id}/path`, { method: 'PUT', headers, body: JSON.stringify(overpass) }).catch(() => null);
+                      const res = await fetch(`/api/overpasses/${id}/path`, { method: 'PUT', headers, body: JSON.stringify(byHand(overpass)) }).catch(() => null);
                       if (!res?.ok) { refreshOverpasses?.(); return setAdminAlert('THE HIGHWAY WAS NOT MADE LONGER. PRESS UNDO TO TAKE BACK WHAT WAS SAVED, THEN TRY AGAIN.'); }
                     }
                     for (const id of drawnRoads?.gone ?? []) if (!made.some(row => row.id === id)) await fetch(`/api/overpasses/${id}`, { method: 'DELETE', headers });

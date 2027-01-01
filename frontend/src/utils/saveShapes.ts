@@ -1,3 +1,4 @@
+import { byHand } from './overpassHelpers';
 import type { Building, Shaped } from './rampShapes';
 
 type Send = (method: 'POST' | 'DELETE', url: string, body?: object) => Promise<unknown>;
@@ -23,5 +24,5 @@ export async function saveShapes({ goneRamps, goneRoads, hits, roads, rows }: Sh
   const ids = buildings.filter(b => hits.includes(b.id) || (b.parent_id != null && hits.includes(b.parent_id))).map(b => b.id);
   if (ids.length) await send('POST', '/api/locations/batch-delete', { ids });
   if (roads.length) await send('POST', '/api/roads', roads);
-  if (rows.length) await send('POST', '/api/overpasses', rows.map(row => ({ ...row, id: undefined })));
+  if (rows.length) await send('POST', '/api/overpasses', rows.map(row => ({ ...byHand(row), id: undefined })));
 }

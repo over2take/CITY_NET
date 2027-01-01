@@ -189,6 +189,24 @@ describe('POST /api/locations/purge-region', () => {
     expect((await all(db, 'SELECT id FROM overpasses')).map(o => o.id)).toEqual([3, 4]);
   });
 
+  it('keeps the raised roads someone drew where it is asked to, and no others', async () => {
+    const add = (first) => run(db, 'INSERT INTO overpasses (points, height, width, ramp_length, pillar_spacing) VALUES (?, 9, 14, 60, 20)',
+      [JSON.stringify([{ x: -20, z: 0, ...first }, { x: 20, z: 0 }])]);
+    const left = async () => (await all(db, 'SELECT id FROM overpasses')).map(o => o.id);
+    // Drawn, and a city's own highway and one of its ramps.
+    await add({ highway: true, hand: true });
+    await add({ highway: true });
+    await add({ shape: { name: 'DIAMOND', x: 0, z: 0 } });
+
+    expect((await purge(app, { ...REGION, keepDrawn: true })).body.overpasses).toBe(2);
+    expect(await left()).toEqual([1]);
+    // UNDO brings back what went, and nothing twice.
+    expect(recorded[0].payload.overpasses.map(o => o.id)).toEqual([2, 3]);
+    // The older layouts don't go around one.
+    expect((await purge(app)).body.overpasses).toBe(1);
+    expect(await left()).toEqual([]);
+  });
+
   it('never touches hand-drawn water or signs', async () => {
     // A lake the GM drew is hand-placed work and survives exactly as a named
     // structure does.

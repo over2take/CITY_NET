@@ -29,12 +29,13 @@ import type { SiteGroup, StreetsAround } from '../blocks/plazas';
 import { clearSidewalks } from '../blocks/clearSidewalks';
 import { perimeterLots } from '../../lots';
 import { seedFrom } from '../../rng';
-import type { BridgeLook, OverpassPoint } from '../../../utils/overpassHelpers';
+import type { BridgeLook, OverpassPoint, OverpassRow } from '../../../utils/overpassHelpers';
 import type { Shape } from '../../../utils/rampShapes';
 import { siteLots } from '../blocks/emptySites';
 import { outlineRoads } from '../roads/outline';
 import { plazas } from '../sites/plaza';
 import { waterside } from '../sites/waterside';
+import { bridgesThatLead, keptHighways, keptRoads, streetsAround, type KeptRoads } from '../crossings/keptRoads';
 import { loopYards } from '../sites/loopYards';
 import { openSpots } from '../sites/openSpots';
 import { LOCAL_STREET_WIDTH, type Bounds, type Block, type GenerateCityContext, type GenerateCityOptions, type OverpassSpec, type RawBuilding, type Rng, type RoadSegment } from '../../types';
@@ -129,18 +130,18 @@ export const raisedGround = (roads: RoadSegment[], { flyover, highway, ramps = [
   flyover ? flyoverGround(flyover) : highway ? [...underHighway(roads, highway, BOULEVARD_WIDTH).gone, ...highway.links, ...ramps.map(r => r.link)] : [];
 
 /** The finished streets with the pieces that lead up to it. */
-export const joinRaised = (roads: RoadSegment[], { flyover, highway, curved, ramps = [] }: Raised): RoadSegment[] =>
-  flyover ? joinFlyover(roads, flyover) : [...roads, ...highway?.links ?? curved?.links ?? [], ...ramps.map(r => r.link)];
+export const joinRaised = (roads: RoadSegment[], { flyover, highway, curved, kept, ramps = [] }: Raised): RoadSegment[] =>
+  flyover ? joinFlyover(roads, flyover) : [...roads, ...(highway ?? curved ?? kept)?.links ?? [], ...ramps.map(r => r.link)];
 
 /** All of a highway: its own pieces, then its ramps. */
-export const highwayDecks = ({ highway, curved, ramps = [], sets }: Raised): OverpassSpec[] =>
-  [...highway?.decks ?? [], ...curved ? [curved.deck] : [], ...ramps.map(r => r.deck), ...sets?.decks ?? []];
+export const highwayDecks = ({ highway, curved, kept, ramps = [], sets }: Raised): OverpassSpec[] =>
+  [...(highway ?? kept)?.decks ?? [], ...curved ? [curved.deck] : [], ...ramps.map(r => r.deck), ...sets?.decks ?? []];
 /** The ground under a highway and its ramps. */
-const highwayGround = ({ highway, curved, ramps = [], sets }: Raised): RoadSegment[] =>
-  [...highway ? [highway.strip] : curved?.ground ?? [], ...ramps.map(r => r.ground), ...sets?.ground ?? []];
+const highwayGround = ({ highway, curved, kept, ramps = [], sets }: Raised): RoadSegment[] =>
+  [...highway ? [highway.strip] : curved?.ground ?? [], ...kept?.ground ?? [], ...kept?.links ?? [], ...ramps.map(r => r.ground), ...sets?.ground ?? []];
 /** The ground lots stand back from that the blocks weren't laid out for: below a highway that follows the streets, below shaped ramps and inside their loops. */
-export const raisedReserve = ({ curved, sets }: Raised): RoadSegment[] =>
-  [...curved?.ground ?? [], ...sets?.ground ?? []].map(r => ({ ...r, width: (r.width ?? 4) + 2 * BESIDE }));
+export const raisedReserve = ({ curved, kept, sets }: Raised): RoadSegment[] =>
+  [...curved?.ground ?? [], ...kept?.ground ?? [], ...kept?.links ?? [], ...sets?.ground ?? []].map(r => ({ ...r, width: (r.width ?? 4) + 2 * BESIDE }));
 
 /** Roundabouts where the wide streets meet, on the final streets and clear of everything else. */
 export function metropolisRoundabouts(roads: RoadSegment[], density: GenerateCityOptions['roundabouts'], sidewalk: number,
@@ -290,6 +291,8 @@ export interface Raised {
   curved?: CurvedHighway;
   /** Instead of its straight ramps, those in shapes. */
   sets?: Interchanges;
+  /** Instead of all of them: the raised roads that were on the map before. */
+  kept?: KeptRoads;
   /** The ramps between the highway and a street that passes under it, one for each way on both of its sides. Each stands by itself, so where one
    * doesn't fit the others stay. */
   rampsAt?: (street: RoadSegment) => Ramp[];
@@ -354,19 +357,35 @@ export function metropolisCurvedHighway(streets: RoadSegment[], bridges: Bridges
   return found && { ...found, surface: found.streets, bridges: bridges.filter(({ deck: { points: [a, b] } }) => !below(a) || !below(b)) };
 }
 
+/** The raised roads that are in the area of a city before it is made. */
+export function metropolisKept(rows: OverpassRow[], bounds: Bounds, boundary?: Polygon, streets = true) {
+  const inside = within(bounds);
+  return keptRoads(rows, p => inside(p, 0) && (!boundary || pointInPolygon(boundary, p.x, p.z)), 5, streets);
+}
+
+export const hasHighway = ({ kept }: Raised) => !!kept && keptHighways(kept).length > 0;
+
+/** The final streets around those, and the bridges that are clear of them. */
+export function metropolisAround(kept: KeptRoads, streets: RoadSegment[], bridges: Bridges, sidewalk: number, existing: GenerateCityContext, water: Polygon[], boundary?: Polygon) {
+  const made = streetsAround(kept, streets, { existing, water, boundary, sidewalk }), raised: Raised = { kept: made.kept };
+  const over = metropolisBridges(bridges.map(b => b.deck), joinRaised(made.streets, raised), raised);
+  const left = bridgesThatLead(bridges.filter(b => over.includes(b.deck)), made.streets, existing.roads);
+  return { raised, surface: left.streets, bridges: left.bridges };
+}
+
 /** The ramps of a highway in the shapes that are ticked, on the final streets. */
 export function metropolisInterchanges(shapes: readonly Shape[], raised: Raised, streets: RoadSegment[], bridges: Bridges,
   sidewalk: number, existing: GenerateCityContext, bounds: Bounds, water: Polygon[], boundary?: Polygon): Interchanges {
-  const { highway, curved } = raised, inside = within(bounds), lanes = 4;
+  const { highway, curved, kept } = raised, inside = within(bounds), lanes = 4;
   // They leave it anywhere but on a bridge of its own.
   const decks = highway ? highway.decks.map((deck, i): OverpassSpec => {
     const [a, b] = deck.points, look: BridgeLook = { style: i % 2 ? 'cable' : 'plain', sky: 0, banks: [0, distance(a, b)], walk: false, lanes };
     return { ...deck, points: [{ ...a, look } as OverpassPoint, b] };
-  }) : curved ? [curved.deck] : [];
+  }) : curved ? [curved.deck] : kept ? keptHighways(kept) : [];
   // The main stream isn't touched, so where the highway starts stands in for the seed.
   const [a, b] = decks[0].points;
   return planInterchanges({ shapes, seed: seedFrom([a.x, a.z, b.x, b.z, streets.length].join('/')), streets, firm: [...existing.roads, ...bridges.flatMap(b => b.links), ...joinRaised([], raised)],
-    highway: decks, bridges: bridges.map(b => b.deck), locations: existing.locations, water, apart: 40, inside: p => inside(p, sidewalk) && (!boundary || pointInPolygon(boundary, p.x, p.z)) });
+    highway: decks, bridges: [...bridges.map(b => b.deck), ...kept?.decks.filter(d => !decks.includes(d)) ?? []], locations: existing.locations, water, apart: 40, inside: p => inside(p, sidewalk) && (!boundary || pointInPolygon(boundary, p.x, p.z)) });
 }
 
 /** The markets between a highway and its ramps, clear of the corner at the street. Their awnings reach to the sidewalk at most. */

@@ -16,7 +16,7 @@ vi.mock('../../utils/locationHelpers', () => ({
 import { AdminPanel } from '../AdminPanel';
 import { registerCustomTemplate, clearCustomTemplates } from '../../sheets/customTemplates';
 import { pointInPolygon } from '../../cityGen';
-import { drawnOverpasses } from '../../utils/drawnOverpass';
+import { drawnOverpass, drawnOverpasses } from '../../utils/drawnOverpass';
 import { mapBridges, type BridgeRow } from '../../utils/bridges';
 import { battlePlaceOf } from '../../utils/battlePlaces';
 import { gameTab, openGameTab, picked, settingRow } from './helpers/gameTab';
@@ -424,6 +424,8 @@ describe('AdminPanel draw_roads view', () => {
         const calls = post.mock.calls.filter(([url]) => String(url).startsWith('/api/overpasses/'));
         expect(calls.map(([url, { method }]) => `${method} ${url}`)).toEqual(['PUT /api/overpasses/5/path', ...(ok ? ['DELETE /api/overpasses/6'] : [])]);
         expect(JSON.parse(calls[0][1].body)).toMatchObject({ height: 8, ramp_length_start: 50, points: expect.any(Array) });
+        // A city goes around it from now on, whoever made it first.
+        expect(JSON.parse(calls[0][1].body).points[0]).toMatchObject({ highway: true, hand: true });
         expect(new Set(calls.map(([, { headers }]) => headers['X-Change'])).size).toBe(1);
         expect(calls[0][1].headers['X-Change']).toBeTruthy();
         expect(setRoadTrail).toHaveBeenCalledTimes(ok ? 1 : 0);
@@ -589,9 +591,9 @@ describe('AdminPanel draw_roads view', () => {
       expect(await screen.findByText('OVERPASS GENERATED: 1 SPAN / 2 RAMPS')).toBeInTheDocument();
     });
 
-    it('in LEGACY is saved as it always was', async () => {
+    it('in LEGACY is saved as it always was, and says it was drawn', async () => {
       render(<AdminPanel {...drawing({ overpassLook: 'LEGACY' })} />);
-      expect(await sent()).toEqual([{ points: [{ x: 0, z: 0 }, { x: 52.5, z: 19.6875 }, { x: 60, z: 90 }].map(p => ({ x: expect.any(Number), z: expect.any(Number), ...(p.x === 52.5 ? {} : p) })),
+      expect(await sent()).toEqual([{ points: [{ x: 0, z: 0 }, { x: 52.5, z: 19.6875 }, { x: 60, z: 90 }].map(p => ({ x: expect.any(Number), z: expect.any(Number), ...(p.x === 52.5 ? {} : p), ...(p.x === 0 ? { hand: true } : {}) })),
         height: 8, width: 9, ramp_length: 50, ramp_length_start: null, ramp_length_end: null, pillar_spacing: 12 }]);
     });
 
@@ -2658,6 +2660,24 @@ describe('AdminPanel regenerate', () => {
     const purgeAt = urls.findIndex((u) => u.includes('purge-region'));
     const waterRefetchAt = urls.findIndex((u, i) => i > purgeAt && u === '/api/water');
     expect(waterRefetchAt).toBeGreaterThan(purgeAt);
+    vi.unstubAllGlobals();
+  });
+
+  it.each([['METROPOLIS', true], ['GRID', false]] as const)('keeps a highway someone drew for %s: %s, and goes around what is there after the purge', async (cityLayout, keeps) => {
+    const mock = stubFetch(), area = { min: { x: -150, y: 0, z: -130 }, max: { x: 150, y: 0, z: 130 } };
+    const highway = drawnOverpass([{ x: -300, z: -20 }, { x: 0, z: 10 }, { x: 300, z: 0 }], { height: 9, width: 14, ramp: 60, kind: 'HIGHWAY' }, { roads: [], overpasses: [] })!;
+    const old = mock.getMockImplementation()!;
+    // One was there before the purge and is gone after it.
+    mock.mockImplementation(async (url: any, init: any) => String(url) === '/api/overpasses' && !init ? { ok: true, json: async () => [{ ...highway, id: 7 }] } as any : old(url, init));
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    render(<AdminPanel {...genProps({ cityLayout, roadSelectionBounds: area, raiseStreets: true, overpasses: [{ ...highway, id: 7 }, { ...highway, id: 8 }] })} />);
+    await runCityAction('REGENERATE');
+    const [purge] = mock.mock.calls.filter(([u]) => String(u).endsWith('purge-region')).map(([, init]: any) => JSON.parse(init.body));
+    expect(purge).toEqual({ bounds: area, ...(keeps ? { keepDrawn: true } : {}) });
+    const buildings = mock.mock.calls.filter(([u, init]: any) => String(u) === '/api/locations' && init?.method === 'POST').flatMap(([, init]: any) => JSON.parse(init.body)).filter((b: any) => b.height > 2);
+    expect(buildings.length).toBeGreaterThan(20);
+    const under = buildings.filter((b: any) => Math.abs(b.z - (b.x < 0 ? 10 + b.x / 10 : 10 - b.x / 30)) < 6);
+    if (keeps) expect(under).toEqual([]);
     vi.unstubAllGlobals();
   });
 });

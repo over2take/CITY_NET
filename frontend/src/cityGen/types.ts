@@ -41,6 +41,7 @@ import type { RoadSegment } from '../utils/roadHelpers';
 export type { RoadSegment };
 
 import type { OverpassDensity, OverpassSpec } from './bridges';
+import type { OverpassRow } from '../utils/overpassHelpers';
 import type { Shape } from '../utils/rampShapes';
 import type { Polygon } from './water';
 import type { LayoutType } from './layouts';
@@ -165,6 +166,8 @@ export interface GenerateCityContext {
    * Buildings avoid them and roads stop at the shore. Omit for dry land.
    */
   waterBodies?: unknown[];
+  /** Raised road rows as served by the API. METROPOLIS lays its streets and buildings around those in its area. */
+  overpasses?: OverpassRow[];
 }
 
 /** Metropolis local streets carry two lanes. Only the center of the service

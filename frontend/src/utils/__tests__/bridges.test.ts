@@ -111,6 +111,11 @@ it('counts those a REGENERATE would take down that someone named or wrote about,
   expect(knownBridgesIn(bent, (x, z) => x === 2 && z === 9)).toBe(1);
 });
 
+it('counts none that someone drew where those stay', () => {
+  const found = mapBridges([row(1, [{ x: -30, z: 4, hand: true }, { x: 30, z: 4 }], { name: 'Mine' }), wet(2, { name: 'Span' })], [river]);
+  expect([knownBridgesIn(found, () => true), knownBridgesIn(found, () => true, true)]).toEqual([2, 1]);
+});
+
 describe('the one that is picked', () => {
   it('is found again as it is now, by its id and its path', () => {
     const [before] = mapBridges([wet(1)], [river]), after = mapBridges([wet(1, { name: 'Span' })], [river]);

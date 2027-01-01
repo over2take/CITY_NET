@@ -24,6 +24,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   yard (stacked concrete pipes, gravel, a digger, cable spools, barriers) or a storage yard (stacked containers, crates, barrels). They take turns by the seed, so
   a cloverleaf has all three. They are in the color of the buildings around them, theme or district, and can be moved, changed or deleted like any
   structure, each yard as one. RESULT lists them with a LOCATE. The rest of the city is the same as without them.
+- **A new city goes around the highways you drew.** Draw a highway or an overpass with DRAW_ROADS, then generate a METROPOLIS city over it. It stays where it is:
+  streets run below it, nothing is built under it, and where it comes down inside the city it goes on into a street. A highway gets ramps in the shapes ticked at
+  OVERPASSES, and the city plans no highway of its own. RESULT lists it as "Overpasses that were here". REGENERATE keeps what you drew and makes the rest again,
+  where before it took your roads above the street away as well. That goes for all drawn from this version on. A shape of ramps you put on it by hand stays too, and
+  the city's own ramps go elsewhere. With nothing drawn, a seed makes the city it always made. The older layouts work as before.
 - **Overpasses that cross join up, or go over.** HEIGHT decides. Two at the same height meet in a junction up in the air: the walls open
   and go around rounded corners, the lines stop, and cars turn from one onto the other. That goes for one that ends at the side of
   another and for two that cross, straight, bent or at a slant. At different heights one goes over, on legs that stay off the lower one,
