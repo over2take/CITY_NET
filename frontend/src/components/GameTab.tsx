@@ -115,7 +115,6 @@ export function GameTab({ token, mainAdmin, game, globalSettings, fetchGlobalSet
   </>;
 
   const rules = <>
-    {onOpenSystems && <div className="game-two">{button('SYSTEM BUILDER', onOpenSystems)}</div>}
     <GameHouseRules token={token} system={system} systemName={systems.find((s) => s.id === system)?.name} />
     {/* A built-in game's own conditions (4e2c2); a custom system's are edited in the builder. */}
     {mainAdmin && !isCustomSystem(system) && (
@@ -150,6 +149,8 @@ export function GameTab({ token, mainAdmin, game, globalSettings, fetchGlobalSet
         <SystemPicker systems={systems} current={system} onSwitch={selectSystem} />
         <HelpHint text="The game your table plays. Each system keeps its own characters, banks and token health; switching back restores them." />
       </div>
+      {/* Above the pages, so it is on every one of them (the user, 2026-12-31). */}
+      {onOpenSystems && <div className="game-two">{button('SYSTEM BUILDER', onOpenSystems)}</div>}
       <div className="city-tabs" role="tablist" aria-label="GAME">
         {pages.map((p) => <button key={p} type="button" role="tab" aria-selected={page === p} aria-controls="game-page" onClick={() => go(p)}>{p}</button>)}
       </div>

@@ -1854,6 +1854,7 @@ button.choice-off:disabled {
 .game-page > h5:first-child { margin-top: 8px; }
 /* Side by side, an odd one out as wide as the panel. */
 .game-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.game-tab > .game-two { margin: 0 0 8px; }
 .game-page h5 + .game-two { margin-top: 0; }
 .game-two > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .game-two > * { min-width: 0; margin: 0; overflow-wrap: anywhere; }
