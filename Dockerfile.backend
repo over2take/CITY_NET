@@ -2,7 +2,9 @@ FROM node:24-alpine
 RUN apk add --no-cache docker-cli docker-cli-compose
 WORKDIR /app
 COPY backend/package*.json ./
-RUN npm ci --omit=dev
+# Tried again if it fails: the database package fetches a ready-made file from GitHub, and when that
+# download is cut off it tries to compile one, which this image can't.
+RUN npm ci --omit=dev || (sleep 5 && npm ci --omit=dev)
 COPY backend/ .
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION

@@ -310,6 +310,19 @@ show_connection_info() {
   echo ""
 }
 
+stop_setup() { # what happened, one more line of help (optional)
+  echo ""
+  red "  ============================================"
+  red "        $1"
+  red "  ============================================"
+  echo ""
+  yellow "  The error is just above. Most often a download was cut off."
+  yellow "  Run this setup again, and answer y when it asks to overwrite."
+  if [ -n "${2:-}" ]; then yellow "  $2"; fi
+  echo ""
+  exit 1
+}
+
 # --- Launch -----------------------------------------------------------------
 
 echo ""
@@ -317,7 +330,7 @@ if [ "$mode" = "docker" ]; then
   if read_yesno "  Build and start City_Net now?" "y"; then
     echo ""
     green "  Starting containers (first build can take a few minutes)..."
-    docker compose up -d --build
+    docker compose up -d --build || stop_setup "CITY_NET DID NOT START" "Check that Docker is running, too."
 
     echo ""
     green "  ============================================"
@@ -334,11 +347,11 @@ else
   if read_yesno "  Install dependencies and build now? (takes a few minutes)" "y"; then
     echo ""
     green "  Installing backend dependencies..."
-    (cd backend && npm install)
+    (cd backend && npm install) || stop_setup "CITY_NET WAS NOT BUILT"
     green "  Installing frontend dependencies..."
-    (cd frontend && npm install)
+    (cd frontend && npm install) || stop_setup "CITY_NET WAS NOT BUILT"
     green "  Building frontend..."
-    (cd frontend && npm run build)
+    (cd frontend && npm run build) || stop_setup "CITY_NET WAS NOT BUILT"
 
     echo ""
     green "  ============================================"
