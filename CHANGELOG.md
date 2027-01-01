@@ -5,7 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [2.0.1] - 2027-01-01
+
+A small release for new installs. Nothing changes in a game that is already running.
 
 ### Fixed
 
