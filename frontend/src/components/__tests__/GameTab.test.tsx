@@ -53,6 +53,21 @@ describe('the pages', () => {
     }
   });
 
+  it('have SYSTEM BUILDER over them, on every one, for the main admin alone', async () => {
+    const onOpenSystems = vi.fn();
+    show('cyberpunk_red', { onOpenSystems });
+    for (const [i, page] of (['PLAY', 'RULES', 'MONEY', 'TABLE'] as const).entries()) {
+      await gamePage(page);
+      const builder = gameTab().getByRole('button', { name: 'SYSTEM BUILDER' });
+      expect(builder.compareDocumentPosition(gameTab().getByRole('tablist', { name: 'GAME' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      await press('SYSTEM BUILDER');
+      expect(onOpenSystems).toHaveBeenCalledTimes(i + 1);
+    }
+    cleanup();
+    show();
+    expect(gameTab().queryByRole('button', { name: 'SYSTEM BUILDER' })).toBeNull();
+  });
+
   it('opens on the one left open, PLAY in a game that hasn\'t that one', async () => {
     show();
     await gamePage('MONEY');
@@ -87,13 +102,10 @@ describe('the pages', () => {
 
 describe('PLAY', () => {
   it('has only what this browser\'s GM may open', async () => {
-    const onOpenNpcLibrary = vi.fn(), onOpenSystems = vi.fn();
-    show('cyberpunk_red', { onOpenNpcLibrary, onOpenSystems });
+    const onOpenNpcLibrary = vi.fn();
+    show('cyberpunk_red', { onOpenNpcLibrary });
     await press('NPC_LIBRARY');
     expect(onOpenNpcLibrary).toHaveBeenCalledTimes(1);
-    await gamePage('RULES');
-    await press('SYSTEM BUILDER');
-    expect(onOpenSystems).toHaveBeenCalledTimes(1);
     cleanup();
     window.localStorage.clear();
     show();

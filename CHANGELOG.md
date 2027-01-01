@@ -1389,8 +1389,8 @@ The city generator offers METROPOLIS under LAYOUT. The boulevard runs straight h
 
 ### Changed
 
-- **The GAME tab, a page at a time.** It had grown into one long column. Now the game you are running is at the top, with four pages under it: PLAY (paying,
-  giving, experience, rests, the NPC library), RULES (the System Builder, HOUSE RULES, CONDITIONS), MONEY (shops, catalogues, the bank) and TABLE (tokens,
+- **The GAME tab, a page at a time.** It had grown into one long column. Now the game you are running and SYSTEM BUILDER are at the top, with four pages under them: PLAY (paying,
+  giving, experience, rests, the NPC library), RULES (HOUSE RULES, CONDITIONS), MONEY (shops, catalogues, the bank) and TABLE (tokens,
   who switches characters, clearing history). A setting is a row, with its explanation behind the ? and its choices as buttons. HOUSE RULES and CONDITIONS
   fold away, HOUSE RULES saying how many are on, and one you switched but haven't applied waits while you look at another page. The tab opens on the page you
   were on last. A battle map's GAME tab is now the same one, so AWARD_EXPERIENCE, SHOP_CATALOGUES and the rest are there too. Two settings have shorter
