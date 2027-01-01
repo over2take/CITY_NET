@@ -1742,7 +1742,7 @@ City layouts share a street planner for shorelines, bridges and roundabouts. Exi
   at once or opens on each player's sheet. These are checked like the rest of a system, travel in a
   system file, and the CHOICES IMPORT reads and writes a class's die. The builder's pages for them
   and the sheet come in the next pieces.
-- **Notes and skills for AI coding tools in the repo.** `AGENTS.md` holds the project's commands and
+- **Tools to help contributors who use an AI coding tool.** None is needed, and `CONTRIBUTING.md` says what each is for. `AGENTS.md` holds the project's commands and
   house rules for any AI coding tool that reads it (Cursor, Copilot, Codex and others), and `CLAUDE.md`
   loads it for Claude Code, so there is one copy. `.claude/skills/` holds two shared skills, `builder-piece` (the steps for each builder piece)
   and `mutation-check` (breaking new code on purpose to see the tests catch it). Two helpers moved

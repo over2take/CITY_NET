@@ -2568,13 +2568,13 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 ├── Dockerfile.backend
 ├── Dockerfile.frontend
 ├── .github/workflows/          # CI Tests on PRs and main; Release to Docker Hub on green main; Dev Build to Docker Hub on dispatch or a push to dev. Includes Updater on Real Docker (docker-test/updater-journey.mjs), and Nginx Proxy Behaviour, which runs the real nginx against the repository config and a stub upstream — a 40MB body through, the caller's address forwarded, the socket upgrading — because every other test mounts a router directly and never sees the proxy. And Browser Journeys, the e2e/ Playwright tests in a real browser
-├── .claude/skills/             # Skills for Claude Code, shared with the repo (the rest of .claude/ is local and ignored)
+├── .claude/skills/             # Tools to help contributors who use Claude Code (the rest of .claude/ is local and ignored)
 │   ├── builder-piece/SKILL.md  # The steps for one builder piece: branch, tests, mutation check, upload paths, docs, then a compare link and what to try
 │   └── mutation-check/SKILL.md # Breaking new code on purpose to see the tests catch it: picking the breaks, writing the plan, acting on what survives
 ├── CONTRIBUTING.md             # How to send a change: a branch off dev, tests, a PR into dev, and the license it comes in under
 ├── SECURITY.md                 # How to report a security problem in private, and which versions get fixes
 ├── CODE_OF_CONDUCT.md          # How people treat each other on the repo and Discord, and who to tell
-├── AGENTS.md                   # Notes for any AI coding tool (Cursor, Copilot, Codex, Claude Code...): what the project is, its commands, and the house rules (git, spelling, themes, windows, line endings, CI journeys); docs/ is only on the main developer's machine
+├── AGENTS.md                   # To help contributors who use an AI coding tool, any of them (Cursor, Copilot, Codex, Claude Code...): what the project is, its commands, and the house rules (git, spelling, themes, windows, line endings, CI journeys); docs/ is only on the main developer's machine
 ├── CLAUDE.md                   # Claude Code's way in: it loads AGENTS.md (@AGENTS.md), so there is one copy of the rules
 ├── scripts/                    # Helpers for working on the repo, run from its root
 │   ├── mutation-check.js       # Runs a mutation plan: tests pass first, each break run against its tests and put back, a backup so --restore undoes a killed run, exit 1 on a survivor
@@ -2621,6 +2621,8 @@ Everyone is welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole of it; in 
 2. `npm run dev` (frontend) + `node server.js` (backend) for local development
 3. Run tests: `cd frontend && npm test` / `cd backend && npm test`
 4. Open a PR against `dev`: describe what changed and why
+
+**Using an AI coding tool?** The repo has a few tools to help contributors: [AGENTS.md](AGENTS.md) tells any AI coding tool how the project works, and two skills for Claude Code walk through a System Builder change and check that its tests work. [CONTRIBUTING.md](CONTRIBUTING.md#using-an-ai-coding-tool) says what each is for. None of them is needed.
 
 A security problem goes through [SECURITY.md](SECURITY.md), never a public issue. Everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
 
