@@ -10,7 +10,8 @@ CHANGELOG.md has the full list.
 
 ## 2.0.1
 
-- **Smoother first installs.** The Windows setup now says so when something went wrong, instead of saying it is running, and a dropped download is tried again. Nothing changes in your game.
+- **A security fix.** Someone who had your link could have frozen the server without signing in. They couldn't read or change anything. Update soon if you share a link over the internet.
+- **Smoother first installs.** The Windows setup now says so when something went wrong, and a dropped download is tried again.
 
 ## 2.0.0
 
