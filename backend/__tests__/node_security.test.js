@@ -95,6 +95,20 @@ describe('the Node a server runs on', () => {
   });
 });
 
+describe('ws, the package under the live connection (GHSA-25qv-j4h4-x525, 2026-12-18)', () => {
+  it('is 8.23.4 or later everywhere it is locked: before that, anyone who can connect can stall the server', () => {
+    for (const side of ['backend', 'frontend']) {
+      const locked = JSON.parse(fs.readFileSync(path.join(BACKEND, '..', side, 'package-lock.json'), 'utf8')).packages;
+      const copies = Object.entries(locked).filter(([at]) => /(^|\/)node_modules\/ws$/.test(at));
+      expect(copies.length, side).toBeGreaterThan(0);
+      for (const [at, { version }] of copies) {
+        const [major, minor, patch] = version.split('.').map(Number);
+        expect(major > 8 || (major === 8 && (minor > 23 || (minor === 23 && patch >= 4))), `${side} ${at} ${version}`).toBe(true);
+      }
+    }
+  });
+});
+
 describe('the Docker images and CI', () => {
   const root = path.join(BACKEND, '..');
   it('run Node 24, which has the fixes', () => {

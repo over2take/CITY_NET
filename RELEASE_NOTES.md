@@ -8,6 +8,11 @@ CHANGELOG.md has the full list.
 - Then up to 12 lines, each `- **What it is.** What you can do with it.`, 250 characters at most.
 - Only what a GM or player would notice.
 
+## 2.0.1
+
+- **A security fix.** Someone who had your link could have frozen the server without signing in. They couldn't read or change anything. Update soon if you share a link over the internet.
+- **Smoother first installs.** The Windows setup now says so when something went wrong, and a dropped download is tried again.
+
 ## 2.0.0
 
 - **Make any game.** The System Builder lets a GM build their own rules: stats, formulas, rolls, classes, magic, conditions, rests and up to 1,000 items. Try a character in it before your table sees it.
