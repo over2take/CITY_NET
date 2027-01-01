@@ -5,7 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [2.0.0] - 2027-01-01
+
+Make any game with the System Builder, and a new city generator. RELEASE_NOTES.md has the short version.
 
 ### Fixed
 
