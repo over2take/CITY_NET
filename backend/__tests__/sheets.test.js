@@ -117,6 +117,8 @@ describe('PUT /api/sheets/system', () => {
     const row = await get(db, `SELECT value FROM global_settings WHERE key = 'game_system'`);
     expect(row.value).toBe('cyberpunk_red');
     expect(emitted.some(e => e.event === 'gameSystemChanged' && e.payload.system === 'cyberpunk_red')).toBe(true);
+    // Every screen redraws the map: its tokens, and which of a game's own shops each building is (8a7b3c1), go by the game.
+    expect(emitted.some(e => e.event === 'dataUpdated' && e.payload.isRhombusOnly === true)).toBe(true);
   });
 
   it('rejects unknown systems', async () => {
@@ -175,6 +177,15 @@ describe('GET /api/sheets/user/:username', () => {
       .set('Authorization', `Bearer ${ADMIN_TOKEN}`);
     expect(res.status).toBe(200);
     expect(res.body.data.sp_body).toBe(11);
+  });
+
+  it('carries the player\'s token for the vitals box in the GM\'s view, rounds left and all; null with none (8s3d2)', async () => {
+    await setSystem(db, 'generic');
+    await insertSheet(db, { username: 'GHOST', system: 'generic' });
+    const get = () => request(app).get('/api/sheets/user/GHOST').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect((await get()).body.token).toBeNull();
+    await run(db, `INSERT INTO locations (name, x, y, z, shape, owner, hp_current, hp_max, conditions) VALUES ('GHOST', 0, 0, 0, 'rhombus', 'GHOST', 7, 12, '[{"id":"prone","left":2}]')`);
+    expect((await get()).body.token).toMatchObject({ owner: 'GHOST', hp_current: 7, hp_max: 12, conditions: '[{"id":"prone","left":2}]' });
   });
 
   it('404s when the player has no sheet on the active system', async () => {
@@ -303,6 +314,8 @@ describe('POST /api/sheets/portrait', () => {
       .attach('portrait', Buffer.from('fake-jpg'), { filename: 'me.jpg', contentType: 'image/jpeg' });
     expect(res.status).toBe(200);
     expect(res.body.portrait_url).toMatch(/^\/uploads\/portraits\/.+\.jpg$/);
+    // The token list read again, which ID.EXE draws the picture from (2026-12-18).
+    expect(emitted.map((e) => e.event)).toEqual(['sheetUpdated', 'dataUpdated']);
   });
 
   it('admin uploads portrait for a specific user via ?username=', async () => {
@@ -328,6 +341,19 @@ describe('POST /api/sheets/portrait', () => {
     expect(res.status).toBe(200);
     const updated = await get(db, `SELECT portrait_url FROM character_sheets WHERE id = ?`, [lastID]);
     expect(updated.portrait_url).toMatch(/\.png$/);
+    expect(emitted.map((e) => e.event)).toEqual(['dataUpdated', 'npcPictureChanged']);
+  });
+
+  it('an NPC\'s, on a token: its open token window told, as a stock headshot\'s is (2026-12-18)', async () => {
+    await setSystem(db, 'cyberpunk_red');
+    const { lastID } = await run(db, `INSERT INTO character_sheets (username, system, data, is_npc, npc_label) VALUES ('testadmin', 'cyberpunk_red', '{}', 1, 'Fixer')`);
+    await run(db, 'INSERT INTO npc_sheet_links (location_id, sheet_id) VALUES (?, ?)', [42, lastID]);
+    emitted.length = 0;
+    const res = await request(app).post(`/api/sheets/portrait?npc_id=${lastID}`).set('Authorization', `Bearer ${ADMIN_TOKEN}`)
+      .attach('portrait', Buffer.from('fake-png-2'), { filename: 'npc.png', contentType: 'image/png' });
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(emitted.find((e) => e.event === 'npcLinkChanged')?.payload).toEqual({ location_id: 42, sheet_id: lastID }));
+    expect(emitted.some((e) => e.event === 'dataUpdated')).toBe(true);
   });
 
   it('npc_id targeting 404s for a missing NPC', async () => {
@@ -467,6 +493,36 @@ describe('two writers, one sheet, through the routes', () => {
     const data = JSON.parse(row.data);
     fields.forEach((f, i) => expect(data[f], f).toBe(i));
     expect(data.notes).toBe('keep me');
+  });
+
+  it('rests every CWN sheet one System Strain down, players and NPCs, without discarding an edit made at the same moment', async () => {
+    // Untested until 4f2b: 821dae0 wrote SR6's Edge here instead, and nothing noticed.
+    await run(db, `DELETE FROM global_settings WHERE key = 'game_system'`);
+    await setSystem(db, 'cities_without_number');
+    await run(db, `UPDATE character_sheets SET system = 'cities_without_number', data = ? WHERE username = 'GHOST'`,
+      [JSON.stringify({ name: 'Ghost', system_strain: 3, notes: 'keep me' })]);
+    await insertSheet(db, { username: 'VEX', system: 'cities_without_number', data: JSON.stringify({ system_strain: 0 }) });
+    await insertSheet(db, { username: 'GANGER', system: 'cities_without_number', data: JSON.stringify({ system_strain: 1 }), is_npc: 1, npc_label: 'Ganger' });
+    await insertSheet(db, { username: 'JUNO', system: 'cyberpunk_red', data: JSON.stringify({ system_strain: 2 }) });
+
+    const [rested] = await Promise.all([
+      request(app).post('/api/sheets/cwn-rest').set('Authorization', `Bearer ${ADMIN_TOKEN}`),
+      patchAs({ notes: 'edited mid-rest' }),
+    ]);
+    expect(rested.body).toEqual({ rested: 2 });
+
+    const dataOf = async (username) => JSON.parse((await get(db, `SELECT data FROM character_sheets WHERE username = ?`, [username])).data);
+    const ghost = await dataOf('GHOST');
+    expect(ghost.system_strain).toBe(2);
+    expect(ghost.notes).toBe('edited mid-rest');
+    expect(ghost).not.toHaveProperty('edge');
+    expect((await dataOf('GANGER')).system_strain).toBe(0);
+    // No strain to recover, or another system's sheet: untouched.
+    expect(await dataOf('VEX')).toEqual({ system_strain: 0 });
+    expect(await dataOf('JUNO')).toEqual({ system_strain: 2 });
+    // Only a player's own window is told; an NPC's has no player.
+    expect(emitted.filter((e) => e.event === 'sheetUpdated').map((e) => e.payload.username)).toContain('GHOST');
+    expect(emitted.filter((e) => e.event === 'sheetUpdated').map((e) => e.payload.username)).not.toContain('GANGER');
   });
 
   it('resets LUCK table-wide without discarding an edit made at the same moment', async () => {

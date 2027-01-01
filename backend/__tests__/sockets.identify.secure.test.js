@@ -32,7 +32,7 @@ const socketsFactory = (await import('../sockets/index.js')).default;
  */
 const flush = () => drain(db);
 
-const ADMIN_TOKEN = jwt.sign({ username: 'admin', isTemporary: false }, SECRET);
+const ADMIN_TOKEN = jwt.sign({ id: 1, username: 'admin', role: 'admin', isTemporary: false }, SECRET); // as routes/admin.js signs it
 const TEMP_ADMIN_TOKEN = jwt.sign({ username: 'helper', isTemporary: true }, SECRET);
 const PLAYER_TOKEN = jwt.sign({ username: 'realplayer', role: 'player' }, SECRET);
 const HELPER_PLAYER_TOKEN = jwt.sign({ username: 'helper', role: 'player' }, SECRET);
@@ -83,6 +83,20 @@ beforeEach(async () => {
   await run(db, `INSERT INTO global_settings (key, value) VALUES ('game_system', 'cyberpunk_red')`);
 });
 afterEach(() => { delete process.env.SECURE_MODE; });
+
+it('shares mesh lines only from the GM and accepts older view settings', async () => {
+  const { handlers, emitted } = boot(db);
+  const settings = { renderSignage: true, signageDensity: 1, renderSidewalks: true };
+  const updates = () => emitted.filter(e => e.event === 'viewSettingsUpdated').map(e => e.data);
+  handlers.updateViewSettings({ ...settings, renderMeshLines: false });
+  expect(updates()).toEqual([]);
+  handlers.identify({ userName: 'admin', isAdmin: true, token: ADMIN_TOKEN });
+  await flush();
+  handlers.updateViewSettings({ ...settings, renderMeshLines: false });
+  handlers.updateViewSettings(settings);
+  // Signed in, the saved settings sent first (viewSettings.js, from the builder); then the GM's two, older updates omit mesh lines.
+  expect(updates()).toEqual([{ renderSignage: false, signageDensity: 1, renderSidewalks: true, renderMeshLines: false, traffic: 'NORMAL', bigBanners: 'SOME', movingSigns: true, groundGlow: true, lightLines: true, streetLights: true, lightDensity: 0.5 }, { ...settings, renderMeshLines: false }, settings]);
+});
 
 describe('Secure Mode gate on identify', () => {
   beforeEach(() => { process.env.SECURE_MODE = 'true'; });

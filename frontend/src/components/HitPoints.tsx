@@ -1,5 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import type { Location } from '../types';
+import { bandOf, BAND_COLOR, BAND_WORDS, RHYTHM, beatPoints, type HealthBand } from './healthBands';
+import { useHealthView } from '../hooks/useHealthView';
+import { isCustomSystem } from '../sheets';
+import { useWords, asLabel } from '../sheets/words';
+import { ModelHealthEditor, ModelHealthDescription, NoHealthNotice, type SendHealth } from './HealthModelPanels';
+import { monitorBandFor } from './healthBands';
+import { INJURY_ZONES } from './injuryZones';
+import { amountOf } from '../sheets/vitals';
+
+/** The game's connection, as the HEALTH window's parts hear it; methods, so socket.io's own fits. */
+type PanelSocket = { emit(event: string, ...args: unknown[]): unknown; on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
+import { TokenResistances } from './TokenResistances';
+import { TokenArmor } from './TokenArmor';
+import { TokenConditions } from './TokenConditions';
+import { DyingBox, DownWord, StabilizeOffer } from './DyingBox';
+import { customTemplate, useCustomTemplate } from '../sheets/customTemplates';
+import { WaitingHits } from './WaitingHits';
+import { useWaitingHits } from '../hooks/useWaitingHits';
 // Inline SVGs so we can tint them with CSS `color` (currentColor)
 export const PersonSVG = ({ color = 'currentColor', style }: { color?: string; style?: React.CSSProperties }) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill={color} style={style}>
@@ -7,38 +25,14 @@ export const PersonSVG = ({ color = 'currentColor', style }: { color?: string; s
   </svg>
 );
 
-const EyeSVG = ({ color = 'currentColor', size = 18 }: { color?: string; size?: number }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill={color} width={size} height={size}>
-    <path d="M243.66 126.38c-.34-.76-8.52-18.89-26.83-37.2C199.87 72.22 170.7 52 128 52S56.13 72.22 39.17 89.18c-18.31 18.31-26.49 36.44-26.83 37.2a4.08 4.08 0 0 0 0 3.25c.34.77 8.52 18.89 26.83 37.2c17 17 46.14 37.17 88.83 37.17s71.87-20.21 88.83-37.17c18.31-18.31 26.49-36.43 26.83-37.2a4.08 4.08 0 0 0 0-3.25m-32.7 35c-23.07 23-51 34.62-83 34.62s-59.89-11.65-83-34.62A135.7 135.7 0 0 1 20.44 128A135.7 135.7 0 0 1 45 94.62C68.11 71.65 96 60 128 60s59.89 11.65 83 34.62A135.8 135.8 0 0 1 235.56 128A135.7 135.7 0 0 1 211 161.38ZM128 84a44 44 0 1 0 44 44a44.05 44.05 0 0 0-44-44m0 80a36 36 0 1 1 36-36a36 36 0 0 1-36 36" />
-  </svg>
-);
-
-const BloodSVG = ({ color = 'currentColor', size = 18 }: { color?: string; size?: number }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width={size} height={size}>
-    <g fill={color}>
-      <path d="M15.465 31.398a1 1 0 1 0-1.902.62a11.53 11.53 0 0 0 4.178 5.767a11.48 11.48 0 0 0 6.759 2.203c.552 0 1-.449 1-1.003s-.448-1.003-1-1.003a9.5 9.5 0 0 1-5.584-1.82a9.53 9.53 0 0 1-3.451-4.764" />
-      <path fillRule="evenodd" d="m24 4l-.69.66l-.004.004l-.009.008l-.032.032l-.122.119q-.16.157-.456.455a72 72 0 0 0-6.492 7.621C12.681 17.68 9 24.082 9 30.08C9 37.845 15.796 44 24 44s15-6.155 15-13.92c0-6-3.681-12.401-7.195-17.18a72 72 0 0 0-6.492-7.622a42 42 0 0 0-.578-.574l-.032-.032l-.01-.008zm-1.451 4.334A64 64 0 0 1 24 6.8a70 70 0 0 1 6.195 7.29C33.681 18.832 37 24.777 37 30.08c0 6.503-5.74 11.914-13 11.914S11 36.583 11 30.08c0-5.303 3.319-11.248 6.805-15.99a70 70 0 0 1 4.744-5.756" clipRule="evenodd" />
-    </g>
-  </svg>
-);
-
 // Health, two ways: the panel that changes it (your own token, or any token for the GM) and
 // the panel that only shows how someone is doing (anyone else's token). Both live in the
-// token window's HEALTH folder, which is also where the sidebar's HIT_POINTS button goes.
+// token window's HEALTH folder, which is also where a sheet's linked health goes.
 
 const BODY_PARTS = ['head', 'right_arm', 'torso', 'left_arm', 'right_leg', 'left_leg'] as const;
 type BodyPart = typeof BODY_PARTS[number];
-type StatusFlag = 'blind' | 'bleeding';
-type Injuries = Partial<Record<BodyPart | StatusFlag, boolean>>;
-
-export const INJURY_ZONES: Record<string, React.CSSProperties> = {
-  head:      { left: '38%', top: '9%',  width: '24%', height: '20%' },
-  torso:     { left: '33%', top: '29%', width: '34%', height: '35%' },
-  right_arm: { left: '6%',  top: '29%', width: '26%', height: '35%' },
-  left_arm:  { left: '68%', top: '29%', width: '26%', height: '35%' },
-  right_leg: { left: '26%', top: '65%', width: '22%', height: '30%' },
-  left_leg:  { left: '52%', top: '65%', width: '22%', height: '30%' },
-};
+// BLIND and BLEED used to be flags here; they are the Blinded and Bleeding conditions now (4e2b1).
+type Injuries = Partial<Record<BodyPart, boolean>>;
 
 const parseInjuries = (raw: unknown): Injuries => {
   try { return raw ? JSON.parse(String(raw)) : {}; } catch { return {}; }
@@ -55,21 +49,12 @@ const zoneStyle = (injured: boolean | undefined, clickable: boolean): React.CSSP
   transition: 'background 0.15s, border 0.15s',
 });
 
-const flagStyle = (active: boolean, clickable: boolean): React.CSSProperties => ({
-  fontFamily: 'monospace', fontSize: '8px', borderRadius: '3px', userSelect: 'none',
-  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '6px 10px',
-  background: active ? tint('var(--danger)', 20) : tint('var(--green)', 8),
-  border: `1px solid ${active ? 'var(--danger)' : 'var(--green)'}`,
-  color: active ? 'var(--danger)' : 'var(--green)',
-  cursor: clickable ? 'pointer' : 'default',
-});
-
 /**
- * The body with its hurt parts marked, and the BLIND / BLEED flags beside it. Clicking marks
- * and unmarks when `onToggle` is given; without it the map is only looked at.
+ * The body with its hurt parts marked. Clicking marks and unmarks when `onToggle` is given;
+ * without it the map is only looked at.
  */
 function InjuryMap({ injuries, onToggle, onClear }: {
-  injuries: Injuries; onToggle?: (key: BodyPart | StatusFlag) => void; onClear?: () => void;
+  injuries: Injuries; onToggle?: (key: BodyPart) => void; onClear?: () => void;
 }) {
   const clickable = !!onToggle;
   return (
@@ -86,21 +71,6 @@ function InjuryMap({ injuries, onToggle, onClear }: {
             return clickable
               ? <button key={part} type="button" title={label} aria-label={label} aria-pressed={!!injuries[part]} onClick={() => onToggle(part)} style={style} />
               : <div key={part} title={label} data-injured={injuries[part] ? 'yes' : 'no'} style={{ ...style, pointerEvents: 'none' }} />;
-          })}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          {(['blind', 'bleeding'] as const).map((flag) => {
-            const active = !!injuries[flag];
-            const color = active ? 'var(--danger)' : 'var(--green)';
-            const inner = (
-              <>
-                {flag === 'blind' ? <EyeSVG color={color} /> : <BloodSVG color={color} />}
-                <span>{flag === 'blind' ? 'BLIND' : 'BLEED'}</span>
-              </>
-            );
-            return clickable
-              ? <button key={flag} type="button" title={flag.toUpperCase()} aria-pressed={active} onClick={() => onToggle(flag)} style={flagStyle(active, true)}>{inner}</button>
-              : <div key={flag} style={flagStyle(active, false)}>{inner}</div>;
           })}
         </div>
       </div>
@@ -144,18 +114,45 @@ interface HitPointsPanelProps {
   gameSystem?: string;
   /** With no token on the map yet, the panel offers to make one - health needs a row. */
   onCreate?: () => Promise<void> | void;
+  /** For a custom system's health model: the detail comes over the socket (useHealthView). */
+  socket?: PanelSocket;
+  /**
+   * Opened under the sheet's vitals strip (8s3b), which has the amount, HEAL, DAMAGE (CWN's STIM too) and TEMP: one
+   * pool's panel leaves those out rather than showing them twice; and, in any model, the conditions, chips on the strip
+   * (8s3c). The map's HEALTH window has it off.
+   */
+  underStrip?: boolean;
+  /** The GM looking (8c3): A TURN GOES BY in the DYING box. */
+  gm?: boolean;
+  /** Who may help a token down (8c4b2): the GM's HELPED BY, as ATTACK AS picks (tokenActions.ts stabilizeHelpers). */
+  helpers?: { id: number; name: string }[];
 }
 
-export function HitPointsPanel({ target, token, refreshLocations, gameSystem, onCreate }: HitPointsPanelProps) {
+export function HitPointsPanel({ target, token, refreshLocations, gameSystem, onCreate, socket, underStrip = false, gm = false, helpers }: HitPointsPanelProps) {
+  // The game's rule for when health runs out (8c3): its DYING box over the conditions, as on the sheet (under the strip, the
+  // strip draws both).
+  useCustomTemplate(gameSystem);
+  const dyingRule = gameSystem ? customTemplate(gameSystem)?.dying : undefined;
   const [actionAmount, setActionAmount] = useState(0);
   const [tempAmount, setTempAmount] = useState(0);
   const [maxAmount, setMaxAmount] = useState(0);
   const [injuriesOpen, setInjuriesOpen] = useState(false);
-  const [injuries, setInjuries] = useState<Injuries>({});
   const [healMsg, setHealMsg] = useState<string | null>(null);
-  const rawInjuries = (target as any)?.injuries;
+  const rawInjuries = (target as (Location & { injuries?: string }) | null | undefined)?.injuries;
+  // The map as just changed here, until the token says otherwise: kept for the token and injuries it was changed on, so
+  // another token or a change from elsewhere shows as it is (worked out while drawing, not set in an effect).
+  const injuriesKey = `${target?.id}:${rawInjuries ?? ''}`;
+  const [changedHere, setChangedHere] = useState<{ key: string; injuries: Injuries } | null>(null);
+  const injuries = changedHere && changedHere.key === injuriesKey ? changedHere.injuries : parseInjuries(rawInjuries);
+  // A custom system's health model, as the server lets this viewer see it. Null for the
+  // built-in systems, which keep the panel below exactly as it was.
+  const view = useHealthView(socket, target?.id, isCustomSystem(gameSystem));
+  // Hits waiting under CONFIRM (8b6b2): under the HP here; under the strip the vitals box shows them.
+  const waiting = useWaitingHits(socket, target?.id, isCustomSystem(gameSystem) && !underStrip);
+  // A custom system's own word for hit points (TEMP_WOUNDS); today's text otherwise.
+  const word = useWords(gameSystem);
+  const hp = word('hp', 'plural', 'HP');
 
-  useEffect(() => { setInjuries(parseInjuries(rawInjuries)); }, [target?.id, rawInjuries]);
 
   if (!target) {
     return (
@@ -169,7 +166,7 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
   }
 
   const saveInjuries = async (next: Injuries) => {
-    setInjuries(next);
+    setChangedHere({ key: injuriesKey, injuries: next });
     await fetch(`/api/locations/${target.id}/injuries`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -178,7 +175,7 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
   };
 
   const updateHealth = async (action: string, amount: number) => {
-    const bodyData: any = { action, amount };
+    const bodyData: Record<string, unknown> = { action, amount };
     if (action === 'set_temp') bodyData.hp_temp = amount;
     if (action === 'set_max') bodyData.hp_max = amount;
     const res = await fetch(`/api/locations/${target.id}/health`, {
@@ -198,30 +195,118 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
     refreshLocations();
   };
 
+  /** A custom model's action, with what the server said back for the panel to report. */
+  const sendHealth: SendHealth = async (action, extra = {}) => {
+    const res = await fetch(`/api/locations/${target.id}/health`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ action, ...extra }),
+    });
+    const body = await res.json().catch(() => null);
+    refreshLocations();
+    return { ok: res.ok, body };
+  };
+
+  // Under the strip (8s4b; the user, 2026-11-24: "we don't need the heart beat monitor in the sheet", "center the injury
+  // map"): the strip has the numbers, so only the injury map's button, centered and named, opening it in place.
+  const injuriesRow = (
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}>
+      <InjuryToggle open={injuriesOpen} onClick={() => setInjuriesOpen((o) => !o)} size={18} />
+      <span aria-hidden="true" style={{ fontSize: '0.6rem', letterSpacing: '2px', opacity: 0.75 }}>INJURIES</span>
+    </div>
+  );
+  const injuryMap = injuriesOpen && (
+    <InjuryMap
+      injuries={injuries}
+      onToggle={(key) => saveInjuries({ ...injuries, [key]: !injuries[key] })}
+      onClear={() => saveInjuries({})}
+    />
+  );
+  // Right under the HP, above CONDITIONS, so they're seen first (8b6b2; mockup waiting-hits, answer 3 A).
+  const waitingBox = !underStrip && <WaitingHits view={waiting.view} act={waiting.act} gm={word('gm', 'short', 'GM')} />;
+  // Whoever has this panel may change the token's health, and so its conditions (4e2b1). Above them, the DYING box (8c3).
+  const conditions = (
+    <>
+    {dyingRule && <DyingBox rule={dyingRule} dying={target?.dying} locationId={target.id} gm={gm} socket={socket ?? null} helpers={gm ? helpers ?? [] : undefined} />}
+    <TokenConditions location={target} gameSystem={gameSystem} socket={socket} canChange authToken={token || undefined} onChanged={refreshLocations} />
+    </>
+  );
+  // RESISTANCES and VULNERABILITIES (8b3c2b): under CONDITIONS here, under INJURIES under the strip.
+  const resistances = (
+    <TokenResistances locationId={target.id} authToken={token || undefined} socket={socket} conditionsKey={String((target as unknown as { conditions?: string }).conditions ?? '')} />
+  );
+  // What its armor stops, right under its health; under the sheet's strip, which draws it, only the GM's REVEAL of an NPC's.
+  const armorLines = (
+    <TokenArmor locationId={target.id} authToken={token || undefined} socket={socket} conditionsKey={String((target as unknown as { conditions?: string }).conditions ?? '')} revealOnly={underStrip} />
+  );
+  const tempRow = (
+    <div>
+      <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>TEMP_{asLabel(hp)}</label>
+      <div style={{ display: 'flex', gap: '10px' }}>
+        <input
+          type="number" placeholder="0" max="100" aria-label={`Temp ${hp}`}
+          value={tempAmount || ''}
+          onChange={e => setTempAmount(Math.min(100, amountOf(e.target.value)))} min={0}
+          style={{ flex: 1, minWidth: 0 }}
+        />
+        <button className="upload-btn" style={{ width: 'auto', flexShrink: 0, margin: 0, padding: '0 15px' }} onClick={() => updateHealth('set_temp', tempAmount)}>SET</button>
+      </div>
+    </div>
+  );
+
+  // A custom model other than one pool: its own editor, as in the approved mockup. The heart
+  // monitor, the injury map and (where the model has a pool) TEMP_HP stay as everywhere else.
+  if (view && view.model !== 'pool') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', textAlign: 'left' }}>
+        {underStrip ? injuriesRow : <>
+          {view.model === 'none'
+            ? <NoHealthNotice editing />
+            : <HeartMonitor band={monitorBandFor(view, target)} />}
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <InjuryToggle open={injuriesOpen} onClick={() => setInjuriesOpen((o) => !o)} size={18} />
+          </div>
+        </>}
+        {armorLines}
+        {waitingBox}
+        {injuryMap}
+        {!underStrip && conditions}
+        {resistances}
+        <ModelHealthEditor key={`${target.id}:${view.model}`} view={view} target={target} send={sendHealth} gm={token !== ''} words={word} underStrip={underStrip} />
+        {(view.model === 'locations' || (view.model === 'tracks' && !underStrip)) && (
+          <div style={{ borderTop: '1px solid var(--dark-green)', paddingTop: '8px' }}>{tempRow}</div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', textAlign: 'left' }}>
-      <HeartMonitor color={hpColorFor(target.hp_current ?? 0, target.hp_max ?? 0)} flatline={(target.hp_current ?? 0) <= 0} />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+      {underStrip && injuriesRow}
+      {!underStrip && <HeartMonitor band={bandOf(target.hp_current ?? 0, target.hp_max ?? 0)} />}
+      {!underStrip && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
           <div style={{ fontSize: '2rem', color: 'var(--green)', textShadow: 'var(--glow)', fontWeight: 'bold' }}>
             {target.hp_current || 0} / {target.hp_max || 0}
           </div>
           <InjuryToggle open={injuriesOpen} onClick={() => setInjuriesOpen((o) => !o)} size={18} />
         </div>
+        {/* A custom one-pool system's own word for health. */}
+        {view && view.label && (
+          <div style={{ fontSize: '0.6rem', letterSpacing: '2px', opacity: 0.75 }}>{view.label}</div>
+        )}
         {(target.hp_temp ?? 0) > 0 && (
           <div style={{ color: 'var(--cyan)', fontSize: '0.85rem', textShadow: '0 0 6px var(--cyan)' }}>+ {target.hp_temp} TEMP</div>
         )}
-      </div>
+      </div>}
 
-      {injuriesOpen && (
-        <InjuryMap
-          injuries={injuries}
-          onToggle={(key) => saveInjuries({ ...injuries, [key]: !injuries[key] })}
-          onClear={() => saveInjuries({})}
-        />
-      )}
+      {armorLines}
+      {waitingBox}
+      {injuryMap}
+      {!underStrip && conditions}
+      {resistances}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+      {!underStrip && <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
         <input type="number" placeholder="0" aria-label="Amount" value={actionAmount || ''} onChange={e => setActionAmount(parseInt(e.target.value) || 0)} style={{ width: '100%', boxSizing: 'border-box' }} />
         <div style={{ display: 'flex', gap: '10px' }}>
           <button className="upload-btn" onClick={() => updateHealth('heal', actionAmount)} style={{ flex: 1 }}>HEAL</button>
@@ -242,56 +327,54 @@ export function HitPointsPanel({ target, token, refreshLocations, gameSystem, on
             {healMsg ?? 'STIM_HEAL (+1 STRAIN)'}
           </button>
         )}
-      </div>
+      </div>}
 
-      <div style={{ borderTop: '1px solid var(--dark-green)', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      {/* MAX is set on the strip under it (8s4a); the map's window keeps MAX_HP. */}
+      {!underStrip && <div style={{ borderTop: '1px solid var(--dark-green)', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {token !== '' && (
           <div>
-            <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>MAX_HP</label>
+            <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>MAX_{asLabel(hp)}</label>
             <div style={{ display: 'flex', gap: '10px' }}>
-              <input type="number" placeholder="0" aria-label="Max HP" value={maxAmount || ''} onChange={e => setMaxAmount(parseInt(e.target.value) || 0)} style={{ flex: 1, minWidth: 0 }} />
+              <input type="number" placeholder="0" aria-label={`Max ${hp}`} min={0} value={maxAmount || ''} onChange={e => setMaxAmount(amountOf(e.target.value))} style={{ flex: 1, minWidth: 0 }} />
               <button className="upload-btn" style={{ width: 'auto', flexShrink: 0, margin: 0, padding: '0 15px' }} onClick={() => updateHealth('set_max', maxAmount)}>SET</button>
             </div>
           </div>
         )}
-        <div>
-          <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>TEMP_HP</label>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <input
-              type="number" placeholder="0" max="100" aria-label="Temp HP"
-              value={tempAmount || ''}
-              onChange={e => { let val = parseInt(e.target.value) || 0; if (val > 100) val = 100; setTempAmount(val); }}
-              style={{ flex: 1, minWidth: 0 }}
-            />
-            <button className="upload-btn" style={{ width: 'auto', flexShrink: 0, margin: 0, padding: '0 15px' }} onClick={() => updateHealth('set_temp', tempAmount)}>SET</button>
-          </div>
-        </div>
-      </div>
+        {!underStrip && tempRow}
+      </div>}
     </div>
   );
 }
 
 // ─── Looking at someone else's health ───────────────────────────────────────
 
-export function HeartMonitor({ color, flatline }: { color: string; flatline: boolean }) {
+/**
+ * The heart monitor: how badly hurt, as a picture. Its color and its rhythm both come from
+ * the band (healthBands.ts), so the beat quickens and falters as the color turns. With reduced
+ * motion the trace holds still, keeping the shape of its rhythm.
+ */
+export function HeartMonitor({ band }: { band: HealthBand }) {
+  const color = BAND_COLOR[band];
   return (
-    <div style={{ width: '100%', height: '50px', overflow: 'hidden', background: 'var(--black)', borderRadius: '3px', border: '1px solid var(--dark-green)' }}>
+    <div role="img" aria-label={`Heart monitor: ${BAND_WORDS[band]}`} data-band={band}
+      style={{ width: '100%', height: '50px', overflow: 'hidden', background: 'var(--black)', borderRadius: '3px', border: '1px solid var(--dark-green)' }}>
       <style>{`
         @keyframes ekg-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
         .ekg-live { animation: ekg-scroll 2.4s linear infinite; width: 200%; display: block; }
         .ekg-dead { width: 100%; display: block; }
+        @media (prefers-reduced-motion: reduce) { .ekg-live { animation: none; } }
       `}</style>
-      {flatline ? (
+      {band === 'down' ? (
         <svg className="ekg-dead" height="50" viewBox="0 0 280 50"
           style={{ filter: `drop-shadow(0 0 2px ${color})` }}>
           <line x1="0" y1="25" x2="280" y2="25" stroke={color} strokeWidth="1.5" />
         </svg>
       ) : (
         <svg className="ekg-live" height="50" viewBox="0 0 560 50" preserveAspectRatio="none"
-          style={{ filter: `drop-shadow(0 0 3px ${color})` }}>
-          <polyline points="0,25 27,25 34,20 42,25 49,25 56,5 60,45 64,5 68,25 80,30 87,25 127,25 280,25"
+          style={{ animationDuration: `${RHYTHM[band].seconds}s`, filter: `drop-shadow(0 0 3px ${color})` }}>
+          <polyline points={beatPoints(0, RHYTHM[band].beats)}
             fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
-          <polyline points="280,25 307,25 314,20 322,25 329,25 336,5 340,45 344,5 348,25 360,30 367,25 407,25 560,25"
+          <polyline points={beatPoints(280, RHYTHM[band].beats)}
             fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
         </svg>
       )}
@@ -299,22 +382,17 @@ export function HeartMonitor({ color, flatline }: { color: string; flatline: boo
   );
 }
 
-/** The heart monitor's color: how badly hurt, without saying by how much. */
-export const hpColorFor = (hpCurrent: number, hpMax: number) => {
-  const pct = hpMax > 0 ? Math.max(0, Math.min(1, hpCurrent / hpMax)) : 0;
-  if (hpCurrent <= 0) return 'var(--danger)';
-  return pct > 0.5 ? 'var(--green)' : pct > 0.25 ? 'var(--warning)' : 'var(--danger)';
-};
-
 interface HealthReviewPanelProps {
   location: Location & { injuries?: string };
   /** CWN: any player viewing a downed character can attempt to stabilize
    *  them (an ally's Main Action - the server rolls the CLICKING user's
    *  Heal skill). Needs the socket and the active system to show. */
-  socket?: any;
+  socket?: PanelSocket;
   gameSystem?: string;
   /** Called after emitting a roll so the app can pop the dice tray. */
   onRolled?: () => void;
+  /** The one looking's sign-in, for what the server lets them see of its resistances (8b4b). */
+  authToken?: string;
 }
 
 /**
@@ -322,14 +400,22 @@ interface HealthReviewPanelProps {
  * beat, a stun bar's fill, a temp-HP marker, the injury map. How close someone is to going
  * down is for the table to read, not to count.
  */
-export function HealthReviewPanel({ location, socket, gameSystem, onRolled }: HealthReviewPanelProps) {
+export function HealthReviewPanel({ location, socket, gameSystem, onRolled, authToken }: HealthReviewPanelProps) {
+  useCustomTemplate(gameSystem);
+  const dyingRule = gameSystem ? customTemplate(gameSystem)?.dying : undefined;
   const [injuriesOpen, setInjuriesOpen] = useState(false);
   const [stun, setStun] = useState<{ stun_current: number; stun_monitor: number } | null>(null);
+  // A custom system's health model, described: never a number or a note.
+  const view = useHealthView(socket, location.id, isCustomSystem(gameSystem));
+  // Hits waiting under CONFIRM (8b6b2): to the one who made some, how many and who applies them (they can't, here).
+  const waiting = useWaitingHits(socket, location.id, isCustomSystem(gameSystem));
+  const word = useWords(gameSystem);
 
   // SR6: second damage track - Stun lives on the sheet backing this token.
   // Refetches on sheet/token updates so damage shows live.
   useEffect(() => {
-    if (gameSystem !== 'shadowrun_6e') { setStun(null); return; }
+    // Not SR6: none shown (shownStun), nothing fetched.
+    if (gameSystem !== 'shadowrun_6e') return undefined;
     let cancelled = false;
     const load = () => {
       fetch(`/api/sheets/stun/${location.id}`)
@@ -354,9 +440,10 @@ export function HealthReviewPanel({ location, socket, gameSystem, onRolled }: He
   }, [gameSystem, location.id, socket]);
 
   const injuries = parseInjuries(location.injuries);
+  // SR6's stun track, only while the game is SR6: one left from before is never shown in another.
+  const shownStun = gameSystem === 'shadowrun_6e' ? stun : null;
   const hpCurrent = location.hp_current ?? 0;
   const isDead = hpCurrent <= 0;
-  const hpColor = hpColorFor(hpCurrent, location.hp_max ?? 0);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', textAlign: 'left' }}>
@@ -365,12 +452,18 @@ export function HealthReviewPanel({ location, socket, gameSystem, onRolled }: He
       </div>
 
       {/* Heart monitor — flatlines at 0 HP */}
-      <HeartMonitor color={hpColor} flatline={isDead} />
+      {view?.model === 'none'
+        ? <NoHealthNotice editing={false} />
+        : <HeartMonitor band={view ? monitorBandFor(view, location) : bandOf(hpCurrent, location.hp_max ?? 0)} />}
+
+      {/* A custom model's own description: a second track, light and heavy, the worst harm... */}
+      {view && <ModelHealthDescription view={view} target={location} />}
+      <WaitingHits view={waiting.view} act={waiting.act} gm={word('gm', 'short', 'GM')} />
 
       {/* SR6 Stun track (Physical is the token HP above) */}
-      {stun && (() => {
-        const stunPct = Math.max(0, Math.min(1, stun.stun_current / stun.stun_monitor));
-        const full = stun.stun_current >= stun.stun_monitor;
+      {shownStun && (() => {
+        const stunPct = Math.max(0, Math.min(1, shownStun.stun_current / shownStun.stun_monitor));
+        const full = shownStun.stun_current >= shownStun.stun_monitor;
         const stunColor = full ? 'var(--danger)' : 'var(--cyan)';
         return (
           <div data-testid="stun-track">
@@ -410,6 +503,14 @@ export function HealthReviewPanel({ location, socket, gameSystem, onRolled }: He
       )}
 
       {injuriesOpen && <InjuryMap injuries={injuries} />}
+      {/* Down (8c3): the word, as everyone sees it. Which conditions, and what they mean: never the rounds left or the modifiers (4e2b1). */}
+      <DownWord rule={dyingRule} dying={location.dying} />
+      {/* Stabilize them (8c4b2): as your own character, where the game says how. */}
+      <StabilizeOffer rule={dyingRule} dying={location.dying} locationId={location.id} socket={socket ?? null} />
+      <TokenArmor locationId={location.id} authToken={authToken} socket={socket} conditionsKey={String((location as unknown as { conditions?: string }).conditions ?? '')} />
+      <TokenConditions location={location} gameSystem={gameSystem} socket={socket} canChange={false} />
+      {/* Its resistances, to read (8b4b): another player's character's all of them, an NPC's only as the GM revealed them. */}
+      <TokenResistances locationId={location.id} authToken={authToken} socket={socket} conditionsKey={String((location as unknown as { conditions?: string }).conditions ?? '')} />
     </div>
   );
 }

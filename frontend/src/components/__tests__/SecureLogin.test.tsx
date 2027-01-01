@@ -52,6 +52,50 @@ describe('Non-secure login (secureModeEnabled=false)', () => {
   });
 });
 
+// ─── SHOW and HIDE on a password (2026-12-29) ────────────────────────────────
+
+describe('SHOW and HIDE on a password', () => {
+  const type = (box: string) => (screen.getByPlaceholderText(box) as HTMLInputElement).type;
+  const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+
+  it('shows what is typed and hides it again, and signs nobody in', async () => {
+    mockFetch({});
+    render(<SecureLogin {...baseProps()} />);
+    await userEvent.type(screen.getByPlaceholderText('PASSWORD'), 'secret');
+    expect(type('PASSWORD')).toBe('password');
+    await click('Show password');
+    expect(type('PASSWORD')).toBe('text');
+    expect((screen.getByPlaceholderText('PASSWORD') as HTMLInputElement).value).toBe('secret');
+    await click('Hide password');
+    expect(type('PASSWORD')).toBe('password');
+    expect(fetch).not.toHaveBeenCalledWith('/api/login', expect.anything());
+  });
+
+  it('each box of a new account on its own, and hidden again on the next screen', async () => {
+    render(<SecureLogin {...baseProps()} />);
+    await click('Show password');
+    await userEvent.click(screen.getByText('REGISTER'));
+    expect([type('PASSWORD'), type('CONFIRM_PASSWORD')]).toEqual(['password', 'password']);
+    await click('Show confirm password');
+    expect([type('PASSWORD'), type('CONFIRM_PASSWORD')]).toEqual(['password', 'text']);
+    await userEvent.type(screen.getByPlaceholderText('PASSWORD'), 'a1');
+    expect((screen.getByPlaceholderText('PASSWORD') as HTMLInputElement).value).toBe('a1');
+  });
+
+  it('both boxes of a new password after a reset', async () => {
+    mockFetch({ '/api/login': { ok: false, body: {} }, '/api/player/login': { ok: true, body: { tempPassword: true, playerToken: 't' } } });
+    render(<SecureLogin {...baseProps()} />);
+    await userEvent.type(screen.getByPlaceholderText('PASSWORD'), 'temp');
+    await userEvent.click(screen.getByText('LOGIN'));
+    await waitFor(() => expect(type('NEW_PASSWORD')).toBe('password'));
+    await userEvent.type(screen.getByPlaceholderText('NEW_PASSWORD'), 'n1');
+    await click('Show new password');
+    expect([type('NEW_PASSWORD'), type('CONFIRM_PASSWORD')]).toEqual(['text', 'password']);
+    await userEvent.type(screen.getByPlaceholderText('CONFIRM_PASSWORD'), 'n1');
+    expect([(screen.getByPlaceholderText('NEW_PASSWORD') as HTMLInputElement).value, (screen.getByPlaceholderText('CONFIRM_PASSWORD') as HTMLInputElement).value]).toEqual(['n1', 'n1']);
+  });
+});
+
 // ─── 2. Secure login registration ────────────────────────────────────────────
 
 describe('Secure login registration', () => {
@@ -291,5 +335,45 @@ describe('Re-registration after deny', () => {
     await userEvent.click(screen.getByText('CREATE_ACCOUNT'));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/player/register', expect.any(Object)));
     await waitFor(() => expect(screen.getByText('REGISTRATION_SUBMITTED')).toBeInTheDocument());
+  });
+});
+
+// ─── The theme a sign-in carries (2026-12-12) ────────────────────────────────
+
+describe('the theme a player sign-in carries', () => {
+  const sentTheme = () => {
+    const call = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls.find((c) => c[0] === '/api/player/login');
+    return JSON.parse(String(call![1].body)).theme;
+  };
+  const signIn = async (props: ReturnType<typeof baseProps>) => {
+    await userEvent.type(screen.getByPlaceholderText('OPERATOR_ID'), 'ROOK');
+    await userEvent.type(screen.getByPlaceholderText('PASSWORD'), 'correct');
+    await userEvent.click(screen.getByText('LOGIN'));
+    await waitFor(() => expect(props.onSecureLogin).toHaveBeenCalled());
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    mockFetch({
+      'POST /api/login': { ok: false, body: { error: 'Unauthorized' } },
+      'POST /api/player/login': { ok: true, body: { playerToken: 'tok-abc', tempPassword: false } },
+    });
+  });
+
+  it('not the browser\'s last, whoever signed in before: two accounts on one computer each keep their own', async () => {
+    localStorage.setItem('citynet_theme', 'crimson');
+    const props = baseProps();
+    render(<SecureLogin {...props} />);
+    await signIn(props);
+    expect(sentTheme()).toBeUndefined();
+  });
+
+  it('one picked on this screen, this visit', async () => {
+    const props = { ...baseProps(), onThemeChange: vi.fn() };
+    render(<SecureLogin {...props} />);
+    await userEvent.click(screen.getByRole('button', { name: /^THEMES/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'OCEANIC' }));
+    expect(props.onThemeChange).toHaveBeenCalledWith('ocean');
+    await signIn(props);
+    expect(sentTheme()).toBe('ocean');
   });
 });

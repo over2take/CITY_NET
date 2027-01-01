@@ -1,8 +1,14 @@
 import { CyberwareSection } from './CyberwareSection';
+import { useSectionFolds } from '../hooks/useSectionFolds';
 import { InventorySection, type RowAction } from './InventorySection';
+import { WordNumbersContext } from '../hooks/useReadWords';
+import { ActionsTab } from './ActionsTab';
+import { ACTIONS_TAB, hasActions, withActionsTab } from '../sheets/actionsTab';
+import { CarryingBlock } from './CarryingBlock';
 import { PharmaSection } from './PharmaSection';
 import { consumable, takeDoseFromRow, hasPharma, activeDrugs } from '../sheets/cwnPharma';
 import { readInventory } from '../sheets/inventory';
+import { flowState } from '../sheets/newCharacterFlow';
 import {
   hasSkillplugs, plugLevel as plugFor, loadable, loadFromRow,
   isLocked as plugsLocked, clearCrash, running as plugsRunning, unload as unloadPlug,
@@ -13,13 +19,39 @@ import {
 } from '../sheets/cyberwareEffects';
 import React, { useState, useEffect, useMemo } from 'react';
 import type { SheetTemplate, SheetSection, SheetField, SheetData, SheetFieldValue } from '../sheets';
-import { TvPortrait } from './TvPortrait';
+import type { RollPick } from '../sheets/types';
+import { rolledFor, type GivenAsk, type RollGiven } from '../sheets/featureRolls';
+import { RollChooser } from './RollChooser';
+import { wordFor, asLabel } from '../sheets/words';
+import { BracketPortrait } from './BracketPortrait';
 import { xpProgress, describeXp } from '../sheets/cwnAdvancement';
 import { carriedEnc, encState, describeEnc, encumberedMove } from '../sheets/cwnEncumbrance';
 import {
   STASH_FIELD, readStash, writeStash, firstFreeRow, stashedToCarried,
   carriedToStashed, compactCarried, type StashedWeapon,
 } from '../sheets/cwnWeaponStash';
+import { ChoicesSection } from './ChoicesSection';
+import { LevelRecord } from './LevelRecord';
+import { XpMeterBar } from './XpMeterBar';
+import { LevelUpReady } from './LevelUpReady';
+import { RestSection } from './RestSection';
+import { SpendSection } from './SpendSection';
+import { ImproveMark } from './ImproveMark';
+import { rollTotal } from '../sheets/rollTotals';
+import { rolledStat } from '../sheets/quickRolls';
+import { markStates } from '../sheets/improveShown';
+import { withTempHp } from '../sheets/tempHp';
+import { VitalsStrip } from './VitalsStrip';
+import { LuckPoints } from './LuckPoints';
+import { luckNowOf, spendsOn } from '../sheets/luckPoints';
+import { GaugeBox } from './GaugeBox';
+import { gaugesNowOf, type GaugeNow } from '../sheets/gaugeBox';
+import { defenseOf, marksFor, MOST_BAR_SEGMENTS, type SheetVitals } from '../sheets/vitals';
+import { sheetDefenseOf } from '../sheets/sheetDefense';
+import { armorOn } from '../sheets/armorTakes';
+import { parseOnToken } from '../sheets/tokenConditions';
+import { joined, turnedOn, type AskHit } from '../sheets/rollChanges';
+import { choiceEffects, effectsWorked, restSection, workedOn, WORKED_KEY, type ChoicesAction } from '../sheets/choicesShown';
 
 function DiceIcon({ size = 14 }: { size?: number }) {
   return (
@@ -48,21 +80,26 @@ function DiceIcon({ size = 14 }: { size?: number }) {
 //   [ scrollable sections for the active tab ]
 //   [ bottom tab bar: STATS / SKILLS / GEAR / NOTES ]
 
-interface SheetRendererProps {
+export interface SheetRendererProps {
   template: SheetTemplate;
   data: SheetData;
   readOnly?: boolean;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   portraitUrl?: string | null;
+  /** Where CROP.EXE has the face in it. */
+  portraitCrop?: string | null;
   /** Called with the selected File when the player wants to change their portrait. */
   onPortraitUpload?: (file: File) => void;
+  /** Opens CROP.EXE on the portrait, for whoever may set it. */
+  onCropPortrait?: () => void;
   /** In-app only: linked fields (token HP, bank cash) open their own window
    *  when clicked. Absent on the standalone tab - values still display live. */
   onOpenLink?: (source: NonNullable<SheetField['source']>) => void;
   /** Roll a rollable field. The server resolves the formula against the
    *  stored sheet - the client only names the field. luck = declared LUCK
-   *  spend for this roll (armed on the sheet, consumed server-side). */
-  onRoll?: (fieldId: string, luck?: number, negateFumble?: boolean) => void;
+   *  spend for this roll (armed on the sheet, consumed server-side). `pick` is a custom system's
+   *  roll and changes, from the chooser (6b2b). */
+  onRoll?: (fieldId: string, luck?: number, negateFumble?: boolean, pick?: RollPick) => void;
   /** House-rule gate: show the 1-LUCK fumble shield control. Off = a natural
    *  1 always fumbles and the button is hidden. */
   allowFumbleShield?: boolean;
@@ -72,6 +109,10 @@ interface SheetRendererProps {
   /** Whether the cwn_encumbrance house rule is on. Off, what you carry is counted and
    *  shown but costs you nothing; on, it comes off your Move. */
   encumbranceEnforced?: boolean;
+  /** CARRYING at the top of GEAR (8a6a): false where the table switched SHOW ENCUMBRANCE off (8a6b). */
+  carryingShown?: boolean;
+  /** Players change their gear's columns (G6b): false where the table switched PLAYERS CHANGE GEAR off; the GM always may. */
+  playersChangeGear?: boolean;
   /** A section's header button was pressed. Sections declare the label; what it does is
    *  the surface's business — the renderer has no idea what a window is. */
   onSectionAction?: (sectionId: string) => void;
@@ -104,7 +145,61 @@ interface SheetRendererProps {
   portraitShadow?: boolean;
   /** Called when the admin clicks the FX toggle button on the portrait. */
   onTogglePortraitShadow?: () => void;
+  /** Read-only, but played (2026-12-15): its gear, spells and uses act, for an NPC the GM gave a player. */
+  useOnly?: boolean;
+  /** The viewer is the GM, who may change the fields a system keeps for the GM
+   *  (SheetField.gmOnly). Everyone else sees those read-only. */
+  gm?: boolean;
+  /** An NPC's sheet: it shows only the stress, sanity and the like NPCs have too (2026-12-23). */
+  npc?: boolean;
+  /** A custom system's CHOICES block asks the server to pick, set a level or tick a use (7a3b1); − and + on stress and the like go by it too. */
+  onChoices?: (action: ChoicesAction) => void;
+  /** Why the server last refused one of those, shown under the block. */
+  choicesRefused?: string | null;
+  /** WHAT EACH LEVEL GAINED (7d7b2), under the CHOICES block: asks the server to put a level right (a levelAction). */
+  onLevel?: (action: Record<string, unknown>) => void;
+  /** Spends and rolls recovery dice (R2b). */
+  onRecoverySpend?: (pool: string, count: number) => void;
+  /** Whether the GM has spending recovery dice open. */
+  recoveryOpen?: boolean;
+  /** Takes one of the game's rests on this character, from its RESTS section (R3b). */
+  onRestTake?: (rest: string) => void;
+  /**
+   * The vitals strip under the header's HP bar (8s3b): the player's own token, to DAMAGE, HEAL and set TEMP on it and open
+   * the HEALTH panel here. From usePlayerSheet, so SHEET.EXE and the standalone tab have it alike; none elsewhere.
+   */
+  vitals?: SheetVitals;
+  /** An NPC's conditions, off the token its sheet was opened from (2026-12-22): ACTIONS says what they stop. A player's come with `vitals`. */
+  conditionsOn?: string | null;
+  /** A tab to turn to, each `at` once (2026-12-17): an attack the player starts turns their sheet to ACTIONS (hooks/useAttackShowsActions.ts). */
+  showTab?: { tab: string; at: number };
+  /** The tab it opens on, where it has it (2026-12-18): ACTIONS when an attack opened SHEET.EXE. */
+  opensOn?: string;
+  /** Opens LEVEL_UP.EXE (7d3a): the player's own sheet, in the game, offers it. */
+  onLevelUp?: () => void;
+  /** WEAR and ATTUNE a custom system's items on the GEAR tab (7e3b): asks the server (an itemAction). */
+  onItem?: (action: import('../sheets/gearItems').ItemAction) => void;
+  /** CAST a spell on the GEAR tab (9d3c): asks the server (castFromPool), answered once it is in the log. */
+  onCast?: (action: import('../sheets/casting').CastAction) => Promise<import('../sheets/casting').CastAnswer | null>;
+  /** A line of gear's DAMAGE or DICE rolled into the log (8a3b): the line's place in the inventory, the column's id. */
+  /** Who the next HIT is aimed at, for what their conditions pick on it (2026-12-29; hooks/useAttackAims.ts, or TRY IT's target). */
+  aimedAt?: import('../sheets/rollChanges').AimedAt | null;
+  onGearRoll?: (line: number, column: string, above?: number, aim?: boolean, changes?: string[], luck?: number) => Promise<import('../sheets/casting').GearRollAnswer | null> | void;
+  /** A line's DAMAGE or DICE as typed under ✎, read as ROLL would on this character (8a3c2): the box's words and eˣ. */
+  onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
+  /** Every line's DAMAGE and DICE read at once, for their worked-out numbers (8e1). */
+  onReadGearLines?: (texts: string[]) => Promise<import('../sheets/gearDice').GearDiceRead[] | null>;
+  /** A line's COUNT spent by its button (FIRE) or RELOADed, by the server (8a4b): its answer, to ask which to reload from. */
+  onGearCount?: import('../sheets/gearTypes').GearCount;
+  /** SPEND XP's BUY, and the GM's APPROVE, DECLINE and UNDO (7f2c1): asks the server (a spendAction). */
+  onSpend?: (action: import('../sheets/spendShown').SpendAction) => void;
+  /** IMPROVE BY USE's mark ticked or cleared (7f3b): asks the server (an improveAction). */
+  onImprove?: (action: import('../sheets/improveShown').ImproveAction) => void;
 }
+
+/** Whether the viewer is the GM, for FieldInput's GM-only lock, without threading a prop
+ *  through every section layout. */
+const GmContext = React.createContext(false);
 
 const num = (v: unknown): number => {
   const n = Number(v);
@@ -122,7 +217,8 @@ const num = (v: unknown): number => {
  * and below it then looked crooked against it.
  *
  * The value is left-aligned so it sits against the bar it belongs to, rather than drifting
- * out to the far edge of its box.
+ * out to the far edge of its box. One too long for the gutter (162/162) takes the room it needs from its
+ * bar: the window's edge cut it off.
  */
 const BAR_GUTTER = '32px';
 
@@ -133,6 +229,8 @@ const barLabel: React.CSSProperties = {
 const barValue: React.CSSProperties = {
   fontSize: '0.65rem', width: BAR_GUTTER, flexShrink: 0, textAlign: 'left', whiteSpace: 'nowrap',
 };
+/** The value's style by what it says: "35/35" is all the gutter holds. */
+const barValueOf = (said: string): React.CSSProperties => (said.length > 5 ? { ...barValue, width: 'auto' } : barValue);
 
 const inputStyle: React.CSSProperties = {
   background: 'color-mix(in srgb, var(--black) 50%, transparent)',
@@ -200,13 +298,17 @@ function CustomTagEntry({ placeholder, label, onAdd }: {
   );
 }
 
-function FieldInput({ field, data, readOnly, onFieldChange, onFieldsChange, style, onOpenLink }: {
+function FieldInput({ field, data, readOnly: sheetReadOnly, onFieldChange, onFieldsChange, style, onOpenLink }: {
   field: SheetField; data: SheetData; readOnly: boolean;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   onFieldsChange?: (fields: Record<string, string | number>) => void;
   style?: React.CSSProperties;
   onOpenLink?: (source: NonNullable<SheetField['source']>) => void;
 }) {
+  // A value the system keeps for the GM (XP, awarded items) shows, but only the GM edits it.
+  const gm = React.useContext(GmContext);
+  // The token's armor too where it is the sheet's (2026-12-28): typed over by the GM alone.
+  const readOnly = sheetReadOnly || (!gm && (!!field.gmOnly || (field.source === 'token_ac' && !!sheetDefenseOf(data))));
   const value = data[field.id] ?? '';
   if (field.source && field.sourceWritable && !readOnly) {
     // Writable linked field (token AC): edits go through the normal save
@@ -226,12 +328,14 @@ function FieldInput({ field, data, readOnly, onFieldChange, onFieldsChange, styl
   }
   if (field.source) {
     // Linked field: value lives in another system (bank, token HP). Display
-    // only - clicking jumps to the window that owns it, when available.
+    // only - clicking jumps to the window that owns it, when available. The
+    // dashed border says it is kept elsewhere; a small ⇗ marks a click opening
+    // it, where a LINKED beside every number crowded a health row (2026-10-31).
     const clickable = !!onOpenLink;
     return (
       <div
         role={clickable ? 'button' : undefined}
-        title={clickable ? 'Open linked window' : 'Synced from the linked system'}
+        title={clickable ? 'Kept on the token or in the bank: click to open it' : 'Kept on the token or in the bank: changed there, not here'}
         onClick={clickable ? () => onOpenLink!(field.source!) : undefined}
         style={{
           ...inputStyle, border: '1px dashed var(--green)', cursor: clickable ? 'pointer' : 'default',
@@ -239,7 +343,7 @@ function FieldInput({ field, data, readOnly, onFieldChange, onFieldsChange, styl
         }}
       >
         <span>{value === '' || value === null || value === undefined ? '—' : String(value)}</span>
-        <span style={{ opacity: 0.6, fontSize: '0.6rem' }}>{clickable ? '⇗ LINKED' : 'LINKED'}</span>
+        {clickable && <span aria-hidden style={{ opacity: 0.6, fontSize: '0.7rem' }}>⇗</span>}
       </div>
     );
   }
@@ -342,11 +446,14 @@ function FieldInput({ field, data, readOnly, onFieldChange, onFieldsChange, styl
     // A template that names its own blank state keeps it; anything else gets the
     // placeholder, so a select is never silently pre-set to its first real choice.
     const hasBlank = options.some(o => o.value === '');
-    return (
+    // A ranked stat's rank (7f1c1): no step yet is its lowest, and its worth stands beside it.
+    const worth = field.worthField ? data[field.worthField] : undefined;
+    const select = (
       <select
         aria-label={field.label}
         className="sheet-input"
-        style={{ ...inputStyle, ...style }}
+        // Beside its worth, the picker takes what room is left (7f1c1).
+        style={field.worthField ? { ...inputStyle, ...style, flex: 1, minWidth: 0, width: 'auto' } : { ...inputStyle, ...style }}
         value={String(value)}
         disabled={readOnly}
         onChange={(e) => {
@@ -360,11 +467,18 @@ function FieldInput({ field, data, readOnly, onFieldChange, onFieldsChange, styl
           else for (const [id, val] of Object.entries(batch)) onFieldChange(id, val);
         }}
       >
-        {!hasBlank && <option value="">—</option>}
+        {!hasBlank && !field.worthField && <option value="">—</option>}
         {options.map(o => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
       </select>
+    );
+    if (!field.worthField) return select;
+    return (
+      <span style={{ ...style, display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
+        {select}
+        <span data-testid={`worth-${field.worthField}`} title="What a formula reading it gets" style={{ fontSize: '0.65rem', opacity: 0.75, whiteSpace: 'nowrap', flexShrink: 0, paddingRight: 4 }}>= {String(worth ?? 0)}</span>
+      </span>
     );
   }
   if (field.type === 'textarea') {
@@ -411,82 +525,21 @@ function FieldInput({ field, data, readOnly, onFieldChange, onFieldsChange, styl
   );
 }
 
-// Targeting-bracket portrait frame - the visual identity of the sheet system.
-// Uploaded portraits get a CSS take on the signs' TV shader: scanlines,
-// R/B chromatic fringe, and an intermittent glitch jitter.
-const PORTRAIT_HINT = 'Best results: a square image, 400×400px or larger. JPG / PNG / WebP / GIF, max 8MB.';
-
-function BracketPortrait({ initial, portraitUrl, size = 64, onUpload, shadowFilter = false, onToggleShadow }: {
-  initial: string;
-  portraitUrl?: string | null;
-  size?: number;
-  onUpload?: (file: File) => void;
-  /** Darken the portrait to a shadow silhouette (hides reused stock art). */
-  shadowFilter?: boolean;
-  onToggleShadow?: () => void;
-}) {
-  const b = Math.max(9, Math.round(size * 0.18));
-  const corner = (pos: React.CSSProperties): React.CSSProperties => ({
-    position: 'absolute', width: `${b}px`, height: `${b}px`, ...pos,
-  });
-  const frame = (
-    <div style={{ position: 'relative', width: `${size}px`, height: `${size}px`, background: 'color-mix(in srgb, var(--black) 60%, transparent)', flex: '0 0 auto', overflow: 'hidden' }}>
-      {portraitUrl ? (
-        <TvPortrait src={portraitUrl} silhouette={shadowFilter} />
-      ) : (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--green)', fontSize: `${Math.round(size * 0.38)}px`, letterSpacing: '1px' }}>
-          {initial}
-        </div>
-      )}
-      <div style={corner({ top: 0, left: 0, borderTop: '2px solid var(--green)', borderLeft: '2px solid var(--green)' })} />
-      <div style={corner({ top: 0, right: 0, borderTop: '2px solid var(--green)', borderRight: '2px solid var(--green)' })} />
-      <div style={corner({ bottom: 0, left: 0, borderBottom: '2px solid var(--green)', borderLeft: '2px solid var(--green)' })} />
-      <div style={corner({ bottom: 0, right: 0, borderBottom: '2px solid var(--green)', borderRight: '2px solid var(--green)' })} />
-    </div>
-  );
-  if (!onUpload && !onToggleShadow) return frame;
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: '0 0 auto' }}>
-      {frame}
-      <div style={{ display: 'flex', gap: '1px' }}>
-        {onUpload && (
-          <label title={PORTRAIT_HINT} style={{
-            cursor: 'pointer', background: 'rgba(0, 0, 0, 0.85)', flex: 1,
-            border: '1px solid var(--green)', borderTop: 'none',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: '4px 6px', userSelect: 'none',
-          }}>
-            <input
-              type="file"
-              accept="image/*"
-              style={{ display: 'none' }}
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = ''; }}
-            />
-            <span style={{ fontSize: '9px', letterSpacing: '1px', color: 'var(--green)', fontWeight: 600, whiteSpace: 'nowrap' }}>UPLOAD · MAX 8MB</span>
-          </label>
-        )}
-        {onToggleShadow && (
-          <button
-            onClick={onToggleShadow}
-            title={shadowFilter ? 'Reveal portrait' : 'Shadow silhouette — hide reused stock art'}
-            style={{
-              cursor: 'pointer', background: shadowFilter ? 'color-mix(in srgb, var(--green) 8%, transparent)' : 'rgba(0,0,0,0.85)',
-              border: '1px solid var(--green)', borderTop: 'none', borderLeft: onUpload ? 'none' : '1px solid var(--green)',
-              padding: '4px 6px', color: 'var(--green)', fontSize: '9px',
-              letterSpacing: '1px', fontWeight: 600, whiteSpace: 'nowrap',
-            }}
-          >
-            {shadowFilter ? 'SHADOW ■' : 'SHADOW □'}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onFieldChange, onFieldsChange, onPharmaChange, pharmaUndo, onUndoPharma, readOnly, onDeathSave, onStabilize, armedLuck, setArmedLuck, armedNegate, setArmedNegate, allowFumbleShield, xpRate, canRoll }: {
-  template: SheetTemplate; data: SheetData; portraitUrl?: string | null;
+function SheetHeaderBlock({ onLevelUp, template, data, portraitUrl, portraitCrop, onPortraitUpload, onCropPortrait, portraitShadow, onTogglePortraitShadow, onOpenLink, onFieldChange, onFieldsChange, onPharmaChange, pharmaUndo, onUndoPharma, readOnly, onDeathSave, onStabilize, armedLuck, setArmedLuck, armedNegate, setArmedNegate, allowFumbleShield, xpRate, canRoll, vitals, rests, restCalled, maxNote, gauges, onGauge }: {
+  /** Stress, sanity and the like on this character (2026-12-23), and − or + on one; none where the sheet can't be played. */
+  gauges?: GaugeNow[];
+  onGauge?: (gauge: string, way: 'more' | 'less', amount: string) => void;
+  /** The sheet's RESTS, for the strip's REST ▾ (8s3c), and whether the GM has called one. */
+  rests?: React.ReactNode;
+  restCalled?: boolean;
+  /** What made the maximum, for the box's MAX on hover (8s3c). */
+  maxNote?: string;
+  /** The vitals strip under the HP bar (8s3b): only the player's own sheet, where it can be changed. */
+  vitals?: SheetVitals;
+  onLevelUp?: () => void;
+  template: SheetTemplate; data: SheetData; portraitUrl?: string | null; portraitCrop?: string | null;
   onPortraitUpload?: (file: File) => void;
+  onCropPortrait?: () => void;
   portraitShadow?: boolean;
   onTogglePortraitShadow?: () => void;
   onOpenLink?: (source: NonNullable<SheetField['source']>) => void;
@@ -510,6 +563,10 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
   xpRate?: 'fast' | 'slow';
   canRoll?: boolean;
 }) {
+  // The strip's HEALTH drawer, opened by HEALTH ▾ or a click on the HP bar (8s3b). Before the early return: a hook.
+  const [healthOpen, setHealthOpen] = useState(false);
+  // The GM looking (8c3): A TURN GOES BY in the DYING box.
+  const gm = React.useContext(GmContext);
   const h = template.header;
   if (!h) return null;
   const name = String(data[h.nameField] ?? '').trim();
@@ -523,7 +580,7 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
 
   return (
     <div style={{ display: 'flex', gap: '12px', padding: '10px 2px 8px' }}>
-      <BracketPortrait initial={(name || '?').charAt(0).toUpperCase()} portraitUrl={portraitUrl} size={192} onUpload={onPortraitUpload} shadowFilter={portraitShadow ?? false} onToggleShadow={onTogglePortraitShadow} />
+      <BracketPortrait initial={(name || '?').charAt(0).toUpperCase()} portraitUrl={portraitUrl} portraitCrop={portraitCrop} size={192} onUpload={onPortraitUpload} onCrop={onCropPortrait} shadowFilter={portraitShadow ?? false} onToggleShadow={onTogglePortraitShadow} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: '1rem', color: 'var(--green)', letterSpacing: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {name ? name.toUpperCase() : 'UNNAMED'}
@@ -532,21 +589,29 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
           <div style={{ fontSize: '0.65rem', opacity: 0.65, marginTop: '1px', letterSpacing: '1px' }}>{subtitle.toUpperCase()}</div>
         )}
         {h.hpField && (() => {
-          // One segment per max HP point; color shifts as health drops
+          // One segment per max HP point up to MOST_BAR_SEGMENTS, one bar filled to its share past that (8t3c); color shifts
+          // as health drops.
           const max = hpMax ?? 0;
           const cur = Math.max(0, Math.min(hp ?? 0, max));
+          const segments = marksFor(max, MOST_BAR_SEGMENTS);
           const ratio = max > 0 ? cur / max : 0;
           const hpColor = ratio > 0.5 ? 'var(--green)' : ratio > 0.25 ? 'var(--warning)' : 'var(--danger)';
+          // The system's own words for hit points, if it renamed them; today's text otherwise.
+          // The tooltip names the sidebar's button, so the two always read the same.
+          const hpButton = asLabel(wordFor(template.id, 'hp', 'plural', 'HIT POINTS'));
+          // With the vitals strip, a click opens its HEALTH drawer here (8s3b, the user's call); else the linked window.
+          const onBar = vitals?.token ? () => setHealthOpen((o) => !o) : onOpenLink ? () => onOpenLink('token_hp') : undefined;
           return (
             <div
-              role={onOpenLink ? 'button' : undefined}
-              title={onOpenLink ? 'Synced with your token — click to open HIT_POINTS' : 'Synced with your token'}
-              onClick={onOpenLink ? () => onOpenLink('token_hp') : undefined}
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', cursor: onOpenLink ? 'pointer' : 'default' }}
+              role={onBar ? 'button' : undefined}
+              title={vitals?.token ? 'Synced with your token: click to open HEALTH here' : onOpenLink ? `Synced with your token — click to open ${hpButton}` : 'Synced with your token'}
+              aria-expanded={vitals?.token ? healthOpen : undefined}
+              onClick={onBar}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', cursor: onBar ? 'pointer' : 'default' }}
             >
-              <span style={{ ...barLabel }}>HP</span>
-              <div style={{ flex: 1, display: 'flex', gap: max > 40 ? '1px' : '2px', height: '12px', border: `1px solid ${hpColor}`, background: 'color-mix(in srgb, var(--black) 60%, transparent)', padding: '1px', transition: 'border-color 0.3s' }}>
-                {max > 0 ? Array.from({ length: max }, (_, i) => (
+              <span style={{ ...barLabel }}>{wordFor(template.id, 'hp', 'short', 'HP').toUpperCase()}</span>
+              <div data-testid="hp-bar" style={{ flex: 1, minWidth: 0, display: 'flex', gap: '2px', height: '12px', border: `1px solid ${hpColor}`, background: 'color-mix(in srgb, var(--black) 60%, transparent)', padding: '1px', transition: 'border-color 0.3s' }}>
+                {segments !== null ? Array.from({ length: segments }, (_, i) => (
                   <div
                     key={i}
                     style={{
@@ -556,13 +621,18 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
                     }}
                   />
                 )) : (
-                  <div style={{ width: `${hpPct}%`, height: '100%', background: 'var(--green)' }} />
+                  <div data-testid="hp-bar-fill" style={{ width: `${hpPct}%`, height: '100%', background: max > 0 ? hpColor : 'var(--green)', transition: 'width 0.2s, background 0.2s' }} />
                 )}
               </div>
-              <span style={{ ...barValue, color: hpColor, transition: 'color 0.3s' }}>{hp ?? 0}/{hpMax ?? 0}</span>
+              <span style={{ ...barValueOf(`${hp ?? 0}/${hpMax ?? 0}`), color: hpColor, transition: 'color 0.3s', flexShrink: 0 }}>{hp ?? 0}/{hpMax ?? 0}</span>
             </div>
           );
         })()}
+        {vitals && <VitalsStrip vitals={vitals} open={healthOpen} onToggle={() => setHealthOpen((o) => !o)} rests={rests} restCalled={restCalled} maxNote={maxNote}
+          // The token's armor class as this game has it: one, two or none (sheets/vitals.ts defenseOf).
+          defense={defenseOf(template) ?? undefined} own={sheetDefenseOf(data)} armor={armorOn(data)}
+          // Down under the game's dying rule (8c3): the DYING box; the GM's A TURN GOES BY.
+          dying={template.dying} gm={!!gm} />}
         {template.deathSave && h.hpField && (hpMax ?? 0) > 0 && (hp ?? 1) <= 0 && (() => {
           const ds = template.deathSave!;
           const body = num(data[ds.statField]);
@@ -576,7 +646,7 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
                 ⚠ MORTALLY WOUNDED
               </span>
               <span style={{ color: 'var(--danger)', fontSize: '0.6rem', opacity: 0.85, letterSpacing: '1px' }}>
-                1d10{penalty > 0 ? ` +${penalty}` : ''} vs BODY {body} — roll every turn until stabilized
+                1d10{penalty > 0 ? ` +${penalty}` : ''} under BODY {body} — roll every turn until stabilized
               </span>
               <button
                 onClick={onDeathSave}
@@ -676,6 +746,8 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
             ))}
           </div>
         )}
+        <XpMeterBar template={template} data={data as Record<string, unknown>} />
+        <LevelUpReady template={template} data={data as Record<string, unknown>} onOpen={onLevelUp} />
         {h.xpBar && (() => {
           // Under the HP bar and its chips, because it answers the same kind of question:
           // how far through something am I. Display only - the number is typed on the
@@ -697,7 +769,7 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
                     background: barColor, transition: 'width 0.2s',
                   }} />
                 </div>
-                <span style={{ ...barValue, color: barColor }}>
+                <span style={{ ...barValueOf(p.nextAt === null ? `${p.xp}` : `${p.xp}/${p.nextAt}`), color: barColor }}>
                   {p.nextAt === null ? p.xp : `${p.xp}/${p.nextAt}`}
                 </span>
               </div>
@@ -894,6 +966,17 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
             </div>
           );
         })()}
+        {/* A game made in the builder with LUCK on (8c6): its points, set aside for the next roll. */}
+        {!h.luckField && template.luck && (() => {
+          const now = luckNowOf((data as Record<string, unknown>)[WORKED_KEY]);
+          return now && <LuckPoints rule={template.luck} now={now} armed={armedLuck ?? 0} onArm={canRoll && setArmedLuck ? setArmedLuck : undefined} />;
+        })()}
+        {/* Stress, sanity and the like (2026-12-23): where each is, changed by − and +. */}
+        {gauges && gauges.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>
+            {gauges.map((g) => <GaugeBox key={g.id} now={g} onChange={onGauge ? (way, amount) => onGauge(g.id, way, amount) : undefined} />)}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -910,7 +993,7 @@ function SheetHeaderBlock({ template, data, portraitUrl, onPortraitUpload, portr
  * to roll, so the name, what it hits for, what it would cost to pick up, and where it is
  * are the whole story. Its full stat block travels with it and comes back intact.
  */
-function WeaponStashSection({ section, data, readOnly, onFieldChange, onFieldsChange, rows }: {
+function WeaponStashSection({ data, readOnly, onFieldChange, onFieldsChange, rows }: {
   section: SheetSection; data: SheetData; readOnly: boolean;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   onFieldsChange?: (fields: Record<string, string | number>) => void;
@@ -1146,11 +1229,13 @@ function FullWidthField({ field, data, readOnly, onFieldChange, onFieldsChange, 
   );
 }
 
-function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll, effects }: {
+function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll, effects, marks }: {
   section: SheetSection; allFields: SheetField[]; data: SheetData; readOnly: boolean;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   onRoll?: (fieldId: string) => void;
   effects: SheetEffects;
+  /** IMPROVE BY USE (7f3b): each stat that improves, whether it is marked, and who may tick it. */
+  marks?: { improve: import('../sheets/improveShown').ImproveShown; states: Map<string, boolean>; onImprove?: (action: import('../sheets/improveShown').ImproveAction) => void };
 }) {
   // maxField pairs render inside their base field's cell as CUR / MAX. The maximum is
   // looked up across the whole sheet, not just this block: CWN's Damage Soak is spent in
@@ -1159,10 +1244,14 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
   const maxIds = new Set(section.fields.filter(f => f.maxField).map(f => f.maxField as string));
   const visible = section.fields.filter(f => !maxIds.has(f.id));
   const numInput: React.CSSProperties = { textAlign: 'center', fontSize: '0.95rem', padding: '2px', background: 'transparent', border: 'none' };
+  // A rank is a name, not a number: smaller, with its worth under it.
+  const rankInput: React.CSSProperties = { ...numInput, fontSize: '0.65rem', flexDirection: 'column', gap: 0, maxWidth: '100%' };
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(82px, 1fr))', gap: '6px' }}>
+    // Boxes with a rank to pick are wider, for its name.
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${visible.some((f) => f.worthField) ? 112 : 82}px, 1fr))`, gap: '6px' }}>
       {visible.map((field) => {
         const maxField = field.maxField ? allFields.find(f => f.id === field.maxField) : undefined;
+        const adds = rollTotal(data, rolledStat(field));
         // A list of chips is a row of prose, not a stat box. Rendered by the shared
         // full-width field so it matches the same list in the weapons table rather than
         // being boxed and centred like the numbers around it.
@@ -1176,25 +1265,23 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
         }
         return (
           <div key={field.id} title={field.hint} style={{ border: '1px solid var(--green)', background: 'color-mix(in srgb, var(--black) 35%, transparent)', textAlign: 'center', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ fontSize: '0.55rem', opacity: 0.65, letterSpacing: '1px', padding: '4px 2px 0', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 3 }}>
-              {field.label}
-              {effects.fields[field.id]?.delta ? <ChromeBadge effect={effects.fields[field.id]} /> : null}
+            <div style={{ fontSize: '0.55rem', opacity: 0.65, letterSpacing: '1px', padding: '4px 2px 0', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 3 }}>
+              {/* As narrow as its longest word, so what follows it goes under a long name rather than over it. */}
+              <span style={{ flex: '1 1 min-content', maxWidth: 'max-content' }}>{field.label}</span>
+              {marks?.states.has(field.id) && <ImproveMark improve={marks.improve} stat={field.id} label={field.label} marked={marks.states.get(field.id) === true} onImprove={marks.onImprove} />}
+              {/* A pair's bonus is named on its maximum below, not as a second number by the name. */}
+              {/* A number a condition changes shows its changed value as the big number instead (8a5e3). */}
+              {!maxField && effects.fields[field.id]?.delta && !effects.fields[field.id]?.conditions ? <ChromeBadge effect={effects.fields[field.id]} field={field} /> : null}
             </div>
             {maxField ? (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', padding: '0 2px' }}>
-                  <FieldInput field={field} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={numInput} />
-                  <span style={{ opacity: 0.5 }}>/</span>
-                  <FieldInput field={maxField} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={numInput} />
-                </div>
-                <div style={{ display: 'flex', fontSize: '0.45rem', opacity: 0.5, letterSpacing: '1px', padding: '0 6px 2px' }}>
-                  <span style={{ flex: 1 }}>CUR</span>
-                  <span style={{ flex: 1 }}>MAX</span>
-                </div>
-              </>
+              <PairCells field={field} maxField={maxField} data={data} readOnly={readOnly} onFieldChange={onFieldChange} effects={effects} numInput={numInput} />
+            ) : effects.fields[field.id]?.conditions && !field.derived ? (
+              <ConditionedNumber field={field} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={numInput} value={effects.fields[field.id].value} />
             ) : (
-              <FieldInput field={field} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={numInput} />
+              <FieldInput field={field} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={field.worthField ? rankInput : numInput} />
             )}
+            <ConditionNote effect={effects.fields[field.id]} label={field.label} typed={field.derived ? undefined : effects.fields[field.id]?.base} />
+            {maxField && <ConditionNote effect={effects.fields[maxField.id]} label={maxField.label} />}
             {/* The strip ROLL and REFILL sit in, without being a control: a number input
                 fills its cell, so a suffix cannot go beside the value, and MOVE reading a
                 bare "10" says nothing about what it is ten of. Same geometry as those
@@ -1211,7 +1298,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
                 onClick={onRoll ? () => onRoll(field.id) : undefined}
                 disabled={!onRoll}
                 aria-label={`Roll ${field.roll.label}`}
-                title={onRoll ? `Roll ${field.roll.label}` : 'Roll'}
+                title={onRoll ? `Roll ${field.roll.label}${adds ? `, ${adds}` : ''}` : 'Roll'}
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px',
                   width: '100%', marginTop: 'auto',
@@ -1220,7 +1307,7 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
                   opacity: onRoll ? 0.9 : 0.5, cursor: onRoll ? 'pointer' : 'default', fontFamily: 'inherit',
                 }}
               >
-                <DiceIcon size={12} /> ROLL
+                <DiceIcon size={12} /> ROLL{adds && <span style={{ color: 'var(--cyan)' }}>{adds}</span>}
               </button>
             )}
             {field.refillFrom && (
@@ -1254,16 +1341,98 @@ function GridSection({ section, allFields, data, readOnly, onFieldChange, onRoll
  * So the augmented number is shown next to it instead, with what produced it in the
  * tooltip, and the BASE the row rolls at already includes it.
  */
-function ChromeBadge({ effect }: { effect: FieldEffect }) {
+/**
+ * A pool's CURRENT / MAX, each centered over its name (2026-10-31): the token's temporary HP is
+ * added to the current, in the warning color, and a feature adding to the maximum (7a5a3) colors
+ * it, naming itself on hover.
+ */
+function PairCells({ field, maxField, data, readOnly, onFieldChange, effects, numInput }: {
+  field: SheetField; maxField: SheetField; data: SheetData; readOnly: boolean;
+  onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
+  effects: SheetEffects; numInput: React.CSSProperties;
+}) {
+  const { data: shown, temp } = withTempHp(field, data);
+  const bonus = effects.fields[maxField.id]?.delta ? effects.fields[maxField.id] : undefined;
+  const row: React.CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 12px 1fr', alignItems: 'center', padding: '0 6px', textAlign: 'center' };
+  const centered = { ...numInput, justifyContent: 'center', gap: '3px' };
+  return (
+    <>
+      <div style={row}>
+        <div title={temp ? `${data[field.id]} + ${temp} temporary` : undefined}>
+          <FieldInput field={field} data={shown} readOnly={readOnly} onFieldChange={onFieldChange}
+            style={{ ...centered, ...(temp ? { color: 'var(--warning)' } : {}) }} />
+        </div>
+        <span style={{ opacity: 0.5 }}>/</span>
+        <div title={bonus ? `${bonus.base} → ${bonus.value} (${describeSources(bonus)})` : undefined}>
+          <FieldInput field={maxField} data={data} readOnly={readOnly} onFieldChange={onFieldChange}
+            style={{ ...centered, ...(bonus ? { color: 'var(--cyan)' } : {}) }} />
+        </div>
+      </div>
+      <div style={{ ...row, fontSize: '0.45rem', opacity: 0.5, letterSpacing: '1px', paddingBottom: '3px' }}>
+        <span style={temp ? { color: 'var(--warning)' } : undefined}>{temp ? `CURRENT +${temp} TEMP` : 'CURRENT'}</span>
+        <span />
+        <span>MAX</span>
+      </div>
+    </>
+  );
+}
+
+/**
+ * What the conditions on the token do to a number (8a5e3; approved mockup docs/mockups/condition-modifiers.html, 2026-11-18): "SLOWED:
+ * Speed ×0.5" under it, in the warning color, the number itself already changed. A visual change the GM explains.
+ */
+function ConditionNote({ effect, label, inline = false, typed }: { effect?: FieldEffect; label: string; inline?: boolean; typed?: number }) {
+  if (!effect?.conditions?.length) return null;
+  // What was typed, said where the big number shows the changed value instead (8a5e3, the user's pick, 2026-11-19).
+  const said = [...effect.conditions, ...(typed === undefined ? [] : [`typed ${typed}`])];
+  return (
+    <span role="note" aria-label={`Conditions on ${label}`} title={said.join('\n')}
+      style={{ fontSize: '0.55rem', letterSpacing: '0.5px', lineHeight: 1.3, color: 'var(--warning)', overflowWrap: 'anywhere',
+        ...(inline ? { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '45%' } : { padding: '0 3px 3px' }) }}>
+      {said.join(' · ')}
+    </span>
+  );
+}
+
+/**
+ * A typed stat a condition changes (8a5e3; the user, 2026-11-19: the changed value as the big number): 15 in the warning color
+ * where 30 is typed; clicked, what is typed opens to edit, and back once it loses focus.
+ */
+function ConditionedNumber({ field, data, readOnly, onFieldChange, style, value }: {
+  field: SheetField; data: SheetData; readOnly: boolean; onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
+  style?: React.CSSProperties; value: number;
+}) {
+  const [editing, setEditing] = useState(false);
+  const box = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => { if (editing) box.current?.querySelector('input')?.focus(); }, [editing]);
+  if (editing) {
+    return (
+      <div ref={box} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEditing(false); }}>
+        <FieldInput field={field} data={data} readOnly={readOnly} onFieldChange={onFieldChange} style={style} />
+      </div>
+    );
+  }
+  return (
+    <button type="button" aria-label={`${field.label} ${value}, changed by a condition${readOnly ? '' : ': edit what is typed'}`} disabled={readOnly}
+      onClick={() => setEditing(true)}
+      style={{ ...inputStyle, ...style, color: 'var(--warning)', background: 'none', border: 'none', cursor: readOnly ? 'default' : 'text', fontFamily: 'inherit' }}>
+      {value}
+    </button>
+  );
+}
+
+function ChromeBadge({ effect, field }: { effect: FieldEffect; field: SheetField }) {
+  // A rank by its name, not its step's number.
+  const said = (step: number) => (field.worthField && field.options?.find((o) => o.value === String(step))?.label) || step;
   return (
     <span
-      title={`${effect.base} → ${effect.value} (${describeSources(effect)})`}
+      title={`${said(effect.base)} → ${said(effect.value)} (${describeSources(effect)})`}
       style={{
         fontSize: '0.6rem', padding: '0 3px', whiteSpace: 'nowrap',
         color: 'var(--cyan)', border: '1px solid var(--dark-green)',
       }}
     >
-      {effect.value}
+      {said(effect.value)}
     </span>
   );
 }
@@ -1288,6 +1457,7 @@ function SkillsSection({ section, data, readOnly, onFieldChange, onRoll, effects
         const lvl = plugged === null ? chromed : Math.max(chromed, plugged);
         const base = lvl + (field.stat ? effectiveValue(effects, field.stat, data[field.stat]) : 0);
         const boost = effects.fields[field.id];
+        const adds = rollTotal(data, field.id);
         return (
           <div key={field.id} style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '1px 4px', background: lvl > 0 ? 'color-mix(in srgb, var(--black) 45%, transparent)' : 'transparent' }}>
             <span style={{ flex: 1, fontSize: '0.68rem', opacity: lvl > 0 ? 1 : 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -1296,7 +1466,8 @@ function SkillsSection({ section, data, readOnly, onFieldChange, onRoll, effects
                 <span style={{ color: 'var(--cyan)' }} title={`Skillplug: granted at level-${plugged} while it is loaded`}> ⏺</span>
               )}
             </span>
-            {boost && boost.delta !== 0 && <ChromeBadge effect={boost} />}
+            {boost && boost.delta !== 0 && <ChromeBadge effect={boost} field={field} />}
+            <ConditionNote effect={boost} label={field.label} inline />
             <input
               aria-label={field.label}
               type="number"
@@ -1319,7 +1490,7 @@ function SkillsSection({ section, data, readOnly, onFieldChange, onRoll, effects
                 display: 'flex', alignItems: 'center', gap: '2px',
               }}
             >
-              {base >= 0 ? `+${base}` : base} <DiceIcon size={13} />
+              {adds ?? (base >= 0 ? `+${base}` : base)} <DiceIcon size={13} />
             </button>
           </div>
         );
@@ -1789,13 +1960,43 @@ function dropEmptyRetired(section: SheetSection, data: SheetData): SheetSection 
   return fields.length === 0 ? null : { ...section, fields };
 }
 
-export function SheetRenderer({ template, data, readOnly = false, onFieldChange, portraitUrl, onPortraitUpload, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction }: SheetRendererProps) {
-  const tabs = (template.tabs ?? ['SHEET']).filter(t => !hiddenTabs?.includes(t));
-  const [activeTab, setActiveTab] = useState(tabs[0]);
+export function SheetRenderer({ conditionsOn, aimedAt, opensOn, showTab, onLevelUp, template, data, readOnly = false, useOnly = false, onFieldChange, portraitUrl, portraitCrop, onPortraitUpload, onCropPortrait, portraitShadow, onTogglePortraitShadow, onOpenLink, onRoll, onDeathSave, onStabilize, allowFumbleShield = false, xpRate, encumbranceEnforced = false, hiddenTabs, onCastSpell, onRollAbility, onResistDrain, onFieldsChange, onSectionAction, gm = false, npc = false, onChoices, choicesRefused, onLevel, onRecoverySpend, recoveryOpen, onRestTake, onItem, onCast, onGearRoll, onReadGearDice, onReadGearLines, onGearCount, onSpend, onImprove, vitals, carryingShown = true, playersChangeGear = true }: SheetRendererProps) {
+  // The vitals strip's REST ▾ (8s3c): the sheet's own RESTS, where this character has a rest to take from here or the GM
+  // has called one; on the player's own sheet, beside the strip.
+  const restView = vitals && !readOnly && onRestTake && template.resting ? restSection(template.resting, data as Record<string, unknown>, gm) : null;
+  const restCalled = !!restView?.call;
+  const stripRests = restView && (restView.buttons.length > 0 || restCalled)
+    ? <RestSection resting={template.resting} data={data as Record<string, unknown>} readOnly={readOnly} gm={gm} onChoices={onChoices}
+        onRecoverySpend={onRecoverySpend} recoveryOpen={recoveryOpen} onRestTake={onRestTake}
+        refused={template.sections.some((s) => s.layout === 'choices' || s.layout === 'rests') ? null : choicesRefused} />
+    : undefined;
+  const ownTabs = (template.tabs ?? ['SHEET']).filter(t => !hiddenTabs?.includes(t));
+  // ACTIONS (2026-12-16), in a game made in the builder: a tab of its own, beside the layout's.
+  const tabs = withActionsTab(ownTabs, template);
+  // The tab it opens on: the one the template names (a built system's starter opens on STATS,
+  // with CHARACTER first in the row), else the first.
+  const firstTab = opensOn && tabs.includes(opensOn) ? opensOn : template.opens && tabs.includes(template.opens) ? template.opens : tabs[0];
+  const [activeTab, setActiveTab] = useState(firstTab);
+  // A tab asked for from outside, each ask once (2026-12-17: an attack turns the sheet to ACTIONS): set while drawing, as React has a
+  // prop change met, never in an effect; one the sheet hasn't is let be.
+  const [asked, setAsked] = useState(showTab?.at);
+  if (showTab && showTab.at !== asked) {
+    setAsked(showTab.at);
+    if (tabs.includes(showTab.tab)) setActiveTab(showTab.tab);
+  }
   // What the character's chrome is doing to their numbers. Computed once for the whole
   // sheet rather than per field: it reads the cyberware list, which every stat and skill
   // would otherwise re-read and re-scan for itself.
-  const effects = useMemo(() => sheetEffects(data, template), [data, template]);
+  // A custom system's picks show on its fields as CWN's chrome does (7a3b2), and its items' (7e3b); the built-in games as before.
+  const effects = useMemo(() => (effectsWorked(template, data as Record<string, unknown>) ? choiceEffects(data as Record<string, unknown>, template) : sheetEffects(data, template)), [data, template]);
+  // What made the maximum, for the vitals box's MAX on hover, as the HEALTH section it stands in for said it (8s3c).
+  const maxBonus = template.header?.hpMaxField ? effects.fields[template.header.hpMaxField] : undefined;
+  // MAX set by hand over a formula (8s4a): the ADJUST the server keeps, said beside the bonus.
+  const adjust = Number.isInteger((data as Record<string, unknown>)._max_adjust) ? (data as Record<string, unknown>)._max_adjust as number : 0;
+  const shownMax = vitals?.token?.hp_max;
+  const maxNote = adjust && typeof shownMax === 'number'
+    ? `${shownMax - adjust - (maxBonus?.delta ?? 0)} → ${shownMax} (${[maxBonus?.delta ? describeSources(maxBonus) : null, `adjusted ${adjust > 0 ? '+' : ''}${adjust}`].filter(Boolean).join(', ')})`
+    : maxBonus?.delta ? `${maxBonus.base} → ${maxBonus.value} (${describeSources(maxBonus)})` : undefined;
   // How many carried weapon rows this template declares. Counted rather than imported, so
   // the stash cannot disagree with the sheet it is moving weapons into.
   const weaponRows = useMemo(
@@ -1804,32 +2005,64 @@ export function SheetRenderer({ template, data, readOnly = false, onFieldChange,
       .filter((f) => /^weapon\d+_name$/.test(f.id)).length,
     [template],
   );
-  // If the active tab gets hidden (house rule toggled off), fall back to the
-  // first visible one.
-  useEffect(() => {
-    if (!tabs.includes(activeTab) && tabs.length > 0) setActiveTab(tabs[0]);
-  }, [tabs.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  // If the active tab gets hidden (house rule toggled off), the first visible one is shown: worked out while drawing, never set
+  // in an effect (react-hooks/set-state-in-effect), and back on the one picked if it shows again.
+  const shownTab = tabs.includes(activeTab) || tabs.length === 0 ? activeTab : firstTab;
   // LUCK declared for the next roll (CP:R: declare before rolling; any spend
   // also negates a natural-1 fumble). Consumed and reset by the next roll.
   const effectiveAllowFumbleShield = allowFumbleShield && template.allowFumbleShield !== false;
   const [armedLuck, setArmedLuck] = useState(0);
   const [armedNegate, setArmedNegate] = useState(false);
+  // A custom system's field with more than one roll, or a roll with changes, asks first (6b2b).
+  // `given`: a roll a feature gives (2026-12-28), what it may be rolled `of`, and what is done once it is.
+  const [choosing, setChoosing] = useState<{ field: SheetField; given?: GivenAsk; of?: { id: string; label: string }[]; then?: () => void; hit?: AskHit } | null>(null);
+  const luckLeft = template.luck ? luckNowOf((data as Record<string, unknown>)[WORKED_KEY]) : null;
+  // A weapon's HIT that is a skill's roll (2026-12-29; mockup weapon-rolls, answer 2A): asks where there is a change to pick or a point to spend.
+  const askHit = (hit: AskHit) => {
+    const spends = !!luckLeft && luckLeft.current > 0 && spendsOn(template.luck, hit.roll.id);
+    if (!hit.roll.changes.length && !spends) { hit.onRoll([]); return; }
+    choosing?.hit?.onCancel();
+    setChoosing({ field: { id: hit.roll.id, label: hit.label, type: 'number', customRolls: [hit.roll] }, hit });
+  };
+  const rollHit = (hit: AskHit, changes: string[]) => {
+    const luck = armedLuck > 0 && spendsOn(template.luck, hit.roll.id) ? armedLuck : undefined;
+    hit.onRoll(changes, luck);
+    if (luck) setArmedLuck(0);
+  };
+  const rollNow = (asked: string, pick?: RollPick) => {
+    if (!onRoll) return;
+    const field = template.sections.flatMap((s) => s.fields).find((f) => f.id === asked);
+    const fieldId = field ? rolledStat(field) : asked;
+    // A pick only when the chooser made one, so every other roll calls onRoll as it always has.
+    // A game made in the builder's luck (8c6) is spent only on a roll it is on; any other roll keeps it set aside.
+    const spends = !template.luck || spendsOn(template.luck, pick?.rollId ?? field?.customRolls?.[0]?.id);
+    const luck = armedLuck > 0 && spends ? armedLuck : undefined;
+    if (pick) onRoll(fieldId, luck, armedNegate || undefined, pick);
+    else onRoll(fieldId, luck, armedNegate || undefined);
+    if (spends) setArmedLuck(0);
+    setArmedNegate(false);
+  };
   const handleRoll = onRoll
     ? (fieldId: string) => {
-        onRoll(fieldId, armedLuck > 0 ? armedLuck : undefined, armedNegate || undefined);
-        setArmedLuck(0);
-        setArmedNegate(false);
+        const field = template.sections.flatMap((s) => s.fields).find((f) => f.id === fieldId);
+        const rolls = field?.customRolls ?? [];
+        if (field && (rolls.length > 1 || rolls.some((r) => r.changes.length))) setChoosing({ field });
+        else rollNow(fieldId);
       }
     : undefined;
-  const [closedSections, setClosedSections] = useState<Set<string>>(new Set());
-
-  const toggle = (id: string) => {
-    setClosedSections(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
+  /** A feature's own roll (sheets/featureRolls.ts): asked first where it has changes, or could be for one of several. */
+  const rollGiven: RollGiven | undefined = onRoll && ((f, rollId, paid, then) => {
+    const roll = template.rolls?.find((r) => r.id === rollId);
+    if (!roll) return;
+    const given = { feature: f.id, ...paid };
+    const labels = new Map(template.sections.flatMap((s) => s.fields).map((x) => [rolledStat(x), x.label]));
+    const of = rolledFor(roll, (id) => labels.get(id));
+    if (of.length || roll.changes.length) return setChoosing({ field: { id: roll.fields[0] ?? '', label: roll.label, type: 'number', customRolls: [roll] }, given, of, then });
+    rollNow(roll.fields[0] ?? '', { rollId, changes: [], given });
+    then?.();
+  });
+  // Remembered in this browser by game (the user, 2026-12-09: they reopened when the tab was opened again).
+  const { shut: closedSections, toggle } = useSectionFolds(template.id);
 
   /**
    * The last change to what is running, so it can be put back.
@@ -1914,7 +2147,11 @@ export function SheetRenderer({ template, data, readOnly = false, onFieldChange,
   }, [template.id, data, onFieldsChange, applyPharma]);
 
   const sectionsForTab = template.sections
-    .filter(s => (s.tab ?? tabs[0]) === activeTab)
+    .filter(s => (s.tab ?? tabs[0]) === shownTab)
+    // With the strip's REST ▾, the RESTS section isn't drawn as well: one place to rest (the user, 2026-11-17).
+    .filter(s => !(stripRests && s.layout === 'rests'))
+    // Nor a section that is only the token's HP and max, which the box shows (the user, 2026-11-17); one with more stays.
+    .filter(s => !(vitals && !readOnly && s.fields.length > 0 && s.fields.every((f) => f.source === 'token_hp' || f.source === 'token_hp_max')))
     .map(s => dropEmptyRetired(s, data))
     .filter(s => s !== null) as SheetSection[];
   const tabHasRolls = sectionsForTab.some(s => s.fields.some(f => f.roll));
@@ -1923,6 +2160,9 @@ export function SheetRenderer({ template, data, readOnly = false, onFieldChange,
     () => template.sections.flatMap(s => s.fields ?? []), [template]);
 
   return (
+    // Every {formula} in words read on this character (2026-12-22).
+    <WordNumbersContext.Provider value={workedOn(data as Record<string, unknown>).words}>
+    <GmContext.Provider value={gm}>
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <style>{`
         .sheet-input::-webkit-outer-spin-button, .sheet-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -1938,7 +2178,9 @@ export function SheetRenderer({ template, data, readOnly = false, onFieldChange,
         .sheet-input::placeholder { color: var(--green); opacity: 0.3; font-style: italic; }
       `}</style>
 
-      <SheetHeaderBlock template={template} data={data} portraitUrl={portraitUrl} onPortraitUpload={onPortraitUpload} portraitShadow={portraitShadow} onTogglePortraitShadow={onTogglePortraitShadow} onOpenLink={onOpenLink} onFieldChange={onFieldChange} onFieldsChange={onFieldsChange} onPharmaChange={applyPharma} pharmaUndo={pharmaUndo} onUndoPharma={undoPharma} readOnly={readOnly} onDeathSave={onDeathSave} onStabilize={onStabilize} armedLuck={armedLuck} setArmedLuck={setArmedLuck} armedNegate={armedNegate} setArmedNegate={setArmedNegate} allowFumbleShield={effectiveAllowFumbleShield} xpRate={xpRate} canRoll={!!onRoll} />
+      <SheetHeaderBlock onLevelUp={readOnly ? undefined : onLevelUp} template={template} data={data} portraitUrl={portraitUrl} portraitCrop={portraitCrop} onPortraitUpload={onPortraitUpload} onCropPortrait={onCropPortrait} portraitShadow={portraitShadow} onTogglePortraitShadow={onTogglePortraitShadow} onOpenLink={onOpenLink} onFieldChange={onFieldChange} onFieldsChange={onFieldsChange} onPharmaChange={applyPharma} pharmaUndo={pharmaUndo} onUndoPharma={undoPharma} readOnly={readOnly} onDeathSave={onDeathSave} onStabilize={onStabilize} armedLuck={armedLuck} setArmedLuck={setArmedLuck} armedNegate={armedNegate} setArmedNegate={setArmedNegate} allowFumbleShield={effectiveAllowFumbleShield} xpRate={xpRate} canRoll={!!onRoll} vitals={readOnly ? undefined : vitals} rests={stripRests} restCalled={restCalled} maxNote={maxNote}
+        gauges={gaugesNowOf(template.gauges, (data as Record<string, unknown>)[WORKED_KEY], npc)}
+        onGauge={onChoices && (!readOnly || useOnly) ? (gauge, way, amount) => onChoices({ kind: 'gauge', gauge, way, amount }) : undefined} />
 
       {/* The sheet body, and the thing that actually scrolls — not the window's own
           content box, which sits outside it. The right padding is what keeps the
@@ -1950,11 +2192,23 @@ export function SheetRenderer({ template, data, readOnly = false, onFieldChange,
         flex: 1, overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column',
         gap: '6px', paddingRight: '18px', scrollbarGutter: 'stable',
       }}>
+        {choosing && onRoll && (
+          <RollChooser key={`${choosing.given?.feature ?? ''}:${choosing.field.id}:${choosing.field.label}`} field={choosing.field} data={data} of={choosing.of} reasonsFor={(rollId) => joined(turnedOn(template.conditionPicks ?? [], parseOnToken(vitals?.token?.conditions ?? conditionsOn), rollId), choosing.hit?.reasons ?? [])} onCancel={() => { choosing.hit?.onCancel(); setChoosing(null); }}
+            luck={choosing.hit && template.luck && luckLeft && luckLeft.current > 0 && spendsOn(template.luck, choosing.hit.roll.id) ? { rule: template.luck, now: luckLeft, armed: armedLuck, onArm: setArmedLuck } : undefined}
+            onRoll={(pick, of) => { if (choosing.hit) rollHit(choosing.hit, pick.changes); else rollNow(of ?? choosing.field.id, choosing.given ? { ...pick, given: choosing.given } : pick); choosing.then?.(); setChoosing(null); }} />
+        )}
         {tabHasRolls && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', fontSize: '0.6rem', opacity: 0.55, letterSpacing: '1px' }}>
             {onRoll ? <>click <DiceIcon size={11} /> to roll</> : <>rolls land in the dice tray</>}
           </div>
         )}
+        {shownTab === ACTIONS_TAB && hasActions(template) && (
+          <ActionsTab conditionsOn={vitals?.token?.conditions ?? conditionsOn} aimedAt={aimedAt} template={template} data={data} readOnly={readOnly} useOnly={useOnly} effects={effects} onFieldChange={onFieldChange} onChoices={onChoices}
+            onGearRoll={onGearRoll} onAskHit={askHit} onReadGearLines={onReadGearLines} onGearCount={onGearCount} onRoll={handleRoll} onRollGiven={rollGiven} refused={choicesRefused} shut={closedSections} toggle={toggle}
+            gm={gm} columnsLocked={playersChangeGear === false && !gm} onReadGearDice={onReadGearDice} onItem={onItem} onCast={onCast} rests={template.resting?.rests} />
+        )}
+        {/* A custom system's CARRYING (8a6a), at the top of the tab its INVENTORY is on, as CWN's count is. */}
+        {carryingShown && sectionsForTab.some((s) => s.layout === 'inventory') && <CarryingBlock data={data} noToken={!!vitals && !readOnly && !vitals.token} />}
         {sectionsForTab.map((section) => {
           const open = !closedSections.has(section.id);
           return (
@@ -1987,15 +2241,25 @@ export function SheetRenderer({ template, data, readOnly = false, onFieldChange,
               </div>
               {open && (
                 <div style={{ padding: '4px 0 6px' }}>
-                  {section.layout === 'grid' && <GridSection section={section} allFields={allFields} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onRoll={handleRoll} effects={effects} />}
+                  {section.layout === 'grid' && <GridSection section={section} allFields={allFields} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onRoll={handleRoll} effects={effects}
+                    marks={template.improve ? { improve: template.improve, states: markStates(template.improve, data as Record<string, unknown>), onImprove: readOnly ? undefined : onImprove } : undefined} />}
                   {section.layout === 'skills' && <SkillsSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onRoll={handleRoll} effects={effects} />}
                   {section.layout === 'weapons' && <WeaponsSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onFieldsChange={onFieldsChange} />}
                   {section.layout === 'spells' && <SpellsSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onCastSpell={onCastSpell} />}
                   {section.layout === 'ability_list' && <AbilityListSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onRollAbility={onRollAbility} onResistDrain={onResistDrain} />}
-                  {section.layout === 'inventory' && <InventorySection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} rowActions={[consumeAction, loadAction].filter(Boolean) as RowAction[]} />}
+                  {section.layout === 'inventory' && <InventorySection section={section} data={data} readOnly={readOnly} useOnly={useOnly} onFieldChange={onFieldChange} rowActions={[consumeAction, loadAction].filter(Boolean) as RowAction[]}
+                    itemsShown={template.items} kinds={template.actions?.kinds} gm={gm} columnsLocked={playersChangeGear === false && !gm} onItem={onItem} onReadGearDice={onReadGearDice} refused={choicesRefused} />}
                   {section.layout === 'weapon_stash' && <WeaponStashSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onFieldsChange={onFieldsChange} rows={weaponRows} />}
                   {section.layout === 'encumbrance' && <EncumbranceSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} enforced={encumbranceEnforced} />}
                   {section.layout === 'cyberware' && <CyberwareSection section={section} template={template} data={data} readOnly={readOnly} onFieldChange={onFieldChange} />}
+                  {section.layout === 'choices' && <ChoicesSection game={template.id} pointsHere={!template.levels} onLevel={template.levels || readOnly ? undefined : onLevel} spells={template.items?.list} levelsFixed={!!template.levels} creation={!template.creation ? 'off' : flowState(template, data as Record<string, unknown>) === 'going' ? 'going' : 'done'} lists={template.choices ?? []} data={data as Record<string, unknown>} readOnly={readOnly} useOnly={useOnly} gm={gm} onChoices={onChoices} onRollGiven={rollGiven} refused={choicesRefused} onRecoverySpend={onRecoverySpend} recoveryOpen={recoveryOpen}
+                    recoveryElsewhere={template.sections.some((s) => s.layout === 'rests')} />}
+                  {section.layout === 'choices' && <LevelRecord template={template} data={data as Record<string, unknown>} gm={gm} onLevel={readOnly ? undefined : onLevel} />}
+                  {section.layout === 'spend' && <SpendSection spend={template.spend} lists={template.choices ?? []} data={data as Record<string, unknown>} word={wordFor(template.id, 'xp', 'short', 'XP').toUpperCase()}
+                    gm={gm} onSpend={readOnly ? undefined : onSpend} refused={template.sections.some((s) => s.layout === 'choices' || s.layout === 'rests') ? null : choicesRefused} />}
+                  {section.layout === 'rests' && <RestSection resting={template.resting} data={data as Record<string, unknown>} readOnly={readOnly} gm={gm} onChoices={onChoices}
+                    onRecoverySpend={onRecoverySpend} recoveryOpen={recoveryOpen} onRestTake={onRestTake}
+                    refused={template.sections.some((s) => s.layout === 'choices') ? null : choicesRefused} />}
                   {(section.layout === 'list' || section.layout === 'notes') && <ListSection section={section} data={data} readOnly={readOnly} onFieldChange={onFieldChange} onOpenLink={onOpenLink} />}
                 </div>
               )}
@@ -2011,12 +2275,12 @@ export function SheetRenderer({ template, data, readOnly = false, onFieldChange,
               key={tab}
               onClick={() => setActiveTab(tab)}
               style={{
-                flex: 1, padding: '7px 4px', background: activeTab === tab ? 'color-mix(in srgb, var(--black) 50%, transparent)' : 'none',
+                flex: 1, padding: '7px 4px', background: shownTab === tab ? 'color-mix(in srgb, var(--black) 50%, transparent)' : 'none',
                 border: 'none',
                 borderRight: i < tabs.length - 1 ? '1px solid var(--green)' : 'none',
                 color: 'var(--green)',
                 fontFamily: 'inherit', fontSize: '0.62rem', letterSpacing: '1px', cursor: 'pointer',
-                opacity: activeTab === tab ? 1 : 0.55,
+                opacity: shownTab === tab ? 1 : 0.55,
               }}
             >
               {tab}
@@ -2025,5 +2289,7 @@ export function SheetRenderer({ template, data, readOnly = false, onFieldChange,
         </div>
       )}
     </div>
+    </GmContext.Provider>
+    </WordNumbersContext.Provider>
   );
 }

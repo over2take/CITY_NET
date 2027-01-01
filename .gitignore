@@ -32,7 +32,9 @@ backend/nodemon.json
 .idea/
 .DS_Store
 Thumbs.db
-.claude/
+# Claude Code: local settings stay private; the repo's skills are shared.
+.claude/*
+!.claude/skills/
 .agents/
 
 # Tunnel Configs and Certificates
@@ -69,3 +71,9 @@ frontend/src/*.bak
 # Local .env backups (created when testing setup scripts)
 *.env.bak
 *.env.backup
+
+# Browser journeys (e2e/): what a run leaves behind
+e2e/test-results/
+e2e/playwright-report/
+e2e/.built/
+e2e/results/

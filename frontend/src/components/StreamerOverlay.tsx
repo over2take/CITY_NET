@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { DirectorState, Location } from '../types';
-import { HeartMonitor, PersonSVG, INJURY_ZONES } from './HitPoints';
+import type { Bridge } from '../utils/bridges';
+import { HeartMonitor, PersonSVG } from './HitPoints';
+import { INJURY_ZONES } from './injuryZones';
+import { bandOf } from './healthBands';
+import { useParts, useTokenHealth } from '../sheets/parts';
+import { useConditionList } from '../hooks/useConditionList';
+import { parseOnToken, shownConditions } from '../sheets/tokenConditions';
+import { ConditionIcon } from './ConditionIcon';
 
 interface DiceEvent {
   id: string;
@@ -13,12 +20,27 @@ interface DiceEvent {
 
 // Broadcast HUD for the spectator window: scene title chyron, dice lower-third,
 // optional cinematic letterbox. Pure DOM — sits on top of the Canvas.
-export function StreamerOverlay({ socket, directorState, selectedLocation, battleMapLabel }: { socket: any; directorState: DirectorState; selectedLocation: Location | null; battleMapLabel?: string | null }) {
+/** The spectator window's connection: it only hears rolls. Methods, so socket.io's own fits. */
+type OverlaySocket = { on(event: string, fn: (...args: unknown[]) => void): unknown; off(event: string, fn: (...args: unknown[]) => void): unknown } | null;
+
+export function StreamerOverlay({ socket, directorState, selectedLocation: picked, bridge, battleMapLabel, gameSystem }: { socket: OverlaySocket; directorState: DirectorState; selectedLocation: Location | null; bridge?: Bridge; battleMapLabel?: string | null; gameSystem?: string }) {
+  // No heart monitor or injury map where the game has token health off (3b6d).
+  const healthOn = useParts(gameSystem)('token_health');
+  // NO HEALTH: no monitor, but the conditions that stand for harm still show.
+  const monitorOn = useTokenHealth(gameSystem);
+  // The running game's conditions, for the names and icons of a token's (4e2b1).
+  const gameConditions = useConditionList(gameSystem);
   const [diceEvents, setDiceEvents] = useState<DiceEvent[]>([]);
+  /** What the card is about. A bridge has the same things to say as a building. */
+  const selectedLocation = picked ?? (bridge ? { ...bridge.row, name: bridge.label, shape: 'bridge' } as Partial<Location> as Location : null);
 
   useEffect(() => {
     if (!socket) return;
-    const onRoll = (data: { userName: string; results: Record<string, number[]>; modifiers: number[]; color: string; total: number }) => {
+    const onRoll = (heard: unknown) => {
+      // Off the wire unchecked: read as what a roll carries.
+      const data = heard as { userName: string; results: Record<string, number[]>; modifiers: number[]; color: string; total: number; quiet?: boolean };
+      // A rest that rolled no dice is a line for the log, not a roll for the stream.
+      if (data.quiet) return;
       // Delay matches the DiceTray rolling animation (5s) so the result isn't
       // spoiled on stream before the roller sees it themselves.
       setTimeout(() => {
@@ -104,7 +126,7 @@ export function StreamerOverlay({ socket, directorState, selectedLocation, battl
               </div>
               {!isRhombus && (
                 <div>
-                  <span style={{ color: '#fff', fontWeight: 'bold', letterSpacing: '1px' }}>RESIDENTS: </span>
+                  <span style={{ color: '#fff', fontWeight: 'bold', letterSpacing: '1px' }}>{selectedLocation.shape === 'bridge' ? "WHO'S HERE: " : 'RESIDENTS: '}</span>
                   <span style={{ color: 'var(--green)' }}>{selectedLocation.npcs || 'UNKNOWN'}</span>
                 </div>
               )}
@@ -114,21 +136,31 @@ export function StreamerOverlay({ socket, directorState, selectedLocation, battl
                   <span style={{ color: 'var(--green)' }}>{selectedLocation.district_name}</span>
                 </div>
               )}
-              {isRhombus && (() => {
+              {isRhombus && healthOn && (() => {
                 const hpCurrent = selectedLocation.hp_current ?? 0;
                 const hpMax = selectedLocation.hp_max ?? 0;
-                const isDead = hpCurrent <= 0;
-                const hpPct = hpMax > 0 ? Math.max(0, Math.min(1, hpCurrent / hpMax)) : 0;
-                const hpColor = isDead ? 'var(--danger)' : hpPct > 0.5 ? 'var(--green)' : hpPct > 0.25 ? 'var(--warning)' : 'var(--danger)';
                 const injuries: Record<string, boolean> = (() => {
-                  try { return JSON.parse((selectedLocation as any).injuries || '{}'); } catch { return {}; }
+                  try { return JSON.parse((selectedLocation as Location & { injuries?: string }).injuries || '{}'); } catch { return {}; }
                 })();
                 const hasInjuries = Object.values(injuries).some(Boolean);
+                const shown = shownConditions(parseOnToken((selectedLocation as Location & { conditions?: string }).conditions), gameConditions);
                 return (
                   <>
-                    <div style={{ borderTop: '1px solid #0a2a0a', paddingTop: '8px' }}>
-                      <HeartMonitor color={hpColor} flatline={isDead} />
-                    </div>
+                    {monitorOn && (
+                      <div style={{ borderTop: '1px solid #0a2a0a', paddingTop: '8px' }}>
+                        <HeartMonitor band={bandOf(hpCurrent, hpMax)} />
+                      </div>
+                    )}
+                    {/* Conditions by name, never rounds or modifiers (4e2b1; BLIND and BLEED among them now). */}
+                    {shown.length > 0 && (
+                      <div data-testid="overlay-conditions" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', justifyContent: 'center' }}>
+                        {shown.map(({ condition: c }) => (
+                          <span key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--danger)', border: '1px solid var(--danger)', padding: '1px 5px', fontSize: '10px', letterSpacing: '1px' }}>
+                            <ConditionIcon icon={c.icon} drawn={c.drawn} size={11} />{c.short}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {hasInjuries && (
                       <div style={{ borderTop: '1px solid #0a2a0a', paddingTop: '8px' }}>
                         <div style={{ fontSize: '9px', color: '#555', letterSpacing: '1px', textAlign: 'center', marginBottom: '6px' }}>INJURY_MAP</div>
@@ -147,11 +179,6 @@ export function StreamerOverlay({ socket, directorState, selectedLocation, battl
                             ))}
                           </div>
                         </div>
-                        {(['blind', 'bleeding'] as const).filter(c => injuries[c]).map(cond => (
-                          <div key={cond} style={{ textAlign: 'center', color: 'var(--danger)', fontSize: '10px', letterSpacing: '1px', marginTop: '4px' }}>
-                            ⚠ {cond.toUpperCase()}
-                          </div>
-                        ))}
                       </div>
                     )}
                   </>

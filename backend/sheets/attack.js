@@ -10,7 +10,7 @@ const { cryptoRng } = require('../utils/random');
 //   Aimed shots strike the head: soak vs SP HEAD, damage through is doubled.
 //
 // Death saves:
-//   At 0 HP or less, roll 1d10 + penalty; survive if the total is <= BODY.
+//   At 0 HP or less, roll 1d10 + penalty; survive if the total is under BODY (equal to it is death).
 //   A natural 10 always fails. The penalty starts at 0 and rises +1 per
 //   attempt until the character is stabilized/healed above 0 HP.
 
@@ -150,15 +150,15 @@ const isCriticalInjury = (rolls) =>
 //   default:  6 + DEX + Evasion (average-roll equivalent of the RAW opposed
 //             Evasion contest)
 //   take-10: 10 + DEX + Evasion (harder melee defense - the 'take 10'
-//             variant, toggled in ADMIN > TTRPG_SYSTEM)
+//             variant, toggled in GAME > RULES)
 const staticMeleeDv = (data, takeTen = false) =>
   (takeTen ? 10 : 6) + num(data.dex) + num(data.evasion);
 
-// Death save: 1d10 + penalty vs BODY, natural 10 always fails.
+// Death save: 1d10 + penalty, under BODY to live, natural 10 always fails.
 const rollDeathSave = (body, penalty, rng = cryptoRng) => {
   const die = Math.floor(rng() * 10) + 1;
   const total = die + Math.max(0, num(penalty));
-  const success = die !== 10 && total <= num(body);
+  const success = die !== 10 && total < num(body);
   return { die, penalty: Math.max(0, num(penalty)), total, success };
 };
 

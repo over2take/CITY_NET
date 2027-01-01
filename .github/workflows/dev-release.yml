@@ -17,6 +17,10 @@ on:
   push:
     branches: [dev]
 
+# Its token only reads: no job here writes to the repo.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Tests

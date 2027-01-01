@@ -11,7 +11,9 @@
 //   1. an in-app update, then a second one straight after (the case that broke);
 //   2. LOOK FOR DEV BUILDS ticked: a copy of the database, IMAGE_TAG=dev in both .env files,
 //      and an update onto the dev build;
-//   3. the box unticked: IMAGE_TAG=latest in both files.
+//   3. the box unticked: IMAGE_TAG=latest in both files;
+//   4. where the build has it, GO BACK TO STABLE: the copy put back (data written on the dev
+//      build gone, the dev database set aside), then one more in-app update.
 //
 // Images come from a local registry instead of Docker Hub, so nothing is published and nothing
 // is downloaded but the registry itself and an nginx stand-in for the frontend (the updater
@@ -227,6 +229,47 @@ const run = async () => {
   if (!fs.readdirSync(data).some((n) => n.startsWith('city.db.before-dev-builds-'))) fail('No copy of the database was made before dev builds');
   ok(`IMAGE_TAG=dev in both .env files, the database copied (${on.body.backup})`);
 
+  if (api('GET', '/api/update/channel', null, token)?.body?.devBuild) {
+    step('The stack restarted by hand from the host, as a manual update leaves it');
+    // An in-app update records the project's folders as Docker accepts them from a container; a
+    // `docker compose up -d` run on the host records them as the host names them (X:\ on Windows).
+    // Going back has to work from either.
+    docker(['compose', '-p', PROJECT, 'up', '-d', '--force-recreate'], { cwd: dir });
+    await waitFor('the server to come back after the restart', async () => version() === '1.0.3-dev.1', 120);
+    ok('restarted from the host, still on 1.0.3-dev.1');
+
+    step('GO BACK TO STABLE from the dev build');
+    // Written on the dev build, so it must be gone after going back: that data is set aside.
+    const devOnly = { key: 'docker_test_dev_only', value: 'written on the dev build' };
+    api('POST', '/api/settings', devOnly, token);
+    const back = api('POST', '/api/update/revert', null, token);
+    if (!back || back.status !== 200) fail(`GO BACK TO STABLE answered ${back && back.status}: ${JSON.stringify(back && back.body)}`);
+    await waitFor('the server to come back on stable 1.0.2', async () => {
+      const st = api('GET', '/api/update/status');
+      if (st && st.body && st.body.phase === 'failed') fail(`Going back failed: ${st.body.error}`);
+      return version() === '1.0.2';
+    });
+    markerKept(token);
+    const rows = api('GET', '/api/settings', null, token)?.body;
+    if (!Array.isArray(rows) || rows.some((r) => r.key === devOnly.key)) fail('The dev build\'s data is still in the database: the copy was not put back');
+    if (!fs.readdirSync(data).some((n) => /^city\.db\.dev-.*\.bak$/.test(n))) fail('The dev database was not set aside');
+    if (tagIn('backend/.env') !== 'latest' || tagIn('.env') !== 'latest') fail(`IMAGE_TAG after going back: backend/.env=${tagIn('backend/.env')} .env=${tagIn('.env')}`);
+    noFailureLogged();
+    ok('back on 1.0.2 with the copy from before dev builds; the dev database set aside, not deleted');
+
+    step('An in-app update after going back, to 1.0.4');
+    publishBackend('1.0.4', 'latest');
+    await update(token, '1.0.4');
+    markerKept(token);
+    noFailureLogged();
+    ok('updated in the app to 1.0.4, the marker kept');
+
+    step('LOOK FOR DEV BUILDS ticked again after going back');
+    const again = api('PUT', '/api/update/channel', { dev: true }, token);
+    if (!again || again.status !== 200 || tagIn('backend/.env') !== 'dev' || tagIn('.env') !== 'dev') fail(`Ticking again: ${JSON.stringify(again && again.body)}`);
+    ok('IMAGE_TAG=dev in both .env files again');
+  }
+
   step('LOOK FOR DEV BUILDS unticked');
   const off = api('PUT', '/api/update/channel', { dev: false }, token);
   if (!off || off.status !== 200) fail(`Turning dev builds off answered ${off && off.status}: ${JSON.stringify(off && off.body)}`);
@@ -246,7 +289,7 @@ const cleanUp = () => {
 
 try {
   await run();
-  console.log('\nPASSED: two in-app updates in a row, an old compose file brought onto dev builds, dev builds on and off, the data kept throughout.');
+  console.log('\nPASSED: two in-app updates in a row, an old compose file brought onto dev builds, dev builds on and off, going back to stable where the build has it, the data kept throughout.');
   if (!KEEP) cleanUp();
 } catch (err) {
   console.error(`\nFAILED: ${err.message}`);

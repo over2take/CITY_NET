@@ -4,6 +4,10 @@ import {
   INVENTORY_FIELD, CARRY_STATES, readInventory, writeInventory, blankItem, itemEnc,
   type InventoryItem,
 } from '../sheets/inventory';
+import { equippedLine, itemLines, itemsWorkedOn, gearRow, slotCounters, installCounters, countersInUse, spellSlots, withKinds, type ItemsShown, type ItemAction } from '../sheets/gearItems';
+import { GearItemLine, GearSlots } from './GearItemLine';
+import { GearTypeTables } from './GearTypeTables';
+import { typesOf } from '../sheets/gearTypes';
 
 // Everything a character carries that is not a weapon.
 //
@@ -53,20 +57,70 @@ interface Props {
   section: SheetSection;
   data: SheetData;
   readOnly: boolean;
+  /**
+   * Read-only, but played (2026-12-15, the user: a player given an NPC may use it, not change it): WEAR and
+   * ATTUNE as on one's own sheet; its lines, and what is installed, the GM's.
+   */
+  useOnly?: boolean;
   onFieldChange: (fieldId: string, value: SheetFieldValue) => void;
   /** Buttons the rows may carry. The first that applies to a row is the one drawn, so a
    *  drug offers CONSUME and a skillplug offers LOAD without either knowing about the
    *  other. */
   rowActions?: RowAction[];
+  /** A custom system's items and slots (7e3b): a line of an item's name gets WEAR and ATTUNE under it. */
+  itemsShown?: ItemsShown;
+  /** The game's kinds of action, for what a line TAKES (2026-12-17). */
+  kinds?: ItemsShown['kinds'];
+  /** The viewer is the GM: ATTUNE ANYWAY, and this character's own count of a slot. */
+  gm?: boolean;
+  /** Asks the server to wear, take off, attune or end an item, or set a slot's count (the itemAction socket). */
+  onItem?: (action: ItemAction) => void;
+  /** Why the server last refused one of those. */
+  refused?: string | null;
+  /** A line's DAMAGE or DICE read as typed (8a3c2). */
+  onReadGearDice?: (text: string) => Promise<import('../sheets/gearDice').GearDiceRead | null>;
+  /** PLAYERS CHANGE GEAR off at this table, for a player (G6b): the columns shown but not changed. */
+  columnsLocked?: boolean;
 }
 
-export function InventorySection({ section, data, readOnly, onFieldChange, rowActions }: Props) {
+export function InventorySection({ section, data, readOnly, useOnly = false, onFieldChange, rowActions, itemsShown: given, kinds, gm = false, onItem, refused, onReadGearDice, columnsLocked = false }: Props) {
   const items = readInventory(data);
+  const itemsShown = withKinds(given, kinds);
+  const still = readOnly && !useOnly;
+  // A system's items (7e3b): which line draws which, and what the last save worked out.
+  const worked = itemsWorkedOn(data as Record<string, unknown>);
+  const lineItems = itemLines(itemsShown, items);
+  // The slots spells are prepared in are with them on ACTIONS (2026-12-17).
+  const theirs = spellSlots(itemsShown);
+  // Only the slots and installs something on this sheet uses (2026-11-22): no STRAIN on a sorcerer with no cyberware.
+  const using = countersInUse(lineItems, worked);
+  const counters = slotCounters(itemsShown, worked).filter((c) => using.has(c.id) && !theirs.has(c.id));
+  const installs = installCounters(itemsShown, worked).filter((c) => using.has(c.id));
+  /** Whether a line is an item installed (7e4c): kept as it is, named and in place, until REMOVE. */
+  const locked = (i: number) => lineItems.has(i) && !!worked.items.find((w) => w.id === lineItems.get(i)!.id)?.installed;
+  /** Whether a line is an item worn, attuned or installed: on you, so EQUIPPED on GEAR's bands (G3). */
+  const onYou = (i: number) => {
+    const w = lineItems.has(i) ? worked.items.find((x) => x.id === lineItems.get(i)!.id) : undefined;
+    return !!(w && (w.worn || w.attuned || w.installed));
+  };
+  /** Whether a line is equipped, so on ACTIONS (2026-12-16). */
+  const equipped = (i: number) => equippedLine(items[i], lineItems.has(i) ? worked.items.find((w) => w.id === lineItems.get(i)!.id) : undefined);
   // Encumbrance is Cities Without Number's. A system with no carrying rule gets the table
   // without the column, rather than a rule invented for it.
   const showEnc = section.inventoryEnc === true;
+  // A custom system with item types (8a3a): a table per type instead of the one list.
+  const typed = typesOf(itemsShown).length > 0;
 
   const write = (next: InventoryItem[]) => onFieldChange(INVENTORY_FIELD, writeInventory(next));
+  /** Under a line that is a system's item: its WEAR and ATTUNE (7e3b). */
+  const underLine = (i: number) => {
+    if (!lineItems.has(i)) return null;
+    const it = lineItems.get(i)!;
+    const row = gearRow(it, worked, itemsShown?.slots ?? [], { gm, readOnly: still || !onItem || (useOnly && !!itemsShown?.installs?.some((s) => s.id === it.needs)), installs: itemsShown?.installs ?? [] });
+    return (
+      <GearItemLine item={it} row={row} onItem={onItem} />
+    );
+  };
   const patch = (i: number, change: Partial<InventoryItem>) =>
     write(items.map((it, n) => (n === i ? { ...it, ...change } : it)));
 
@@ -85,10 +139,16 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
   ].join(' ');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-      {/* Scrollable: an inventory grows, and the tab strip below should not move every
-          time somebody picks up a rope. */}
-      <div className="crt-scroll" style={{ maxHeight: '220px', overflowY: 'auto', paddingRight: '4px' }}>
+    // Typed GEAR keeps 8px between its parts, as inside it: the counters, then FIND (G4; the user found them too close).
+    <div style={{ display: 'flex', flexDirection: 'column', gap: typed ? '8px' : '5px' }}>
+      <GearSlots counters={counters} installs={installs} gm={gm && !readOnly} onItem={onItem} />
+      {/* As long as the gear is (the user, 2026-12-12, answer A): the tab's body scrolls as one, so a taller window shows more of
+          it and MONEY follows; a box of its own here stayed 360px in any window, a small scroll inside the big one. The tab strip
+          sits outside the body, so it never moves. */}
+      <div data-testid="gear-list" style={{ paddingRight: '4px' }}>
+        {typed && itemsShown ? (
+          <GearTypeTables items={items} itemsShown={itemsShown} readOnly={readOnly} columnsLocked={columnsLocked} write={write} locked={locked} equipped={equipped} on={onYou} under={(i) => underLine(i)} onReadDice={onReadGearDice} />
+        ) : (
         <div style={{ display: 'grid', gridTemplateColumns: columns, gap: '4px 6px', alignItems: 'center' }}>
           <div style={heading}>ITEM</div>
           <div style={heading}>QTY</div>
@@ -106,7 +166,8 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
               <input
                 aria-label={`Item ${i + 1} name`}
                 value={item.name}
-                readOnly={readOnly}
+                readOnly={readOnly || locked(i)}
+                title={locked(i) ? 'Installed: REMOVE it first' : undefined}
                 onChange={(e) => patch(i, { name: e.target.value })}
                 style={input}
               />
@@ -144,7 +205,8 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
               <select
                 aria-label={`Item ${i + 1} carried`}
                 value={item.carry}
-                disabled={readOnly}
+                disabled={readOnly || locked(i)}
+                title={locked(i) ? 'Installed: REMOVE it first' : undefined}
                 onChange={(e) => patch(i, { carry: e.target.value as InventoryItem['carry'] })}
                 style={input}
               >
@@ -181,17 +243,24 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
                 <button
                   type="button"
                   aria-label={`Remove item ${i + 1}`}
+                  disabled={locked(i)}
+                  title={locked(i) ? 'Installed: REMOVE it first' : undefined}
                   onClick={() => write(items.filter((_, n) => n !== i))}
                   style={{
                     background: 'none', border: 'none', color: 'var(--danger)',
-                    cursor: 'pointer', padding: 0, fontSize: '0.8rem', lineHeight: 1,
+                    cursor: locked(i) ? 'not-allowed' : 'pointer', opacity: locked(i) ? 0.35 : 1, padding: 0, fontSize: '0.8rem', lineHeight: 1,
                   }}
                 >×</button>
               )}
+              {underLine(i)}
             </React.Fragment>
           ))}
         </div>
+        )}
 
+        {refused && lineItems.size > 0 && (
+          <div role="alert" style={{ fontSize: '0.6rem', color: 'var(--warning)', padding: '2px 0' }}>{refused}</div>
+        )}
         {items.length === 0 && (
           <div style={{ fontSize: '0.65rem', opacity: 0.5, padding: '4px 0' }}>
             Nothing carried. Ammunition, stims, rations, rope — anything with a number
@@ -200,7 +269,7 @@ export function InventorySection({ section, data, readOnly, onFieldChange, rowAc
         )}
       </div>
 
-      {!readOnly && (
+      {!readOnly && !typed && (
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           <button
             type="button"

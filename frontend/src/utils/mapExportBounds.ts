@@ -1,4 +1,6 @@
-import { parseOverpassPoints } from './overpassHelpers';
+import { bridgeFrame } from '../cityGen/v2/crossings/styles';
+import { SIDEWALK_WIDTH } from './junctions';
+import { bridgePoints, type OverpassRow } from './overpassHelpers';
 
 /**
  * Framing math for map export.
@@ -34,7 +36,7 @@ export interface BoundsWaterBody {
   points?: BoundsPoint[];
 }
 
-export interface BoundsOverpass {
+export interface BoundsOverpass extends Pick<OverpassRow, 'style' | 'tower_height' | 'has_sidewalk' | 'stands'> {
   points: string | BoundsPoint[];
   width: number;
   height: number;
@@ -65,7 +67,7 @@ export const TOKEN_SHAPES = new Set(['rhombus', 'enemy_rhombus', 'friendly_rhomb
 export const isTokenShape = (shape: string): boolean => TOKEN_SHAPES.has(shape);
 
 /** Water rows carry their polygon as JSON; tolerate either form. */
-const waterPoints = (body: BoundsWaterBody): BoundsPoint[] => {
+export const waterPoints = (body: BoundsWaterBody): BoundsPoint[] => {
   if (Array.isArray(body.points)) return body.points;
   if (typeof body.points_json !== 'string') return [];
   try {
@@ -120,12 +122,15 @@ export function computeCityBounds(
   }
 
   for (const o of overpasses) {
-    const hw = (o.width ?? 0) / 2;
-    for (const p of parseOverpassPoints(o.points)) {
+    const points = bridgePoints(o), [a, b] = points, width = o.width ?? 0;
+    // Gates and towers stand wider and taller than the deck they're on.
+    const frame = a?.look && b ? bridgeFrame(a.look, Math.hypot(b.x - a.x, b.z - a.z), width, SIDEWALK_WIDTH) : undefined;
+    const hw = frame?.reach ?? width / 2;
+    for (const p of points) {
       xs.push(p.x - hw, p.x + hw);
       zs.push(p.z - hw, p.z + hw);
     }
-    maxY = Math.max(maxY, o.height ?? 0);
+    maxY = Math.max(maxY, (o.height ?? 0) + (frame?.tall ?? 0));
   }
 
   if (xs.length === 0) {

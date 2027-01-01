@@ -2,13 +2,30 @@ const express = require('express');
 const catalogueDb = require('../shops/catalogueDb');
 const fs = require('fs');
 const path = require('path');
+const { uploadsPath } = require('../uploadsRoot');
 const crypto = require('crypto');
 const multer = require('multer');
-const { authenticate, optionalAuthenticate } = require('../middleware/auth');
+const { authenticate, authenticatePlayer, optionalAuthenticate, requireMainAdmin } = require('../middleware/auth');
 const { canReadNpcSheets, redactTokenCard } = require('../sheets/npcPrivacy');
+const bankAccounts = require('../bank/accounts');
+const { ownToken } = require('../sheets/ownToken');
+const { npcTokenOf } = require('../tokens/thisTurn');
+const { wornBySheet } = require('../sheets/npcConditions');
+const { shownWith, without } = require('../sheets/tokenNumbers');
+const { publicTokenConditions } = require('../tokens/conditions');
+const tokenVitals = require('../tokens/vitals');
+const customSystems = require('../systemBuilder/runtime');
+const { HAND_KEY, handProblem, handAfter } = require('../systemBuilder/resistances');
+const { syncTokenMax } = require('../systemBuilder/tokenMax');
+const { defenseRuleOf } = require('../systemBuilder/sheetDefense');
+const { syncAllDefense, syncTokenDefense, typeDefense } = require('../tokens/sheetDefense');
+const { maxMove, moveNpcMax } = require('../sheets/npcHealth');
+const npcFolders = require('../sheets/npcFolders');
+const { listNpcs, copyNpcs } = require('../sheets/npcLibrary');
+const playerCharacters = require('../sheets/playerCharacters');
 const {
-  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, getLinkedFields, applyDerived, cwnEffectiveAc,
-  TOKEN_SOURCES, rangedAcOf, acColumns,
+  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, isBuiltIn, getLinkedFields, applyDerived, applyDerivedAll, cwnEffectiveAc,
+  TOKEN_SOURCES, acColumns, fillTokenFields,
 } = require('../sheets/templates');
 const sheetImporters = require('../sheets/importers');
 const charwn = require('../sheets/charwn');
@@ -18,7 +35,19 @@ const { rateLimit } = require('../middleware/rateLimit');
 const { mutateSheet, patchSheet } = require('../sheets/mutate');
 const sheetAttack = require('../sheets/attack');
 const headshots = require('../sheets/headshots');
+const { cleanCrop, cutOf, ringColor } = require('../sheets/portraitCrop');
+const { cleanRing, cleanColor } = require('../sheets/tokenRing');
 const identity = require('../sheets/identity');
+const tokenAccess = require('../tokens/tokenAccess');
+const rests = require('../sheets/rests');
+const { restsOf } = require('../systemBuilder/rests');
+const { recoveryShown, restingOf } = require('../systemBuilder/recovery');
+const { jsonTemplate, withImportedPicks } = require('../systemBuilder/sheetImport');
+const { HEALTH_BASE_KEY } = require('../systemBuilder/levels');
+const { withGmSet } = require('../systemBuilder/creation');
+const { withUploadedHealth } = require('../systemBuilder/healthLevels');
+const { inventoryAdded } = require('../sheets/inventoryImport');
+const { withChanges } = require('../systemBuilder/uniqueLines');
 
 // Admin-facing character sheet routes. Player self-service (open/edit own
 // sheet, quick-sheet lookups) goes through socket events, matching how the
@@ -26,19 +55,23 @@ const identity = require('../sheets/identity');
 //
 // authenticate alone is not enough here: secure-mode player tokens also pass
 // it. Full-sheet access is admin (or elevated temporary admin) only.
-/** The label GENERATE_SHEET gives a sheet made from a token with no name. */
-const AUTO_LABEL = /^Token #\d+$/;
+/** What is wrong with a patch's resistances BY HAND (8b3c1) in `system`, or null; a built-in game has none. */
+const handRowsProblem = (system, patch) => {
+  if (!Object.prototype.hasOwnProperty.call(patch, HAND_KEY)) return null;
+  const definition = customSystems.definitionOf(system);
+  if (!definition) return 'Resistances by hand are for a game made in the builder';
+  return handProblem(definition, patch[HAND_KEY]);
+};
 /**
- * An NPC as the library lists it (2026-11-24): its sheet's Name where its label is still the automatic one, and `hp_max`,
- * what a token placed for it starts with (a token using it already, else the sheet's own), or null.
+ * A sheet after the GM's edit, its resistances by hand (checked already) over what it had: a row kept keeps who added it;
+ * none left, none kept.
  */
-const npcListed = ({ data, token_hp_max, ...row }) => {
-  let sheet = {};
-  try { sheet = JSON.parse(data || '{}') || {}; } catch { sheet = {}; }
-  const name = typeof sheet.name === 'string' ? sheet.name.trim() : '';
-  const own = Number(sheet.hp_max);
-  const hp = Number.isFinite(token_hp_max) && token_hp_max > 0 ? token_hp_max : Number.isFinite(own) && own > 0 ? own : null;
-  return { ...row, npc_label: name && AUTO_LABEL.test(row.npc_label || '') ? name : row.npc_label, hp_max: hp };
+const withHandRows = (before, data) => {
+  if (!Object.prototype.hasOwnProperty.call(data, HAND_KEY)) return data;
+  const { rows } = handAfter(before[HAND_KEY], data[HAND_KEY]);
+  const next = { ...data };
+  if (rows.length) next[HAND_KEY] = rows; else delete next[HAND_KEY];
+  return next;
 };
 
 const requireAdmin = (req, res, next) => {
@@ -59,12 +92,25 @@ const requireAdmin = (req, res, next) => {
 const COMPANION_LIMIT = 10;
 const companionLimit = rateLimit({ limit: COMPANION_LIMIT, windowMs: 10 * 60 * 1000 });
 
+/** A system's name as a file name: lower case, words joined by dashes, "system" when nothing is left. */
+const fileSlug = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'system';
+
 module.exports = (db, io) => {
   const router = express.Router();
 
-  const portraitsDir = path.join(__dirname, '../uploads/portraits');
+  const portraitsDir = uploadsPath('portraits');
   if (!fs.existsSync(portraitsDir)) fs.mkdirSync(portraitsDir, { recursive: true });
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
+
+  /** An uploaded picture kept with the portraits, named by what is in it, so one uploaded twice is there once: its url, or null for another kind of file. */
+  const keepPicture = (file) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    if (!['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) return null;
+    const filename = crypto.createHash('sha256').update(file.buffer).digest('hex') + ext;
+    const filepath = path.join(portraitsDir, filename);
+    if (!fs.existsSync(filepath)) fs.writeFileSync(filepath, file.buffer);
+    return '/uploads/portraits/' + filename;
+  };
 
   const getGameSystem = (cb) => {
     db.get(`SELECT value FROM global_settings WHERE key = 'game_system'`, (err, row) => {
@@ -78,30 +124,35 @@ module.exports = (db, io) => {
   router.get('/system', (req, res) => {
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
-      res.json({ system, systems: Object.entries(TEMPLATES).map(([id, t]) => ({ id, name: t.name })) });
+      // Built-in systems, then published custom ones (systemBuilder/runtime.js).
+      res.json({ system, systems: [...Object.entries(TEMPLATES).map(([id, t]) => ({ id, name: t.name })), ...customSystems.list()] });
     });
   });
 
   router.put('/system', authenticate, requireAdmin, (req, res) => {
     const { system } = req.body;
     if (!isValidSystem(system)) return res.status(400).json({ error: 'Unknown game system' });
-    db.run(
-      `INSERT INTO global_settings (key, value) VALUES ('game_system', ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      [system],
-      (err) => {
-        if (err) return res.status(500).json({ error: err.message });
-        /**
-         * The uploaded catalogues in memory belong to the system that was running a
-         * moment ago. Left alone they would price the new game's shops from the old
-         * game's list, so they are swapped before anybody is told the system changed.
-         */
-        catalogueDb.refresh(db, system, () => {
-          io.emit('gameSystemChanged', { system });
-          res.json({ message: 'Game system updated', system });
-        });
-      }
-    );
+    // Tokens carry each system's health, defense and injuries: the swap and the setting change
+    // are one transaction (tokens/vitals.js).
+    tokenVitals.switchSystem(db, system, { defaultSystem: DEFAULT_SYSTEM }).then((switched) => {
+      /**
+       * The uploaded catalogues in memory belong to the system that was running a
+       * moment ago. Left alone they would price the new game's shops from the old
+       * game's list, so they are swapped before anybody is told the system changed.
+       */
+      catalogueDb.refresh(db, system, async () => {
+        // A defense that is the sheet's, for whatever changed on the sheets while another game was played.
+        await syncAllDefense(db, { runtime: customSystems });
+        io.emit('gameSystemChanged', { system });
+        // Every token's health may have changed with it: have every screen redraw the map.
+        // Rhombus-only, so it does not mark the map as having unsaved changes.
+        if (switched.switched) io.emit('dataUpdated', { isRhombusOnly: true });
+        res.json({ message: 'Game system updated', system });
+      });
+    }, (err) => {
+      console.error('[system switch]', err.message);
+      res.status(500).json({ error: 'Could not switch systems; nothing was changed' });
+    });
   });
 
   // --- Admin sheet access ---
@@ -119,7 +170,7 @@ module.exports = (db, io) => {
   });
 
   // Player's own sheet — used by non-admin players to fetch stats (e.g. SR6 initiative roll).
-  router.get('/own', authenticate, (req, res) => {
+  router.get('/own', authenticatePlayer, (req, res) => {
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
       db.get(
@@ -146,30 +197,26 @@ module.exports = (db, io) => {
         (err2, row) => {
           if (err2) return res.status(500).json({ error: err2.message });
           if (!row) return res.status(404).json({ error: 'No sheet for this player on the active system' });
-          const data = JSON.parse(row.data || '{}');
+          let data = JSON.parse(row.data || '{}');
           const linked = getLinkedFields(system);
-          const done = () => res.json({ ...row, data });
+          // The player's token too (8s3d2), for the vitals box in the GM's view of the sheet: the GM's, rounds left and all.
+          const done = () => ownToken(db, req.params.username, { rounds: true }, (token) => res.json({ ...row, data, token }));
           const overlayCash = () => {
             if (!Object.values(linked).includes('bank_balance')) return done();
-            db.get(`SELECT balance FROM player_banks WHERE username = ?`, [req.params.username], (e3, bank) => {
+            bankAccounts.get(db, req.params.username, system, (e3, account) => {
               Object.entries(linked).forEach(([fieldId, source]) => {
-                if (source === 'bank_balance') data[fieldId] = bank ? bank.balance : 0;
+                if (source === 'bank_balance') data[fieldId] = account ? account.balance : 0;
               });
               done();
             });
           };
           if (!Object.values(linked).some(s => TOKEN_SOURCES.has(s))) return overlayCash();
           db.get(
-            `SELECT hp_current, hp_max, melee_ac, ranged_ac FROM locations WHERE shape = 'rhombus' AND owner = ?
+            `SELECT hp_current, hp_max, hp_temp, melee_ac, ranged_ac FROM locations WHERE shape = 'rhombus' AND owner = ?
              ORDER BY (battle_map_id IS NULL) DESC LIMIT 1`,
             [req.params.username],
             (e2, hpRow) => {
-              Object.entries(linked).forEach(([fieldId, source]) => {
-                if (source === 'token_hp') data[fieldId] = hpRow ? hpRow.hp_current : null;
-                if (source === 'token_hp_max') data[fieldId] = hpRow ? hpRow.hp_max : null;
-                if (source === 'token_ac') data[fieldId] = hpRow ? (hpRow.melee_ac ?? 10) : null;
-                if (source === 'token_ac_ranged') data[fieldId] = hpRow ? rangedAcOf(hpRow) : null;
-              });
+              data = shownWith(customSystems, system, data, hpRow);
               overlayCash();
             }
           );
@@ -180,7 +227,7 @@ module.exports = (db, io) => {
 
   // Admin per-field patch of any player's active-system sheet
   router.put('/user/:username', authenticate, requireAdmin, (req, res) => {
-    const { fields } = req.body; // { fieldId: value, ... }
+    const { fields, picks, upload, sheet } = req.body; // { fieldId: value, ... }, and whether it is an upload, with its picks (7c6)
     if (!fields || typeof fields !== 'object') return res.status(400).json({ error: 'fields object required' });
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -190,14 +237,24 @@ module.exports = (db, io) => {
         (err2, row) => {
           if (err2) return res.status(500).json({ error: err2.message });
           if (!row) return res.status(404).json({ error: 'No sheet for this player on the active system' });
+          // Typed on a character the player isn't playing any more (sheets/characterLibrary.js).
+          if (sheet !== undefined && sheet !== row.id) return res.status(409).json({ error: 'Another character is being played now' });
           // Linked fields (token HP, cash) live in other systems and are
           // edited through their own windows - never stored in sheet JSON.
           // token_ac is writable: it routes to the player's token.
           const linked = getLinkedFields(system);
           const patch = Object.fromEntries(Object.entries(fields).filter(([k]) => !linked[k]));
+          // The GM's own resistances (8b3c1), checked against the game.
+          const handWrong = handRowsProblem(system, patch);
+          if (handWrong) return res.status(400).json({ error: handWrong });
           const acCols = acColumns(linked, fields);
           const routeAc = (done) => {
             if (!acCols) return done();
+            // The sheet's own (2026-12-28): the GM's typing kept as a difference, the token following.
+            if (defenseRuleOf(customSystems.definitionOf(system))) {
+              return db.get("SELECT id FROM locations WHERE shape = 'rhombus' AND owner = ? LIMIT 1", [req.params.username], (e2, mine) => (e2 || !mine ? done()
+                : typeDefense(db, { io, runtime: customSystems, tokenId: mine.id, to: { melee: acCols.values[0], ranged: null } }).then(() => done(), () => done())));
+            }
             db.run(
               `UPDATE locations SET ${acCols.sets} WHERE shape = 'rhombus' AND owner = ?`,
               [...acCols.values, req.params.username],
@@ -210,9 +267,21 @@ module.exports = (db, io) => {
             db,
             row.id,
             (current) => {
-              const next = { ...current, ...patch };
-              Object.keys(patch).forEach((f) => applyDerived(system, next, f));
-              return next;
+              const next = withHandRows(current, { ...current, ...patch });
+              applyDerivedAll(system, next, Object.keys(patch));
+              const definition = customSystems.definitionOf(system);
+              // The GM changing a line from its item (G5a): noted as theirs.
+              if (!upload && patch.inventory !== undefined) next.inventory = withChanges(definition, current.inventory, patch.inventory, { by: req.user.username, gm: true });
+              // The GM typing over a stat a new character's step sets (9d2a fix): theirs, and the step counts it done.
+              if (definition && !upload) Object.assign(next, withGmSet(definition, next, Object.keys(patch).filter((k) => current[k] !== patch[k])));
+              if (!definition || !upload) return next;
+              // As a player's upload is (sockets/index.js): their picks whole, and adding to the inventory.
+              if (current.inventory !== undefined) next.inventory = inventoryAdded(current.inventory, patch.inventory);
+              const picked = withImportedPicks(definition, next, picks, { whole: true });
+              // Its maximum the base for the levels it has, where health is per level (7d7c).
+              const health = withUploadedHealth(definition, picked, fields[HEALTH_BASE_KEY]);
+              applyDerived(system, health);
+              return health;
             },
             (err3, data) => {
               if (err3) return res.status(500).json({ error: err3.message });
@@ -233,10 +302,12 @@ module.exports = (db, io) => {
                   if (changed) io.emit('dataUpdated', { isRhombusOnly: true });
                 });
               }
-              pushAc(() => {
+              // A custom system's feature may read what changed and move the token's maximum (7a5a3).
+              pushAc(() => syncTokenMax(db, system, req.params.username, (moved) => {
+                if (moved) io.emit('dataUpdated', { isRhombusOnly: true });
                 io.emit('sheetUpdated', { username: req.params.username, system });
                 res.json({ message: 'Sheet updated' });
-              });
+              }));
             }
           );
         }
@@ -253,16 +324,20 @@ module.exports = (db, io) => {
   // through the importer — so what comes back out is what went in.
   //
   // Unauthenticated like the preview: it is a blank form with nobody's data in it.
+  // A custom system's is made from its own published sheet (4h2b), while it has SHEET IMPORT on.
   router.get('/import/template.pdf', (req, res) => {
     getGameSystem(async (err, system) => {
       if (err) return res.status(500).json({ error: err.message });
-      if (!pdfTemplate.hasTemplate(system)) {
+      const definition = customSystems.definitionOf(system);
+      const custom = !!definition && customSystems.partIn(system, 'sheet_import');
+      if (!pdfTemplate.hasTemplate(system) && !custom) {
         return res.status(400).json({ error: `No import form for ${system} yet` });
       }
       try {
-        const pdf = await pdfTemplate.buildTemplate(system);
+        const { version } = customSystems.list().find((s) => s.id === system) || {};
+        const pdf = custom ? await pdfTemplate.buildCustomTemplate(definition, { version }) : await pdfTemplate.buildTemplate(system);
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="citynet-${system}-import.pdf"`);
+        res.setHeader('Content-Disposition', `attachment; filename="citynet-${custom ? fileSlug(definition.name) : system}-import.pdf"`);
         res.send(pdf);
       } catch (e) {
         res.status(500).json({ error: 'Could not build the form' });
@@ -270,6 +345,23 @@ module.exports = (db, io) => {
     });
   });
 
+  // A custom system's JSON template (4h2a; approved mockup docs/mockups/sheet-import.html): its
+  // sheet's fields by id, empty, a HELP line for each and instructions, for a player to fill in
+  // and upload in IMPORT. Made from the running system's published sheet, so it asks for exactly
+  // what the importer reads. Open, like the blank PDF: it holds nobody's data.
+  router.get('/import/template.json', (req, res) => {
+    getGameSystem((err, system) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const definition = customSystems.definitionOf(system);
+      if (!definition || !customSystems.partIn(system, 'sheet_import')) {
+        return res.status(400).json({ error: `No JSON template for ${system}` });
+      }
+      const { version } = customSystems.list().find((s) => s.id === system) || {};
+      const template = jsonTemplate(definition, { version });
+      res.setHeader('Content-Disposition', `attachment; filename="citynet-${fileSlug(template.system)}-import.json"`);
+      res.type('application/json').send(JSON.stringify(template, null, 2));
+    });
+  });
   // Stage-1+2 preview: extract candidates from a fillable PDF, JSON paste, or
   // raw text, and map them onto the active system's fields. No auth needed -
   // it only transforms what the caller sends; applying is where identity is
@@ -304,8 +396,8 @@ module.exports = (db, io) => {
         } else {
           return res.status(400).json({ error: 'Send a PDF file, json, or text' });
         }
-        const { mapped, unmapped, skipped } = importer.mapFields(raw);
-        res.json({ system, source, mapped, unmapped, skipped });
+        // A custom system's importer also says what it left and why (workedOut, gmOnly, notAChoice).
+        res.json({ system, source, ...importer.mapFields(raw) });
       } catch (e) {
         res.status(422).json({ error: `Could not read input: ${e.message}` });
       }
@@ -368,31 +460,70 @@ module.exports = (db, io) => {
 
   // --- NPC library (admin-only) ---
 
+  /** A route answered by `work(req, system)`, a promise, for the game running; what it throws said, with its `status`. */
+  const inGame = (work) => (req, res) => getGameSystem((err, system) => {
+    if (err) return res.status(500).json({ error: err.message });
+    return work(req, system).then((done) => res.json(done), (e) => res.status(e.status || 500).json({ error: e.message }));
+  });
+
   // List all NPC sheets for the current game system, grouped by folder
   // The library's list. Its label is the sheet's own Name where the label is still the one GENERATE_SHEET gave an unnamed
   // token ("Token #13698": the user, 2026-11-24, "why is the token still Token #"); and the HP a token PLACEd for it
-  // starts with: a token already using it, else what the sheet holds.
-  router.get('/npcs', authenticate, requireAdmin, (req, res) => {
-    getGameSystem((err, system) => {
-      if (err) return res.status(500).json({ error: err.message });
-      db.all(
-        `SELECT cs.id, cs.npc_label, cs.folder, cs.portrait_url, cs.updated_at, cs.data,
-           (SELECT l.hp_max FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id
-             WHERE k.sheet_id = cs.id AND l.hp_max IS NOT NULL ORDER BY k.location_id LIMIT 1) AS token_hp_max
-         FROM character_sheets cs WHERE cs.is_npc = 1 AND cs.system = ?
-         ORDER BY cs.folder, cs.npc_label`,
-        [system],
-        (err2, rows) => {
-          if (err2) return res.status(500).json({ error: err2.message });
-          res.json(rows.map(npcListed));
-        }
-      );
-    });
-  });
+  // starts with: a token already using it, else what the sheet holds. And how many tokens on the map use it (2026-12-22).
+  router.get('/npcs', authenticate, requireAdmin, inGame((req, system) => listNpcs(db, system)));
+
+  // The library's folders (2026-12-22, sheets/npcFolders.js), of the game running: listed, made, renamed, ordered, deleted, and NPCs
+  // moved into them. Each answers with what puts it back, for UNDO.
+  router.get('/npc-folders', authenticate, requireAdmin, inGame((req, system) => npcFolders.listFolders(db, system)));
+  router.post('/npc-folders', authenticate, requireAdmin, inGame((req, system) => npcFolders.makeFolder(db, system, req.body || {})));
+  // Before /:id, which would take "order" for one.
+  router.put('/npc-folders/order', authenticate, requireAdmin, inGame((req, system) => npcFolders.orderFolders(db, system, req.body?.ids)));
+  router.put('/npc-folders/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.renameFolder(db, system, req.params.id, req.body?.name)));
+  router.delete('/npc-folders/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.deleteFolder(db, system, req.params.id)));
+  router.post('/npcs/move', authenticate, requireAdmin, inGame((req, system) => npcFolders.moveNpcs(db, system, req.body?.moves)));
+  // The headers inside a folder.
+  router.post('/npc-folders/:id/headers', authenticate, requireAdmin, inGame((req, system) => npcFolders.makeHeader(db, system, req.params.id, req.body || {})));
+  router.put('/npc-folders/:id/headers', authenticate, requireAdmin, inGame((req, system) => npcFolders.orderHeaders(db, system, req.params.id, req.body?.ids)));
+  router.put('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.renameHeader(db, system, req.params.id, req.body?.name)));
+  router.delete('/npc-headers/:id', authenticate, requireAdmin, inGame((req, system) => npcFolders.deleteHeader(db, system, req.params.id)));
+  // COPY, beside each or into a folder.
+  const placeIn = (body) => ({ folder: body?.folder || null, header_id: Number.isInteger(body?.header_id) ? body.header_id : null });
+  router.post('/npcs/copy', authenticate, requireAdmin, inGame((req, system) => copyNpcs(db, system, req.body?.ids,
+    req.body?.folder === undefined ? null : placeIn(req.body), req.user.username)));
+
+  // The library's PLAYER CHARACTERS (2026-12-22, sheets/playerCharacters.js): every player's, played or put away. PLAY is the
+  // socket's (sockets/characterLibrary.js).
+  router.get('/characters', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.listPlayerCharacters(db, system)));
+  router.get('/characters/:id', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.readPutAway(db, system, req.params.id)));
+  router.post('/characters/to-npc', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.turnIntoNpcs(db, system, req.body?.ids, placeIn(req.body), req.user.username)));
+  router.post('/characters/:id/back', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.bringBack(db, io, system, req.params.id)));
+  router.delete('/characters/:id', authenticate, requireMainAdmin, inGame((req, system) => playerCharacters.removeCharacter(db, io, system, req.params.id)));
 
   // Get full NPC sheet data (for editing). Like player sheets, HP is a
   // linked field: when the sheet is attached to a token, the token's HP is
-  // overlaid at read time (first link wins if the sheet is on several tokens).
+  // overlaid at read time (the token it was opened from if the sheet is on several, else its first).
+  /** An NPC's sheet changed: the open window of every token it is on told. */
+  const tellItsTokens = (npcId) => db.all('SELECT location_id FROM npc_sheet_links WHERE sheet_id = ?', [npcId], (e, links) => {
+    for (const link of e ? [] : links) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npcId) });
+  });
+  /** How a token looks is on its sheet (its face, SHADOW, ring and color): everyone's tokens read again. */
+  const tokensLookOther = () => io.emit('dataUpdated', { isRhombusOnly: true });
+  /**
+   * An NPC sheet row as sent: its data, with the values that live on the token it was opened from (`locationId`) filled in, and that
+   * token's conditions, which ACTIONS says the stops of (2026-12-22), as everyone sees them on the map.
+   */
+  const sendNpcSheet = async (res, row, locationId) => {
+    const token = await npcTokenOf(db, row.id, locationId);
+    const conditions = token ? publicTokenConditions(token.conditions) : null;
+    const data = JSON.parse(row.data || '{}');
+    const linked = getLinkedFields(row.system);
+    // Its numbers as that token's conditions leave them, never stored (sheets/npcConditions.js).
+    const worn = await wornBySheet(db, { runtime: customSystems, system: row.system, sheetId: row.id, locationId });
+    const seen = without(worn.wear(data));
+    if (token && Object.values(linked).some(s => TOKEN_SOURCES.has(s))) fillTokenFields(linked, token, seen);
+    res.json({ ...row, data: seen, conditions });
+  };
+
   router.get('/npcs/:id', authenticate, requireAdmin, (req, res) => {
     db.get(
       `SELECT * FROM character_sheets WHERE id = ? AND is_npc = 1`,
@@ -400,41 +531,52 @@ module.exports = (db, io) => {
       (err, row) => {
         if (err) return res.status(500).json({ error: err.message });
         if (!row) return res.status(404).json({ error: 'NPC not found' });
-        const data = JSON.parse(row.data || '{}');
-        const linked = getLinkedFields(row.system);
-        const wantsHp = Object.values(linked).some(s => TOKEN_SOURCES.has(s));
-        if (!wantsHp) return res.json({ ...row, data });
-        db.get(
-          `SELECT loc.hp_current, loc.hp_max, loc.melee_ac, loc.ranged_ac FROM npc_sheet_links l
-           JOIN locations loc ON loc.id = l.location_id
-           WHERE l.sheet_id = ? LIMIT 1`,
-          [req.params.id],
-          (err2, hpRow) => {
-            if (!err2 && hpRow) {
-              Object.entries(linked).forEach(([fieldId, source]) => {
-                if (source === 'token_hp') data[fieldId] = hpRow.hp_current;
-                if (source === 'token_hp_max') data[fieldId] = hpRow.hp_max;
-                if (source === 'token_ac') data[fieldId] = hpRow.melee_ac ?? 10;
-                if (source === 'token_ac_ranged') data[fieldId] = rangedAcOf(hpRow);
-              });
-            }
-            res.json({ ...row, data });
-          }
-        );
+        sendNpcSheet(res, row, req.query.location_id);
       }
     );
   });
 
+  /**
+   * The sheet behind a friendly NPC, read-only, for the player the GM gave it to (4b5b2; asked
+   * for by the user 2026-10-07): its sheet as the GM's window draws it, the token's HP and armor
+   * filled in, for the running system. Only a signed-in player named in the token's grant, or the
+   * GM and editors; never an enemy (tokens/tokenAccess.js controls). Nothing here writes.
+   */
+  router.get('/npcs/controlled/:location_id', authenticatePlayer, (req, res) => {
+    db.get(`SELECT id, shape, owner, controllers FROM locations WHERE id = ?`, [req.params.location_id], (err, loc) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!loc) return res.status(404).json({ error: 'Not found' });
+      const allowed = canReadNpcSheets(req.user) || tokenAccess.controls(loc, req.user.username);
+      if (!allowed) return res.status(403).json({ error: 'Only the GM, or a player the GM gave this NPC to' });
+      getGameSystem((e2, system) => {
+        if (e2) return res.status(500).json({ error: e2.message });
+        db.get(
+          `SELECT cs.* FROM npc_sheet_links l JOIN character_sheets cs ON cs.id = l.sheet_id
+           WHERE l.location_id = ? AND cs.is_npc = 1 AND cs.system = ?`,
+          [loc.id, system],
+          (e3, row) => {
+            if (e3) return res.status(500).json({ error: e3.message });
+            if (!row) return res.status(404).json({ error: 'This NPC has no sheet yet' });
+            sendNpcSheet(res, row, loc.id);
+          }
+        );
+      });
+    });
+  });
+
   // Create a new NPC sheet
   router.post('/npcs', authenticate, requireAdmin, (req, res) => {
-    const { npc_label, folder, data } = req.body;
+    const { npc_label, folder, data, header_id: header } = req.body;
     if (!npc_label) return res.status(400).json({ error: 'npc_label required' });
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
+      // A custom system's formulas, and where its stress or sanity starts, worked out at once and not only at the first change.
+      const made = { ...(data || {}) };
+      if (!isBuiltIn(system)) applyDerived(system, made, null);
       db.run(
-        `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, folder)
-         VALUES (?, ?, ?, 1, ?, ?)`,
-        [req.user.username, system, JSON.stringify(data || {}), npc_label, folder || null],
+        `INSERT INTO character_sheets (username, system, data, is_npc, npc_label, folder, header_id)
+         VALUES (?, ?, ?, 1, ?, ?, ?)`,
+        [req.user.username, system, JSON.stringify(made), npc_label, folder || null, Number.isInteger(header) ? header : null],
         function (err2) {
           if (err2) return res.status(500).json({ error: err2.message });
           res.json({ id: this.lastID, npc_label, folder: folder || null, system });
@@ -443,7 +585,8 @@ module.exports = (db, io) => {
     });
   });
 
-  // Patch NPC sheet data / metadata
+  // Patch NPC sheet data / metadata. A sheet on several tokens (2026-12-22): an AC typed, its name and its description go to the token it was
+  // opened from (`?location_id`), else its first; the AC of armor worn on it to them all, as they share it.
   router.put('/npcs/:id', authenticate, requireAdmin, (req, res) => {
     db.get(`SELECT id, data, system FROM character_sheets WHERE id = ? AND is_npc = 1`, [req.params.id], (err, row) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -454,73 +597,96 @@ module.exports = (db, io) => {
       // it routes to the linked token when the sheet is attached to one.
       let cleanFields = fields;
       let acCols;
+      let acOfAll = false;
       if (fields) {
         const linked = getLinkedFields(row.system);
         cleanFields = Object.fromEntries(Object.entries(fields).filter(([k]) => !linked[k]));
         acCols = acColumns(linked, fields);
+        // The GM's own resistances (8b3c1), checked against the NPC's game.
+        const handWrong = handRowsProblem(row.system, cleanFields);
+        if (handWrong) return res.status(400).json({ error: handWrong });
       }
       const routeAc = (done) => {
         if (!acCols) return done();
-        db.run(
-          `UPDATE locations SET ${acCols.sets}
-           WHERE id = (SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1)`,
-          [...acCols.values, req.params.id],
-          function () { if (this && this.changes > 0) io.emit('dataUpdated', { isRhombusOnly: true }); done(); }
-        );
+        const write = (where, id) => db.run(`UPDATE locations SET ${acCols.sets} WHERE ${where}`, [...acCols.values, id],
+          function () { if (this && this.changes > 0) io.emit('dataUpdated', { isRhombusOnly: true }); done(); });
+        if (acOfAll) return write('id IN (SELECT location_id FROM npc_sheet_links WHERE sheet_id = ?)', row.id);
+        npcTokenOf(db, row.id, req.query.location_id).then(async (token) => {
+          if (!token) return done();
+          // Its sheet's own (2026-12-28): the difference kept, where the game's defense is the sheet's.
+          const kept = await typeDefense(db, { io, runtime: customSystems, tokenId: token.id, to: { melee: acCols.values[0], ranged: null } }).catch(() => null);
+          return kept ? done() : write('id = ?', token.id);
+        });
       };
-      let data = row.data;
-      let mergedData = null;
-      if (cleanFields) {
-        const merged = { ...JSON.parse(row.data || '{}'), ...cleanFields };
-        Object.keys(cleanFields).forEach((f) => applyDerived(row.system, merged, f));
-        data = JSON.stringify(merged);
-        mergedData = merged;
-      }
-      // Armor fields drive the linked token's AC when set
-      if (mergedData && row.system === 'cities_without_number') {
-        const effAc = cwnEffectiveAc(mergedData);
-        if (effAc !== null) {
-          acCols = { sets: 'melee_ac = ?, ranged_ac = ?', values: [effAc.melee, effAc.ranged] };
+      // Through the sheet's write queue (2026-12-15), as everything done on an NPC's sheet now is: a box typed as the GM casts or
+      // wears on it loses neither. What it changes of max health moves its tokens' (sheets/npcHealth.js).
+      const definition = customSystems.definitionOf(row.system);
+      let by = 0;
+      const writeFields = (done) => (!cleanFields ? done(null, null) : mutateSheet(db, row.id, (stored) => {
+        const merged = withHandRows(stored, { ...stored, ...cleanFields });
+        // An NPC's line changed from its item (G5a): the GM's.
+        if (cleanFields.inventory !== undefined) merged.inventory = withChanges(definition, stored.inventory, cleanFields.inventory, { by: req.user.username, gm: true });
+        applyDerivedAll(row.system, merged, Object.keys(cleanFields));
+        if (definition) by = maxMove(definition, stored, merged);
+        return merged;
+      }, done));
+      const moveHealth = (done) => (!by ? done() : db.get("SELECT value FROM global_settings WHERE key = 'game_system'", [], (e, game) => (e || !game || game.value !== row.system ? done()
+        : moveNpcMax(db, row.id, by, (moved) => { if (moved) io.emit('dataUpdated', { isRhombusOnly: true }); done(); }))));
+      writeFields((wErr, mergedData) => {
+        if (wErr) return res.status(500).json({ error: wErr.message });
+        // Armor fields drive the linked token's AC when set
+        if (mergedData && row.system === 'cities_without_number') {
+          const effAc = cwnEffectiveAc(mergedData);
+          if (effAc !== null) {
+            acCols = { sets: 'melee_ac = ?, ranged_ac = ?', values: [effAc.melee, effAc.ranged] };
+            acOfAll = true;
+          }
         }
-      }
-      const sets = ['data = ?', 'updated_at = CURRENT_TIMESTAMP'];
-      const params = [data];
-      if (npc_label !== undefined) { sets.push('npc_label = ?'); params.push(npc_label); }
-      if (folder !== undefined) { sets.push('folder = ?'); params.push(folder || null); }
-      params.push(req.params.id);
-      db.run(`UPDATE character_sheets SET ${sets.join(', ')} WHERE id = ?`, params, (err2) => {
-        if (err2) return res.status(500).json({ error: err2.message });
-        // Open token info windows refetch link data (name, description,
-        // portrait shadow) when the sheet behind a linked token changes
-        db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [req.params.id], (e3, link) => {
-          if (!e3 && link) {
-            io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(req.params.id) });
-            // Mirror name/description back to the linked token so the map
-            // label and info panel stay in sync with the sheet.
-            if (cleanFields) {
-              const locCols = [];
-              const locVals = [];
-              if ('name' in cleanFields) { locCols.push('name = ?'); locVals.push(cleanFields.name); }
-              if ('description' in cleanFields) { locCols.push('description = ?'); locVals.push(cleanFields.description); }
-              if (locCols.length > 0) {
-                locVals.push(link.location_id);
-                db.run(`UPDATE locations SET ${locCols.join(', ')} WHERE id = ?`, locVals,
-                  () => io.emit('dataUpdated', { isRhombusOnly: true }));
+        const sets = ['updated_at = CURRENT_TIMESTAMP'];
+        const params = [];
+        if (npc_label !== undefined) { sets.push('npc_label = ?'); params.push(npc_label); }
+        if (folder !== undefined) { sets.push('folder = ?'); params.push(folder || null); }
+        params.push(req.params.id);
+        db.run(`UPDATE character_sheets SET ${sets.join(', ')} WHERE id = ?`, params, (err2) => {
+          if (err2) return res.status(500).json({ error: err2.message });
+          // Open token info windows refetch link data (name, description,
+          // portrait shadow) when the sheet behind a linked token changes
+          tellItsTokens(row.id);
+          if (cleanFields && 'portrait_shadow_filter' in cleanFields) tokensLookOther();
+          npcTokenOf(db, row.id, req.query.location_id).then((token) => {
+            if (token) {
+              // Mirror name/description back to the linked token so the map
+              // label and info panel stay in sync with the sheet.
+              if (cleanFields) {
+                const locCols = [];
+                const locVals = [];
+                if ('name' in cleanFields) { locCols.push('name = ?'); locVals.push(cleanFields.name); }
+                if ('description' in cleanFields) { locCols.push('description = ?'); locVals.push(cleanFields.description); }
+                if (locCols.length > 0) {
+                  locVals.push(token.id);
+                  db.run(`UPDATE locations SET ${locCols.join(', ')} WHERE id = ?`, locVals,
+                    () => io.emit('dataUpdated', { isRhombusOnly: true }));
+                }
               }
             }
-          }
+          });
+          moveHealth(() => routeAc(() => res.json({ message: 'NPC updated' })));
         });
-        routeAc(() => res.json({ message: 'NPC updated' }));
       });
     });
   });
 
-  // Delete NPC sheet (cascades to npc_sheet_links)
+  // Delete NPC sheet, and its tokens' links to it (2026-12-07: they were left pointing at nothing, as the server never
+  // turns SQLite's foreign keys on and ON DELETE CASCADE never runs). Its tokens stay on the map, unlinked.
   router.delete('/npcs/:id', authenticate, requireAdmin, (req, res) => {
     db.run(`DELETE FROM character_sheets WHERE id = ? AND is_npc = 1`, [req.params.id], function (err) {
       if (err) return res.status(500).json({ error: err.message });
       if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
-      res.json({ message: 'NPC deleted' });
+      db.run('DELETE FROM npc_sheet_links WHERE sheet_id = ?', [req.params.id], (linkErr) => {
+        if (linkErr) return res.status(500).json({ error: linkErr.message });
+        tokensLookOther();
+        res.json({ message: 'NPC deleted' });
+      });
     });
   });
 
@@ -530,7 +696,7 @@ module.exports = (db, io) => {
   // is withheld here rather than darkened on the player's screen (sheets/npcPrivacy.js).
   router.get('/npcs/link-public/:location_id', optionalAuthenticate, (req, res) => {
     db.get(
-      `SELECT cs.portrait_url, json_extract(cs.data, '$.name') AS sheet_name,
+      `SELECT cs.portrait_url, cs.portrait_crop, json_extract(cs.data, '$.name') AS sheet_name,
               json_extract(cs.data, '$.description') AS sheet_description,
               json_extract(cs.data, '$.portrait_shadow_filter') AS portrait_shadow_filter
        FROM npc_sheet_links l
@@ -578,7 +744,7 @@ module.exports = (db, io) => {
   // GENERATE_SHEET vs OPEN_SHEET button
   router.get('/npcs/link/:location_id', authenticate, requireAdmin, (req, res) => {
     db.get(
-      `SELECT cs.id AS sheet_id, cs.system, cs.npc_label, cs.portrait_url,
+      `SELECT cs.id AS sheet_id, cs.system, cs.npc_label, cs.portrait_url, cs.portrait_crop,
               json_extract(cs.data, '$.name') AS sheet_name,
               json_extract(cs.data, '$.description') AS sheet_description,
               json_extract(cs.data, '$.portrait_shadow_filter') AS portrait_shadow_filter
@@ -609,16 +775,18 @@ module.exports = (db, io) => {
           if (err2) return res.status(500).json({ error: err2.message });
           const finish = () => {
             io.emit('npcLinkChanged', { location_id, sheet_id: Number(req.params.id) });
+            tokensLookOther();
             res.json({ message: 'Linked' });
           };
-          if (row.system !== 'cyberpunk_red') return finish();
+          // Its defense is its sheet's from here, where the game says so.
+          if (row.system !== 'cyberpunk_red') return void syncTokenDefense(db, { io, runtime: customSystems, tokenId: location_id }).then(finish);
           let data;
           try { data = JSON.parse(row.data || '{}'); } catch { return finish(); }
           db.get(`SELECT value FROM global_settings WHERE key = 'melee_dv_take10'`, (sErr, sRow) => {
             db.run(
               `UPDATE locations SET melee_ac = ? WHERE id = ?`,
               [sheetAttack.staticMeleeDv(data, !sErr && sRow?.value === '1'), location_id],
-              () => { io.emit('dataUpdated', { isRhombusOnly: true }); finish(); }
+              finish
             );
           });
         }
@@ -634,24 +802,46 @@ module.exports = (db, io) => {
       (err) => {
         if (err) return res.status(500).json({ error: err.message });
         io.emit('npcLinkChanged', { location_id: Number(req.params.location_id), sheet_id: null });
+        tokensLookOther();
         res.json({ message: 'Unlinked' });
       }
     );
   });
 
+  /** An NPC's picture changed (2026-12-18, an upload too, not only a stock headshot): its open token window, the token list and the NPC library told. */
+  const npcPictureChanged = (npcId) => {
+    tellItsTokens(npcId);
+    io.emit('dataUpdated', {});
+    io.emit('npcPictureChanged', {});
+  };
+
+  // The picture behind a character's card in MY_CHARACTERS.EXE (Phase 9, 2026-12-22), one being played or put away: its own player's to
+  // set and take off, or for the GM anyone's. `?character=` its id.
+  const backdropOn = (req, res, url) => {
+    const id = Number(req.query.character);
+    const any = req.user.role === 'admin' || req.user.isTemporary ? 1 : 0;
+    const set = (table, cb) => db.run(`UPDATE ${table} SET backdrop_url = ? WHERE id = ? AND (username = ? OR ?)${table === 'character_sheets' ? ' AND is_npc = 0' : ''}`,
+      [url, id, req.user.username, any], function (e) { cb(e, this && this.changes); });
+    set('character_sheets', (e, played) => (e || played ? done(e, played) : set('put_away_characters', done)));
+    function done(e, changed) {
+      if (e) return res.status(500).json({ error: e.message });
+      if (!changed) return res.status(404).json({ error: 'No such character' });
+      return res.json({ backdrop_url: url });
+    }
+  };
+  router.post('/backdrop', authenticatePlayer, upload.single('backdrop'), (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'A picture is needed' });
+    const url = keepPicture(req.file);
+    return url ? backdropOn(req, res, url) : res.status(400).json({ error: 'Unsupported image format' });
+  });
+  router.delete('/backdrop', authenticatePlayer, (req, res) => backdropOn(req, res, null));
+
   // Portrait upload — player uploads their own portrait; admin can upload
   // for any username via ?username= query param.
-  router.post('/portrait', authenticate, upload.single('portrait'), (req, res) => {
+  router.post('/portrait', authenticatePlayer, upload.single('portrait'), (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'portrait file required' });
-    const ext = path.extname(req.file.originalname).toLowerCase() || '.jpg';
-    const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
-    if (!allowed.includes(ext)) return res.status(400).json({ error: 'Unsupported image format' });
-
-    const hash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
-    const filename = hash + ext;
-    const filepath = path.join(portraitsDir, filename);
-    if (!fs.existsSync(filepath)) fs.writeFileSync(filepath, req.file.buffer);
-    const portrait_url = '/uploads/portraits/' + filename;
+    const portrait_url = keepPicture(req.file);
+    if (!portrait_url) return res.status(400).json({ error: 'Unsupported image format' });
 
     // Determine whose sheet to update
     const u = req.user;
@@ -660,11 +850,12 @@ module.exports = (db, io) => {
     // Admin can target an NPC sheet directly by id
     if (isAdmin && req.query.npc_id) {
       return db.run(
-        `UPDATE character_sheets SET portrait_url = ? WHERE id = ? AND is_npc = 1`,
+        `UPDATE character_sheets SET portrait_url = ?, portrait_crop = NULL WHERE id = ? AND is_npc = 1`,
         [portrait_url, req.query.npc_id],
         function (err2) {
           if (err2) return res.status(500).json({ error: err2.message });
           if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
+          npcPictureChanged(req.query.npc_id);
           res.json({ portrait_url });
         }
       );
@@ -676,14 +867,77 @@ module.exports = (db, io) => {
     getGameSystem((err, system) => {
       if (err) return res.status(500).json({ error: err.message });
       db.run(
-        `UPDATE character_sheets SET portrait_url = ? WHERE username = ? AND system = ? AND is_npc = 0`,
+        `UPDATE character_sheets SET portrait_url = ?, portrait_crop = NULL WHERE username = ? AND system = ? AND is_npc = 0`,
         [portrait_url, targetUsername, system],
         (err2) => {
           if (err2) return res.status(500).json({ error: err2.message });
           io.emit('sheetUpdated', { username: targetUsername });
+          // ID.EXE draws it from the token list (2026-12-18: a new picture never reached it): read again.
+          io.emit('dataUpdated', {});
           res.json({ portrait_url });
         }
       );
+    });
+  });
+
+  // CROP.EXE (2026-12-27): where the face is in their picture, for the tracker, the cards and the photo tokens. A player's own; for the GM
+  // anyone's, ?username= or ?npc_id=, as for the picture itself. A new picture starts with none.
+  const pictured = (req, res, then) => theirs(req, res, (row) => (row && row.portrait_url ? then(row) : res.status(404).json({ error: 'THEY HAVE NO PICTURE' })));
+  const theirs = (req, res, then) => {
+    const isAdmin = req.user.role === 'admin' || req.user.isTemporary;
+    const found = (err, row) => (err ? res.status(500).json({ error: err.message }) : then(row));
+    const columns = 'id, username, is_npc, portrait_url, portrait_crop, token_ring, token_color';
+    if (isAdmin && req.query.npc_id) return db.get(`SELECT ${columns} FROM character_sheets WHERE id = ? AND is_npc = 1`, [req.query.npc_id], found);
+    return getGameSystem((err, system) => (err ? found(err) : db.get(`SELECT ${columns} FROM character_sheets WHERE username = ? AND system = ? AND is_npc = 0`,
+      [isAdmin && req.query.username ? req.query.username : req.user.username, system], found)));
+  };
+  router.get('/portrait-crop', authenticatePlayer, (req, res) => pictured(req, res, (row) => {
+    const token = row.is_npc
+      ? ['SELECT l.shape, l.color FROM npc_sheet_links k JOIN locations l ON l.id = k.location_id WHERE k.sheet_id = ? ORDER BY l.id LIMIT 1', row.id]
+      : ["SELECT shape, color FROM locations WHERE shape = 'rhombus' AND owner = ? ORDER BY (battle_map_id IS NULL) DESC, id LIMIT 1", row.username];
+    db.get(token[0], [token[1]], (err, on) => (err ? res.status(500).json({ error: err.message })
+      : res.json({ portrait_url: row.portrait_url, portrait_crop: row.portrait_crop || null, ring: row.token_ring || null, color: ringColor(on, row.token_color) })));
+  }));
+  // The crop, `of` the picture it was made on, and either a new `cut`-out file or `keep_cut` for the one it had.
+  router.put('/portrait-crop', authenticatePlayer, upload.single('cut'), (req, res) => {
+    const crop = cleanCrop(req.body && req.body.crop);
+    if (!crop) return res.status(400).json({ error: 'crop is needed' });
+    if (req.file && path.extname(req.file.originalname).toLowerCase() !== '.png') return res.status(400).json({ error: 'Unsupported image format' });
+    return pictured(req, res, (row) => {
+      if (req.body.of !== row.portrait_url) return res.status(409).json({ error: 'THE PICTURE HAS CHANGED SINCE. OPEN CROP AGAIN' });
+      const cut = req.file ? keepPicture(req.file) : req.body.keep_cut ? cutOf(row.portrait_crop) : null;
+      const kept = JSON.stringify(cut ? { ...crop, cut } : crop);
+      return db.run('UPDATE character_sheets SET portrait_crop = ? WHERE id = ? AND portrait_url = ?', [kept, row.id, row.portrait_url], (err) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (row.is_npc) npcPictureChanged(row.id);
+        else { io.emit('sheetUpdated', { username: row.username }); io.emit('dataUpdated', {}); }
+        return res.json({ portrait_crop: kept });
+      });
+    });
+  });
+
+  // The ring of their photo token (sheets/tokenRing.js): each player's own character's, and for the GM anyone's, ?username= or ?npc_id=.
+  router.get('/token-ring', authenticatePlayer, (req, res) => theirs(req, res, (row) => res.json({ ring: (row && row.token_ring) || null })));
+  router.put('/token-ring', authenticatePlayer, (req, res) => {
+    const ring = cleanRing(req.body && req.body.ring);
+    if (!ring) return res.status(400).json({ error: 'ring is needed' });
+    return theirs(req, res, (row) => (!row ? res.status(404).json({ error: req.query.npc_id ? 'NPC not found' : 'OPEN YOUR CHARACTER SHEET ONCE FIRST' })
+      : db.run('UPDATE character_sheets SET token_ring = ? WHERE id = ?', [ring, row.id], (err) => {
+        if (err) return res.status(500).json({ error: err.message });
+        tokensLookOther();
+        return res.json({ ring });
+      })));
+  });
+  // An NPC's token's color, for the GM: null, its side's again.
+  router.put('/npcs/:id/token-color', authenticate, requireAdmin, (req, res) => {
+    const sent = req.body && req.body.color;
+    const color = cleanColor(sent);
+    if (!color && sent !== null) return res.status(400).json({ error: 'color is a color like #ff8800, or null' });
+    return db.run('UPDATE character_sheets SET token_color = ? WHERE id = ? AND is_npc = 1', [color, req.params.id], function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
+      tokensLookOther();
+      return res.json({ color });
     });
   });
 
@@ -696,15 +950,12 @@ module.exports = (db, io) => {
     }
     if (npc_id) {
       return db.run(
-        `UPDATE character_sheets SET portrait_url = ? WHERE id = ? AND is_npc = 1`,
+        `UPDATE character_sheets SET portrait_url = ?, portrait_crop = NULL WHERE id = ? AND is_npc = 1`,
         [url, npc_id],
         function (err) {
           if (err) return res.status(500).json({ error: err.message });
           if (this.changes === 0) return res.status(404).json({ error: 'NPC not found' });
-          // Refresh any open token info window showing this NPC's portrait
-          db.get(`SELECT location_id FROM npc_sheet_links WHERE sheet_id = ? LIMIT 1`, [npc_id], (e2, link) => {
-            if (!e2 && link) io.emit('npcLinkChanged', { location_id: link.location_id, sheet_id: Number(npc_id) });
-          });
+          npcPictureChanged(npc_id);
           res.json({ portrait_url: url });
         }
       );
@@ -713,11 +964,12 @@ module.exports = (db, io) => {
       getGameSystem((err, system) => {
         if (err) return res.status(500).json({ error: err.message });
         db.run(
-          `UPDATE character_sheets SET portrait_url = ? WHERE username = ? AND system = ? AND is_npc = 0`,
+          `UPDATE character_sheets SET portrait_url = ?, portrait_crop = NULL WHERE username = ? AND system = ? AND is_npc = 0`,
           [url, username, system],
           (err2) => {
             if (err2) return res.status(500).json({ error: err2.message });
             io.emit('sheetUpdated', { username });
+            io.emit('dataUpdated', {});
             res.json({ portrait_url: url });
           }
         );
@@ -789,7 +1041,9 @@ module.exports = (db, io) => {
           if (updates.length === 0) return res.json({ rested: 0 });
           let done = 0;
           for (const u of updates) {
-            patchSheet(db, u.id, (d) => ({ edge: Number(d['edge_max']) }),
+            // Strain read again at write time, as LUCK and EDGE are. (821dae0 wrote SR6's Edge
+            // here by mistake, so a long rest recovered no strain until 4f2b.)
+            patchSheet(db, u.id, (d) => ({ system_strain: Math.max(0, (Number(d.system_strain) || 0) - 1) }),
               () => {
                 if (!u.isNpc) io.emit('sheetUpdated', { username: u.username });
                 done++;
@@ -834,6 +1088,66 @@ module.exports = (db, io) => {
           }
         }
       );
+    });
+  });
+
+  /**
+   * A custom system's rests (4f2b; approved mockup docs/mockups/builder-rests.html, 2026-10-09):
+   * the running game's rests that are on, for the GAME tab. A built-in game has none here; its
+   * rests are the buttons above.
+   */
+  router.get('/rests', authenticate, requireAdmin, (req, res) => {
+    getGameSystem((err, system) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const definition = customSystems.definitionOf(system);
+      // The recovery dice's name and who says when they're spent (R2b): the GAME tab's OPEN SPENDING.
+      const shown = definition ? recoveryShown(definition) : null;
+      // And who finishes a called rest (R3b): on each sheet, CALL opens it there; with the latest
+      // call, who has finished it (R4).
+      const answer = (call) => res.json({ system, rests: definition ? restsOf(definition).map((r) => ({ id: r.id, name: r.name })) : [], recovery: shown ? { name: shown.name, spend: shown.spend } : null,
+        finish: definition ? restingOf(definition).finish : 'call', call });
+      if (!definition) return answer(null);
+      return rests.calledShown(db, system, definition).then(answer).catch((e) => res.status(500).json({ error: e.message }));
+    });
+  });
+
+  /**
+   * Finish the latest rest called on the players' sheets for those still resting (R4): { players:
+   * true | [names] }. The GM and granted editors, as calling it is.
+   */
+  router.post('/rest/finish', authenticate, requireAdmin, (req, res) => {
+    const { players } = req.body || {};
+    if (players !== true && (!Array.isArray(players) || !players.length || rests.whoProblem(players))) {
+      return res.status(400).json({ error: `players: true, or a list of up to ${rests.LIMITS.players} player names` });
+    }
+    getGameSystem((err, system) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const definition = customSystems.definitionOf(system);
+      if (!definition) return res.status(409).json({ error: 'This game\'s rests are its own buttons' });
+      return rests.finishCalled(db, io, { system, definition, players })
+        .then((done) => (done.error ? res.status(409).json({ error: done.error }) : res.json(done)))
+        .catch((e) => res.status(500).json({ error: e.message }));
+    });
+  });
+
+  /**
+   * Call a rest, or preview one: { rest, players: true | [names], npcs: [token ids], preview }.
+   * The GM and granted editors, as with the built-in games' rest buttons (sheets/rests.js).
+   */
+  router.post('/rest', authenticate, requireAdmin, (req, res) => {
+    const { rest: restId, players, npcs, preview } = req.body || {};
+    const problem = rests.whoProblem(players, npcs);
+    if (problem) return res.status(400).json({ error: problem });
+    getGameSystem((err, system) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const definition = customSystems.definitionOf(system);
+      if (!definition) return res.status(409).json({ error: 'This game\'s rests are its own buttons' });
+      const rest = restsOf(definition).find((r) => r.id === restId);
+      if (!rest) return res.status(400).json({ error: 'Not one of this game\'s rests' });
+      const args = { system, definition, rest, players, npcs };
+      (preview === true ? rests.previewRest(db, args) : rests.callRest(db, io, args))
+        .then((characters) => res.json({ rest: { id: rest.id, name: rest.name }, preview: preview === true, characters }))
+        .catch((e) => res.status(500).json({ error: e.message }));
     });
   });
 

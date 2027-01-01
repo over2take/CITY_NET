@@ -96,7 +96,7 @@ export const cyberpunkRed: SheetTemplate = {
   name: 'Cyberpunk RED',
   // CP:R has no AC: armor is per-location SP, managed on the sheet's ARMOR
   // section. Attacks target a DV instead.
-  tokenDefense: { editOnToken: false, label: 'DV', note: 'ARMOR (SP) IS MANAGED ON YOUR CHARACTER_SHEET' },
+  tokenDefense: { editOnToken: false, label: 'DV' },
   deathSave: { statField: 'body', penaltyField: 'death_save_penalty' },
   npcTiers: [
     { id: 'mook', label: 'MOOK' },

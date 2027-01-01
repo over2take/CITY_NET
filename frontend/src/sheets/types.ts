@@ -28,10 +28,23 @@ export interface SheetOption { value: string; label: string }
 export type SheetLinkSource =
   | 'token_hp' | 'token_hp_max' | 'bank_balance' | 'token_ac' | 'token_ac_ranged';
 
+/** Which of a field's rolls, and the changes picked, from the chooser by the sheet (6b2b); `given`, the feature that gives the roll (featureRolls.ts). */
+export interface RollPick { rollId: string; changes: string[]; given?: import('./featureRolls').GivenAsk }
+
+/** One of a custom system's rolls, as a sheet offers it (backend runtime.js renderOf rolls). */
+export interface CustomFieldRoll {
+  id: string; label: string;
+  /** A change's cost (6b3a): the stat and its name, how much, taken or (`adds`) added, and the stat's highest when added to. */
+  /** `keep`: a change keeping the highest or lowest die (Advantage, Disadvantage), offered as one choice with STRAIGHT ROLL. */
+  changes: { id: string; label: string; keep?: 'highest' | 'lowest'; cost?: { from: string; amount: number; label?: string; adds?: boolean; max?: number } }[];
+}
+
 export interface SheetField {
   id: string;
   label: string;
   type: SheetFieldType;
+  /** A custom system's ranked stat (7f1c1): this select is its rank, and the stat named here holds its worth, shown beside it. */
+  worthField?: string;
   /** 'public' fields appear on the quick-sheet card other players see.
    *  Default is private. The server enforces this - the client flag only
    *  drives edit-time hints. */
@@ -104,6 +117,11 @@ export interface SheetField {
   addLabel?: string;
   /** Hint that this field is rollable (Phase 2 wires the actual roll). */
   roll?: { formula: string; label: string };
+  /**
+   * A custom system's rolls this field has a die button for (6b2a), each with the changes a player
+   * may pick; how each rolls stays on the server. The first is what the button rolls.
+   */
+  customRolls?: CustomFieldRoll[];
   /** Linked field: the value lives in another system and is overlaid by the
    *  server at read time (never stored in the sheet's JSON).
    *  - token_hp / token_hp_max: the player's rhombus health
@@ -116,6 +134,10 @@ export interface SheetField {
   /** Writable linked field: renders as a normal input; the server routes the
    *  write to the owning system (e.g. token_ac -> the token's AC). */
   sourceWritable?: boolean;
+  /** A value the owner sees but only the GM sets (a custom system's XP, say). Read-only on
+   *  the sheet unless the renderer is told the viewer is the GM; the server refuses the
+   *  owner's edit either way. The built-in sheets mark nothing with it. */
+  gmOnly?: true;
   /** For 'select' fields: the allowed choices. Supply one with an empty value to name
    *  the blank state; otherwise an em-dash placeholder is added for you. */
   options?: SheetOption[];
@@ -133,7 +155,7 @@ export interface SheetField {
  *  row (one-click: rolls the row's damage dice and spends its Effort cost).
  *  'ability_list' is a dynamic add/remove list stored as JSON in a single
  *  field; each item has name, cost, attr (dropdown), die, and effect. */
-export type SectionLayout = 'grid' | 'list' | 'skills' | 'notes' | 'weapons' | 'spells' | 'ability_list' | 'cyberware' | 'encumbrance' | 'weapon_stash' | 'inventory';
+export type SectionLayout = 'grid' | 'list' | 'skills' | 'notes' | 'weapons' | 'spells' | 'ability_list' | 'cyberware' | 'encumbrance' | 'weapon_stash' | 'inventory' | 'choices' | 'rests' | 'spend';
 
 /** Configuration for the 'ability_list' section layout. */
 export interface AbilityListConfig {
@@ -218,17 +240,24 @@ export interface SheetHeader {
   xpBar?: { xpField: string; levelField: string };
 }
 
-/** How this system's defense value appears on tokens. When absent, the
- *  default D&D-style AC editor is shown on the token menu. */
+/** How this system's defense value appears on tokens. When absent, a D&D-style AC. */
 export interface TokenDefense {
-  /** Show the melee/ranged editor on the token menu. False = defense lives
-   *  on the character sheet (e.g. CP:R armor SP) and the menu links there. */
+  /** Whether the token has an armor class of its own, typed on the sheet's vitals box. False = defense lives in the
+   *  sheet's own fields (e.g. CP:R armor SP). */
   editOnToken: boolean;
   /** What attack banners call the to-hit target ('AC', 'DV'...). */
   label: string;
-  /** Shown on the token menu when editOnToken is false. */
-  note?: string;
 }
+
+/** A custom system's bank settings (backend/systemBuilder/bank.js bankOf): whether the bank window
+ *  celebrates, and its own whale threshold in the main currency's smallest unit, or null. */
+export interface CustomBank {
+  celebrations: boolean;
+  whale: number | null;
+}
+
+/** One of a custom system's house rules as the game runs it (4j): whether the table has it on. */
+export interface HouseRuleState { id: string; name: string; description: string; starts: boolean; on: boolean }
 
 export interface SheetTemplate {
   id: string;
@@ -246,6 +275,63 @@ export interface SheetTemplate {
   /** NPC power tiers offered by GENERATE_SHEET (must mirror the server's
    *  npcTiers registry for this system). Absent = untiered generation. */
   npcTiers?: { id: string; label: string }[];
+  /** A custom system's words for the app's terms, every form resolved by the server
+   *  (sheets/words.ts reads them). Absent on the built-in systems, whose wording is their own. */
+  words?: Record<string, { singular: string; plural: string; short: string }>;
+  /** The parts of the app a custom system set on or off (sheets/parts.ts reads them); a part
+   *  not listed is on. Absent on the built-in systems. */
+  parts?: Record<string, { on: boolean }>;
+  /** A custom system whose SETUP says NO HEALTH (sheets/parts.ts tokenHealthOn reads it). */
+  noHealth?: boolean;
+  /** The building types and shop catalogues a custom system renamed or turned off
+   *  (data/buildingTypes.ts reads them). Absent on the built-in systems. */
+  buildings?: import('./customTemplates').CustomBuildings;
+  /** A custom system's currencies, the first the main one (sheets/currencies.ts reads them).
+   *  Absent on the built-in systems, which keep the app's single money. */
+  currencies?: import('./currencies').Currency[];
+  /** A custom system's bank settings (sheets/moneyText.ts celebrationsFor reads them). Absent on
+   *  the built-in systems, which celebrate as they always have. */
+  bank?: CustomBank;
+  /** A custom system's distance unit (sheets/distance.ts reads it). Absent on the built-in
+   *  systems, whose ruler reads feet as it always has. */
+  distance?: string;
+  /** A custom system's house rules, each with whether the table has it on (sheets/houseRules.ts
+   *  houseRulesIn reads them). Absent on the built-in systems, whose house rules are their own. */
+  houseRules?: HouseRuleState[];
+  /** A custom system's rule for when health runs out, as a sheet shows it (8c3, sheets/dyingBox.ts); absent without one. */
+  dying?: import('./dyingBox').DyingShown;
+  /** A custom system's luck, as a sheet shows it (8c6, sheets/luckPoints.ts); absent without it. */
+  luck?: import('./luckPoints').LuckShown;
+  /** A custom system's stress, sanity and the like, as a sheet shows them (sheets/gaugeBox.ts); absent without any. */
+  gauges?: import('./gaugeBox').GaugeShown[];
+  /** A custom system's rolls, with what each is ROLLED BY, for those a feature gives (sheets/featureRolls.ts). */
+  rolls?: import('./featureRolls').RollShown[];
+  /** Its conditions that pick a roll's changes by themselves (2026-12-29; sheets/rollChanges.ts). */
+  conditionPicks?: import('./rollChanges').PickingCondition[];
+  /** The game has casting pools (9d3e). */
+  casting?: boolean;
+  /** A game made in the builder: its kinds of action and moves, for its ACTIONS tab (sheets/actionsTab.ts). */
+  actions?: import('./actionsTab').ActionsShown;
+  /** A custom system's lists to pick from, in words (backend choices.js choicesShown, 7a3b1): what
+   *  its CHOICES block draws, with the character's own picks from the sheet's worked-out view. */
+  choices?: import('./choicesShown').ChoiceListShown[];
+  /** A custom system's rests for the sheet's REST section (backend recovery.js restingShown, R3b). */
+  resting?: import('./choicesShown').RestingShown;
+  /** The guided new character (7c2), for a custom system with it on. */
+  creation?: import('./newCharacterFlow').CreationShown;
+  /** The XP table (7d2a): there while characters earn XP toward levels. */
+  levels?: import('./xpMeter').LevelsShown;
+  /** SPEND XP's price list, by name (backend spendXp.js spendShown, 7f2c1): there while characters spend XP. */
+  spend?: import('./spendShown').SpendShown | null;
+  /** IMPROVE BY USE (backend improveByUse.js improveShown, 7f3b): the stats with a mark, what marks them, their rest. */
+  improve?: import('./improveShown').ImproveShown | null;
+  /** A custom system's items and slots (backend choices.js itemsRenderedOf, 7e3b): WEAR and ATTUNE on the GEAR tab. */
+  items?: import('./gearItems').ItemsShown;
+  /** Which of the GAME tab's encumbrance and condition switches a custom system has anything for (8a6b, sheets/tableSwitches.ts). */
+  switches?: import('./tableSwitches').TableSwitches;
+  /** The layout an NPC's sheet is drawn with, when the system gives NPCs one of their own
+   *  (a custom system's stat block). Absent = NPCs use this template. */
+  npcLayout?: SheetTemplate;
   /** When false, the fumble-shield pip control is hidden even if the
    *  luck_negates_fumble house rule is on. Set false for systems whose
    *  critical-failure mechanic is not a nat-1 on a single die (e.g. SR6
@@ -254,6 +340,8 @@ export interface SheetTemplate {
   tokenDefense?: TokenDefense;
   /** Bottom tab bar, in order. Sections map to tabs via section.tab. */
   tabs?: string[];
+  /** The tab the sheet opens on, when it isn't the first. */
+  opens?: string;
   sections: SheetSection[];
 }
 
@@ -273,6 +361,10 @@ export interface CharacterSheet {
   system: string;
   data: SheetData;
   portrait_url: string | null;
+  /** Where CROP.EXE has the face (utils/portraitCrop.ts). */
+  portrait_crop?: string | null;
+  /** An NPC's token's color, the GM's (components/NpcToken.tsx): none, its side's. */
+  token_color?: string | null;
   is_npc: number;
   npc_label?: string | null;
   /** Envelope fields the server attaches, not stored on the sheet. */
@@ -280,4 +372,29 @@ export interface CharacterSheet {
   /** The vehicle this character is sitting in, if any. Shared state, not sheet data. */
   inVehicle?: { name: string; moving: boolean; hp: number; hpMax: number } | null;
   ride?: { owner: string; vehicleName: string; mounts: { index: number; name: string; dmg: string; skill: string }[] } | null;
+  /**
+   * The player's own token (8s3a, backend sheets/ownToken.js), for the vitals strip: its id to change health through
+   * the HEALTH window's own route, and its health, conditions and injuries (raw, as the map has them). Null with none
+   * on the map; absent on a sheet that isn't the player's own.
+   */
+  token?: SheetToken | null;
+  /** An NPC's (2026-12-22): the conditions on the token it was opened from, raw as the map keeps them; null on no token. */
+  conditions?: string | null;
+}
+
+export interface SheetToken {
+  id: number;
+  name: string;
+  shape: string;
+  owner: string;
+  hp_current: number | null;
+  hp_max: number | null;
+  hp_temp: number | null;
+  conditions: string | null;
+  injuries: string | null;
+  /** Its armor class, for the vitals box to show: ranged null means the melee one stands for both. */
+  melee_ac?: number | null;
+  /** Down under its game's dying rule (8c3): as kept, its player's and the GM's to read in full. */
+  dying?: string | null;
+  ranged_ac?: number | null;
 }

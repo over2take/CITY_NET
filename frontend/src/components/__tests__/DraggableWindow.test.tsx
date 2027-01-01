@@ -1,9 +1,10 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DraggableWindow } from '../DraggableWindow';
-import { windowKey } from '../windowFocus';
+import { TextSizeContext } from '../../hooks/useTextSize';
+import { windowKey, setBuilderOpen, isBuilderOpen, InBuilderContext } from '../windowFocus';
 
 const baseProps = {
   title: 'TEST_WINDOW',
@@ -28,6 +29,15 @@ describe('DraggableWindow', () => {
     const win = container.querySelector('.win95-window') as HTMLElement;
     expect(win.style.left).toBe('100px');
     expect(win.style.top).toBe('200px');
+  });
+
+  it('grown by the TEXT SIZE (2026-12-18): drawn at its place divided, zoomed, never past the screen; as today at 100%', () => {
+    const { container } = render(<TextSizeContext.Provider value={1.5}><DraggableWindow {...baseProps} pos={{ x: 150, y: 300 }}><span /></DraggableWindow></TextSizeContext.Provider>);
+    const win = container.querySelector('.win95-window') as HTMLElement;
+    expect([win.style.left, win.style.top, win.style.zoom, win.style.maxHeight, win.style.maxWidth, win.style.display]).toEqual(['100px', '200px', '1.5', 'calc(66.6667vh)', 'calc(66.6667vw)', 'flex']);
+    expect((container.querySelector('.win95-content') as HTMLElement).style.minHeight).toBe('0px');
+    const plain = render(<DraggableWindow {...baseProps}><span /></DraggableWindow>).container.querySelector('.win95-window') as HTMLElement;
+    expect([plain.style.zoom, plain.style.maxHeight]).toEqual(['', '']);
   });
 
   it('calls onClose when × button is clicked', async () => {
@@ -131,6 +141,16 @@ describe('like a desktop', () => {
     expect(onCloseA).not.toHaveBeenCalled();
   });
 
+  it('Esc closes with what the window was last given to close with', () => {
+    const first = vi.fn();
+    const later = vi.fn();
+    const { rerender } = render(<DraggableWindow {...baseProps} onClose={first}><span /></DraggableWindow>);
+    rerender(<DraggableWindow {...baseProps} onClose={later}><span /></DraggableWindow>);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
   it('leaves Esc to a field being typed in', () => {
     const { onCloseA, onCloseB } = two();
     const field = screen.getByLabelText('field');
@@ -167,5 +187,81 @@ describe('like a desktop', () => {
     expect(windowKey("SHOP.EXE · VIC'S ARMS")).toBe('SHOP.EXE');
     expect(windowKey('CUSTOM_DIE.EXE · EDIT')).toBe('CUSTOM_DIE.EXE');
     expect(windowKey('BANK.EXE')).toBe('BANK.EXE');
+  });
+});
+
+describe('while the system builder is open (the map\'s windows over the builder, 2026-10-30)', () => {
+  afterEach(() => { act(() => setBuilderOpen(false)); });
+
+  it('hides every window, never closes one, and brings each back as it was', () => {
+    const onClose = vi.fn();
+    render(<DraggableWindow {...baseProps} onClose={onClose}><input aria-label="note" defaultValue="kept" /></DraggableWindow>);
+    const win = screen.getByText('TEST_WINDOW').closest('.win95-window') as HTMLElement;
+    act(() => setBuilderOpen(true));
+    expect(win.style.display).toBe('none');
+    expect(isBuilderOpen()).toBe(true);
+    act(() => setBuilderOpen(false));
+    expect(win.style.display).toBe('');
+    expect(screen.getByLabelText('note')).toHaveValue('kept');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps a window\'s own way of showing once the builder shuts', () => {
+    render(<DraggableWindow {...baseProps} windowStyle={{ display: 'flex' }}><span /></DraggableWindow>);
+    const win = screen.getByText('TEST_WINDOW').closest('.win95-window') as HTMLElement;
+    act(() => setBuilderOpen(true));
+    expect(win.style.display).toBe('none');
+    act(() => setBuilderOpen(false));
+    expect(win.style.display).toBe('flex');
+  });
+
+  it('answers no Esc while hidden, and does again after', () => {
+    const onClose = vi.fn();
+    render(<DraggableWindow {...baseProps} onClose={onClose}><span /></DraggableWindow>);
+    act(() => setBuilderOpen(true));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => setBuilderOpen(false));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('is kept where it was on a resize while hidden, having no size to fit', () => {
+    const setPos = vi.fn();
+    render(<DraggableWindow {...baseProps} pos={{ x: 5000, y: 5000 }} setPos={setPos}><span /></DraggableWindow>);
+    setPos.mockClear();
+    act(() => setBuilderOpen(true));
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(setPos).not.toHaveBeenCalled();
+    act(() => setBuilderOpen(false));
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(setPos).toHaveBeenCalled();
+  });
+
+  it('never hides one the builder opened itself (8t2b: TRY IT\'s tray, LEVEL_UP.EXE), which still answers Esc and fits a resize', () => {
+    const onClose = vi.fn();
+    const setPos = vi.fn();
+    render(
+      <InBuilderContext.Provider value>
+        <DraggableWindow {...baseProps} pos={{ x: 5000, y: 5000 }} setPos={setPos} onClose={onClose}><span /></DraggableWindow>
+      </InBuilderContext.Provider>,
+    );
+    const win = screen.getByText('TEST_WINDOW').closest('.win95-window') as HTMLElement;
+    act(() => setBuilderOpen(true));
+    expect(win.style.display).toBe('');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    setPos.mockClear();
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(setPos).toHaveBeenCalled();
+  });
+
+  it('opening or shutting twice changes nothing more', () => {
+    const heard = vi.fn();
+    render(<DraggableWindow {...baseProps} onClose={heard}><span /></DraggableWindow>);
+    act(() => { setBuilderOpen(true); setBuilderOpen(true); });
+    expect(isBuilderOpen()).toBe(true);
+    act(() => { setBuilderOpen(false); setBuilderOpen(false); });
+    expect(isBuilderOpen()).toBe(false);
   });
 });

@@ -1,13 +1,21 @@
+import { parseWaterBodies, submergedSpans } from '../cityGen/water';
+import { sidewalkEdges } from '../utils/streetSidewalks';
 import React, { useRef, useState, useEffect, useMemo, useContext } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Line } from '@react-three/drei';
+import { mapControls, viewFromAbove } from '../utils/cameraMoves';
+import { SMALLEST_DRAG, type Spot } from '../utils/cityArea';
 import { resolveDeployHealth } from '../utils/rhombusHelpers';
-import { parseOverpassPoints, sampleOverpassPath, buildOverpassGeometry } from '../utils/overpassHelpers';
-import { chainRoadPolylines, buildRoadRibbonGeometry } from '../utils/roadHelpers';
+import { parseOverpassPoints, buildOverpassGeometry } from '../utils/overpassHelpers';
+import { DRAW_ORDER } from '../utils/drawOrder';
+import { fillLoops, type Streets } from '../utils/joinedStreets';
+import { waterShapes } from '../utils/waterShapes';
+import { standsLowIn } from '../utils/standsLow';
+import { alleyRibbons, type PavedLane, buildRoadRibbonGeometry } from '../utils/roadHelpers';
 import { ThemeContext } from '../theme/themes';
+import { landing, type Decks } from '../utils/decks';
 
-export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd }: any) => {
+export const DistrictInteractions = React.memo(({ view, locations, onSelectionChange, roadTrail, setRoadTrail, waterTrail, setWaterTrail, onWaterDrawEnd, roadDrawMode, snapToGrid, drawingRoadWidth, isBatchSelecting, setSelectedIds, rhombusState, setRhombusState, userName, refreshLocations, token, roadLayerMode, cityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, onBoundaryDrawEnd, lookingAround = false, cityArea = null, decks = null }: any) => {
   const theme = useContext(ThemeContext);
   const { camera, gl, controls } = useThree();
   const [dragStart, setDragStart] = useState<THREE.Vector3 | null>(null);
@@ -19,10 +27,17 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
 
   // city_gen can either drag a rectangle or trace a boundary. Tracing reuses the water
   // path exactly — same pointer handling, same feel — writing to a different trail.
-  const tracingBoundary = view === 'city_gen' && cityGenDrawMode === 'draw';
+  // Once a city is made the map is the GM's to look around, and the area stays picked (2026-12-25): only `picking` holds the camera and takes the mouse.
+  const picking = view === 'city_gen' && !lookingAround;
+  const tracingBoundary = picking && cityGenDrawMode === 'draw';
   const isTracing = view === 'draw_water' || tracingBoundary;
   const setTrail = tracingBoundary ? setGenBoundaryTrail : setWaterTrail;
   const activeTrail = tracingBoundary ? genBoundaryTrail : waterTrail;
+  /** The last area there was and the line as it is now, for what runs later. */
+  const now = useRef({ area: cityArea, line: genBoundaryTrail });
+  useEffect(() => { now.current = { area: cityArea ?? now.current.area, line: genBoundaryTrail }; });
+  const lineBefore = useRef<Spot[]>([]);
+  const looked = useRef(false);
 
   useFrame((state, delta) => {
     if (view === 'draw_roads' && isPainting && mouseScreenPos.current && controls) {
@@ -82,10 +97,16 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
   });
 
   useEffect(() => {
-    if ((view === 'district' || view === 'draw_roads' || view === 'draw_water' || view === 'city_gen' || isBatchSelecting) && controls) {
+    // Back to picking after looking around: over the area there is, not the middle of the map.
+    const area = picking && looked.current ? now.current.area : null;
+    looked.current = view === 'city_gen' && lookingAround;
+    if ((view === 'district' || view === 'draw_roads' || view === 'draw_water' || picking || isBatchSelecting) && controls) {
       if ((controls as any).setLookAt) {
+          const { x, z, height } = area ? viewFromAbove(area, camera as THREE.PerspectiveCamera, mapControls(controls)?.maxDistance) : { x: 0, z: 0, height: 100 };
           if (typeof (controls as any).stop === 'function') (controls as any).stop();
-          (controls as any).setLookAt(0, 100, 0.1, 0, 0, 0, false);
+          // Straight over the middle, whatever was clicked before (Camera.tsx).
+          mapControls(controls)?.setFocalOffset(0, 0, 0, false);
+          (controls as any).setLookAt(x, height, z + 0.1, x, 0, z, false);
       } else {
           camera.position.set(0, 100, 0.1);
           (controls as any).target.set(0, 0, 0);
@@ -98,20 +119,21 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
       (controls as any).minPolarAngle = 0;
       (controls as any).maxPolarAngle = Math.PI;
     }
-  }, [view, controls, camera, roadLayerMode]);
+  }, [view, controls, camera, roadLayerMode, picking, lookingAround]);
 
   useEffect(() => {
-    if (view !== 'district' && view !== 'draw_roads' && view !== 'draw_water' && view !== 'city_gen' && !isBatchSelecting && !rhombusState?.active) return;
+    if (view !== 'district' && view !== 'draw_roads' && view !== 'draw_water' && !picking && !isBatchSelecting && !rhombusState?.active) return;
 
-    const getMouseWorldPos = (e: MouseEvent) => {
+    /** The ground under the pointer. With `on`, for a token, a raised road counts as ground. */
+    const getMouseWorldPos = (e: MouseEvent, on: Decks = null) => {
         const rect = gl.domElement.getBoundingClientRect();
         const mouse = new THREE.Vector2(
           ((e.clientX - rect.left) / rect.width) * 2 - 1,
           -((e.clientY - rect.top) / rect.height) * 2 + 1
         );
         raycaster.current.setFromCamera(mouse, camera);
-        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-        const target = new THREE.Vector3(); raycaster.current.ray.intersectPlane(plane, target);
+        const spot = landing(on, raycaster.current.ray);
+        const target = new THREE.Vector3(spot?.x ?? 0, 0, spot?.z ?? 0);
         if (snapToGrid) { target.x = Math.round(target.x); target.z = Math.round(target.z); }
         return target;
     };
@@ -156,12 +178,12 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
     const handlePointerDown = (e: PointerEvent) => {
         if (e.button !== 0) return;
         
-        const pos = getMouseWorldPos(e);
-
         if (rhombusState?.active) {
-            deployRhombus(pos);
+            deployRhombus(getMouseWorldPos(e, decks));
             return;
         }
+
+        const pos = getMouseWorldPos(e);
 
         if (view === 'draw_roads' && setRoadTrail) {
             if (controls) (controls as any).enabled = false;
@@ -171,9 +193,10 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
             if (controls) (controls as any).enabled = false;
             setIsPainting(true);
             const initialPath = [pos.clone()];
+            lineBefore.current = now.current.line ?? [];
             setTrail(initialPath);
             waterTrailRef.current = initialPath;
-        } else if (view === 'district' || view === 'city_gen' || isBatchSelecting) {
+        } else if (view === 'district' || picking || isBatchSelecting) {
             if (controls) (controls as any).enabled = false;
             setDragStart(pos.clone()); setDragEnd(pos.clone());
         }
@@ -217,7 +240,9 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
             if (tracingBoundary) {
                 // The boundary stays on screen until GENERATE, so the GM can see the
                 // area they drew. Water clears instead, because it saves immediately.
-                if (onBoundaryDrawEnd && traced.length > 2) onBoundaryDrawEnd(traced);
+                // A click draws nothing, and leaves the line there was. Nothing traced: the mouse was let go of on the panel.
+                if (traced.length > 2) onBoundaryDrawEnd?.(traced);
+                else if (traced.length) setTrail?.(lineBefore.current);
                 waterTrailRef.current = [];
                 return;
             }
@@ -230,8 +255,9 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
         const minX = Math.min(dragStart.x, dragEnd.x); const maxX = Math.max(dragStart.x, dragEnd.x);
         const minZ = Math.min(dragStart.z, dragEnd.z); const maxZ = Math.max(dragStart.z, dragEnd.z);
 
-        if (view === 'city_gen') {
-            onSelectionChange({ min: new THREE.Vector3(minX, 0, minZ), max: new THREE.Vector3(maxX, 0, maxZ) });
+        if (picking) {
+            // A click picks nothing, and leaves the area there was.
+            if (maxX - minX >= SMALLEST_DRAG && maxZ - minZ >= SMALLEST_DRAG) onSelectionChange({ min: new THREE.Vector3(minX, 0, minZ), max: new THREE.Vector3(maxX, 0, maxZ) });
         } else {
             const selectedIds: number[] = [];
             locations.forEach(loc => { if (loc.x >= minX && loc.x <= maxX && loc.z >= minZ && loc.z <= maxZ) selectedIds.push(loc.id); });
@@ -248,7 +274,7 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
         window.removeEventListener('pointermove', handlePointerMove);
         window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [view, dragStart, dragEnd, isPainting, gl, camera, locations, onSelectionChange, controls, setRoadTrail, setWaterTrail, roadDrawMode, snapToGrid, rhombusState, setRhombusState, isBatchSelecting, userName, refreshLocations]);
+  }, [view, dragStart, dragEnd, isPainting, gl, camera, locations, onSelectionChange, controls, setRoadTrail, setWaterTrail, roadDrawMode, snapToGrid, rhombusState, setRhombusState, isBatchSelecting, userName, refreshLocations, decks, picking]);
 
   return (
     <>
@@ -315,20 +341,19 @@ export const DistrictInteractions = React.memo(({ view, locations, onSelectionCh
   );
 });
 
-export const WaterBody = ({ body }: { body: any }) => {
+export const WaterBody = ({ body, crossed = false }: { body: any; crossed?: boolean }) => {
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const shape = useMemo(() => {
     try {
       const points = JSON.parse(body.points_json);
       if (!points || points.length < 3) return null;
-      const s = new THREE.Shape();
-      s.moveTo(points[0].x, -points[0].z);
-      for (let i = 1; i < points.length; i++) {
-        s.lineTo(points[i].x, -points[i].z);
-      }
-      s.lineTo(points[0].x, -points[0].z);
-      return s;
+      const path = (loop: { x: number; z: number }[]) => loop.map(p => new THREE.Vector2(p.x, -p.z));
+      return waterShapes(points).map(({ points: outer, holes }) => {
+        const s = new THREE.Shape(path(outer));
+        s.holes = holes.map(hole => new THREE.Path(path(hole)));
+        return s;
+      });
     } catch (e) {
       return null;
     }
@@ -338,6 +363,7 @@ export const WaterBody = ({ body }: { body: any }) => {
     time: { value: 0 },
     baseColor: { value: new THREE.Color("#0055aa") },
     waveColor: { value: new THREE.Color("#33aaff") },
+    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
   }), []);
 
   const phaseOffset = useMemo(() => Math.random() * Math.PI * 2, []);
@@ -359,20 +385,24 @@ export const WaterBody = ({ body }: { body: any }) => {
       <shapeGeometry args={[shape]} />
       <shaderMaterial
         ref={materialRef}
+        fog
         transparent={true}
         side={THREE.DoubleSide}
         depthWrite={true}
         polygonOffset={true}
-        polygonOffsetFactor={-4}
-        polygonOffsetUnits={-4}
+        polygonOffsetFactor={crossed ? 0 : -4}
+        polygonOffsetUnits={crossed ? 0 : -4}
         uniforms={uniforms}
         vertexShader={`
           varying vec2 vUv;
           varying vec3 vPos;
+          #include <fog_pars_vertex>
           void main() {
             vUv = uv;
             vPos = position;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
           }
         `}
         fragmentShader={`
@@ -381,6 +411,7 @@ export const WaterBody = ({ body }: { body: any }) => {
           uniform vec3 waveColor;
           varying vec2 vUv;
           varying vec3 vPos;
+          #include <fog_pars_fragment>
           
           void main() {
             // Organic, broken-up wavy lines traveling left to right
@@ -402,6 +433,7 @@ export const WaterBody = ({ body }: { body: any }) => {
             float alpha = 0.5 + lines * 0.5;
             
             gl_FragColor = vec4(finalColor, alpha);
+            #include <fog_fragment>
           }
         `}
       />
@@ -409,15 +441,56 @@ export const WaterBody = ({ body }: { body: any }) => {
   );
 };
 
-export const WaterBodies = React.memo(({ waterBodies }: { waterBodies: any[] }) => {
+export const WaterBodies = React.memo(({ waterBodies, overpasses, locations }: {
+  waterBodies: any[];
+  locations?: Parameters<typeof standsLowIn>[1];
+  overpasses?: { points: string }[];
+}) => {
+  // A slope-dependent depth bias can pull the water in front of a low
+  // ramp or a quay in an oblique view. Keep the old bias on unrelated water bodies.
+  const crossed = useMemo(() => {
+    const spans = (overpasses ?? []).flatMap(row => {
+      const [a, b] = parseOverpassPoints(row.points);
+      return a?.eased && b ? [{ x1: a.x, z1: a.z, x2: b.x, z2: b.z }] : [];
+    });
+    return waterBodies.map(body => {
+      const polygons = parseWaterBodies([body]);
+      return spans.some(span => submergedSpans(polygons, span).length > 0) || standsLowIn(polygons, locations ?? []);
+    });
+  }, [waterBodies, overpasses, locations]);
   return (
     <group>
-      {waterBodies.map(body => <WaterBody key={body.id} body={body} />)}
+      {waterBodies.map((body, i) => <WaterBody key={body.id} body={body} crossed={crossed[i]} />)}
     </group>
   );
 });
 
-export const Roads = React.memo(({ roads }: { roads: any[] }) => {
+function AlleySurfaces({ lanes, streets }: { lanes: PavedLane[]; streets: Streets }) {
+  const theme = useContext(ThemeContext);
+  const [base, trim, seams] = useMemo(() => {
+    const { surfaces, edges, joints, accents } = alleyRibbons(lanes, sidewalkEdges(streets));
+    return [buildRoadRibbonGeometry([], 1, 3, surfaces), buildRoadRibbonGeometry([], 1, 3, edges.concat(accents)),
+      buildRoadRibbonGeometry([], 1, 3, joints)];
+  }, [lanes, streets]);
+  useEffect(() => () => { base.dispose(); trim.dispose(); seams.dispose(); }, [base, trim, seams]);
+  return (
+    <group name="service-alleys">
+      <mesh geometry={base} position={[0, .041, 0]}>
+        <meshBasicMaterial color={theme.primary} transparent opacity={.18} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <mesh geometry={seams} position={[0, .043, 0]}>
+        <meshBasicMaterial color={theme.primary} transparent opacity={.34} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <mesh geometry={trim} position={[0, .045, 0]}>
+        <meshBasicMaterial color={theme.primary} transparent opacity={.68} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+export const Roads = React.memo(({ streets, alleys }: {
+  streets: Streets; alleys?: PavedLane[];
+}) => {
   const theme = useContext(ThemeContext);
   const coreMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
@@ -427,169 +500,36 @@ export const Roads = React.memo(({ roads }: { roads: any[] }) => {
     }
   });
 
-  // Chain segments into streets and build continuous mitered ribbons so bends
-  // render as one surface instead of overlapping per-segment quads
-  const { baseGeo, coreGeo } = useMemo(() => {
-    const chains = chainRoadPolylines(roads);
+  const { baseGeo, coreGeo, joinedGeo } = useMemo(() => {
+    const { chains, patches, joined } = streets;
+    const surface = joined && fillLoops(joined.curbs);
     return {
-      baseGeo: buildRoadRibbonGeometry(chains),
-      coreGeo: buildRoadRibbonGeometry(chains, 0.08),
+      baseGeo: buildRoadRibbonGeometry(chains, 1, 3, patches),
+      coreGeo: buildRoadRibbonGeometry(joined ? [...chains, ...joined.lanes] : chains, 0.08),
+      joinedGeo: surface && new THREE.BufferGeometry()
+        .setAttribute('position', new THREE.Float32BufferAttribute(surface.positions, 3)).setIndex(surface.indices),
     };
-  }, [roads]);
+  }, [streets]);
 
-  useEffect(() => () => { baseGeo.dispose(); coreGeo.dispose(); }, [baseGeo, coreGeo]);
+  useEffect(() => () => { baseGeo.dispose(); coreGeo.dispose(); joinedGeo?.dispose(); }, [baseGeo, coreGeo, joinedGeo]);
 
   return (
     <group>
-      {/* Road Base - Vibrant Cyber Green */}
-      <mesh geometry={baseGeo} position={[0, 0.05, 0]} frustumCulled={false}>
-        <meshBasicMaterial color={theme.border} transparent opacity={0.7} side={THREE.DoubleSide} />
-      </mesh>
+      {!!alleys?.length && <AlleySurfaces lanes={alleys} streets={streets} />}
+      {/* Road Base - Vibrant Cyber Green, then the 2.0 streets, one surface with no overlaps */}
+      {[baseGeo, joinedGeo].map((geometry, i) => geometry && (
+        <mesh key={i} geometry={geometry} position={[0, 0.05, 0]} frustumCulled={false} renderOrder={DRAW_ORDER.street}>
+          <meshBasicMaterial color={theme.border} transparent opacity={0.7} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
 
-      {/* Road Core - Pulsing Neon Link */}
-      <mesh geometry={coreGeo} position={[0, 0.06, 0]} frustumCulled={false}>
-        <meshBasicMaterial ref={coreMatRef} color={theme.highlight} transparent opacity={0.9} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false} />
+      {/* Road Core - Pulsing Neon Link. Always after the pavement: left to the renderer, turning the camera put it
+          underneath, and dim. The offset keeps the two from flickering through each other at a distance. */}
+      <mesh geometry={coreGeo} position={[0, 0.06, 0]} frustumCulled={false} renderOrder={1}>
+        <meshBasicMaterial ref={coreMatRef} color={theme.highlight} transparent opacity={0.9} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false}
+          polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-4} />
       </mesh>
     </group>
-  );
-});
-
-interface TrafficRoute {
-  pts: THREE.Vector3[];   // polyline the cars follow (roads: 2 pts, overpasses: sampled deck path)
-  cum: number[];          // cumulative arclength at each point
-  length: number;
-  width: number;
-}
-
-const TRAFFIC_COLORS = [new THREE.Color('#00ffaa'), new THREE.Color('#ff7744'), new THREE.Color('#ffe566')];
-
-export const GhostTraffic = React.memo(({ roads, overpasses = [] }: { roads: any[]; overpasses?: any[] }) => {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-
-  // Flat roads + elevated overpass decks unified into arclength-parameterised routes
-  const { routes, weights, totalLength } = useMemo(() => {
-    const routes: TrafficRoute[] = [];
-    // Chain contiguous segments into whole streets so cars don't fade at every segment
-    chainRoadPolylines(roads).forEach(chain => {
-      routes.push({
-        // y=0.18 — road surface is at 0.05, car half-height is 0.11, sit above it
-        pts: chain.points.map(p => new THREE.Vector3(p.x, 0.18, p.z)),
-        cum: [], length: 0, width: chain.width,
-      });
-    });
-    const allOverpassPaths = overpasses.map(o => parseOverpassPoints(o.points));
-    overpasses.forEach((o, idx) => {
-      const pts = allOverpassPaths[idx];
-      if (pts.length < 2) return;
-      const otherOverpassPaths = allOverpassPaths.filter((_, i) => i !== idx);
-      const sampled = sampleOverpassPath(pts, { height: o.height, rampLength: o.ramp_length, rampLengthStart: o.ramp_length_start ?? undefined, rampLengthEnd: o.ramp_length_end ?? undefined }, roads, 4, otherOverpassPaths);
-      if (sampled.length < 2) return;
-      // 0.25 = half deck thickness, +0.08 to float just above the surface
-      routes.push({
-        pts: sampled.map(s => new THREE.Vector3(s.x, s.y + 0.33, s.z)),
-        cum: [], length: 0, width: o.width || 4,
-      });
-    });
-    const weights: number[] = [];
-    let totalLength = 0;
-    routes.forEach(rt => {
-      rt.cum = [0];
-      for (let i = 1; i < rt.pts.length; i++) rt.cum.push(rt.cum[i - 1] + rt.pts[i].distanceTo(rt.pts[i - 1]));
-      rt.length = rt.cum[rt.cum.length - 1];
-      totalLength += rt.length;
-      weights.push(totalLength);
-    });
-    return { routes, weights, totalLength };
-  }, [roads, overpasses]);
-
-  const packetCount = Math.min(Math.floor(totalLength * 0.4), 600); // Density-based count
-  const tempObj = new THREE.Object3D();
-  const tempColor = new THREE.Color();
-
-  // Keep weights/totalLength in a ref so useFrame and packet-looping always read
-  // the current values without triggering memo/packet regeneration.
-  const routeDataRef = useRef({ weights, totalLength });
-  routeDataRef.current = { weights, totalLength };
-
-  const getRandomRouteIndex = () => {
-    const { weights: w, totalLength: tl } = routeDataRef.current;
-    const r = Math.random() * tl;
-    return w.findIndex(ww => ww >= r);
-  };
-
-  const packets = useMemo(() => {
-    return Array.from({ length: packetCount }, () => ({
-      routeIndex: getRandomRouteIndex(),
-      progress: Math.random(),
-      speed: 0.12 + Math.random() * 0.15,
-      side: Math.random() > 0.5 ? 1 : -1,
-      laneSlot: Math.floor(Math.random() * 3),
-      carLength: 0.55 + Math.random() * 0.35,
-      colorIndex: Math.floor(Math.random() * TRAFFIC_COLORS.length),
-    }));
-  // Only regenerate packets when route count or car count changes, not when road
-  // geometry shifts slightly (which would teleport all cars at once).
-  }, [routes.length, packetCount]);
-
-  useFrame((state, delta) => {
-    if (!meshRef.current || routes.length === 0) return;
-
-    packets.forEach((p, i) => {
-      const rt = routes[p.routeIndex];
-      if (!rt) { p.routeIndex = getRandomRouteIndex(); return; }
-
-      p.progress += delta * (p.speed / Math.max(1, rt.length) * 50);
-      const t = p.progress % 1;
-      // side === -1 drives the polyline in reverse
-      const s = (p.side === 1 ? t : 1 - t) * rt.length;
-
-      // Locate the segment containing arclength s
-      let seg = 1;
-      while (seg < rt.cum.length - 1 && rt.cum[seg] < s) seg++;
-      const segLen = Math.max(rt.cum[seg] - rt.cum[seg - 1], 0.001);
-      const local = (s - rt.cum[seg - 1]) / segLen;
-      const pos = rt.pts[seg - 1].clone().lerp(rt.pts[seg], local);
-
-      const segDir = rt.pts[seg].clone().sub(rt.pts[seg - 1]).normalize();
-      const travelDir = p.side === 1 ? segDir : segDir.clone().negate();
-      // Lane offset uses the horizontal normal so cars keep right on slopes too
-      const flatDir = new THREE.Vector3(segDir.x, 0, segDir.z).normalize();
-      const roadNormal = new THREE.Vector3(-flatDir.z, 0, flatDir.x);
-
-      // Map 0,1,2 slots to offsets within the side: width * 0.15, 0.27, 0.39
-      const laneOffset = (0.15 + (p.laneSlot * 0.12)) * rt.width;
-      pos.add(roadNormal.multiplyScalar(laneOffset * p.side));
-
-      tempObj.position.copy(pos);
-      tempObj.scale.set(p.carLength, 0.22, 0.3);
-      tempObj.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), travelDir);
-
-      tempObj.updateMatrix();
-      meshRef.current!.setMatrixAt(i, tempObj.matrix);
-
-      // Fade over a fixed world distance at the ends so long and short routes match
-      const fadeDist = Math.min(6, rt.length * 0.4);
-      const distIn = t * rt.length;
-      const distOut = (1 - t) * rt.length;
-      const opacity = Math.max(0, Math.min(1, distIn / fadeDist, distOut / fadeDist));
-      tempColor.copy(TRAFFIC_COLORS[p.colorIndex]).multiplyScalar(opacity);
-      meshRef.current!.setColorAt(i, tempColor);
-
-      if (p.progress >= 1) {
-        p.progress = 0;
-        p.routeIndex = getRandomRouteIndex();
-      }
-    });
-
-    meshRef.current.instanceMatrix.needsUpdate = true;
-    if (meshRef.current.instanceColor) meshRef.current.instanceColor.needsUpdate = true;
-  });
-
-  return (
-    <instancedMesh ref={meshRef} args={[null as any, null as any, packetCount]} frustumCulled={false} renderOrder={2}>
-      <boxGeometry args={[1, 1, 1]} />
-      <meshBasicMaterial transparent blending={THREE.AdditiveBlending} depthWrite={false} />
-    </instancedMesh>
   );
 });
 

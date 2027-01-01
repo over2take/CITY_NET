@@ -1,7 +1,8 @@
 import { TerminalWindow, TERMINAL_PREVIEW, useFolder, type TerminalAction, type TerminalFolder } from './TerminalWindow';
 import { BuildingPreview } from './BuildingPreview';
-import { buildingTypeById, typeLabel } from '../data/buildingTypes';
+import { buildingTypeIn, typeLabel, typeOn } from '../data/buildingTypes';
 import { GmNotes } from './GmNotes';
+import { useWords } from '../sheets/words';
 
 // A building's info window, drawn as a terminal: folders down the left, the open one's
 // text on the right, and the building itself in the corner.
@@ -41,15 +42,18 @@ interface Props {
 export function BuildingWindow({
   location, parts = [], title, gameSystem, pos, setPos, onClose, actions, isPrimaryAdmin, token,
 }: Props) {
+  // A custom system's own word for the GM; today's GM otherwise.
+  const gm = useWords(gameSystem)('gm', 'short', 'GM');
   const folders: TerminalFolder<BuildingTab>[] = [
     { id: 'info', label: 'INFO' },
     { id: 'residents', label: 'RESIDENTS' },
-    ...(isPrimaryAdmin ? [{ id: 'gm' as const, label: 'GM NOTES' }] : []),
+    ...(isPrimaryAdmin ? [{ id: 'gm' as const, label: `${gm.toUpperCase()} NOTES` }] : []),
   ];
   // Opening another building starts at its INFO, not wherever the last one was left.
   const [open, setOpen] = useFolder(folders, location?.id);
 
-  const type = buildingTypeById(location?.building_type);
+  // The app's types, or one of the game's own shops (8a7b3a).
+  const type = buildingTypeIn(gameSystem, location?.building_type);
 
   return (
     <TerminalWindow
@@ -66,18 +70,19 @@ export function BuildingWindow({
         <>
           {open === 'info' && (
             <>
-              {type ? typeLabel(type.id, gameSystem).toUpperCase() : 'BUILDING'}
+              {/* A type this game turned off reads as a plain building, as if it had none. */}
+              {type && typeOn(gameSystem, type.id) ? typeLabel(type.id, gameSystem).toUpperCase() : 'BUILDING'}
               {location?.district_name ? ` · ${String(location.district_name).toUpperCase()}` : ''}
             </>
           )}
           {open === 'residents' && 'KNOWN RESIDENTS'}
-          {open === 'gm' && 'GM ONLY · PLAYERS NEVER SEE THIS'}
+          {open === 'gm' && `${gm.toUpperCase()} ONLY · PLAYERS NEVER SEE THIS`}
         </>
       )}
     >
       {open === 'info' && (location?.description || 'NO_DATA')}
       {open === 'residents' && (location?.npcs || 'UNKNOWN')}
-      {open === 'gm' && <GmNotes locationId={location?.id} token={token} />}
+      {open === 'gm' && <GmNotes locationId={location?.id} token={token} gm={gm} />}
     </TerminalWindow>
   );
 }

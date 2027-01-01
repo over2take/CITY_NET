@@ -1,10 +1,11 @@
 import React from 'react';
 import {
-  shelvedCatalogues, typeLabel, catalogueLabel, type ShopStock,
+  shelvedIn, typeLabel, catalogueLabel, itemTypeOfShelf, type ShopStock,
 } from '../data/buildingTypes';
 import { uploadedIn } from '../sheets/uploadedCatalogues';
 import { BOOK_SYSTEM } from '../sheets/ownedItems';
-import { columnsFor } from '../sheets/catalogueSchema';
+import { columnsFor, typeColumns, typeSection } from '../sheets/catalogueSchema';
+import { useWords, asLabel } from '../sheets/words';
 
 // What a GM is told when a shop has nothing to sell.
 //
@@ -23,7 +24,7 @@ import { columnsFor } from '../sheets/catalogueSchema';
 export const emptyShelves = (
   buildingType: string | null | undefined, system: string,
 ): ShopStock[] => {
-  const shelves = shelvedCatalogues(buildingType);
+  const shelves = shelvedIn(buildingType, system, (c) => uploadedIn(c).length > 0);
   if (!shelves.length || system === BOOK_SYSTEM) return [];
   return shelves.every((c) => uploadedIn(c).length === 0) ? shelves : [];
 };
@@ -41,17 +42,23 @@ interface Props {
 
 /** The steps, or nothing when this shop has something to sell. */
 export function EmptyShopSteps({ buildingType, system, onOpenCatalogues }: Props) {
+  // A custom system's own word for shops; today's text otherwise. Before the early return:
+  // it is a hook.
+  const word = useWords(system);
   const shelves = emptyShelves(buildingType, system);
   if (!shelves.length) return null;
 
   const shop = typeLabel(buildingType, system);
-  const sections = shelves.map((c) => `[${c}]`).join(' and ');
+  // A section as the file heads it: one of the game's own item types by its name, as the GM wrote it (8a7a2); a shelf by its id.
+  const sectionOf = (c: ShopStock) => { const t = itemTypeOfShelf(system, c); return t ? typeSection(t) : c; };
+  const columnsOf = (c: ShopStock) => { const t = itemTypeOfShelf(system, c); return t ? typeColumns(t) : columnsFor(system, c).columns; };
+  const sections = shelves.map((c) => `[${sectionOf(c)}]`).join(' and ');
   // What typing one in by hand looks like for this game: the section, the header this
   // system's file has, and one line. Columns after the price can be left off.
   const first = shelves[0];
   const sample = [
-    `[${first}]`,
-    columnsFor(system, first).columns.join(', '),
+    `[${sectionOf(first)}]`,
+    columnsOf(first).join(', '),
     'Street Special, 100',
   ].join('\n');
 
@@ -71,11 +78,11 @@ export function EmptyShopSteps({ buildingType, system, onOpenCatalogues }: Props
         THIS {shop.toUpperCase()} HAS NOTHING TO SELL YET
       </div>
       <div style={{ color: 'var(--grid-section)', marginBottom: 6 }}>
-        Shops in this game sell only what you add. It sells {shelves.map((c) => catalogueLabel(c, system)).join(' and ')}.
+        {word('shop', 'plural', 'Shops')} in this game sell only what you add. It sells {shelves.map((c) => catalogueLabel(c, system)).join(' and ')}.
       </div>
       <ol style={{ margin: 0, paddingLeft: 18 }}>
         <li>
-          Open <strong>SHOP_CATALOGUES</strong>, in the admin panel&apos;s <strong>GAME</strong> tab.
+          Open <strong>{asLabel(word('shop', 'singular', 'SHOP'))}_CATALOGUES</strong>, in the admin panel&apos;s <strong>GAME</strong> tab.
           {onOpenCatalogues && (
             <>
               {' '}

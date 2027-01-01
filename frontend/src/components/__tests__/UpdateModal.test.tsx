@@ -39,6 +39,11 @@ describe('UpdateModal rendering', () => {
     expect(screen.getByText('1.2.2')).toBeInTheDocument();
   });
 
+  it("is on the theme's own background, not the browser's light or dark one", () => {
+    const { container } = render(<UpdateModal {...baseProps} />);
+    expect((container.firstElementChild as HTMLElement).style.background).toBe('var(--black)');
+  });
+
   it('links to the upgrade guide', () => {
     // Was a README#updating anchor that does not exist — the link shown to someone
     // whose update just failed landed at the top of a 570-line README.
@@ -46,6 +51,16 @@ describe('UpdateModal rendering', () => {
     const link = screen.getByText('UPGRADE GUIDE ↗');
     expect(link).toBeInTheDocument();
     expect(link.getAttribute('href')).toContain('UPGRADE.md');
+  });
+});
+
+describe('UpdateModal — what it brings', () => {
+  it.each([true, false])('says what is new and links to the changelog, Docker or not (%s)', async (isDocker) => {
+    const asked = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ read: true, versions: [{ version: '1.2.2', lines: [{ lead: 'Boats.', text: 'They float.' }] }] }) } as Response);
+    render(<UpdateModal {...baseProps} isDocker={isDocker} />);
+    expect(await screen.findByText('Boats.')).toBeInTheDocument();
+    expect(asked).toHaveBeenCalledWith('/api/update/notes?to=1.2.2', expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } }));
+    expect(screen.getByText('CHANGELOG ↗').getAttribute('href')).toContain('CHANGELOG.md');
   });
 });
 

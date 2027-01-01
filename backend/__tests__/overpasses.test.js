@@ -53,6 +53,13 @@ describe('GET /api/overpasses', () => {
 // ─── POST /api/overpasses ─────────────────────────────────────────────────────
 
 describe('POST /api/overpasses', () => {
+  it('gives back the look of a City Gen 2.0 bridge as it was sent', async () => {
+    const points = [{ x: 0, z: 0, eased: true, look: { style: 'needle', sky: 80.5, banks: [3, 6], walk: true } }, { x: 100, z: 0 }];
+    await request(app).post('/api/overpasses').set('Authorization', `Bearer ${ADMIN_TOKEN}`).send({ ...validBody, points });
+    const [saved] = (await request(app).get('/api/overpasses')).body;
+    expect(JSON.parse(saved.points)).toEqual(points);
+  });
+
   it('saves a row with correct points, height, width, ramp_length, pillar_spacing', async () => {
     const res = await request(app)
       .post('/api/overpasses')

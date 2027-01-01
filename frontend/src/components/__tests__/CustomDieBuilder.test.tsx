@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../DraggableWindow', () => ({
-  DraggableWindow: ({ children, title, onClose }: any) => (
+  DraggableWindow: ({ children, title, onClose }: { children: React.ReactNode; title: string; onClose: () => void }) => (
     <div>
       <div data-testid="window-title">{title}</div>
       <button onClick={onClose}>close</button>
@@ -225,5 +225,28 @@ describe('CustomDieBuilder — server errors', () => {
     renderBuilder({ editingDie: PUNK, onUpdate: vi.fn().mockResolvedValue(true), onClose });
     await user.click(screen.getByText('SAVE'));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+// ─── Names and errors a screen reader can say (8z4b) ──────────────────────────
+
+describe('CustomDieBuilder — its boxes named, its errors said', () => {
+  it('names the die, its sides and each face', async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+    await user.type(screen.getByLabelText('Sides'), '3');
+    await user.click(screen.getByText('SET'));
+    expect(screen.getByLabelText('Die name')).toBe(nameInput());
+    expect(['Face 1', 'Face 2', 'Face 3'].map((n) => screen.getByLabelText(n))).toEqual(faceInputs());
+  });
+
+  it('a bad name or number of sides is an alert, its box marked', async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+    await user.type(screen.getByLabelText('Sides'), '1');
+    await user.click(screen.getByText('SET'));
+    expect(screen.getByRole('alert')).toHaveTextContent('min 2');
+    expect(screen.getByLabelText('Sides').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Die name').getAttribute('aria-invalid')).toBeNull();
   });
 });

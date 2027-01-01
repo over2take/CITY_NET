@@ -1,21 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useDeferredValue, useEffect, useState } from 'react';
 import { TerminalWindow } from './TerminalWindow';
 import {
-  buildingTypeById, shelvedCatalogues, catalogueById, typeLabel, catalogueLabel, type ShopStock,
+  buildingTypeIn, onlyBuysIn, shelvedIn, boughtIn, catalogueById, typeLabel, catalogueLabel, itemTypeOfShelf, buysIn, ownShopIn, type ShopStock,
 } from '../data/buildingTypes';
 import {
-  SETTLE_BALANCE, SETTLE_DEBT, REFUSAL_TEXT, buybackValue,
+  SETTLE_BALANCE, SETTLE_DEBT, refusalText, buybackValue,
   type Settle, type RefusalReason,
 } from '../data/shopRules';
 import { ownedItems, sellableAt, BOOK_SYSTEM } from '../sheets/ownedItems';
+import { installedNames, itemsWorkedOn } from '../sheets/gearItems';
+import { customTemplate } from '../sheets/customTemplates';
 import { uploadedIn, type UploadedEntry } from '../sheets/uploadedCatalogues';
 import { placeUploaded, destinationOf } from '../sheets/shopPlacement';
+import { placeBook, asBookRow, type BookRow } from '../sheets/bookPlacement';
 import { columnsFor } from '../sheets/catalogueSchema';
 import { EmptyShopSteps } from './EmptyShopSteps';
+import { findWords, hasEvery } from '../sheets/findWords';
+import { pickColumnsOf, withPick, pickedIn, type Picks } from '../sheets/shelfPicks';
 import { CWN_CYBERWARE, type CwnCyberPreset } from '../sheets/cwnCyberwarePresets';
-import { CYBERWARE_FIELD, readRows, normaliseRow } from '../sheets/cyberwareRows';
-import { CWN_WEAPONS, weaponToStashed, type CwnWeaponPreset } from '../sheets/cwnWeaponPresets';
-import { readStash, firstFreeRow, stashedToCarried } from '../sheets/cwnWeaponStash';
+import { CWN_WEAPONS, type CwnWeaponPreset } from '../sheets/cwnWeaponPresets';
+import { readStash } from '../sheets/cwnWeaponStash';
 import { encLimits } from '../sheets/cwnEncumbrance';
 import { CWN_PHARMACEUTICALS, pharmaByName, type Pharmaceutical } from '../sheets/cwnPharma';
 import { CWN_ARMOR, acText, OBSOLETE_TECH, type ArmorPreset } from '../sheets/cwnArmorPresets';
@@ -23,16 +27,23 @@ import { CWN_GEAR, encText, ENC_FOOTNOTE, type GearItem } from '../sheets/cwnGea
 import { CWN_ARMOR_MODS, CWN_WEAPON_MODS, type GearMod } from '../sheets/cwnGearMods';
 import { VEHICLE_FITTINGS, type VehicleFitting } from '../sheets/vehicleFittings';
 import { VEHICLE_WEAPONS, type VehicleWeapon } from '../sheets/vehicleWeapons';
-import { VEHICLE_PRESETS, presetFields, type VehiclePreset } from '../sheets/vehiclePresets';
+import { VEHICLE_PRESETS, type VehiclePreset } from '../sheets/vehiclePresets';
 import {
-  INVENTORY_FIELD, readInventory, writeInventory, blankItem, type InventoryItem,
+  readInventory,
 } from '../sheets/inventory';
 import { CWN_WEAPON_ROWS, CWN_VEHICLE_ROWS } from '../sheets/templates/cities_without_number';
 import { usePlayerSheet } from '../hooks/usePlayerSheet';
+import { useShopTrade, tradeKey, type SpellTrade } from '../hooks/useShopTrade';
+import { ToggleSwitch } from './ToggleSwitch';
+import { useWords, asLabel, todaysWords, type WordLookup } from '../sheets/words';
 import {
-  addBuy, stepBuy, sellCounts, cartTotals, groupSells, slotsWanted, cartCarry,
-  type CartBuy, type CartSell,
+  addBuy, stepBuy, sellCounts, cartTotals, cartTotalsIn, groupSells, slotsWanted, cartCarry,
+  type CartBuy, type CartSell, type CurrencyTotal,
 } from './shopCart';
+import { currenciesFor, catalogueCurrencyFor, formatAmount, type BankCurrencyAccount, type Currency } from '../sheets/currencies';
+import { cartRefusal, shortQuestion } from '../sheets/moneyText';
+import { readWords } from '../sheets/wordFormulas';
+import { workedOn } from '../sheets/choicesShown';
 
 // A shop: what the building carries, and a way to take a piece away with you.
 //
@@ -118,16 +129,40 @@ const cell: React.CSSProperties = {
 const credits = (n: number): string => (n === 0 ? 'N/A' : `${n.toLocaleString()}cr`);
 
 /** How long a checkout waits for the server before saying it got no answer. */
+/** How many of a shelf's rows are drawn at a time (8n3): every built-in shelf is shorter, a GM's long catalogue a page at a time. */
+export const SHELF_PAGE = 200;
+
 export const CHECKOUT_TIMEOUT_MS = 15_000;
 
 /** Credits with a sign, for the cart: a total can be nothing, or the shop paying you. */
 const money = (n: number): string => `${n < 0 ? '-' : ''}${Math.abs(n).toLocaleString()}cr`;
 
+/**
+ * Money in a custom system's own currency (3c2b4), written its way ("15 gp", "-$4.34"); today's
+ * credits where there is none. `moneyIn` is signed, for the cart; `priceIn` is a shelf price, which
+ * like credits() reads N/A rather than free for nothing.
+ */
+const moneyIn = (c: Currency | null, n: number): string => (c ? formatAmount(c, n) : money(n));
+const priceIn = (c: Currency | null, n: number): string => (c ? (n === 0 ? 'N/A' : formatAmount(c, n)) : credits(n));
+
+/** Why a line can't go in this shopper's cart, in its button's place, or (9d3e) what to know before it does. */
+const NotForYou = ({ why }: { why: string }) => <span style={{ color: 'var(--warning)', fontSize: 9, letterSpacing: 0, marginRight: 6 }}>{why}</span>;
+
+/** One currency's part of a checkout in a custom system's currencies, for the receipt. */
+interface ReceiptCurrency {
+  currency: Currency;
+  net: number;
+  balance: number;
+  debt: number;
+  settled?: Settle;
+}
+
 /** What a checkout came to, kept to show as a receipt. */
 interface CartReceipt {
   at: Date;
-  buys: { label: string; qty: number; price: number }[];
-  sells: { label: string; each: number; installed: boolean }[];
+  /** `currency`: the line's, in a custom system's currencies; absent with today's single money. */
+  buys: { label: string; qty: number; price: number; currency?: Currency | null }[];
+  sells: { label: string; each: number; installed: boolean; currency?: Currency | null }[];
   buyTotal: number;
   payout: number;
   net: number;
@@ -135,6 +170,8 @@ interface CartReceipt {
   debt: number;
   settled?: Settle;
   fromBody: number;
+  /** Each currency the checkout touched, the main one first; in place of the totals above. */
+  currencies?: ReceiptCurrency[];
 }
 
 const stamp = (d: Date) => {
@@ -146,16 +183,19 @@ const stamp = (d: Date) => {
  * A checkout, set out like a receipt: the shop and the time, every line, the total, and
  * where the money went. Formal on purpose - it is the record of money changing hands.
  */
-function Receipt({ receipt: r, shop }: { receipt: CartReceipt; shop: string }) {
+function Receipt({ receipt: r, shop, word = todaysWords }: { receipt: CartReceipt; shop: string; word?: WordLookup }) {
   const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 12 };
   const rule: React.CSSProperties = { borderTop: '1px dashed var(--dark-green)', margin: '6px 0' };
-  const where = r.net > 0
-    ? r.settled === 'debt' ? 'PAID FROM YOUR ACCOUNT, THE REST TAKEN AS DEBT' : 'PAID FROM YOUR ACCOUNT'
-    : r.net < 0 ? 'PAID INTO YOUR ACCOUNT' : 'NOTHING CHANGED HANDS';
+  const whereOf = (net: number, settled?: Settle) => (net > 0
+    ? settled === 'debt' ? 'PAID FROM YOUR ACCOUNT, THE REST TAKEN AS DEBT' : 'PAID FROM YOUR ACCOUNT'
+    : net < 0 ? 'PAID INTO YOUR ACCOUNT' : 'NOTHING CHANGED HANDS');
+  const where = whereOf(r.net, r.settled);
+  /** Several currencies each get a total; one keeps today's TOTAL line. */
+  const several = (r.currencies?.length ?? 0) > 1;
   return (
     <div data-testid="cart-receipt" style={{ ...mono(10), letterSpacing: 0, border: '1px solid var(--green)', padding: '8px 10px', marginBottom: 10, color: 'var(--green)' }}>
       <div style={{ ...row, fontWeight: 'bold' }}>
-        <span>RECEIPT · {(shop || 'SHOP').toUpperCase()}</span>
+        <span>RECEIPT · {(shop || word('shop', 'singular', 'SHOP')).toUpperCase()}</span>
         <span>{stamp(r.at)}</span>
       </div>
       <div style={rule} />
@@ -163,22 +203,36 @@ function Receipt({ receipt: r, shop }: { receipt: CartReceipt; shop: string }) {
       {r.buys.map((b) => (
         <div key={`b-${b.label}`} style={row}>
           <span>&nbsp;&nbsp;{b.label}{b.qty > 1 ? ` ×${b.qty}` : ''}</span>
-          <span>{money(b.price * b.qty)}</span>
+          <span>{moneyIn(b.currency ?? null, b.price * b.qty)}</span>
         </div>
       ))}
       {r.sells.length > 0 && <div style={{ opacity: 0.8 }}>SOLD</div>}
       {r.sells.map((x, i) => (
         <div key={`s-${i}`} style={row}>
           <span>&nbsp;&nbsp;{x.label}{x.installed ? ' ⚕' : ''}</span>
-          <span>{money(-x.each)}</span>
+          <span>{moneyIn(x.currency ?? null, -x.each)}</span>
         </div>
       ))}
       <div style={rule} />
-      <div style={{ ...row, fontWeight: 'bold' }}><span>TOTAL</span><span>{money(r.net)}</span></div>
-      <div style={{ opacity: 0.8 }}>{where}</div>
-      <div style={{ opacity: 0.8 }}>
-        BALANCE {money(r.balance)}{r.debt > 0 ? ` · DEBT ${money(r.debt)}` : ''}
-      </div>
+      {r.currencies ? r.currencies.map((c) => (
+        <div key={c.currency.id} data-testid={`receipt-total-${c.currency.id}`}>
+          <div style={{ ...row, fontWeight: 'bold' }}>
+            <span>{several ? `TOTAL · ${c.currency.name.toUpperCase()}` : 'TOTAL'}</span><span>{moneyIn(c.currency, c.net)}</span>
+          </div>
+          <div style={{ opacity: 0.8 }}>{whereOf(c.net, c.settled)}</div>
+          <div style={{ opacity: 0.8 }}>
+            BALANCE {moneyIn(c.currency, c.balance)}{c.debt > 0 ? ` · DEBT ${moneyIn(c.currency, c.debt)}` : ''}
+          </div>
+        </div>
+      )) : (
+        <>
+          <div style={{ ...row, fontWeight: 'bold' }}><span>TOTAL</span><span>{money(r.net)}</span></div>
+          <div style={{ opacity: 0.8 }}>{where}</div>
+          <div style={{ opacity: 0.8 }}>
+            BALANCE {money(r.balance)}{r.debt > 0 ? ` · DEBT ${money(r.debt)}` : ''}
+          </div>
+        </>
+      )}
       {r.fromBody > 0 && (
         <div style={{ color: 'var(--warning)', marginTop: 4 }}>
           ⚕ {r.fromBody === 1 ? 'A piece' : `${r.fromBody} pieces`} of installed cyberware came out.
@@ -212,6 +266,10 @@ const nextSort = (state: SortState, key: string, firstDir: SortDir): SortState =
 
 const sortArrow = (state: SortState, key: string): string =>
   state.key !== key || !state.dir ? '' : state.dir === 'asc' ? ' ▲' : ' ▼';
+
+/** How a column is sorted, as a screen reader says it on its head (8a7c1): ascending, descending, or none. */
+const ariaSort = (state: SortState, key: string): 'ascending' | 'descending' | 'none' =>
+  state.key !== key ? 'none' : state.dir === 'asc' ? 'ascending' : 'descending';
 
 /**
  * Sort a copy, or hand back the original order untouched.
@@ -290,6 +348,13 @@ interface Shelf<T> {
   controls?: React.ReactNode;
 }
 
+/**
+ * A shelf of whatever kind (8a7c2): each holds rows of its own sort, read only through its own columns and matcher, so the
+ * shop can handle every shelf it carries together without knowing what is on them.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyShelf = Shelf<any>;
+
 export function ShopWindow({
   name, locationId, buildingType, system, buybackPct: pct, socket, userName, onClose,
   isAdmin = false, onOpenCatalogues, preview,
@@ -297,8 +362,17 @@ export function ShopWindow({
   /** Whether this game's shops sell from the CWN book. Nobody else's do. */
   const book = system === BOOK_SYSTEM;
   const [pos, setPos] = useState({ x: 140, y: 90 });
-  const [tab, setTab] = useState<Tab>('buy');
+  // A shop that sells nothing and buys anything opens on SELL (8a7b3a).
+  const [tab, setTab] = useState<Tab>(() => (onlyBuysIn(system, buildingType) ? 'sell' : 'buy'));
   const [filter, setFilter] = useState('');
+  // A custom system's own words for the shop, money, the GM and characters; today's text otherwise.
+  const word = useWords(system);
+  const gm = word('gm', 'short', 'GM');
+  const shopWord = word('shop', 'singular', 'shop');
+  const SHOP = word('shop', 'singular', 'SHOP').toUpperCase();
+  const moneyWord = word('money', 'plural', 'credits');
+  const CHARACTER = word('character', 'singular', 'CHARACTER').toUpperCase();
+  const characterWord = word('character', 'singular', 'character');
   /** Narrows the sell list, the way the buy side's filter narrows a shelf. */
   const [sellFilter, setSellFilter] = useState('');
 
@@ -321,18 +395,34 @@ export function ShopWindow({
    * account rather than at a copy of it.
    */
   const [account, setAccount] = useState<{ balance: number; debt: number } | null>(null);
+  /** Every currency's account under a custom system with its own, by id (3c2b4). */
+  const [accountsById, setAccountsById] = useState<Record<string, { balance: number; debt: number }>>({});
 
   useEffect(() => {
     if (!socket || !userName) return;
-    const onBank = (info: { username: string; balance: number; debt: number }) => {
+    const onBank = (info: { username: string; balance: number; debt: number; currencies?: BankCurrencyAccount[] }) => {
       if (info && info.username === userName) {
         setAccount({ balance: Number(info.balance) || 0, debt: Number(info.debt) || 0 });
+        setAccountsById(Object.fromEntries((info.currencies ?? []).map((a) => [a.id, { balance: Number(a.balance) || 0, debt: Number(a.debt) || 0 }])));
       }
     };
     socket.on('bankUpdate', onBank);
     socket.emit('requestBankBalance', { username: userName });
     return () => { socket.off?.('bankUpdate', onBank); };
   }, [socket, userName]);
+
+  /**
+   * A custom system's own currencies, the first the main one; none in a built-in system, whose
+   * shop keeps today's credits. Each catalogue is priced in its own (decided with the user,
+   * 2026-10-02), and each account is the one the bank last told; the main one's is the balance
+   * every update carries, before an update lists the rest.
+   */
+  const currencies = currenciesFor(system);
+  const inCurrencies = currencies.length > 0;
+  const currencyOf = (catalogue: string | null): Currency | null => (inCurrencies ? catalogueCurrencyFor(system, catalogue ?? '') : null);
+  const accountsIn: Record<string, { balance: number; debt: number }> = Object.fromEntries(currencies.map((c, i) => [
+    c.id, accountsById[c.id] ?? (i === 0 && account ? account : { balance: 0, debt: 0 }),
+  ]));
 
   /** Why the last thing tried did not happen, cleared as soon as anything else does. */
   const [refused, setRefused] = useState<string | null>(null);
@@ -348,14 +438,20 @@ export function ShopWindow({
    * thing, so it shows everything either way rather than an empty shelf.
    */
   const [kinds, setKinds] = useState({ ranged: false, melee: false });
+  /** A type's shelf narrowed by its PICK ONE columns (8a7c3): a word per column, none for ALL. */
+  const [picks, setPicks] = useState<Picks>({});
 
-  const type = buildingTypeById(buildingType);
-  const catalogues = shelvedCatalogues(buildingType);
+  // The app's types, or one of the game's own shops (8a7b3a).
+  const type = buildingTypeIn(system, buildingType);
+  // Without the catalogues this game turned off.
+  // A shelf a type is named like only while lines are on it (8a7a2).
+  const catalogues = shelvedIn(buildingType, system, (c) => uploadedIn(c).length > 0);
   /** The tab somebody pressed, if they have pressed one. Not necessarily the open shelf. */
   const [picked, setPicked] = useState<ShopStock | null>(null);
 
   /**
-   * Which shelf is open: the one picked, or the first this shop carries.
+   * Which shelf is open: the one picked, or the first with something on it (a clinic whose drugs are the game's own opened
+   * on the app's empty PHARMACEUTICALS and said 0 LINES, 2026-12-29), or the first this shop carries. The book stocks them all.
    *
    * Worked out during the render rather than kept in step by an effect. The effect version
    * was wrong in a way that showed: changing which building the window is pointed at
@@ -366,30 +462,8 @@ export function ShopWindow({
    * rather than as a second case to remember.
    */
   const shelfId: ShopStock | null =
-    picked && catalogues.includes(picked) ? picked : catalogues[0] ?? null;
-
-  /**
-   * Put one of something into the inventory, stacking onto a row already there.
-   *
-   * `same` decides what counts as the same thing, because that differs: a drug matches
-   * through its alias table, everything else matches on its name. Stash rows are never
-   * stacked onto - a box of stims in a locker is yours, but it is not what you just walked
-   * out of the shop holding.
-   */
-  const addToInventory = (
-    label: string, enc: string, same: (item: InventoryItem) => boolean,
-  ) => {
-    const current = sheetNow.current;
-    if (!current) return;
-    const data = (current.data ?? {}) as Record<string, unknown>;
-    const items = readInventory(data);
-    const i = items.findIndex((item) => item.carry !== 'stash' && same(item));
-    const next = i >= 0
-      ? items.map((item, n) => (n === i ? { ...item, qty: item.qty + 1 } : item))
-      : [...items, { ...blankItem(), name: label, qty: 1, enc }];
-    setRefused(null);
-    handleFieldChange?.(INVENTORY_FIELD, writeInventory(next));
-  };
+    picked && catalogues.includes(picked) ? picked
+      : (book ? undefined : catalogues.find((c) => uploadedIn(c).length > 0)) ?? catalogues[0] ?? null;
 
   // ────────────────────────────────────────────────────────────────── the cart ───
 
@@ -445,11 +519,22 @@ export function ShopWindow({
    * same list from the same sheet when it pays, which is what stops the two disagreeing -
    * see the note at the top of ownedItems.ts.
    */
-  const owned = sheet ? ownedItems(sheet.data as Record<string, unknown>, system) : [];
-  const sellable = sellableAt(owned, catalogues);
+  // A custom system's items installed (7e4c) stay on the sheet, never sold: the server refuses them too.
+  const installed = sheet ? installedNames(customTemplate(system)?.items, itemsWorkedOn(sheet.data as Record<string, unknown>)) : new Set<string>();
+  const owned = sheet ? ownedItems(sheet.data as Record<string, unknown>, system).filter((l) => !installed.has(l.label.trim().toLowerCase())) : [];
+  // What it buys back (8a7b1b): what it sells, or with BUYS ANYTHING every priced thing.
+  const sellable = sellableAt(owned, boughtIn(buildingType, system, catalogues));
   const sellQuery = sellFilter.trim().toLowerCase();
   /** The sell list as shown: narrowed by its filter. Totals still count the whole list. */
   const shownSellable = sellQuery ? sellable.filter((l) => l.label.toLowerCase().includes(sellQuery)) : sellable;
+
+  // What the server would refuse this shopper (9d3e): a spell not for their classes or in their book, a thing shops don't buy back.
+  const traded = (sheet?.data ?? {}) as Record<string, unknown>;
+  const trade = useShopTrade(socket, !!sheet && !!customTemplate(system)?.items, JSON.stringify([traded.inventory, traded._choices, traded._learned, traded._worked]));
+  /** One of a spells' shelf's lines to this shopper, or undefined for anything else. */
+  const spellTrade = (shelfOfIt: string, name: unknown): SpellTrade | undefined => (itemTypeOfShelf(system, shelfOfIt)?.cast === 'pools' ? trade.buy[tradeKey(name)] : undefined);
+  /** FOR ME (answer 5A): a spells' shelf narrowed to what they may buy. */
+  const [forMe, setForMe] = useState(false);
 
   /** How many of each owned line are in the cart to be sold, by line key. */
   const basket = sellCounts(cartSells);
@@ -511,6 +596,20 @@ export function ShopWindow({
    * changed while the cart sat here. Shown to the player; checking out again agrees to it.
    */
   const [repriced, setRepriced] = useState<number | null>(null);
+  /** The same in a custom system's currencies: the server's total for each currency it repriced. */
+  const [repricedIn, setRepricedIn] = useState<Record<string, number>>({});
+  /** How each currency the cart is short in is to be covered, as the player picked it. */
+  const [settleIn, setSettleIn] = useState<Record<string, Settle>>({});
+  /**
+   * The cart's totals in a custom system's currencies (3c2b4): one per currency it touches, the
+   * main one first, each with its shortfall and the ways that currency allows covering it. Worked
+   * out as the server will (shopCart.ts cartTotalsIn); none with today's single money.
+   */
+  const perCurrency: CurrencyTotal[] = inCurrencies
+    ? cartTotalsIn(cartBuys, cartSells, currencies, currencyOf, accountsIn, repricedIn) : [];
+  /** What the checkout's answer is read against, as it is now rather than when it was sent. */
+  const moneyNow = React.useRef({ perCurrency, currencies, currencyOf });
+  moneyNow.current = { perCurrency, currencies, currencyOf };
   /** What the last checkout came to, itemised, until something else happens. */
   const [receipt, setReceipt] = useState<CartReceipt | null>(null);
   /**
@@ -528,7 +627,10 @@ export function ShopWindow({
     setCartNews(false);
     setRefused(null);
   }, [locationId]);
-  /** Bought things still to be written onto the sheet, one per render so each sees the last. */
+  /**
+   * Bought things still to be written onto the sheet, one per render so each sees the last: only where the server didn't
+   * place them itself (8n6b; an older server that doesn't answer `placed`). It places them in the checkout now.
+   */
   const [placing, setPlacing] = useState<Array<() => void>>([]);
   const checkoutTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (checkoutTimer.current) clearTimeout(checkoutTimer.current); }, []);
@@ -536,7 +638,7 @@ export function ShopWindow({
   cartNow.current = { buys: cartBuys, sells: cartSells };
 
   // Changing the cart makes an agreed new total meaningless: it is worked out afresh.
-  useEffect(() => { setRepriced(null); setAsking(false); }, [cartBuys, cartSells]);
+  useEffect(() => { setRepriced(null); setRepricedIn({}); setSettleIn({}); setAsking(false); }, [cartBuys, cartSells]);
 
   const checkout = (settle?: Settle) => {
     if (!cartCount || busy) return;
@@ -544,17 +646,35 @@ export function ShopWindow({
       setRefused('Too much to carry — take something out of the cart, or sell something with it.');
       return;
     }
+    if (inCurrencies) {
+      // A currency short with no way to cover it refuses the whole cart, named; one that can be
+      // covered is asked about, all of them at once, before anything is sent.
+      const hopeless = perCurrency.find((t) => t.short && !t.options.length);
+      if (hopeless) { setRefused(cartRefusal('funds', hopeless)); return; }
+      const shorts = perCurrency.filter((t) => t.short);
+      if (!shorts.every((t) => settleIn[t.currency.id])) { setAsking(true); return; }
+      send(
+        Object.fromEntries(shorts.map((t) => [t.currency.id, settleIn[t.currency.id]])),
+        Object.fromEntries(perCurrency.map((t) => [t.currency.id, t.net])),
+      );
+      return;
+    }
     const net = repriced ?? totals.net;
     const balance = account?.balance ?? 0;
     if (net > balance && !settle) {
       if (!overdraftAllowed) {
-        setRefused(`Not enough credits — the cart comes to ${money(net)} and you have ${money(balance)}.`);
+        setRefused(`Not enough ${moneyWord} — the cart comes to ${money(net)} and you have ${money(balance)}.`);
         return;
       }
       // Asked rather than assumed. Debt and a negative balance are different problems.
       setAsking(true);
       return;
     }
+    send(settle, net);
+  };
+
+  /** Send the cart, with how any shortfall is covered and the total the player was shown. */
+  const send = (settle: Settle | Record<string, Settle> | undefined, expectedNet: number | Record<string, number>) => {
     setAsking(false);
     setRefused(null);
     setReceipt(null);
@@ -568,14 +688,17 @@ export function ShopWindow({
     checkoutTimer.current = setTimeout(() => {
       checkoutTimer.current = null;
       setBusy(false);
-      setRefused('The shop did not answer. Check your balance before trying again — if the server was just updated, it needs restarting.');
+      setRefused(`The ${shopWord} did not answer. Check your balance before trying again — if the server was just updated, it needs restarting.`);
     }, CHECKOUT_TIMEOUT_MS);
     socket?.emit('checkoutShop', {
       locationId,
       buys: cartBuys.map(({ catalogue, itemId, qty }) => ({ catalogue, itemId, qty })),
       sells: groupSells(cartSells),
       settle,
-      expectedNet: net,
+      expectedNet,
+      // What is bought placed by the server, in the checkout (8n6a): in the game that took the money, nothing left to
+      // place once it answers (found by the two-games journey, 2026-11-23).
+      place: true,
     });
   };
 
@@ -588,31 +711,63 @@ export function ShopWindow({
   useEffect(() => {
     if (!socket) return;
     const onCheckout = (res: {
-      ok: boolean; reason?: RefusalReason | 'total_changed'; net?: number; buyTotal?: number;
+      ok: boolean; reason?: RefusalReason | 'total_changed' | 'no_room' | 'not_for_them' | 'not_bought'; net?: number; buyTotal?: number;
       payout?: number; balance?: number; debt?: number; settled?: Settle; fromBody?: number;
       buys?: { catalogue: string; itemId: string; qty: number; price: number }[];
+      /** In a custom system's currencies: the one a refusal is about, and each one's outcome. */
+      currency?: string;
+      currencies?: Record<string, { net: number; balance: number; debt: number; settled?: Settle }>;
+      /** The server placed what was bought (8n6a); and why not, where it wouldn't fit. */
+      placed?: boolean; message?: string;
     }) => {
       if (checkoutTimer.current) { clearTimeout(checkoutTimer.current); checkoutTimer.current = null; }
       setBusy(false);
+      const now = moneyNow.current;
       if (!res.ok) {
+        // A refusal about one currency says so in it, with the server's own total for it.
+        const about = res.currency ? now.perCurrency.find((t) => t.currency.id === res.currency) : undefined;
+        if (about) {
+          const net = res.net === undefined ? about.net : Number(res.net) || 0;
+          if (res.reason === 'total_changed') setRepricedIn((r) => ({ ...r, [about.currency.id]: net }));
+          const said = cartRefusal(String(res.reason), { ...about, net });
+          if (said) { setRefused(said); return; }
+        }
+        // Something bought wouldn't fit on the sheet (8n6a): the server's reason, refused before anything was charged.
+        if (res.reason === 'no_room') { setRefused(`${res.message || 'There is no room on your sheet for that.'} Nothing was charged.`); return; }
+        // A spell not for them, or something shops don't buy back (9d3e): the server's own words.
+        if ((res.reason === 'not_for_them' || res.reason === 'not_bought') && res.message) { setRefused(`${res.message} Nothing was bought or sold.`); return; }
         if (res.reason === 'total_changed') {
           setRepriced(Number(res.net) || 0);
           setRefused(`Prices changed while this sat in the cart — it now comes to ${money(Number(res.net) || 0)}. Check it, then CHECK OUT again.`);
         } else {
-          setRefused(REFUSAL_TEXT[res.reason as RefusalReason] ?? 'The checkout did not go through. Nothing was charged.');
+          setRefused(refusalText(word)[res.reason as RefusalReason] ?? 'The checkout did not go through. Nothing was charged.');
         }
         return;
       }
       const { buys, sells } = cartNow.current;
-      // Only now does any of it exist. Paid for, then owned.
-      setPlacing(buys.flatMap((l) => Array.from({ length: l.qty }, () => l.place)));
+      // Only now does any of it exist. Paid for, then owned: placed by the server already (8n6b), or here by an older one's.
+      if (res.placed !== true) setPlacing(buys.flatMap((l) => Array.from({ length: l.qty }, () => l.place)));
+      // In a custom system's currencies, every line in its catalogue's and a total for each
+      // currency the checkout touched, the main one first.
+      const outcome = res.currencies;
+      const lineCurrency = (catalogue: string | null) => (outcome ? now.currencyOf(catalogue) : undefined);
       setReceipt({
         at: new Date(),
         buys: buys.map((l) => ({
           label: l.label, qty: l.qty,
           price: res.buys?.find((b) => b.catalogue === l.catalogue && b.itemId === l.itemId)?.price ?? l.price,
+          ...(outcome ? { currency: lineCurrency(l.catalogue) } : {}),
         })),
-        sells: sells.map((s) => ({ label: s.line.label, each: s.each, installed: s.installed })),
+        sells: sells.map((s) => ({
+          label: s.line.label, each: s.each, installed: s.installed,
+          ...(outcome ? { currency: lineCurrency(s.line.catalogue) } : {}),
+        })),
+        ...(outcome ? {
+          currencies: now.currencies.filter((c) => outcome[c.id]).map((c) => ({
+            currency: c, net: Number(outcome[c.id].net) || 0, balance: Number(outcome[c.id].balance) || 0,
+            debt: Number(outcome[c.id].debt) || 0, settled: outcome[c.id].settled,
+          })),
+        } : {}),
         buyTotal: Number(res.buyTotal) || 0,
         payout: Number(res.payout) || 0,
         net: Number(res.net) || 0,
@@ -691,12 +846,7 @@ export function ShopWindow({
     // something to discover after the account has been debited.
     const why = refuseReason(w);
     if (why) { setRefused(why); return; }
-    purchase('weapons', w.id, w.name, w.price, () => {
-      const data = (sheetNow.current?.data ?? {}) as Record<string, unknown>;
-      const row = firstFreeRow(data, CWN_WEAPON_ROWS);
-      if (row === null) return;
-      handleFieldsChange?.(stashedToCarried(weaponToStashed(w, name || ''), row));
-    }, { enc: Number(w.enc) || 0, slot: 'weapon' });
+    purchase('weapons', w.id, w.name, w.price, () => placeFromBook('weapons', w), { enc: Number(w.enc) || 0, slot: 'weapon' });
   };
 
   const weaponShelf: Shelf<CwnWeaponPreset> = {
@@ -815,9 +965,7 @@ export function ShopWindow({
       },
     },
     matches: (p, q) => p.label.toLowerCase().includes(q) || p.effect.toLowerCase().includes(q),
-    buy: (p) => purchase('pharmaceuticals', p.id, p.label, p.cost, () => {
-      addToInventory(p.label, '', (item) => pharmaByName(item.name)?.id === p.id);
-    }),
+    buy: (p) => purchase('pharmaceuticals', p.id, p.label, p.cost, () => placeFromBook('pharmaceuticals', p)),
     notice: 'A DOSE GOES INTO YOUR INVENTORY, STOWED',
     filterHint: 'Filter by name or effect',
     // Said on the shelf, because the table sells sixteen and the sheet rolls with three.
@@ -841,24 +989,8 @@ export function ShopWindow({
     },
     matches: (c, q) => c.name.toLowerCase().includes(q) || c.effect.toLowerCase().includes(q),
     countKey: (c) => c.id,
-    buy: (item) => purchase('cyberware', item.id, item.name, item.price, () => {
-      const current = sheetNow.current;
-      if (!current) return;
-      // Unplaced: owning a piece and having it in your body are two different facts, and
-      // the diagram is the only thing that decides the second.
-      const row = normaliseRow({
-        name: item.name,
-        type: item.type,
-        hl: item.strain,
-        cost: item.price,
-        conc: item.conc,
-        data: item.effect,
-        mods: (item.mods ?? []).map((m) => ({ ...m })),
-        equipped: true,
-        placed: false,
-      });
-      handleFieldChange(CYBERWARE_FIELD, [...readRows(current.data), row] as never);
-    }),
+    // Unplaced: owning a piece and having it in your body are two different facts (bookPlacement.ts).
+    buy: (item) => purchase('cyberware', item.id, item.name, item.price, () => placeFromBook('cyberware', item)),
     notice: 'GOES INTO YOUR AUGMENTS, UNPLACED — BUYING IS NOT SURGERY',
     filterHint: 'Filter by name or effect',
   };
@@ -927,9 +1059,7 @@ export function ShopWindow({
       },
     },
     matches: (a, q) => a.label.toLowerCase().includes(q) || a.group.includes(q),
-    buy: (a) => purchase('armor', a.id, a.label, a.cost, () => {
-      addToInventory(a.label, String(a.enc), (item) => item.name === a.label);
-    }, { enc: Number(a.enc) || 0 }),
+    buy: (a) => purchase('armor', a.id, a.label, a.cost, () => placeFromBook('armor', a), { enc: Number(a.enc) || 0 }),
     notice: 'GOES INTO YOUR INVENTORY, STOWED — IT DOES NOT SET YOUR AC',
     filterHint: 'Filter by name or kind',
     note: (
@@ -960,11 +1090,7 @@ export function ShopWindow({
       },
     },
     matches: (g, q) => g.label.toLowerCase().includes(q) || g.note.toLowerCase().includes(q),
-    buy: (g) => purchase('gear', g.id, g.label, g.cost, () => {
-      // The symbol rows carry no Encumbrance the sheet can add up, so they go in blank
-      // rather than as a zero somebody would later mistake for a measurement.
-      addToInventory(g.label, g.encNote ? '' : String(g.enc), (item) => item.name === g.label);
-    }, { enc: g.encNote ? 0 : Number(g.enc) || 0 }),
+    buy: (g) => purchase('gear', g.id, g.label, g.cost, () => placeFromBook('gear', g), { enc: g.encNote ? 0 : Number(g.enc) || 0 }),
     notice: 'GOES INTO YOUR INVENTORY, STOWED',
     filterHint: 'Filter by name or what it does',
     note: ENC_FOOTNOTE,
@@ -1008,9 +1134,7 @@ export function ShopWindow({
       },
     },
     matches: (m, q) => m.label.toLowerCase().includes(q) || m.effect.toLowerCase().includes(q),
-    buy: (m) => purchase(id, m.id, m.label, m.cost, () => {
-      addToInventory(m.label, '', (item) => item.name === m.label);
-    }),
+    buy: (m) => purchase(id, m.id, m.label, m.cost, () => placeFromBook(id, m)),
     notice: 'GOES INTO YOUR INVENTORY, UNFITTED',
     filterHint: 'Filter by name or effect',
     note: `Buying a mod is not fitting it — that is a ${fits} check at a bench, and the `
@@ -1020,23 +1144,15 @@ export function ShopWindow({
   // --------------------------------------------------------------- vehicles
 
   /**
-   * The first vehicle slot with nothing in it, or null when all six are full.
+   * How many vehicle slots are empty.
    *
    * A slot is free when it has no name. The sheet writes the preset's label into the name
    * on selection, so "has a name" and "has a vehicle" are the same question.
    */
-  /** How many vehicle slots are empty. */
   const freeVehicleSlots = (data: Record<string, unknown>): number => {
     let n = 0;
     for (let i = 1; i <= CWN_VEHICLE_ROWS; i += 1) if (!String(data[`vehicle${i}_name`] ?? '').trim()) n += 1;
     return n;
-  };
-
-  const firstFreeVehicle = (data: Record<string, unknown>): number | null => {
-    for (let i = 1; i <= CWN_VEHICLE_ROWS; i += 1) {
-      if (!String(data[`vehicle${i}_name`] ?? '').trim()) return i;
-    }
-    return null;
   };
 
   /** How many of a preset the character already has parked, by type rather than by name. */
@@ -1055,7 +1171,7 @@ export function ShopWindow({
    *
    * This shelf was left out of the first pass on the grounds that a vehicle is its own
    * sheet rather than a row - which was wrong. It is the same move the gun shop already
-   * makes: find the first free numbered slot and write the block into it. `presetFields`
+   * makes: find the first free numbered slot and write the block into it (bookPlacement.ts). `presetFields`
    * is the sheet's own function for exactly this, the one the TYPE dropdown calls, so the
    * shop cannot fill a vehicle in differently from the sheet.
    *
@@ -1072,14 +1188,7 @@ export function ShopWindow({
       );
       return;
     }
-    purchase('vehicles', preset.id, preset.label, preset.cost, () => {
-      const data = (sheetNow.current?.data ?? {}) as Record<string, unknown>;
-      const slot = firstFreeVehicle(data);
-      if (slot === null) return;
-      const fields = presetFields(slot, preset);
-      if (preset.note) fields[`vehicle${slot}_notes`] = preset.note;
-      handleFieldsChange?.(fields);
-    }, { slot: 'vehicle' });
+    purchase('vehicles', preset.id, preset.label, preset.cost, () => placeFromBook('vehicles', preset), { slot: 'vehicle' });
   };
 
   const vehicleShelf: Shelf<VehiclePreset> = {
@@ -1137,9 +1246,7 @@ export function ShopWindow({
       },
     },
     matches: (f, q) => f.label.toLowerCase().includes(q) || f.effect.toLowerCase().includes(q),
-    buy: (f) => purchase('vehicle_fittings', f.id, f.label, f.cost, () => {
-      addToInventory(f.label, '', (item) => item.name === f.label);
-    }),
+    buy: (f) => purchase('vehicle_fittings', f.id, f.label, f.cost, () => placeFromBook('vehicle_fittings', f)),
     notice: 'GOES INTO YOUR INVENTORY, UNFITTED',
     filterHint: 'Filter by name or effect',
     note: 'POW and MASS are what the fitting costs the vehicle once installed, and MIN is '
@@ -1176,9 +1283,7 @@ export function ShopWindow({
     matches: (w, q) => w.label.toLowerCase().includes(q) || (w.note ?? '').toLowerCase().includes(q),
     // A weapon the book prices as part of a hull rather than over a counter.
     buyable: (w) => w.cost !== undefined,
-    buy: (w) => purchase('vehicle_weapons', w.id, w.label, w.cost ?? 0, () => {
-      addToInventory(w.label, '', (item) => item.name === w.label);
-    }),
+    buy: (w) => purchase('vehicle_weapons', w.id, w.label, w.cost ?? 0, () => placeFromBook('vehicle_weapons', w)),
     notice: 'GOES INTO YOUR INVENTORY, UNMOUNTED',
     filterHint: 'Filter by name or note',
     note: 'A line with no price is not sold separately — it comes with the hull. Mounting '
@@ -1201,6 +1306,18 @@ export function ShopWindow({
   };
 
   /**
+   * One of a CWN book item, placed on the sheet as it stands now, the way its shelf places it
+   * (sheets/bookPlacement.ts, which GIVE ITEM's server placement is held to). Runs once per unit
+   * after checkout is paid; a full rack was refused before the money moved.
+   */
+  const placeFromBook = (catalogue: ShopStock, row: { id: string }) => {
+    const placed = placeBook(catalogue, row as BookRow, (sheetNow.current?.data ?? {}) as Record<string, unknown>);
+    if (!placed.ok) return;
+    setRefused(null);
+    applyPatch(placed.patch);
+  };
+
+  /**
    * A shelf of whatever the GM uploaded, for a system with no book on this side.
    *
    * The columns are the ones the catalogue file has for this system, so the shelf shows
@@ -1208,26 +1325,48 @@ export function ShopWindow({
    * read from the system's own sheet template.
    */
   const uploadedShelf = (id: ShopStock): Shelf<UploadedEntry> => {
-    const extra = columnsFor(system, id).columns.slice(2);
+    // A type's shelf (8a7a2): the type's own columns, by their names, then the words.
+    const itemType = itemTypeOfShelf(system, id);
+    const typeColumns = itemType ? itemType.columns.map((c) => c.id) : [];
+    const labelOf = (col: string) => itemType?.columns.find((c) => c.id === col)?.label ?? col.replace(/_/g, ' ').toUpperCase();
+    const extra = itemType ? [...typeColumns, 'description'] : columnsFor(system, id).columns.slice(2);
     const rows = uploadedIn(id);
     const ownedOf = (e: UploadedEntry) => owned.find((l) => l.key === `${id}/${e.id}`)?.qty ?? 0;
     const columns: Record<string, ShelfColumn<UploadedEntry>> = {
       name: { label: 'NAME', value: (e) => e.name, first: 'asc' },
-      price: { label: 'PRICE', value: (e) => e.price, numeric: true, first: 'desc', align: 'right', render: (e) => credits(e.price) },
+      // In the catalogue's own currency where the system has currencies (3c2b4).
+      price: { label: 'PRICE', value: (e) => e.price, numeric: true, first: 'desc', align: 'right', render: (e) => priceIn(currencyOf(id), e.price) },
+    };
+    // What a type's columns hold that isn't a word or a number, in words (9d3e): CLASSES by name, a MARK yes, ITEMS NEEDED by name and how
+    // many; on a spell, what the server says of its classes.
+    const gameItems = customTemplate(system)?.items?.list ?? [];
+    const said = (e: UploadedEntry, col: string): string => {
+      const v = e.fields[col] as unknown;
+      const column = itemType?.columns.find((c) => c.id === col) as { kind?: string; classes?: { id: string; label: string }[] } | undefined;
+      if (column?.kind === 'classes') return (Array.isArray(v) ? v : []).map((id) => (column.classes ?? []).find((c) => c.id === id)?.label ?? String(id)).join(', ').toUpperCase() || (itemType?.cast === 'pools' ? 'ANYONE' : '');
+      if (v === true) return 'YES';
+      if (Array.isArray(v)) return v.map((n: { item?: string; count?: number }) => `${gameItems.find((i) => i.id === n?.item)?.label ?? n?.item ?? ''} ×${n?.count ?? 1}`).join(', ');
+      // A {formula} in an item's words, as the shopper reads it (2026-12-22).
+      if (col === 'description') return readWords(String(v ?? ''), workedOn(sheet?.data as Record<string, unknown> | undefined).words);
+      return String(v ?? '');
     };
     for (const col of extra) {
-      const cells = rows.map((e) => String(e.fields[col] ?? '')).filter(Boolean);
+      const cells = rows.map((e) => said(e, col)).filter(Boolean);
       // Sorted as numbers only when every filled cell is one - "3d6" is not.
       const numeric = cells.length > 0 && cells.every((v) => Number.isFinite(Number(v)));
       columns[col] = {
-        label: col.replace(/_/g, ' ').toUpperCase(),
-        value: (e) => (numeric ? Number(e.fields[col]) || 0 : String(e.fields[col] ?? '')),
-        render: (e) => String(e.fields[col] ?? '') || '—',
+        label: labelOf(col).toUpperCase(),
+        value: (e) => (numeric ? Number(e.fields[col]) || 0 : said(e, col)),
+        render: (e) => said(e, col) || '—',
         numeric,
         first: numeric ? 'desc' : 'asc',
         ...(numeric ? { align: 'right' as const } : {}),
         ...(col === 'effect' || col === 'description' ? { clip: 360 } : {}),
       };
+    }
+    // A shelf of spells (9d3e): LEVEL 0 a cantrip.
+    if (itemType?.cast === 'pools' && columns.level) {
+      columns.level = { ...columns.level, render: (e) => (Number(e.fields.level) === 0 && e.fields.level !== undefined && e.fields.level !== '' ? 'CANTRIP' : String(e.fields.level ?? '') || '—') };
     }
     columns.owned = {
       label: 'OWNED', value: ownedOf, numeric: true, first: 'desc', align: 'right',
@@ -1243,11 +1382,11 @@ export function ShopWindow({
       buy: (e) => {
         if (!sheet) { setRefused('No character sheet loaded.'); return; }
         // Checked before the money moves: a full weapon rack is a reason not to sell.
-        const first = placeUploaded(system, id, e, sheet.data as Record<string, unknown>);
+        const first = placeUploaded(system, id, e, sheet.data as Record<string, unknown>, typeColumns);
         if (!first.ok) { setRefused(first.reason); return; }
         purchase(id, e.id, e.name, e.price, () => {
           const placed = placeUploaded(
-            system, id, e, (sheetNow.current?.data ?? {}) as Record<string, unknown>,
+            system, id, e, (sheetNow.current?.data ?? {}) as Record<string, unknown>, typeColumns,
           );
           if (placed.ok) applyPatch(placed.patch);
           else setRefused(`${placed.reason} It was paid for — ask your GM to add it by hand.`);
@@ -1261,7 +1400,7 @@ export function ShopWindow({
   // ------------------------------------------------------------------------
 
   /** Every CWN shelf, drawn from the book, by catalogue. */
-  const BOOK_SHELVES: Partial<Record<ShopStock, Shelf<any>>> = {
+  const BOOK_SHELVES: Partial<Record<ShopStock, AnyShelf>> = {
     cyberware: cyberShelf,
     weapons: weaponShelf,
     weapon_mods: modShelf('weapon_mods', CWN_WEAPON_MODS, 'Fix'),
@@ -1274,9 +1413,8 @@ export function ShopWindow({
     gear: gearShelf,
   };
 
-  const base: Shelf<any> | undefined = !shelfId
-    ? undefined
-    : book ? BOOK_SHELVES[shelfId] : uploadedShelf(shelfId);
+  /** A catalogue's shelf, as it is drawn: the book's on CWN, the uploads (and the game's own items) anywhere else. */
+  const baseOf = (id: ShopStock): AnyShelf | undefined => (book ? BOOK_SHELVES[id] : uploadedShelf(id));
 
   /**
    * The shelf, with whatever the GM uploaded added to it.
@@ -1298,41 +1436,81 @@ export function ShopWindow({
    * render happens before the balance has arrived. Every purchase then saw a zero balance
    * and refused. Filtering and sorting a few dozen rows is not worth that.
    */
-  const shelf: Shelf<any> | undefined = (() => {
+  // Any of the shop's shelves (8a7c2), so QUICK FIND can look along every one of them.
+  const shelfOf = (id: ShopStock): AnyShelf | undefined => {
+    const base = baseOf(id);
     // Outside CWN the shelf already IS the uploads; there is no book to add them to.
     if (!base || !book) return base;
     const extra = uploadedIn(base.id);
     if (!extra.length) return base;
 
-    const asRow = (e: { id: string; name: string; price: number; fields: Record<string, string> }) => ({
-      id: e.id,
-      // Both spellings, because the shelves are not consistent about it: weapons and
-      // cyberware use `name`, everything newer uses `label`.
-      name: e.name,
-      label: e.name,
-      price: e.price,
-      cost: e.price,
-      ...e.fields,
-    });
-
-    const byId = new Map(base.rows.map((r: any) => [base.rowKey(r), r]));
-    for (const e of extra) byId.set(e.id, asRow(e));
+    // As a row of this shelf (bookPlacement.ts asBookRow), so it is placed the CWN way.
+    const byId = new Map(base.rows.map((r: unknown) => [base.rowKey(r), r]));
+    for (const e of extra) byId.set(e.id, asBookRow(e));
     return { ...base, rows: [...byId.values()] };
-  })();
+  };
+  const shelf: AnyShelf | undefined = shelfId ? shelfOf(shelfId) : undefined;
 
   /** The open shelf, filtered and sorted. Small lists, so done plainly on each render. */
+  // What the shelf is filtered by: a step behind what is typed (8n3), so a long shelf never holds up the box being typed in.
+  const shownFilter = useDeferredValue(filter);
+  // As every FIND box matches (findWords.ts, 8a7c2): every word typed, each by what the shelf searches or the shelf's name.
+  const words = findWords(shownFilter);
+  const shelfHas = (s: AnyShelf, row: unknown) => {
+    const named = catalogueLabel(s.id, system).toLowerCase();
+    return hasEvery(words, (w) => named.includes(w) || s.matches(row, w));
+  };
+  // A type's quick filters (8a7c3): each of its PICK ONE columns as buttons, ALL first.
+  const pickColumns = shelf ? pickColumnsOf(itemTypeOfShelf(system, shelf.id)) : [];
+  // FOR ME only where there is something it could leave out.
+  const spellShelf = !!shelf && itemTypeOfShelf(system, shelf.id)?.cast === 'pools' && Object.keys(trade.buy).length > 0;
   const rows: any[] = (() => {
     if (!shelf) return [];
-    const q = filter.trim().toLowerCase();
     let list = shelf.rows;
+    if (pickColumns.length) list = list.filter((e: UploadedEntry) => pickedIn(e.fields, picks));
     // The weapon shelf's own narrowing. Both on, or both off, means no opinion.
     if (shelf.id === 'weapons' && kinds.ranged !== kinds.melee) {
       list = list.filter((w: CwnWeaponPreset) =>
         (kinds.ranged ? w.skill === 'shoot' : w.skill !== 'shoot'));
     }
-    if (q) list = list.filter((row) => shelf.matches(row, q));
+    if (spellShelf && forMe) list = list.filter((e: UploadedEntry) => !spellTrade(shelf.id, e.name)?.no);
+    if (words.length) list = list.filter((row) => shelfHas(shelf, row));
     return applySort(list, sort, shelf.columns);
   })();
+
+  /**
+   * QUICK FIND (8a7c2; approved mockup docs/mockups/item-types-in-shops.html, section 3, answered 3 A): typed into, in a
+   * shop with more than one shelf, every shelf is looked along, each tab saying how many it holds, and the list is every
+   * match with its shelf. Cleared, or a tab picked, the open shelf is back as it was. One shelf, its own table narrows.
+   */
+  const finding = catalogues.length > 1 && words.length > 0;
+  const found: { shelf: AnyShelf; row: unknown }[] = finding
+    ? catalogues.flatMap((id) => { const s = shelfOf(id); return s ? s.rows.filter((row) => shelfHas(s, row)).map((row) => ({ shelf: s, row })) : []; })
+    : [];
+  const foundIn = (id: ShopStock) => found.filter((f) => f.shelf.id === id).length;
+  /** What a found line costs, as its shelf draws its price. */
+  const priceCell = (s: AnyShelf, row: unknown): React.ReactNode => {
+    const col = s.columns.price ?? s.columns.cost ?? Object.values(s.columns).find((c) => c.label === 'PRICE');
+    return col ? (col.render ? col.render(row) : col.value(row)) : '';
+  };
+  /** The rest of a found line, said in full: each column but its name, price and how many you own, with its value. */
+  const lineSaid = (s: AnyShelf, row: unknown): string => Object.entries(s.columns)
+    .filter(([k, c]) => !['name', 'price', 'cost', 'owned'].includes(k) && c.label !== 'PRICE')
+    .map(([, c]) => { const v = c.value(row); return v === '' || v === null || v === undefined ? '' : `${c.label} ${v}`; })
+    .filter(Boolean).join(' · ');
+
+  /**
+   * A long shelf drawn a page at a time (8n3; the shop stress test found a 1000-line shelf took 400 ms to sort and up to
+   * 360 ms a key to filter in Chromium): the first SHELF_PAGE rows, SHELF_PAGE more on scrolling near the end or SHOW MORE.
+   * Every row is still there to scroll to or filter for. Back to the first page on another shelf, filter or sort.
+   */
+  const [shownCount, setShownCount] = useState(SHELF_PAGE);
+  const firstPage = () => setShownCount(SHELF_PAGE);
+  const showMore = () => setShownCount((n) => n + SHELF_PAGE);
+  const nearEnd = (e: React.UIEvent<HTMLDivElement>) => {
+    const box = e.currentTarget;
+    if (shownCount < rows.length && box.scrollTop + box.clientHeight >= box.scrollHeight - 120) showMore();
+  };
 
   /**
    * Switching shelves clears the sort and the filter.
@@ -1345,6 +1523,8 @@ export function ShopWindow({
     setPicked(id);
     setSort({ key: '', dir: null });
     setFilter('');
+    setPicks({});
+    firstPage();
     setRefused(null);
   };
 
@@ -1371,13 +1551,69 @@ export function ShopWindow({
   };
   const lineBtn: React.CSSProperties = { padding: '1px 6px', fontSize: 9, marginLeft: 4 };
   const net = repriced ?? totals.net;
+  /** Which currency a cart line is in, where a system has several of its own. */
+  const currencyTag = (catalogue: string | null) => {
+    if (currencies.length < 2) return null;
+    const c = currencyOf(catalogue);
+    return c ? (
+      <span data-testid="cart-currency" style={{ fontSize: 8, letterSpacing: 1, border: '1px solid var(--dark-green)', padding: '0 4px', marginLeft: 6 }}>
+        {c.name.toUpperCase()}
+      </span>
+    ) : null;
+  };
+  /** The cart's total in each currency it touches, as today's one total reads (3c2b4). */
+  const currencyTotals = perCurrency.map((t) => (
+    <div key={t.currency.id} data-testid={`cart-total-${t.currency.id}`} style={{ marginBottom: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+        <span>{currencies.length > 1 ? `TOTAL · ${t.currency.name.toUpperCase()}` : 'TOTAL'}</span>
+        <span style={{ fontWeight: 'bold' }}>{moneyIn(t.currency, t.net)}</span>
+      </div>
+      <div style={{ color: t.short ? 'var(--warning)' : t.net < 0 ? 'var(--cyan)' : 'var(--green)', textAlign: 'right' }}>
+        {t.net > 0 ? `YOU PAY ${moneyIn(t.currency, t.net)}` : t.net < 0 ? `THE ${SHOP} PAYS YOU ${moneyIn(t.currency, -t.net)}` : 'IT COMES OUT EVEN'}
+        {` · BALANCE AFTER ${moneyIn(t.currency, t.after)}`}
+        {t.short > 0 && ` · ${moneyIn(t.currency, t.short)} SHORT`}
+      </div>
+      {repricedIn[t.currency.id] !== undefined && (
+        <div style={{ color: 'var(--warning)', textAlign: 'right' }}>PRICES CHANGED — THIS IS THE NEW TOTAL</div>
+      )}
+    </div>
+  ));
+  /** Every currency the cart is short in, asked about at once, offering only what each allows. */
+  const shortIn = perCurrency.filter((t) => t.short > 0);
+  const askInCurrencies = (
+    <div role="alertdialog" aria-label="Not enough to cover the cart"
+      style={{ ...mono(10), letterSpacing: 0, marginTop: 8, padding: '6px 8px', border: '1px solid var(--warning)', color: 'var(--warning)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {shortIn.map((t) => (
+        <div key={t.currency.id} data-testid={`cart-short-${t.currency.id}`}>
+          <div style={{ marginBottom: 4 }}>{shortQuestion(t)}</div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {t.options.map((o) => (
+              <button key={o} type="button" className={`utility-btn${settleIn[t.currency.id] === o ? ' active' : ''}`}
+                aria-pressed={settleIn[t.currency.id] === o}
+                onClick={() => setSettleIn((s) => ({ ...s, [t.currency.id]: o }))}
+                title={o === SETTLE_DEBT ? 'Spend what you have and borrow the rest' : 'Let the balance go below zero'}
+                style={{ ...mono(10), padding: '2px 10px' }}>
+                {o === SETTLE_DEBT ? 'TAKE DEBT' : 'GO NEGATIVE'}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button type="button" className="utility-btn" onClick={() => checkout()}
+          disabled={!shortIn.every((t) => settleIn[t.currency.id])} style={{ ...mono(10), padding: '2px 10px' }}>CHECK OUT</button>
+        <button type="button" className="utility-btn" onClick={() => { setAsking(false); setSettleIn({}); }}
+          style={{ ...mono(10), padding: '2px 10px' }}>CANCEL</button>
+      </div>
+    </div>
+  );
   const cartPanel = (
     <div className="cyber-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
       {refused && (
         <div role="alert" style={{ ...mono(10), color: 'var(--danger)', marginBottom: 6, letterSpacing: 0 }}>{refused}</div>
       )}
 
-      {receipt && <Receipt receipt={receipt} shop={name} />}
+      {receipt && <Receipt receipt={receipt} shop={name} word={word} />}
 
       {cartCount === 0 ? (
         !receipt && (
@@ -1400,7 +1636,7 @@ export function ShopWindow({
             <tbody>
               {cartBuys.map((l) => (
                 <tr key={l.key} data-testid="cart-buy">
-                  <td style={{ ...cell, whiteSpace: 'nowrap' }}>BUY · {l.label}</td>
+                  <td style={{ ...cell, whiteSpace: 'nowrap' }}>BUY · {l.label}{currencyTag(l.catalogue)}</td>
                   <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button type="button" className="utility-btn" aria-label={`One fewer ${l.label}`}
                       onClick={() => setCartBuys((c) => stepBuy(c, l.key, -1))} style={lineBtn}>−</button>
@@ -1409,8 +1645,8 @@ export function ShopWindow({
                       onClick={() => moreOf(l)}
                       style={lineBtn}>+</button>
                   </td>
-                  <td style={{ ...cell, textAlign: 'right' }}>{money(l.price)}</td>
-                  <td style={{ ...cell, textAlign: 'right' }}>{money(l.price * l.qty)}</td>
+                  <td style={{ ...cell, textAlign: 'right' }}>{moneyIn(currencyOf(l.catalogue), l.price)}</td>
+                  <td style={{ ...cell, textAlign: 'right' }}>{moneyIn(currencyOf(l.catalogue), l.price * l.qty)}</td>
                   <td style={{ ...cell, textAlign: 'right' }}>
                     <button type="button" className="utility-btn" aria-label={`Remove ${l.label} from the cart`}
                       onClick={() => setCartBuys((c) => stepBuy(c, l.key, -l.qty))} style={lineBtn}>✕</button>
@@ -1420,7 +1656,7 @@ export function ShopWindow({
               {cartSells.map((s) => (
                 <tr key={s.uid} data-testid="cart-sell">
                   <td style={{ ...cell }}>
-                    SELL · {s.line.label}
+                    SELL · {s.line.label}{currencyTag(s.line.catalogue)}
                     {s.installed && (
                       <div style={{ color: 'var(--warning)', fontSize: 9, whiteSpace: 'normal' }}>
                         ⚕ Installed — it comes out with no surgery roll. Square that with your GM.
@@ -1428,8 +1664,8 @@ export function ShopWindow({
                     )}
                   </td>
                   <td style={{ ...cell, textAlign: 'right' }}>×1</td>
-                  <td style={{ ...cell, textAlign: 'right' }}>{money(-s.each)}</td>
-                  <td style={{ ...cell, textAlign: 'right' }}>{money(-s.each)}</td>
+                  <td style={{ ...cell, textAlign: 'right' }}>{moneyIn(currencyOf(s.line.catalogue), -s.each)}</td>
+                  <td style={{ ...cell, textAlign: 'right' }}>{moneyIn(currencyOf(s.line.catalogue), -s.each)}</td>
                   <td style={{ ...cell, textAlign: 'right' }}>
                     <button type="button" className="utility-btn" aria-label={`Remove ${s.line.label} from the cart`}
                       onClick={() => setCartSells((c) => c.filter((x) => x.uid !== s.uid))} style={lineBtn}>✕</button>
@@ -1458,23 +1694,28 @@ export function ShopWindow({
           )}
 
           <div data-testid="cart-total" style={{ ...mono(11), letterSpacing: 0, marginTop: 10, borderTop: '1px solid var(--dark-green)', paddingTop: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>TOTAL</span>
-              <span style={{ fontWeight: 'bold' }}>{money(net)}</span>
-            </div>
-            <div style={{ color: net < 0 ? 'var(--cyan)' : 'var(--green)', textAlign: 'right' }}>
-              {net > 0 ? `YOU PAY ${money(net)}` : net < 0 ? `THE SHOP PAYS YOU ${money(-net)}` : 'IT COMES OUT EVEN'}
-              {account && ` · BALANCE AFTER ${money(account.balance - net)}`}
-            </div>
-            {repriced !== null && (
-              <div style={{ color: 'var(--warning)', textAlign: 'right' }}>PRICES CHANGED — THIS IS THE NEW TOTAL</div>
+            {inCurrencies ? currencyTotals : (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>TOTAL</span>
+                  <span style={{ fontWeight: 'bold' }}>{money(net)}</span>
+                </div>
+                <div style={{ color: net < 0 ? 'var(--cyan)' : 'var(--green)', textAlign: 'right' }}>
+                  {net > 0 ? `YOU PAY ${money(net)}` : net < 0 ? `THE ${SHOP} PAYS YOU ${money(-net)}` : 'IT COMES OUT EVEN'}
+                  {account && ` · BALANCE AFTER ${money(account.balance - net)}`}
+                </div>
+                {repriced !== null && (
+                  <div style={{ color: 'var(--warning)', textAlign: 'right' }}>PRICES CHANGED — THIS IS THE NEW TOTAL</div>
+                )}
+              </>
             )}
           </div>
 
-          {asking && (
+          {asking && inCurrencies && askInCurrencies}
+          {asking && !inCurrencies && (
             <div
               role="alertdialog"
-              aria-label="Not enough credits"
+              aria-label={`Not enough ${moneyWord}`}
               style={{ ...mono(10), letterSpacing: 0, marginTop: 8, padding: '6px 8px', border: '1px solid var(--warning)', color: 'var(--warning)' }}
             >
               <div style={{ marginBottom: 6 }}>
@@ -1528,16 +1769,30 @@ export function ShopWindow({
       }}
       panelMode="list"
       width={980}
-      label={`${name || 'Shop'} shop`}
+      // A steady height (8a7c2; the user, 2026-11-23: "we might want to make the shop.exe window taller"), whatever the shelf holds.
+      panelHeight="min(78vh, 760px)"
+      label={`${name || word('shop', 'singular', 'Shop')} ${shopWord}`}
       header={(
         <span style={{ color: 'var(--cyan)' }}>
           {type ? typeLabel(type.id, system).toUpperCase() : 'UNKNOWN'} ·{' '}
-          {rows.length} LINE{rows.length === 1 ? '' : 'S'}
+          {finding ? `${found.length} FOUND` : `${rows.length} LINE${rows.length === 1 ? '' : 'S'}`}
           {/* The book page, so a price can be checked without hunting for the table. */}
           {book && shelf && catalogueById(shelf.id) && ` · CWN P${catalogueById(shelf.id)!.page}`}
           {/* What you can spend, where you are about to spend it. A shop that charges an
               account without showing it is asking people to shop blind. */}
-          {account && (
+          {/* In a custom system's currencies, every account, each written its own way. */}
+          {account && inCurrencies && currencies.map((c) => (
+            <React.Fragment key={c.id}>
+              {' · '}
+              <span data-testid={`shop-account-${c.id}`} style={{ color: accountsIn[c.id].balance < 0 ? 'var(--danger)' : undefined }}>
+                {formatAmount(c, accountsIn[c.id].balance)}
+              </span>
+              {accountsIn[c.id].debt > 0 && (
+                <span style={{ color: 'var(--warning)' }}> ({formatAmount(c, accountsIn[c.id].debt)} OWED)</span>
+              )}
+            </React.Fragment>
+          ))}
+          {account && !inCurrencies && (
             <>
               {' · '}
               <span style={{ color: account.balance < 0 ? 'var(--danger)' : undefined }}>
@@ -1566,11 +1821,11 @@ export function ShopWindow({
                     key={id}
                     type="button"
                     role="tab"
-                    className={`utility-btn ${shelfId === id ? 'active' : ''}`}
-                    aria-selected={shelfId === id}
+                    className={`utility-btn ${shelfId === id && !finding ? 'active' : ''}`}
+                    aria-selected={shelfId === id && !finding}
                     onClick={() => openShelf(id)}
                     style={{ ...mono(10), padding: '2px 10px', letterSpacing: 1, flex: 1 }}
-                  >{catalogueLabel(id, system).toUpperCase()}</button>
+                  >{catalogueLabel(id, system).toUpperCase()}{finding ? ` · ${foundIn(id)}` : ''}</button>
                 ))}
               </div>
             )}
@@ -1595,34 +1850,66 @@ export function ShopWindow({
               }}
             >
               {!sheet
-                ? 'NO CHARACTER SHEET LOADED — NOTHING TO BUY ONTO'
-                : shelf?.notice ?? ''}
+                ? `NO ${CHARACTER} SHEET LOADED — NOTHING TO BUY ONTO`
+                : finding ? '' : shelf?.notice ?? ''}
             </div>
 
             {!shelf ? (
-              <div style={{ ...mono(10), color: 'var(--grid-section)', padding: '10px 0', letterSpacing: 0, lineHeight: 1.6 }}>
-                NO CATALOGUE FOR THIS SHOP YET.
-                {/* Named, so the answer to "why is this empty" is on the screen. */}
-                {type?.sells.length
-                  ? ` The book has ${type.sells.map((s) => catalogueLabel(s, system)).join(' and ')} for this
+              <div data-testid="shop-sells-nothing" style={{ ...mono(10), color: buysIn(system, buildingType) === 'anything' ? 'var(--green)' : 'var(--grid-section)', padding: '10px 0', letterSpacing: 0, lineHeight: 1.6 }}>
+                {/* One that buys anything says so (8a7b3a); one of the game's own selling nothing yet, why. */}
+                {buysIn(system, buildingType) === 'anything'
+                  ? `THIS ${SHOP} ONLY BUYS: it sells nothing, and takes anything with a price. Open SELL.`
+                  : <>NO CATALOGUE FOR THIS {SHOP} YET.
+                    {/* Named, so the answer to "why is this empty" is on the screen. */}
+                    {type?.sells.length
+                      ? ` The book has ${type.sells.map((s) => catalogueLabel(s, system)).join(' and ')} for this
                       storefront, but nothing here can put it on a shelf yet.`
-                  : ' This building type does not trade.'}
+                      : ownShopIn(system, buildingType) ? ' No item type is sold here yet.' : ' This building type does not trade.'}</>}
               </div>
             ) : (
               <>
                 <input
                   value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder={shelf.filterHint}
-                  aria-label="Filter stock"
+                  onChange={(e) => { setFilter(e.target.value); firstPage(); }}
+                  placeholder={catalogues.length > 1 ? 'Quick find in every shelf: a name, a type, anything on the line' : shelf.filterHint}
+                  aria-label="Find in this shop"
                   style={{
                     background: 'var(--black)', border: '1px solid var(--dark-green)',
                     color: 'var(--green)', fontFamily: 'monospace', fontSize: 11,
                     padding: '3px 5px', width: '100%', boxSizing: 'border-box', marginBottom: 6,
                   }}
                 />
-                {shelf.controls}
-                {shelf.note && (
+                {!finding && shelf.controls}
+                {!finding && spellShelf && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                    <ToggleSwitch label="FOR ME" name="Only spells for me" on={forMe} onChange={(on) => { setForMe(on); firstPage(); }} />
+                    <span style={{ ...mono(9), color: 'var(--grid-section)', letterSpacing: 0 }}>{forMe ? 'Only what your classes can learn and your book hasn\'t got' : 'Every spell this shop has'}</span>
+                  </div>
+                )}
+                {/* A type's PICK ONE columns as buttons (8a7c3), ALL first; out of the way while QUICK FIND lists every shelf. */}
+                {!finding && pickColumns.length > 0 && (
+                  <div data-testid="shop-picks" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', marginBottom: 6 }}>
+                    {pickColumns.map((c) => (
+                      <div key={c.id} role="group" aria-label={c.label} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                        <span style={{ ...mono(9), color: 'var(--grid-section)', letterSpacing: 1, marginRight: 2 }}>{c.label}</span>
+                        {['', ...c.options].map((w) => {
+                          const on = (picks[c.id] ?? '') === w;
+                          return (
+                            <button
+                              key={w || ' all'}
+                              type="button"
+                              className={`utility-btn ${on ? 'active' : ''}`}
+                              aria-pressed={on}
+                              onClick={() => { setPicks((p) => withPick(p, c.id, w)); firstPage(); }}
+                              style={{ ...mono(11), padding: '2px 8px', letterSpacing: 1 }}
+                            >{w || 'ALL'}</button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!finding && shelf.note && (
                   <div style={{ ...mono(9), color: 'var(--grid-section)', marginBottom: 6, letterSpacing: 0, lineHeight: 1.5 }}>
                     {shelf.note}
                   </div>
@@ -1633,34 +1920,93 @@ export function ShopWindow({
                   </div>
                 )}
 
-                <div className="cyber-scroll" style={{ flex: rows.length === 0 ? '0 0 auto' : 1, minHeight: 0, overflowY: 'auto' }}>
+                {finding ? (
+                  <div className="cyber-scroll" data-testid="shop-found" style={{ flex: found.length === 0 ? '0 0 auto' : 1, minHeight: 0, overflowY: 'auto' }}>
+                    <table style={{ ...mono(10), width: '100%', borderCollapse: 'collapse', letterSpacing: 0 }} aria-label="Found in this shop">
+                      <thead>
+                        <tr style={{ color: 'var(--grid-section)' }}>
+                          {['NAME', 'TYPE', 'PRICE', 'THE LINE'].map((h) => <th key={h} style={{ ...cell, whiteSpace: 'nowrap', textAlign: h === 'PRICE' ? 'right' : 'left' }}>{h}</th>)}
+                          <th style={{ ...cell, textAlign: 'right' }}>&nbsp;</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {found.slice(0, shownCount).map(({ shelf: s, row }) => {
+                          const key = s.rowKey(row);
+                          const inCart = cartBuys.find((l) => l.key === cartKey(s.id, key))?.qty ?? 0;
+                          const canBuy = s.buyable ? s.buyable(row) : true;
+                          const label = String(s.columns.name.value(row));
+                          const forThem = spellTrade(s.id, label);
+                          return (
+                            <tr key={`${s.id}/${key}`}>
+                              <td style={{ ...cell, whiteSpace: 'nowrap' }}>{label}</td>
+                              <td style={{ ...cell, whiteSpace: 'nowrap' }}>
+                                <span style={{ border: '1px solid currentColor', padding: '0 4px', fontSize: 9, color: 'var(--cyan)' }}>{catalogueLabel(s.id, system).toUpperCase()}</span>
+                              </td>
+                              <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>{priceCell(s, row)}</td>
+                              <td style={{ ...cell, color: 'var(--grid-section)' }}>{lineSaid(s, row)}</td>
+                              <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                {forThem?.no ? <NotForYou why={forThem.no} /> : canBuy ? (
+                                  <>
+                                  {forThem?.warn && <NotForYou why={forThem.warn} />}
+                                  <button type="button" className="utility-btn" disabled={!sheet || (!!forThem && inCart > 0)} aria-label={`Add ${label} to the cart`}
+                                    title={sheet ? s.notice : `No ${characterWord} sheet loaded`} onClick={() => s.buy(row)}
+                                    style={{ padding: '1px 6px', fontSize: 9 }}>{forThem && inCart ? 'IN CART' : <>+ CART{inCart ? ` ×${inCart}` : ''}</>}</button>
+                                  </>
+                                ) : <span style={{ color: 'var(--grid-section)' }}>—</span>}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    {shownCount < found.length && (
+                      <div style={{ ...mono(9), color: 'var(--grid-section)', padding: '6px 0', letterSpacing: 0, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+                        <span role="status">SHOWING {shownCount} OF {found.length} · TYPE MORE TO NARROW</span>
+                        <button type="button" className="utility-btn" onClick={showMore} style={{ padding: '1px 6px', fontSize: 9 }}>SHOW {Math.min(SHELF_PAGE, found.length - shownCount)} MORE</button>
+                      </div>
+                    )}
+                    {found.length === 0 && (
+                      <div data-testid="shelf-empty" style={{ ...mono(11), color: 'var(--green)', padding: '10px 0', letterSpacing: 0 }}>NOTHING MATCHES THAT, ON ANY SHELF</div>
+                    )}
+                  </div>
+                ) : (<>
+                <div className="cyber-scroll" onScroll={nearEnd} style={{ flex: rows.length === 0 ? '0 0 auto' : 1, minHeight: 0, overflowY: 'auto' }}>
                   <table style={{ ...mono(10), width: '100%', borderCollapse: 'collapse', letterSpacing: 0 }}>
                     <thead>
                       <tr style={{ color: 'var(--grid-section)' }}>
                         {Object.entries(shelf.columns).map(([key, col]) => (
                           <th
                             key={key}
-                            onClick={() => setSort((st) => nextSort(st, key, col.first))}
-                            aria-label={`Sort by ${col.label}`}
-                            title="Click to sort — again to reverse, again for the book's own order"
+                            aria-sort={ariaSort(sort, key)}
                             style={{
-                              ...cell, cursor: 'pointer', whiteSpace: 'nowrap',
+                              ...cell, whiteSpace: 'nowrap',
                               textAlign: col.align ?? 'left',
                               color: sort.key === key && sort.dir ? 'var(--cyan)' : undefined,
                             }}
-                          >{col.label}{sortArrow(sort, key)}</th>
+                          >
+                            {/* A button (8a7c1; the mockup's "column heads all work"), so a head is reached by Tab and pressed by Enter or Space. */}
+                            <button
+                              type="button"
+                              className="shop-sort-head"
+                              onClick={() => { setSort((st) => nextSort(st, key, col.first)); firstPage(); }}
+                              aria-label={`Sort by ${col.label}`}
+                              title="Click to sort — again to reverse, again for the book's own order"
+                              style={{ background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', letterSpacing: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'inherit', whiteSpace: 'nowrap' }}
+                            >{col.label}{sortArrow(sort, key)}</button>
+                          </th>
                         ))}
                         <th style={{ ...cell, textAlign: 'right' }}>&nbsp;</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((row) => {
+                      {rows.slice(0, shownCount).map((row) => {
                         const key = shelf.rowKey(row);
                         const inCart = cartBuys.find((l) => l.key === cartKey(shelf.id, key))?.qty ?? 0;
                         const canBuy = shelf.buyable ? shelf.buyable(row) : true;
                         const label = String(shelf.columns.name.value(row));
+                        const forThem = spellTrade(shelf.id, label);
                         return (
-                          <tr key={key}>
+                          <tr key={key} style={forThem?.no ? { opacity: 0.6 } : undefined}>
                             {Object.entries(shelf.columns).map(([colKey, col]) => (
                               <td
                                 key={colKey}
@@ -1684,16 +2030,17 @@ export function ShopWindow({
                               >{col.render ? col.render(row) : col.value(row)}</td>
                             ))}
                             <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              {canBuy ? (
+                              {forThem?.warn && <NotForYou why={forThem.warn} />}
+                              {forThem?.no ? <NotForYou why={forThem.no} /> : canBuy ? (
                                 <button
                                   type="button"
                                   className="utility-btn"
-                                  disabled={!sheet}
+                                  disabled={!sheet || (!!forThem && inCart > 0)}
                                   aria-label={`Add ${label} to the cart`}
-                                  title={sheet ? shelf.notice : 'No character sheet loaded'}
+                                  title={sheet ? shelf.notice : `No ${characterWord} sheet loaded`}
                                   onClick={() => shelf.buy(row)}
                                   style={{ padding: '1px 6px', fontSize: 9 }}
-                                >+ CART{inCart ? ` ×${inCart}` : ''}</button>
+                                >{forThem && inCart ? 'IN CART' : <>+ CART{inCart ? ` ×${inCart}` : ''}</>}</button>
                               ) : (
                                 <span style={{ color: 'var(--grid-section)' }}>—</span>
                               )}
@@ -1703,16 +2050,24 @@ export function ShopWindow({
                       })}
                     </tbody>
                   </table>
+                  {/* Where the page ends (8n3): how many are drawn, and a button for the rest. */}
+                  {shownCount < rows.length && (
+                    <div style={{ ...mono(9), color: 'var(--grid-section)', padding: '6px 0', letterSpacing: 0, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+                      <span role="status">SHOWING {shownCount} OF {rows.length} · SCROLL OR FILTER FOR THE REST</span>
+                      <button type="button" className="utility-btn" onClick={showMore} style={{ padding: '1px 6px', fontSize: 9 }}>SHOW {Math.min(SHELF_PAGE, rows.length - shownCount)} MORE</button>
+                    </div>
+                  )}
                 </div>
                 {rows.length === 0 && (
                   <div data-testid="shelf-empty" style={{ ...mono(11), color: 'var(--green)', padding: '10px 0', letterSpacing: 0 }}>
                     {/* An empty shelf and a filter that matched nothing are different
                         answers, and only one of them is somebody else's job to fix. */}
                     {shelf.rows.length === 0
-                      ? 'Nothing on the shelves yet — the GM adds stock in SHOP_CATALOGUES.'
+                      ? `Nothing on the shelves yet — the ${gm} adds stock in ${asLabel(word('shop', 'singular', 'SHOP'))}_CATALOGUES.`
                       : 'NOTHING MATCHES THAT'}
                   </div>
                 )}
+                </>)}
                 {isAdmin && (
                   <EmptyShopSteps
                     buildingType={buildingType}
@@ -1726,7 +2081,7 @@ export function ShopWindow({
         ) : tab === 'sell' ? (
           <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <div style={{ ...mono(9), color: 'var(--grid-section)', marginBottom: 8, letterSpacing: 0 }}>
-              THIS SHOP PAYS {pct}% OF THE {book ? 'BOOK' : 'SHELF'} PRICE · + CART WHAT YOU WANT TO SELL, THEN CHECK OUT IN THE CART
+              THIS {SHOP} PAYS {pct}% OF THE {book ? 'BOOK' : 'SHELF'} PRICE · + CART WHAT YOU WANT TO SELL, THEN CHECK OUT IN THE CART
             </div>
 
             {refused && (
@@ -1738,8 +2093,8 @@ export function ShopWindow({
             {sellable.length === 0 ? (
               <div style={{ ...mono(11), color: 'var(--green)', padding: '10px 0', letterSpacing: 0, lineHeight: 1.6 }}>
                 {!sheet
-                  ? 'NO CHARACTER SHEET LOADED — NOTHING TO SELL.'
-                  : 'NOTHING HERE THIS SHOP WOULD BUY. A shop only takes the kinds of thing it sells.'}
+                  ? `NO ${CHARACTER} SHEET LOADED — NOTHING TO SELL.`
+                  : `NOTHING HERE THIS ${SHOP} WOULD BUY. A ${shopWord} only takes the kinds of thing it sells.`}
               </div>
             ) : (
               <>
@@ -1771,8 +2126,9 @@ export function ShopWindow({
                         const left = l.qty - staged;
                         const each = buybackValue(l.unitPrice, pct);
                         const installed = l.at.some((a) => a.placed);
+                        const notBought = trade.sell[tradeKey(l.label)];
                         return (
-                          <tr key={l.key}>
+                          <tr key={l.key} style={notBought ? { opacity: 0.6 } : undefined}>
                             <td style={{ ...cell, whiteSpace: 'nowrap' }}>
                               {l.label}
                               {/* The book puts surgery on taking chrome out and this app
@@ -1788,26 +2144,26 @@ export function ShopWindow({
                               {l.unitPrice === null && (
                                 <span
                                   style={{ color: 'var(--grid-section)' }}
-                                  title="Not on any shelf, so the shop cannot price it. Sells for nothing — settle up with your GM."
+                                  title={`Not on any shelf, so the ${shopWord} cannot price it. Sells for nothing — settle up with your ${gm}.`}
                                 > ?</span>
                               )}
                             </td>
                             <td style={{ ...cell, textAlign: 'right' }}>×{left}</td>
                             <td style={{ ...cell, textAlign: 'right' }}>
-                              {l.unitPrice === null ? '—' : credits(each)}
+                              {l.unitPrice === null || notBought ? '—' : priceIn(currencyOf(l.catalogue), each)}
                             </td>
                             <td style={{ ...cell, textAlign: 'right', color: 'var(--cyan)' }}>
                               {staged > 0 ? `×${staged}` : ''}
                             </td>
                             <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              <button
+                              {notBought ? <NotForYou why={notBought} /> : <button
                                 type="button"
                                 className="utility-btn"
                                 disabled={left <= 0}
                                 aria-label={`Add ${l.label} to the cart`}
                                 onClick={() => stage(l.key, 1)}
                                 style={{ padding: '1px 6px', fontSize: 9 }}
-                              >+ CART</button>
+                              >+ CART</button>}
                               {staged > 0 && (
                                 <button
                                   type="button"

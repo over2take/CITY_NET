@@ -99,9 +99,10 @@ describe('createRecorder', () => {
 
 // ─── grid fade ────────────────────────────────────────────────────────────────
 
-import { boostGridFade, makeExportCamera, VIDEO_MAX_WIDTH, GRID_NAME } from '../useMapExport';
+import * as THREE from 'three';
+import { boostGridFade, clearFade, makeExportCamera, VIDEO_MAX_WIDTH, GRID_NAME } from '../useMapExport';
 
-/** Minimal stand-in for the drei <Grid> mesh and its shader uniform. */
+/** Minimal stand-in for the ground grid's mesh and its shader uniform. */
 const sceneWithGrid = (fadeDistance = 750) => {
   const uniform = { value: fadeDistance };
   const grid = { name: GRID_NAME, material: { uniforms: { fadeDistance: uniform } } };
@@ -125,6 +126,12 @@ describe('boostGridFade', () => {
     expect(uniform.value).toBe(750);
   });
 
+  it('never draws the grid nearer than it was, as a RENDER DISTANCE with no limit goes farther than a small city needs', () => {
+    const { scene, uniform } = sceneWithGrid(4000);
+    boostGridFade(scene, 300);
+    expect(uniform.value).toBe(4000);
+  });
+
   it('is a no-op when the grid is absent, rather than throwing mid-export', () => {
     const scene = { getObjectByName: () => undefined } as any;
     expect(() => boostGridFade(scene, 6000)()).not.toThrow();
@@ -134,6 +141,17 @@ describe('boostGridFade', () => {
     const grid = { name: GRID_NAME, material: {} };
     const scene = { getObjectByName: () => grid } as any;
     expect(() => boostGridFade(scene, 6000)()).not.toThrow();
+  });
+});
+
+describe('clearFade', () => {
+  it('shows the whole city for the export, then fades it as before', () => {
+    const scene = new THREE.Scene(), fog = new THREE.Fog('#000000', 450, 700);
+    scene.fog = fog;
+    const restore = clearFade(scene);
+    expect(scene.fog).toBeNull();
+    restore();
+    expect(scene.fog).toBe(fog);
   });
 });
 

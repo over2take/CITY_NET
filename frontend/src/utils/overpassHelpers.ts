@@ -1,4 +1,36 @@
-export interface OverpassPoint { x: number; z: number; }
+export type BridgeStyle = 'plain' | 'gates' | 'cable' | 'needle' | 'arches' | 'suspension';
+
+/** How a City Gen 2.0 bridge looks. The generator's own choice is saved with the bridge's first point, and what
+ * someone picked instead beside it. A bridge without either is drawn as it always was. */
+export interface BridgeLook {
+  style: BridgeStyle;
+  /** The tallest building nearby. Its towers go by it. */
+  sky: number;
+  /** The first and last place along the deck where a gate stands clear of streets and buildings. */
+  banks: [number, number];
+  /** The sidewalk carries on over the bridge. */
+  walk: boolean;
+  /** How high it stands above the road, if someone set it. */
+  tall?: number;
+  /** An overpass has lanes, both ways counted together: a wall between the two and one along each side, and lamps. Of the bridges only a highway's has.
+   * With one it is a ramp, one way, beside the road it leaves (ramps.ts). */
+  lanes?: number;
+}
+
+/** A ramp widens beside the road it leaves over this length. */
+export const RAMP_TAPER = 30;
+
+export interface OverpassPoint { x: number; z: number; eased?: boolean; look?: BridgeLook; }
+
+/** Whether a raised road comes down to the street at its start and at its end. A highway's pieces stay up at one or both. */
+export const comesDown = ({ ramp_length, ramp_length_start, ramp_length_end }: { ramp_length?: number; ramp_length_start?: number | null; ramp_length_end?: number | null }) =>
+  [ramp_length_start ?? ramp_length, ramp_length_end ?? ramp_length].map(ramp => ramp !== 0);
+
+/** Where a bridge meets its streets, and whether the sidewalk goes on over it. */
+export const bridgeLandings = (row: Parameters<typeof bridgePoints>[0] & Parameters<typeof comesDown>[0]) => {
+  const points = bridgePoints(row), down = comesDown(row);
+  return points[0]?.eased ? points.filter((_, i) => down[i ? 1 : 0]).map(({ x, z }) => ({ x, z, walk: !!points[0].look?.walk })) : [];
+};
 
 export interface OverpassParams {
   height: number;        // target deck elevation
@@ -114,9 +146,15 @@ export const elevationAt = (
   connectedEnd = false,
   rampLengthStart?: number,
   rampLengthEnd?: number,
+  eased = false,
 ): number => {
   const rl0 = rampLengthStart ?? rampLength;
   const rl1 = rampLengthEnd   ?? rampLength;
+  if (eased) {
+    // Road top 0.05 minus half the deck thickness. Horizontal tangents at both joins. An end without a ramp stays up.
+    const t = Math.max(0, Math.min(1, rl0 > 0 ? s / rl0 : 1, rl1 > 0 ? (totalLength - s) / rl1 : 1));
+    return -0.2 + (height + 0.2) * t * t * (3 - 2 * t);
+  }
   const elevStart = rl0 === 0 || connectedStart ? height : Math.min(height, (height / rl0) * s);
   const elevEnd   = rl1 === 0 || connectedEnd   ? height : Math.min(height, (height / rl1) * (totalLength - s));
   return Math.min(elevStart, elevEnd);
@@ -153,7 +191,7 @@ export const sampleOverpassPath = (
   if (totalLength < 0.5) return [];
 
   const samples: Array<{ x: number; y: number; z: number }> = [];
-  const count = Math.max(2, Math.ceil(totalLength / step) + 1);
+  const count = Math.max(2, Math.ceil(totalLength / (points[0].eased ? 3 : step)) + 1);
   for (let k = 0; k < count; k++) {
     const s = (k / (count - 1)) * totalLength;
     let i = 1;
@@ -162,7 +200,7 @@ export const sampleOverpassPath = (
     const t = (s - cum[i - 1]) / segLen;
     samples.push({
       x: points[i - 1].x + (points[i].x - points[i - 1].x) * t,
-      y: elevationAt(s, totalLength, params.height, params.rampLength, connectedStart, connectedEnd, params.rampLengthStart, params.rampLengthEnd),
+      y: elevationAt(s, totalLength, params.height, params.rampLength, connectedStart, connectedEnd, params.rampLengthStart, params.rampLengthEnd, points[0].eased),
       z: points[i - 1].z + (points[i].z - points[i - 1].z) * t,
     });
   }
@@ -181,7 +219,7 @@ export const buildOverpassGeometry = (
   existingRoads: Array<{ x1: number; z1: number; x2: number; z2: number; width?: number }> = [],
   opts: { connectedStart?: boolean; connectedEnd?: boolean; tileLength?: number; otherOverpasses?: Array<{ points: OverpassPoint[]; width: number; height?: number }> } = {}
 ): OverpassGeometry => {
-  const { height, rampLength, rampLengthStart, rampLengthEnd, pillarSpacing } = params;
+  const { height, width, rampLength, rampLengthStart, rampLengthEnd, pillarSpacing } = params;
   const tileLength = opts.tileLength ?? 3;
   const otherOverpasses = opts.otherOverpasses ?? [];
   const otherPaths = otherOverpasses.map(o => o.points);
@@ -212,7 +250,7 @@ export const buildOverpassGeometry = (
   const totalLength = cum[cum.length - 1];
   if (totalLength < 0.5) return { tiles: [], pillars: [], totalLength: 0 };
 
-  const elev = (s: number) => elevationAt(s, totalLength, height, rampLength, connectedStart, connectedEnd, rampLengthStart, rampLengthEnd);
+  const elev = (s: number) => elevationAt(s, totalLength, height, rampLength, connectedStart, connectedEnd, rampLengthStart, rampLengthEnd, points[0].eased);
   const posAt = (s: number): OverpassPoint => {
     let i = 1;
     while (i < cum.length - 1 && cum[i] < s) i++;
@@ -271,8 +309,110 @@ export const buildOverpassGeometry = (
     });
     if (piercesOther) continue;
 
+    // The same goes for its own lower stretches, where a path passes over itself.
+    const piercesItself = Array.from({ length: tileCount }, (_, i) => i * step).some(from => {
+      const middle = from + step / 2;
+      if (Math.abs(middle - s) < width * 1.5 || elev(middle) > y - DECK_THICKNESS) return false;
+      const a = posAt(from), b = posAt(from + step);
+      return pointToSegmentDist(p.x, p.z, a.x, a.z, b.x, b.z) < width / 2 + PILLAR_RADIUS + PILLAR_CLEARANCE;
+    });
+    if (piercesItself) continue;
+
     pillars.push({ x: p.x, z: p.z, height: y });
   }
 
   return { tiles, pillars, totalLength };
+};
+
+/** A saved bridge or overpass, as the server sends it. */
+export interface OverpassRow {
+  id: number;
+  points: string | OverpassPoint[]; // JSON array of {x, z}
+  height: number;
+  width: number;
+  ramp_length: number;
+  ramp_length_start?: number | null;
+  ramp_length_end?: number | null;
+  pillar_spacing: number;
+  /** What someone picked in place of the generator's choice. Empty is automatic. */
+  style?: BridgeStyle | null;
+  tower_height?: number | null;
+  has_sidewalk?: number | boolean | null;
+  /** Where the picked style stands, found when it was picked: the rest of its look, as JSON. */
+  stands?: string | null;
+}
+
+export const DECK_THICKNESS = 0.5;
+
+/** How far a hand's line may stray and still be straight. */
+const STRAY = 0.5;
+/** The two ends of a straight path, or null for a bent one. A straight line drawn by hand has a point every few steps. */
+export const straightEnds = (points: OverpassPoint[]): [OverpassPoint, OverpassPoint] | null => {
+  const a = points[0], b = points[points.length - 1];
+  if (points.length < 2 || (a.x === b.x && a.z === b.z)) return null;
+  return points.every(p => pointToSegmentDist(p.x, p.z, a.x, a.z, b.x, b.z) <= STRAY) ? [a, b] : null;
+};
+
+const parseStand = (raw?: string | null): Omit<BridgeLook, 'style'> | undefined => {
+  try { return JSON.parse(raw || 'null') ?? undefined; } catch { return undefined; }
+};
+
+/** The path of a saved bridge or overpass, with how it looks on its first point: the generator's choice, and over it what someone picked. */
+export const bridgePoints = (row: Pick<OverpassRow, 'points' | 'style' | 'tower_height' | 'has_sidewalk' | 'stands'>): OverpassPoint[] => {
+  const points = parseOverpassPoints(row.points), ends = straightEnds(points), own = points[0]?.look;
+  const place = (row.style && parseStand(row.stands)) || own, style = row.style ?? own?.style;
+  if (!ends || !place || !style) return points;
+  // A style that was picked says nothing about lanes. A highway keeps its own.
+  const look: BridgeLook = { ...place, style, walk: row.has_sidewalk == null ? place.walk : !!row.has_sidewalk, ...(own?.lanes ? { lanes: own.lanes } : {}),
+    ...(row.tower_height ? { tall: row.tower_height } : {}) };
+  return [{ ...ends[0], look }, ends[1]];
+};
+
+/** Each highway as one road from end to end. It is saved in pieces, as each stretch of it over water is a bridge, but the cars drive on, and there is only one. */
+export const wholeDecks = <T extends { points: string | OverpassPoint[]; ramp_length?: number; ramp_length_end?: number | null }>(rows: T[]): T[] => {
+  const level = rows.flatMap(row => {
+    const ends = row.ramp_length === 0 && straightEnds(parseOverpassPoints(row.points));
+    return ends ? [{ row, a: ends[0], b: ends[1] }] : [];
+  });
+  type Piece = (typeof level)[number];
+  const next = (p: Piece) => level.find(q => Math.hypot(q.a.x - p.b.x, q.a.z - p.b.z) < .01 && pointToSegmentDist(p.b.x, p.b.z, p.a.x, p.a.z, q.b.x, q.b.z) < .01);
+  const later = new Set(level.map(next));
+  return rows.flatMap(row => {
+    const first = level.find(p => p.row === row);
+    if (!first) return [row];
+    if (later.has(first)) return [];
+    let last = first;
+    for (let after = next(last); after; after = next(last)) last = after;
+    return [last === first ? row : { ...row, points: [first.a, last.b], ramp_length_end: last.row.ramp_length_end }];
+  });
+};
+
+/** The middle of a deck from one end to the other, by the very tiles tokens stand on. */
+const tilePath = (tiles: DeckTile[]) => {
+  const end = (t: DeckTile, way: 1 | -1) => {
+    const flat = way * Math.cos(t.pitch) * t.length / 2;
+    return { x: t.x + flat * Math.cos(t.yaw), y: t.y + way * Math.sin(t.pitch) * t.length / 2, z: t.z - flat * Math.sin(t.yaw) };
+  };
+  return [...tiles.map(t => end(t, -1)), end(tiles[tiles.length - 1], 1)];
+};
+
+/** The geometry of every saved bridge and overpass, each joined to the others as it is drawn. One that is a model of its own has a `look`, and its `path`. */
+export const savedOverpasses = (rows: OverpassRow[], roads: Parameters<typeof buildOverpassGeometry>[2]) => {
+  // Height travels with each parsed path so pillar placement can tell a deck
+  // it would spear from one that merely passes overhead.
+  const all = (rows || []).map(o => ({ points: bridgePoints(o), width: o.width || 4, height: o.height }));
+  return (rows || []).flatMap((row, idx) => {
+    const { points } = all[idx];
+    if (points.length < 2) return [];
+    const params = {
+      height: row.height, width: row.width,
+      rampLength: row.ramp_length,
+      rampLengthStart: row.ramp_length_start ?? undefined,
+      rampLengthEnd: row.ramp_length_end ?? undefined,
+      pillarSpacing: row.pillar_spacing,
+    };
+    const built = buildOverpassGeometry(points, params, roads, { otherOverpasses: all.filter((_, i) => i !== idx) });
+    const look = points.length === 2 && built.tiles.length ? points[0].look : undefined;
+    return [{ row, points, params, look, path: look ? tilePath(built.tiles) : [], ...built }];
+  });
 };

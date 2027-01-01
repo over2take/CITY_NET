@@ -4,6 +4,9 @@
 // and press every button - the same arrangement as tokenActions.ts. The conditions are the
 // old window's, carried over one for one.
 
+import { todaysWords, type WordLookup } from '../sheets/words';
+import { askToEdit, type Asking } from '../utils/editRequests';
+
 export type BuildingActionKey = 'shop' | 'battle' | 'ping' | 'broadcast' | 'enemy-vehicles' | 'request-edit';
 
 export interface BuildingViewer {
@@ -29,13 +32,10 @@ export function buildingActionKeys(v: BuildingViewer): BuildingActionKey[] {
   return keys;
 }
 
-export interface BuildingActionContext {
+export interface BuildingActionContext extends Asking {
   location: any;
-  userName: string;
-  emit: (event: string, payload: unknown) => void;
-  /** Someone already holds editing rights, so a request would only be refused. */
-  someoneEditing: boolean;
-  notify: (message: string) => void;
+  /** The running system's words (sheets/words.ts), for SHOP; today's text when not given. */
+  words?: WordLookup;
   open: {
     shop: (location: any) => void;
     battleMap: (locationId: number) => void;
@@ -66,13 +66,10 @@ export function buildBuildingActions(viewer: BuildingViewer, c: BuildingActionCo
     ping: { title: 'Show everyone where this is', onClick: () => c.ping() },
     broadcast: { title: 'Point the stream camera at this object', onClick: () => c.broadcast() },
     'enemy-vehicles': { title: 'Enemy vehicles, kept on NPC sheets between sessions', onClick: () => c.open.enemyVehicles() },
-    'request-edit': {
-      onClick: () => {
-        if (c.someoneEditing) { c.notify('ANOTHER_USER_ACCESSING_DATA_POINTS'); return; }
-        c.emit('requestEditing', { userId: c.userName, userName: c.userName, locationId: loc.id, locationName: loc.name });
-        c.notify('REQUEST_SENT_TO_ADMIN');
-      },
-    },
+    'request-edit': { onClick: () => askToEdit(c, { locationId: loc.id }, loc.name) },
   };
-  return buildingActionKeys(viewer).map((key) => ({ key, label: LABEL[key], ...does[key] }));
+  // A custom system's own word for its shops; every other label is the app's own.
+  const word = c.words ?? todaysWords;
+  const label = (key: BuildingActionKey) => (key === 'shop' ? word('shop', 'singular', 'SHOP').toUpperCase() : LABEL[key]);
+  return buildingActionKeys(viewer).map((key) => ({ key, label: label(key), ...does[key] }));
 }

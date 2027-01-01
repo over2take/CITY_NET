@@ -1,12 +1,13 @@
 name: CI Tests
 
 on:
-  # Runs tests whenever someone opens or updates a Pull Request targeting 'main' or
-  # 'dev' — the integration branch that publishes development images.
+  # Runs tests whenever someone opens or updates a Pull Request, whatever branch it targets.
+  #
+  # This used to be limited to 'main' and 'dev', so a long-running feature branch that takes
+  # its pieces as PRs of its own (feature/system-builder, with sb/* pieces merged into it)
+  # was never tested until the final merge to main. Every PR is a change about to land
+  # somewhere, so every PR gets the suites.
   pull_request:
-    branches:
-      - main
-      - dev
 
   # Runs tests when code is merged or pushed directly to 'main'.
   #
@@ -16,6 +17,16 @@ on:
   push:
     branches:
       - main
+
+# A new push to a pull request stops the run of the last one: some 17 jobs a run, and GitHub gives 20 at once, so an old
+# run left going would hold the new one's machines (2026-12-23). Runs on main are never stopped.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Its token only reads: no job here writes to the repo.
+permissions:
+  contents: read
 
 jobs:
   validate-docker-config:
@@ -81,7 +92,10 @@ jobs:
           # host-gateway is the documented way for a bridged container to reach the
           # host, which is where the stub is listening. The config names the upstream
           # "backend", exactly as it does in compose, so the file under test is unmodified.
-          docker run -d --name proxy -p 8080:80             --add-host backend:host-gateway             -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro"             nginx:alpine
+          # The official nginx image through Google's Docker Hub mirror: Docker Hub refuses
+          # downloads without a login once GitHub's shared runners use up its per-address
+          # limit (three failed runs in a row, 2026-10-09). Same image, no such limit.
+          docker run -d --name proxy -p 8080:80             --add-host backend:host-gateway             -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro"             mirror.gcr.io/library/nginx:alpine
           for i in $(seq 1 20); do curl -sf -o /dev/null http://127.0.0.1:8080/api/ping && break; sleep 0.5; done
           docker logs proxy
 
@@ -183,3 +197,108 @@ jobs:
 
       - name: Build (type-check + bundle)
         run: npm run build
+
+  # The browser journeys (e2e/, 4l): the real backend and frontend started on a throwaway database,
+  # driven in Playwright's own headless Chromium. On a developer's machine they run only when asked
+  # (e2e/README.md); here, on every pull request, split across twelve machines at once, each with its own
+  # servers, database and uploads folder. Shared out by time (e2e/parts.js, 2026-12-07): each journey's CI time is kept in
+  # e2e/durations.json, and the journeys are handed out longest first to the part with the least, about 6.5 minutes each
+  # where Playwright's --shard, sharing them by count in file order, gave 13 to the first and 5 to others. The aim is 10 minutes
+  # or less on each part's journeys step: past that in two runs in a row, add a part (the owner's
+  # call, 2026-11-06, when four parts had reached 13.8 and 10.1). Five became eight on 2026-11-18 (the owner's call): the
+  # parts are shared out by count in file order, and the first two (every builder-* file, the clicks sweep and the
+  # builder journey among them) still took 13 and 18 minutes while the others took 7 to 10. Eight became twelve on
+  # 2026-12-23 (the owner's call): evenly shared still, at 9.8 minutes each, but a slow machine takes up to 1.4 times as
+  # long, and the slowest part had passed 10 in eight runs running (10.5 to 13.7). To add a part, add its number to the
+  # list below: everything else counts them.
+  test-e2e-part:
+    name: Browser Journeys (${{ matrix.part }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    # A part aims for 10 minutes or less. One hung once (2026-10-31) and would have held its machine
+    # for GitHub's default six hours. Playwright's own limit (playwright.config.ts globalTimeout, 16
+    # minutes) ends a hung run first, as a failure, so its report is still kept; the run step's own
+    # 18 minutes stop one Playwright itself froze in (2026-11-22: 28 minutes silent, cancelling did
+    # nothing), and this one a hang outside the tests. It was 30, with Playwright's at 25 (8n4).
+    timeout-minutes: 22
+    strategy:
+      # Every part runs to the end, so one failure never hides another's.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            ./backend/package-lock.json
+            ./frontend/package-lock.json
+            ./e2e/package-lock.json
+
+      - name: Install the backend
+        working-directory: ./backend
+        run: npm ci
+
+      - name: Install the frontend
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Install the journeys
+        working-directory: ./e2e
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: ./e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the journeys
+        working-directory: ./e2e
+        # Enforced by GitHub's runner, not by Playwright: a part whose Playwright froze still ends here (8n4).
+        timeout-minutes: 18
+        # The frontend built once and served whole (playwright.config.ts E2E_BUILT), not file by file by the dev
+        # server: with the boot no longer played in every fresh tab (tests/helpers.ts skipBoot), a third of the time.
+        env:
+          E2E_BUILT: '1'
+        run: node parts.js ${{ matrix.part }} ${{ strategy.job-total }}
+
+      # How long each journey took (8n4, e2e/timings.js): the slowest ten on the run's summary page, and every test's time
+      # kept for 30 days, so the parts can be shared out by time. Passed or failed, so a slow failure shows too.
+      - name: Time the journeys
+        if: always()
+        working-directory: ./e2e
+        run: node timings.js results/report.json ${{ matrix.part }} results/timings-part-${{ matrix.part }}.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the journeys' times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-timings-${{ matrix.part }}
+          path: e2e/results/timings-part-${{ matrix.part }}.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # What failed and why: screenshots, a trace of every step, and the HTML report, one per part.
+      - name: Keep the report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ matrix.part }}
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
+  # The one check named Browser Journeys, as before the split: it passes only when every part did,
+  # so a branch rule asking for that name keeps working.
+  test-e2e:
+    name: Browser Journeys
+    runs-on: ubuntu-latest
+    needs: test-e2e-part
+    if: always()
+    steps:
+      - name: Every part passed
+        run: test "${{ needs.test-e2e-part.result }}" = "success"

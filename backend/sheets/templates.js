@@ -325,11 +325,24 @@ const TEMPLATES = {
 
 const DEFAULT_SYSTEM = 'generic';
 
-const isValidSystem = (system) => Object.prototype.hasOwnProperty.call(TEMPLATES, system);
+const isBuiltIn = (system) => Object.prototype.hasOwnProperty.call(TEMPLATES, system);
+
+/**
+ * Published custom systems (systemBuilder/runtime.js), looked up through a hook it sets:
+ * requiring it here would make a circle. Built-in systems are always found first, so nothing
+ * a custom system does can change how a built-in one behaves.
+ */
+let customMeta = () => null;
+const setCustomMeta = (fn) => { customMeta = typeof fn === 'function' ? fn : () => null; };
+
+/** A system's meta: built-in, published custom, or the default's for anything unknown. */
+const metaFor = (system) => (isBuiltIn(system) ? TEMPLATES[system] : customMeta(system) || TEMPLATES[DEFAULT_SYSTEM]);
+
+const isValidSystem = (system) => isBuiltIn(system) || !!customMeta(system);
 
 // Strip a sheet's data down to what non-owners may see.
 const filterPublicData = (system, data) => {
-  const meta = TEMPLATES[system] || TEMPLATES[DEFAULT_SYSTEM];
+  const meta = metaFor(system);
   const parsed = typeof data === 'string' ? JSON.parse(data || '{}') : (data || {});
   const out = {};
   meta.publicFields.forEach((f) => {
@@ -355,6 +368,29 @@ const rangedAcOf = (row) => {
   if (!row) return null;
   if (row.ranged_ac !== null && row.ranged_ac !== undefined) return row.ranged_ac;
   return row.melee_ac ?? 10;
+};
+
+// The token's temporary hit points, beside the HP a sheet links to, so the sheet can show them
+// added to it (2026-10-31). Read on the way out with the linked values, never stored.
+const HP_TEMP_KEY = '_hp_temp';
+
+/**
+ * A sheet's token-linked fields filled in from its token's row (null with no token), and the
+ * token's temporary HP when it has some and the sheet shows its HP. The three reads of a sheet
+ * share it, so they can't drift apart.
+ */
+const fillTokenFields = (linked, row, data) => {
+  Object.entries(linked).forEach(([fieldId, source]) => {
+    if (source === 'token_hp') data[fieldId] = row ? row.hp_current : null;
+    if (source === 'token_hp_max') data[fieldId] = row ? row.hp_max : null;
+    // Unset token AC falls back to 10, matching the attack engine's
+    // default - the sheet shows the AC attacks actually resolve against.
+    if (source === 'token_ac') data[fieldId] = row ? (row.melee_ac ?? 10) : null;
+    if (source === 'token_ac_ranged') data[fieldId] = row ? rangedAcOf(row) : null;
+  });
+  if (row && row.hp_temp > 0 && Object.values(linked).includes('token_hp')) data[HP_TEMP_KEY] = row.hp_temp;
+  else delete data[HP_TEMP_KEY];
+  return data;
 };
 
 /**
@@ -391,12 +427,23 @@ const acColumns = (linked, fields) => {
   return sets.length ? { sets: sets.join(', '), values } : null;
 };
 
-const getLinkedFields = (system) =>
-  (TEMPLATES[system] || TEMPLATES[DEFAULT_SYSTEM]).linkedFields || {};
+const getLinkedFields = (system) => metaFor(system).linkedFields || {};
+
+/**
+ * May a character's owner change this field themselves? Everything, except what a custom
+ * system marks as the GM's to set (XP, awarded items). The built-in sheets mark nothing, so
+ * this is always true for them. The GM's own edits do not ask.
+ */
+// A custom system's picks (systemBuilder/choices.js PICKS_KEY, held equal by a test; not required
+// here, which would make a circle through the engine) are never a player's to write as a field:
+// picking checks what may be picked (systemBuilder/picking.js, 7a3a). Nor is anything else kept
+// beside the fields under a name starting with _ (spent uses, what a save worked out): no field can
+// be called that.
+const PICKS_KEY = '_choices';
+const playerMayEdit = (system, fieldId) => !String(fieldId).startsWith('_') && !(metaFor(system).gmFields || []).includes(fieldId);
 
 // Returns a map of maxFieldId → currentFieldId for the system.
-const getMaxPairs = (system) =>
-  (TEMPLATES[system] || TEMPLATES[DEFAULT_SYSTEM]).maxPairs || {};
+const getMaxPairs = (system) => metaFor(system).maxPairs || {};
 
 // Recompute derived fields after a write. Mutates data; returns the ids of
 // fields it changed (empty when the changed field derives nothing).
@@ -404,12 +451,18 @@ const getMaxPairs = (system) =>
 //  - derived:   per-field divisor rules (CP:R Humanity -> EMP)
 //  - recompute: whole-sheet function for systems whose derived fields have
 //    multiple sources (CWN mods, saves, effort maxes)
-const applyDerived = (system, data, changedFieldId) => {
-  const meta = TEMPLATES[system] || TEMPLATES[DEFAULT_SYSTEM];
+const applyDerived = (system, data, changedFieldId) => applyDerivedAll(system, data, [changedFieldId]);
+
+// The same after a write of several fields: each one's rule, then the whole sheet once. Once for each field, a large game's
+// upload took seconds. Nothing for no fields.
+const applyDerivedAll = (system, data, changedFieldIds) => {
+  const meta = metaFor(system);
   const changed = [];
-  const rule = (meta.derived || {})[changedFieldId];
-  if (rule) {
-    const src = Number(data[changedFieldId]);
+  if (!changedFieldIds.length) return changed;
+  for (const id of changedFieldIds) {
+    const rule = (meta.derived || {})[id];
+    if (!rule) continue;
+    const src = Number(data[id]);
     if (Number.isFinite(src)) {
       data[rule.target] = Math.floor(src / rule.divisor);
       changed.push(rule.target);
@@ -420,7 +473,7 @@ const applyDerived = (system, data, changedFieldId) => {
 };
 
 module.exports = {
-  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, filterPublicData, getLinkedFields, getMaxPairs,
-  applyDerived, cwnEffectiveAc, cwnImplantAc, cwnMoveBonus, CWN_BASE_MOVE,
-  TOKEN_SOURCES, rangedAcOf, acColumns,
+  TEMPLATES, DEFAULT_SYSTEM, isValidSystem, isBuiltIn, metaFor, setCustomMeta, filterPublicData, getLinkedFields, getMaxPairs, playerMayEdit, PICKS_KEY,
+  applyDerived, applyDerivedAll, cwnEffectiveAc, cwnImplantAc, cwnMoveBonus, CWN_BASE_MOVE,
+  TOKEN_SOURCES, rangedAcOf, acColumns, HP_TEMP_KEY, fillTokenFields,
 };

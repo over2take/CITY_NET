@@ -2,8 +2,11 @@ const express = require('express');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { authenticate } = require('../middleware/auth');
-const { deleteByIds } = require('../bulk');
-const { insertLocations } = require('../buildings/locationRows');
+const { CONDITIONS_SETTING, syncAllConditionsOnSheets } = require('../sheets/conditionsOnSheet');
+const { syncAllDefense } = require('../tokens/sheetDefense');
+const { BAND_SETTING, syncAllBandConditions } = require('../sheets/bandConditions');
+const { undoLast } = require('../undo');
+const { changeOf } = require('../history');
 
 const SECRET = process.env.JWT_SECRET;
 let currentController = 'GM';
@@ -12,6 +15,8 @@ const fs = require('fs');
 const path = require('path');
 const updater = require('../updater');
 const updateChannel = require('../updateChannel');
+const { notesFor } = require('../releaseNotes');
+const { whatIsNew, readSeen, keepSeen } = require('../whatsNew');
 
 module.exports = (db, io, { emitUpdate, recordAction }) => {
   const router = express.Router();
@@ -37,9 +42,19 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
 
   router.post('/settings', authenticate, (req, res) => {
     const { key, value } = req.body;
+    // Not through here: the game system changes with every token's health in one transaction
+    // (PUT /api/sheets/system), and the migration markers record one-time moves that must not
+    // be undone by hand.
+    if (key === 'game_system' || String(key || '').startsWith('migration_')) {
+      return res.status(400).json({ error: 'That setting is not changed here' });
+    }
     db.run('INSERT INTO global_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=?', [key, value, value], (err) => {
       if (err) return res.status(500).json({ error: err.message });
       io.emit('settingsUpdated');
+      // APPLY CONDITION MODIFIERS (8a5e1): every player's numbers worked out again with it, or without.
+      if (key === CONDITIONS_SETTING) syncAllConditionsOnSheets(db, { io, runtime: require('../systemBuilder/runtime') }).then(() => syncAllDefense(db, { io, runtime: require('../systemBuilder/runtime') }));
+      // BAND CONDITIONS (8a6b): what the bands put on taken off at once, or put back.
+      if (key === BAND_SETTING) syncAllBandConditions(db, { io, runtime: require('../systemBuilder/runtime') });
       res.json({ message: 'Settings updated' });
     });
   });
@@ -60,108 +75,29 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
     res.json({ missing, all_present: missing.length === 0 });
   });
 
+  // One at a time: a second press while a city is still being taken back would start on it again.
+  let undoing = false;
   router.post('/undo', authenticate, (req, res) => {
-    // By id, not timestamp: timestamps are to the second, so two actions in the same second
-    // came back in either order.
-    db.get('SELECT * FROM action_history ORDER BY id DESC LIMIT 1', [], (err, action) => {
-      if (err) return res.status(500).json({ error: err.message });
-      if (!action) return res.status(400).json({ error: 'No history to undo' });
-
-      const dropAction = (cb) => {
-        db.run('DELETE FROM action_history WHERE id = ?', [action.id], (err) => {
-          if (err) console.error('Failed to remove action from history:', err.message);
-          cb();
-        });
-      };
-      const finishUndo = (err) => {
-        if (err) {
-          console.error(`Undo of "${action.type}" failed:`, err.message);
-          return res.status(500).json({ error: err.message });
-        }
-        dropAction(() => {
-          emitUpdate();
-          res.json({ message: 'Undo successful', type: action.type });
-        });
-      };
-
-      let payload;
-      try { payload = JSON.parse(action.payload); } catch { payload = { tooLarge: true }; }
-
-      // Recorded without its copy (see history.js). Say so once and take it off the history,
-      // so the next undo reaches the change before it rather than repeating this forever.
-      if (payload.tooLarge) {
-        return dropAction(() => res.status(409).json({
-          error: 'The last change was too large to undo',
-          type: action.type,
-          tooLarge: true,
-        }));
+    if (undoing) return res.status(409).json({ error: 'Still undoing the last change' });
+    undoing = true;
+    undoLast(db, (err, done) => {
+      undoing = false;
+      if (err) {
+        console.error('Undo failed:', err.message);
+        // What went back before the one that failed has to show.
+        emitUpdate();
+        return res.status(500).json({ error: err.message });
       }
-
-      const deleteCreated = (table) => deleteByIds(db, [{ table, ids: payload.ids }], finishUndo);
-
-      db.serialize(() => {
-        if (action.type === 'location_create') {
-          deleteCreated('locations');
-        } else if (action.type === 'location_delete') {
-          // Every column the building had, not a hand-kept list of them. The list this
-          // replaced predated building types, buy-back rates, AC, photos and more, and an
-          // undone delete came back without all of them. GM notes are kept through a
-          // single delete for exactly this, so they are already waiting under the same id.
-          insertLocations(db, payload.data, {}, finishUndo);
-        } else if (action.type === 'location_update') {
-          const d = payload.old_data;
-          const sql = `UPDATE locations SET name=?, description=?, npcs=?, x=?, y=?, z=?, width=?, height=?, depth=?, shape=?, color=?, district_name=?, district_color=?, parent_id=?, isFavorite=?, isDanger=?, owner=?, rotation=?, rotation_x=?, rotation_z=?, classification=?, polyCount=?, map_scale_multiplier=? WHERE id=?`;
-          db.run(sql, [d.name, d.description, d.npcs, d.x, d.y, d.z, d.width, d.height, d.depth, d.shape, d.color, d.district_name, d.district_color, d.parent_id, d.isFavorite, d.isDanger, d.owner, d.rotation, d.rotation_x, d.rotation_z, d.classification, d.polyCount, d.map_scale_multiplier, payload.id], finishUndo);
-        } else if (action.type === 'location_update_batch') {
-          db.serialize(() => {
-            payload.data.forEach(item => {
-              const d = item.old_data;
-              const keys = Object.keys(d);
-              const fields = keys.map(k => `${k}=?`).join(',');
-              const params = [...keys.map(k => d[k]), item.id];
-              db.run(`UPDATE locations SET ${fields} WHERE id=?`, params, (e) => {
-                if (e) console.error('Undo of a batch update failed on', item.id, e.message);
-              });
-            });
-          });
-          setTimeout(finishUndo, 100);
-        } else if (action.type === 'road_create') {
-          deleteCreated('roads');
-        } else if (action.type === 'road_delete_all') {
-          const stmt = db.prepare(`INSERT INTO roads (id, x1, z1, x2, z2, width) VALUES (?, ?, ?, ?, ?, ?)`);
-          payload.data.forEach(r => stmt.run([r.id, r.x1, r.z1, r.x2, r.z2, r.width]));
-          stmt.finalize(finishUndo);
-        } else if (action.type === 'water_create') {
-          deleteCreated('water_bodies');
-        } else if (action.type === 'overpass_create') {
-          db.run(`DELETE FROM overpasses WHERE id = ?`, [payload.id], finishUndo);
-        } else if (action.type === 'overpass_delete') {
-          const o = payload.data;
-          db.run(
-            `INSERT INTO overpasses (id, points, height, width, ramp_length, ramp_length_start, ramp_length_end, pillar_spacing) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [o.id, o.points, o.height, o.width, o.ramp_length, o.ramp_length_start ?? null, o.ramp_length_end ?? null, o.pillar_spacing ?? 12],
-            finishUndo
-          );
-        } else if (action.type === 'sign_create') {
-          db.run(`DELETE FROM signs WHERE id = ?`, [payload.id], finishUndo);
-        } else if (action.type === 'sign_delete') {
-          const s = payload.data;
-          db.run(
-            `INSERT INTO signs (id, text, x, y, z, rotation_y, font_size, image_url, use_tv_filter) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [s.id, s.text, s.x, s.y, s.z, s.rotation_y, s.font_size, s.image_url, s.use_tv_filter],
-            finishUndo
-          );
-        } else if (action.type === 'sign_update') {
-          const d = payload.old_data;
-          db.run(
-            `UPDATE signs SET text=?, x=?, y=?, z=?, rotation_y=?, font_size=?, image_url=?, use_tv_filter=? WHERE id=?`,
-            [d.text, d.x, d.y, d.z, d.rotation_y, d.font_size, d.image_url, d.use_tv_filter, payload.id],
-            finishUndo
-          );
-        } else {
-          res.status(400).json({ error: 'Unknown action type' });
-        }
-      });
+      if (!done) return res.status(400).json({ error: 'No history to undo' });
+      const { type, undone, tooLarge, unreadable } = done;
+      if (undone) emitUpdate();
+      if (tooLarge || unreadable) {
+        // Said once: it is off the history, so the next undo reaches the change before it.
+        const error = undone ? 'Only part of the last change could be undone'
+          : tooLarge ? 'The last change was too large to undo' : "The last change can't be undone";
+        return res.status(409).json({ error, type, tooLarge: tooLarge > 0 });
+      }
+      res.json({ message: 'Undo successful', type });
     });
   });
 
@@ -260,7 +196,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
       [JSON.stringify(points), generated ? 1 : 0], function(err) {
       if (err) return res.status(500).json({ error: err.message });
       const newId = this.lastID;
-      recordAction('water_create', { ids: [newId] });
+      recordAction('water_create', { ids: [newId] }, changeOf(req));
       emitUpdate();
       res.json({ id: newId, message: 'Water body saved' });
     });
@@ -300,7 +236,7 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
   router.post('/check-update', authenticate, (req, res) => {
     if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
 
-    const currentVersion = process.env.APP_VERSION || require('../../package.json').version;
+    const currentVersion = updater.runningVersion();
 
     updater.fetchVersionTags({ allowDev: updater.allowsDevBuilds() })
       .then((versionTags) => {
@@ -326,6 +262,34 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
         // carry detail we did not choose to publish, and none of it helps here.
         res.status(502).json({ error: err.message });
       });
+  });
+
+  // What the update to `to` brings, for the notice (releaseNotes.js). Asked for on its own, after the notice is up, so a slow
+  // GitHub never delays being told there is an update.
+  router.get('/update/notes', authenticate, async (req, res) => {
+    if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
+    const latest = String(req.query.to ?? '');
+    if (!updater.parseVersion(latest)) return res.status(400).json({ error: 'Which version?' });
+    res.json(await notesFor({ current: updater.runningVersion(), latest, allowDev: updater.allowsDevBuilds() }));
+  });
+
+  // The first time on a new major version, what it brings (whatsNew.js): due until the GM closes it. Any other update was told
+  // of in its own notice, so its version is only kept.
+  router.get('/update/whats-new', authenticate, (req, res) => {
+    if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
+    readSeen(db, async (err, seen) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const version = updater.runningVersion();
+      const due = whatIsNew(seen, version);
+      if (due) return res.json({ show: true, version, ...await notesFor({ current: due.from, latest: version, allowDev: updater.allowsDevBuilds() }) });
+      if (seen === version) return res.json({ show: false });
+      keepSeen(db, () => res.json({ show: false }));
+    });
+  });
+
+  router.post('/update/whats-new/seen', authenticate, (req, res) => {
+    if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
+    keepSeen(db, (err) => (err ? res.status(500).json({ error: err.message }) : res.json({ ok: true })));
   });
 
   router.post('/update', authenticate, (req, res) => {
@@ -383,19 +347,48 @@ module.exports = (db, io, { emitUpdate, recordAction }) => {
   // What the box shows: whether this deployment follows dev builds, and whether the app can
   // switch it. Where it can't (no Docker socket, say), `manual` is the line to set by hand.
   const MANUAL_DEV = 'Set IMAGE_TAG=dev in backend/.env and in the .env beside docker-compose.yml, then run "docker compose pull && docker compose up -d".';
+  const MANUAL_BACK = 'Set IMAGE_TAG=latest in backend/.env and in the .env beside docker-compose.yml, run "docker compose down", put the city.db.before-dev-builds-<time>.bak copy back as backend/data/city.db (setting the dev one aside), then run "docker compose pull && docker compose up -d".';
+  /** A channel switch under way; going back and switching wait for each other. */
+  let switching = false;
+  const dbPathNow = () => process.env.DB_PATH || path.resolve(__dirname, '..', 'city.db');
   router.get('/update/channel', authenticate, (req, res) => {
     if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
     const check = updater.preflight();
+    const devBuild = updater.isDevBuild();
+    // On a dev build, the copy GO BACK TO STABLE would put back: its name, read off the data folder.
+    let copy = null;
+    if (devBuild) {
+      try { copy = updateChannel.newestDevCopy(fs.readdirSync(path.dirname(dbPathNow())), path.basename(dbPathNow())); } catch { /* none */ }
+    }
     res.json({
       channel: updater.imageTag(),
       dev: updater.allowsDevBuilds(),
       canSwitch: check.ok,
+      devBuild,
+      ...(devBuild ? { copy } : {}),
       ...(check.ok ? {} : { reason: check.error, manual: MANUAL_DEV }),
     });
   });
 
+  // GO BACK TO STABLE, from a dev build: the copy made when dev builds were turned on put back
+  // (the dev database set aside, never deleted), and the stable release started, by a helper that
+  // outlives this server (updateChannel.js startRevert). The page waits for the restart.
+  router.post('/update/revert', authenticate, (req, res) => {
+    if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
+    if (!updater.isDevBuild()) return res.status(409).json({ error: 'This server is not running a dev build.' });
+    if (switching || updater.isRunning()) return res.status(409).json({ error: 'An update is running. Try again when it has finished.' });
+    const check = updater.preflight();
+    if (!check.ok) return res.status(409).json({ error: check.error, manual: MANUAL_BACK });
+    const plan = updateChannel.revertPlan(dbPathNow());
+    if (!plan.ok) return res.status(409).json({ error: plan.error, manual: MANUAL_BACK });
+    let out = 'ignore';
+    try { out = fs.openSync(updater.logPath(), 'a'); } catch { /* the log is a convenience */ }
+    const helper = updateChannel.startRevert({ plan, labels: check.labels, dbPath: dbPathNow(), out });
+    updater.trackRevert(helper);
+    res.json({ copy: plan.copy });
+  });
+
   // Tick or untick it: { dev: true | false }. Turning dev on copies the database first.
-  let switching = false;
   router.put('/update/channel', authenticate, (req, res) => {
     if (req.user.isTemporary) return res.status(403).json({ error: 'Primary admin only' });
     const { dev } = req.body || {};

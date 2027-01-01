@@ -15,6 +15,10 @@ const prices = require('./catalogueStore');
 const buyback = require('./buyback');
 
 const sheetSlots = require('./sheetSlots');
+const { knowsSheet } = require('./availability');
+const customSystems = require('../systemBuilder/runtime');
+const { installedNames } = require('../systemBuilder/items');
+const { sellRefusal, taughtBy } = require('./spellTrade');
 
 /**
  * Every field one weapon or vehicle row owns, for the system this sheet belongs to.
@@ -89,6 +93,8 @@ const takeFrom = (line, wanted, state) => {
  *   'empty'     - nothing in the basket
  *   'not_sold'  - this shop does not deal in that catalogue
  *   'not_owned' - they do not have that many of it
+ *   'not_bought' - a custom system's item shops don't buy back, or a spell learned from a class (9d3e), `message` why
+ *   'installed' - a custom system's item installed in them (7e4): its line is kept until it is removed
  *
  * An unpriced item - homebrew, a renamed row, a quest item - is sellable for nothing
  * rather than refused. That is a deliberate call: the player gets it off their sheet and
@@ -102,11 +108,15 @@ const planSale = ({ data, items, catalogues, locationPct, globalPct, system }) =
    * Cyberpunk RED sheet would clear CWN's ten weapon fields and leave `rof` behind, which is
    * exactly the half-deleted row this module exists to prevent. Better to refuse.
    */
-  if (!sheetSlots.SLOTS[String(system || '')]) return { ok: false, reason: 'no_system' };
+  if (!knowsSheet(system)) return { ok: false, reason: 'no_system' };
   if (!Array.isArray(items) || items.length === 0) return { ok: false, reason: 'empty' };
 
   const pct = buyback.buybackPct(locationPct, globalPct);
   const lines = owned.ownedItems(data, system);
+  // A custom system's items installed (7e4): their lines stay, and no shop buys them.
+  const definition = customSystems.definitionOf(system);
+  const installed = definition ? installedNames(definition, data) : new Set();
+  const taught = definition ? taughtBy(definition, data) : null;
   const byKey = new Map(lines.map((l) => [l.key, l]));
 
   const state = {
@@ -144,10 +154,14 @@ const planSale = ({ data, items, catalogues, locationPct, globalPct, system }) =
     if (!line || line.qty - already < want) {
       return { ok: false, reason: 'not_owned', itemId: id || key };
     }
+    if (installed.has(String(line.label || '').trim().toLowerCase())) return { ok: false, reason: 'installed', itemId: id || key };
+    const no = definition ? sellRefusal(definition, data, line, taught) : null;
+    if (no) return { ok: false, reason: 'not_bought', itemId: id || key, message: `${line.label}: ${no.toLowerCase()}.` };
     takenSoFar.set(key, already + want);
 
     // Priced from the book table on this side, never from anything the client sent.
-    const unit = catalogue && id ? prices.priceOf(catalogue, id) : null;
+    // One-of-a-kind items too (8a7a3c2): kept out of the shops, bought back at their own price.
+    const unit = catalogue && id ? prices.sellPriceOf(catalogue, id) : null;
     const each = buyback.buybackValue(unit, pct);
     payout += each * want;
     sold.push({ catalogue, id, label: line.label, qty: want, each });

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, cleanup } from '@testing-library/react';
 import { SheetRenderer } from '../SheetRenderer';
 import { citiesWithoutNumber } from '../../sheets/templates/cities_without_number';
 
@@ -53,6 +53,16 @@ describe('the two bars are measured the same', () => {
     // centre and the name and level line centred above and below looked crooked on it.
     show({ hp: 7, hp_max: 35, level: 3, xp: 9, xp_rate: 'fast' });
     expect(spanFor('EXP').style.width).toBe(spanFor('9/12').style.width);
+  });
+
+  it('gives a value too long for the gutter the room it needs (2026-12-29)', () => {
+    // The window's edge cut 162/162 to 162/16.
+    show({ hp: 162, hp_max: 162, level: 3, xp: 9, xp_rate: 'fast' });
+    expect(spanFor('162/162').style.width).toBe('auto');
+    expect(spanFor('9/12').style.width).toBe(spanFor('EXP').style.width);
+    cleanup();
+    show({ hp: 35, hp_max: 35, level: 3, xp: 9, xp_rate: 'fast' });
+    expect(spanFor('35/35').style.width).toBe(spanFor('HP').style.width);
   });
 
   it('sits the value against its bar rather than out at the far edge', () => {

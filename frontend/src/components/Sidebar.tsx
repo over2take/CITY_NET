@@ -1,21 +1,41 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { setSidebarEdge } from './windowFocus';
 import { createPortal } from 'react-dom';
 import { themeRoot } from '../utils/themeRoot';
+import { navControls } from '../utils/navControls';
+import { diceRailClick } from '../utils/rollNotify';
+import { controlsToken } from '../utils/tokenControl';
+import { attackAsOptions, type AttackAsOption } from './tokenActions';
+import { AttackAsPicker } from './AttackAsPicker';
+import { isCustomSystem } from '../sheets/customTemplates';
 import kofiLogo from '../assets/kofi.png';
 import { CityDataBaseMenu } from './CityDatabase';
 import type { CustomDie, AttackVehicle } from '../types';
 import { InitiativeWindow } from '../modules/initiative';
 import { InitiativeNavPanel } from '../modules/initiative/components/InitiativeNavPanel';
-import { isUserDefinedName, getStructLabel } from '../utils/locationHelpers';
+import type { Bridge } from '../utils/bridges';
+import { isUserDefinedName, getStructLabel, zoomTo } from '../utils/locationHelpers';
+import { said } from '../utils/placeMarks';
+import { isToken } from '../utils/tokenControl';
+import { standAt, type Decks } from '../utils/decks';
 import { CurrencyIcon } from './BankWindows';
 import { THEMES } from '../theme/themes';
+import { MapSlowHelp } from './MapSlowHelp';
+import { FontPicker, TextSizePicker, TokenAnimationPicker } from './FontPicker';
+import type { OnOff } from '../hooks/useTokensMove';
+import { RenderDistancePicker } from './RenderDistance';
+import type { RenderDistance } from '../utils/renderDistance';
 import type { ThemeName } from '../theme/themes';
 import { getTemplate } from '../sheets';
+import { useWords, asLabel } from '../sheets/words';
+import { useParts } from '../sheets/parts';
+import { currenciesFor } from '../sheets/currencies';
 import { CWN_VEHICLE_ROWS, CWN_VEHICLE_WEAPON_ROWS } from '../sheets/templates/cities_without_number';
 import { hasVehicles } from '../sheets/vehicleSystems';
 import { startUpdate, waitForRestart, currentBootId } from '../utils/updateClient';
 import { cyberWeaponsOf } from '../sheets/cwnCyberWeapons';
 import { DevBuildsBox } from './DevBuildsBox';
+import { UpdateNotes } from './UpdateNotes';
 
 // Token defense config for the active game system; default is D&D-style AC
 const getTokenDefense = (gameSystem?: string) =>
@@ -26,11 +46,13 @@ const getTokenDefense = (gameSystem?: string) =>
 function CheckUpdateButton({ token }: { token: string }) {
   const [status, setStatus] = useState<'idle' | 'checking' | 'update-available' | 'updating' | 'up-to-date' | 'error'>('idle');
   const [versionMessage, setVersionMessage] = useState('');
+  const [latest, setLatest] = useState('');
   const check = async () => {
     setStatus('checking');
     setVersionMessage('');
     if (import.meta.env.DEV) {
       await new Promise(r => setTimeout(r, 1000));
+      setLatest('1.2.0');
       setStatus('update-available');
       setVersionMessage('DEV: Update available: 1.1.9 → 1.2.0');
       return;
@@ -44,6 +66,7 @@ function CheckUpdateButton({ token }: { token: string }) {
       if (res.ok) {
         if (data.hasUpdate) {
           setVersionMessage(data.message);
+          setLatest(data.latest);
           setStatus('update-available');
         } else {
           setVersionMessage(data.message || "You're up to date");
@@ -115,6 +138,7 @@ function CheckUpdateButton({ token }: { token: string }) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', marginTop: '4px' }}>
         <span style={{ color: 'var(--green)', fontSize: '0.6rem', opacity: 0.7, letterSpacing: '1px', textAlign: 'center' }}>{versionMessage}</span>
+        <UpdateNotes token={token} latest={latest} />
         <button onClick={applyUpdate} style={{ ...btnStyle, marginTop: 0, textDecoration: 'underline' }}>
           UPDATE NOW (DOCKER ONLY)
         </button>
@@ -135,9 +159,13 @@ function CheckUpdateButton({ token }: { token: string }) {
 
 interface NavControlsMenuProps {
   onToggleHelp: (val: boolean) => void;
+  view: string;
+  onWalk?: () => void;
+  onFoot?: boolean;
 }
 
-export function NavControlsMenu({ onToggleHelp }: NavControlsMenuProps) {
+/** How to move, on the map being looked at (utils/navControls.ts): a battle map isn't turned, and its ⌂ shows all of it. `onFoot` at eye level. */
+export function NavControlsMenu({ onToggleHelp, view, onWalk, onFoot }: NavControlsMenuProps) {
   return (
     <div className="panel sidebar-panel">
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -145,19 +173,19 @@ export function NavControlsMenu({ onToggleHelp }: NavControlsMenuProps) {
         <button onClick={() => onToggleHelp(false)} className="close-btn" style={{ position: 'static' }}>◀</button>
       </header>
       <div style={{ fontSize: '0.75rem', lineHeight: '1.6' }}>
-        <div style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>PAN / MOVE VIEW</span><br />LEFT-CLICK + DRAG
-        </div>
-        <div style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>GIMBALL / ROTATE</span><br />RIGHT-CLICK + DRAG
-        </div>
-        <div style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>ZOOM IN/OUT</span><br />SCROLL WHEEL — zooms toward cursor<br />MIDDLE-CLICK + DRAG — drag-zoom toward cursor
-        </div>
-        <div style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>SPOT / PING LOCATION</span><br />Q KEY (Targets Cursor)
-        </div>
-        <div style={{ opacity: 0.7, fontSize: '0.65rem' }}>* Zoom targets your cursor position</div>
+        {navControls(view, onFoot).map(({ name, how }) => (
+          <div key={name} style={{ marginBottom: '10px', borderBottom: '1px solid var(--dark-green)', paddingBottom: '5px' }}>
+            <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>{name}</span>
+            {how.map((line) => <div key={line}>{line}</div>)}
+          </div>
+        ))}
+        {onWalk && !onFoot && <button type="button" className="nav-last" onClick={onWalk} aria-label="JACK_IN">
+          <span>JACK_IN</span>
+          {/* Health Icons' ppe-goggles (healthicons.org), in the public domain (CC0). Seen while the mouse is on it. */}
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" style={{ stroke: 'none' }} aria-hidden="true">
+            <path fillRule="evenodd" clipRule="evenodd" d="M4 15.866a1 1 0 0 1-.1-.066l-.238-.179a4 4 0 0 1-1.372-4.53l.618-1.754A8 8 0 0 1 10.452 4h3.31a8 8 0 0 1 7.675 5.743l.435 1.477a4 4 0 0 1-1.438 4.33l-.334.25a1 1 0 0 1-.1.066v.555A3.58 3.58 0 0 1 16.42 20h-.078a4.17 4.17 0 0 1-3.705-2.26l-.02-.039a.673.673 0 0 0-1.204.016A4.04 4.04 0 0 1 7.777 20H7.6A3.6 3.6 0 0 1 4 16.4zm.794-5.863A6 6 0 0 1 10.452 6h3.31a6 6 0 0 1 5.756 4.307l.435 1.478a2 2 0 0 1-.215 1.613A5 5 0 0 0 15 10H9a5 5 0 0 0-4.717 3.336a2 2 0 0 1-.107-1.58zM10 11.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5" />
+          </svg>
+        </button>}
       </div>
     </div>
   );
@@ -182,14 +210,20 @@ interface CharacterControlsMenuProps {
   setMeasureMode: (v: boolean) => void;
   isSheetOpen: boolean;
   setIsSheetOpen: (v: boolean) => void;
+  /** A blank sheet in a game with a guided new character, never opened (7c2): CHARACTER_SHEET blinks. */
+  newCharacterWaiting?: boolean;
+  isMyCharactersOpen?: boolean;
+  setIsMyCharactersOpen?: (v: boolean) => void;
   isVehiclesOpen?: boolean;
   setIsVehiclesOpen?: (v: boolean) => void;
   isEnemyVehiclesOpen?: boolean;
   setIsEnemyVehiclesOpen?: (v: boolean) => void;
   gameSystem?: string;
+  /** TOKEN_RING (TokenRing.tsx), where the table's tokens are photos. */
+  tokenRing?: React.ReactNode;
 }
 
-export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedLocation, setSelectedLocation, refreshLocations, token, userName, locations, socketRef, syncRhombusToDB, view, activeBattleMapData, measureMode, setMeasureMode, isSheetOpen, setIsSheetOpen, isVehiclesOpen, setIsVehiclesOpen, isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, gameSystem }: CharacterControlsMenuProps) {
+export function CharacterControlsMenu({ tokenRing, rhombusState, setRhombusState, selectedLocation, setSelectedLocation, refreshLocations, token, userName, locations, socketRef, syncRhombusToDB, view, activeBattleMapData, measureMode, setMeasureMode, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, gameSystem }: CharacterControlsMenuProps) {
   const userRhombus = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName && (
     view === 'battle_map' && activeBattleMapData
       ? (l.battle_map_id == activeBattleMapData.locationId && l.floor_index == activeBattleMapData.currentFloorIndex)
@@ -200,20 +234,10 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
   const isOwner = selectedLocation?.owner === userName;
   const canRemoveSelected = isSelectedRhombus && (isAdmin || isOwner);
 
-  const [acMelee, setAcMelee] = useState('');
-  const [acRanged, setAcRanged] = useState('');
-  const tokenDefense = getTokenDefense(gameSystem);
+  const word = useWords(gameSystem);
 
-  // Any rhombus the player owns on any map — used for AC/settings regardless of current view
+  // Any rhombus the player owns on any map — used for its color regardless of current view
   const anyUserRhombus = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName);
-
-  // Pre-populate AC fields from the player's rhombus (any map)
-  React.useEffect(() => {
-    if (anyUserRhombus) {
-      setAcMelee(anyUserRhombus.melee_ac != null ? String(anyUserRhombus.melee_ac) : '');
-      setAcRanged(anyUserRhombus.ranged_ac != null ? String(anyUserRhombus.ranged_ac) : '');
-    }
-  }, [anyUserRhombus?.id, anyUserRhombus?.melee_ac, anyUserRhombus?.ranged_ac]);
 
   // Color autosaves (debounced) — name/description come from the character sheet
   const colorSyncTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -223,31 +247,6 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
     colorSyncTimer.current = setTimeout(() => syncRhombusToDB(rhombusState), 400);
     return () => { if (colorSyncTimer.current) clearTimeout(colorSyncTimer.current); };
   }, [rhombusState.color]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleSet = async () => {
-    const target = anyUserRhombus;
-    if (target) {
-      // HP max
-      if (rhombusState.hp_max > 0) {
-        await fetch(`/api/locations/${target.id}/health`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-          body: JSON.stringify({ action: 'set_max', hp_max: rhombusState.hp_max }),
-        });
-      }
-      // AC - only when the active system edits defense on the token
-      if (tokenDefense.editOnToken) {
-        const meleeVal = acMelee === '' ? null : parseInt(acMelee, 10);
-        const rangedVal = acRanged === '' ? null : parseInt(acRanged, 10);
-        await fetch(`/api/locations/${target.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-          body: JSON.stringify({ ...target, melee_ac: meleeVal, ranged_ac: rangedVal }),
-        });
-      }
-      refreshLocations();
-    }
-  };
 
   const removeRhombus = async (id: number) => {
     if (socketRef.current) {
@@ -271,7 +270,7 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
     <div className="panel sidebar-panel">
       <style>{`@keyframes rainbowHue { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }`}</style>
       <header style={{ marginBottom: '20px' }}>
-        <h3 style={{ margin: 0 }}>CHARACTER_CONTROLS</h3>
+        <h3 style={{ margin: 0 }}>{asLabel(word('character', 'singular', 'CHARACTER'))}_CONTROLS</h3>
       </header>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
 
@@ -310,6 +309,8 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
           />
         </div>
 
+        {tokenRing}
+
         {/* 3 — Remove */}
         {userRhombus && (
           <button className="upload-btn danger-btn" onClick={() => removeRhombus(userRhombus.id)} style={{ width: '100%', fontSize: '0.65rem' }}>REMOVE_MY_TOKEN</button>
@@ -318,14 +319,24 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
           <button className="upload-btn danger-btn" onClick={() => removeRhombus(selectedLocation.id)} style={{ width: '100%', fontSize: '0.65rem' }}>REMOVE_SELECTED_TOKEN</button>
         )}
 
-        {/* 4 — Character sheet: source of truth for name and description */}
+        {/* 4 — Character sheet: source of truth for name and description, and since 2026-12-22 where max health and armor class are set
+            (its vitals box), rather than here */}
         <button
-          className={`upload-btn ${isSheetOpen ? 'active' : ''}`}
+          className={`upload-btn ${isSheetOpen ? 'active' : ''} ${newCharacterWaiting ? 'unread-flash' : ''}`}
           onClick={() => setIsSheetOpen(!isSheetOpen)}
           style={{ width: '100%', fontSize: '0.65rem' }}
         >
           CHARACTER_SHEET
         </button>
+        {setIsMyCharactersOpen && (
+          <button
+            className={`upload-btn ${isMyCharactersOpen ? 'active' : ''}`}
+            onClick={() => setIsMyCharactersOpen(!isMyCharactersOpen)}
+            style={{ width: '100%', fontSize: '0.65rem' }}
+          >
+            MY_CHARACTERS
+          </button>
+        )}
 
         {/* Vehicles are a CWN feature; other systems have no roster to show. */}
         {hasVehicles(gameSystem) && setIsVehiclesOpen && (
@@ -349,69 +360,6 @@ export function CharacterControlsMenu({ rhombusState, setRhombusState, selectedL
           </button>
         )}
 
-        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-
-          {/* 5 — Max health */}
-          <div>
-            <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>MAX HEALTH</label>
-            <input
-              type="number"
-              placeholder="100"
-              value={rhombusState.hp_max || ''}
-              onChange={(e) => setRhombusState({ ...rhombusState, hp_max: parseInt(e.target.value) || 0 })}
-              style={{ width: '100%', boxSizing: 'border-box', marginBottom: 0 }}
-            />
-          </div>
-
-          {/* 6 — Defense fields. What shows depends on the active game
-              system's tokenDefense: D&D-likes edit AC here; systems whose
-              armor lives on the sheet (CP:R SP) get a pointer instead. */}
-          {tokenDefense.editOnToken ? (
-            <div>
-              <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>ARMOR_CLASS</label>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.65rem', opacity: 0.8, whiteSpace: 'nowrap' }}>MELEE</span>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="10"
-                  value={acMelee}
-                  onChange={e => setAcMelee(e.target.value)}
-                  style={{ width: '48px', marginBottom: 0, textAlign: 'center' }}
-                />
-                <span style={{ fontSize: '0.65rem', opacity: 0.8, whiteSpace: 'nowrap' }}>RANGED</span>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder={acMelee !== '' ? acMelee : '10'}
-                  value={acRanged}
-                  onChange={e => setAcRanged(e.target.value)}
-                  style={{ width: '48px', marginBottom: 0, textAlign: 'center' }}
-                />
-                <span title="Leave blank to use Melee AC" style={{ cursor: 'help', color: 'var(--green)', fontSize: '12px' }}>?</span>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label style={{ fontSize: '0.7rem', display: 'block', marginBottom: '5px' }}>ARMOR</label>
-              <button
-                className="upload-btn"
-                style={{ width: '100%', fontSize: '0.65rem', padding: '5px' }}
-                onClick={() => setIsSheetOpen(true)}
-              >
-                {tokenDefense.note ?? 'MANAGED ON YOUR CHARACTER_SHEET'}
-              </button>
-            </div>
-          )}
-
-          {/* 7 — SET button (health/armor only — color autosaves, identity
-              comes from the character sheet) */}
-          <button className="upload-btn" style={{ width: '100%', marginTop: '4px' }} onClick={handleSet}>
-            SAVE_STATS
-          </button>
-
-        </div>
-
         <div className="info-box" style={{ fontSize: '0.65rem', opacity: 0.8, lineHeight: '1.6', borderTop: '1px solid var(--dark-green)', paddingTop: '15px', width: '100%' }}>
           <p style={{ color: 'var(--green)', fontWeight: 'bold', marginBottom: '5px' }}>INTERFACE_GUIDE:</p>
           <p>• [CLICK MAP] TO PLACE YOUR TOKEN</p>
@@ -430,9 +378,21 @@ interface SystemInfoMenuProps {
   token: string;
   currentTheme?: ThemeName;
   onThemeChange?: (theme: ThemeName) => void;
+  /** The person's FONT (2026-12-18, sheets/userFonts.ts), under THEME. */
+  font?: string;
+  onFontChange?: (font: string) => void;
+  /** The person's TEXT SIZE (2026-12-18, sheets/textSize.ts), under FONT. */
+  textSize?: string;
+  onTextSizeChange?: (size: string) => void;
+  /** Whether tokens move on their map (hooks/useTokensMove.ts), under TEXT SIZE. */
+  tokenAnimation?: OnOff;
+  onTokenAnimationChange?: (value: OnOff) => void;
+  /** How far their city map is drawn (utils/renderDistance.ts), over MAP SLOW?. */
+  renderDistance?: RenderDistance;
+  onRenderDistanceChange?: (distance: RenderDistance) => void;
 }
 
-export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange }: SystemInfoMenuProps) {
+export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, tokenAnimation, onTokenAnimationChange, renderDistance, onRenderDistanceChange }: SystemInfoMenuProps) {
   let isPrimaryAdmin = false;
   if (token) { try { isPrimaryAdmin = !JSON.parse(atob(token.split('.')[1])).isTemporary; } catch { } }
 
@@ -448,16 +408,17 @@ export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange }:
       <div style={{ fontSize: '0.8rem', lineHeight: '1.8', borderTop: '1px solid var(--dark-green)', paddingTop: '15px' }}>
         <div style={{ marginBottom: '10px' }}>
           <span style={{ opacity: 0.6 }}>OPERATOR_ID:</span><br />
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>{userName}</span>
+          <span style={{ color: 'var(--green)', fontWeight: 'bold', overflowWrap: 'anywhere' }}>{userName}</span>
         </div>
         <div style={{ marginBottom: '20px' }}>
           <span style={{ opacity: 0.6 }}>ACCESS_LEVEL:</span><br />
-          <span style={{ color: 'var(--green)', fontWeight: 'bold' }}>{token ? 'ADMIN_PRIVILEGES' : 'UNPRIVILEGED_USER'}</span>
+          <span style={{ color: 'var(--green)', fontWeight: 'bold', overflowWrap: 'anywhere' }}>{token ? 'ADMIN_PRIVILEGES' : 'UNPRIVILEGED_USER'}</span>
         </div>
         <div style={{ marginBottom: '20px' }}>
           <span style={{ opacity: 0.6 }}>THEME:</span><br />
           {onThemeChange && currentTheme ? (
             <select 
+              aria-label="Theme"
               value={currentTheme}
               onChange={(e) => onThemeChange(e.target.value as ThemeName)}
               style={{ background: 'transparent', color: 'var(--green)', border: '1px solid var(--green)', padding: '2px', outline: 'none', cursor: 'pointer', fontFamily: 'inherit' }}
@@ -472,6 +433,12 @@ export function SystemInfoMenu({ userName, token, currentTheme, onThemeChange }:
             <span style={{ color: 'var(--green)' }}>{THEMES[currentTheme || 'classic']?.name || 'Classic'}</span>
           )}
         </div>
+        {onFontChange && font && <FontPicker font={font} onChange={onFontChange} />}
+        {onTextSizeChange && textSize && <TextSizePicker size={textSize} onChange={onTextSizeChange} />}
+        {onTokenAnimationChange && tokenAnimation && <TokenAnimationPicker value={tokenAnimation} onChange={onTokenAnimationChange} />}
+        {onRenderDistanceChange && renderDistance && <RenderDistancePicker distance={renderDistance} onChange={onRenderDistanceChange} />}
+        {/* A slow map's likely cause and its fix, and the warning's setting (2026-10-31). */}
+        <MapSlowHelp />
         <div style={{ borderTop: '1px solid var(--dark-green)', paddingTop: '15px', fontSize: '0.7rem' }}>
           <span style={{ opacity: 0.6 }}>LICENSE:</span><br />
           <span style={{ color: 'var(--green)' }}>AGPL-3.0 — open source</span><br />
@@ -576,15 +543,27 @@ const readWeapon = (data: any, prefix: string) => {
   return { name: String(data?.[`${prefix}_name`] ?? '').trim(), dmg, skill };
 };
 
-export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombusState, setIsDiceTrayOpen }: {
+export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombusState, setIsDiceTrayOpen, attackAs = [], authToken }: {
   system: keyof typeof ATTACK_PANEL_CONFIG;
   userName: string;
   socketRef: React.MutableRefObject<any>;
   targetId: number;
   rhombusState: any;
   setIsDiceTrayOpen: (v: any) => void;
+  /**
+   * NPCs this viewer may attack with (4b5b4b): a player, the friendly NPCs the GM gave them; the
+   * GM, the NPCs on the target's map; a fight's first (8b6a). Offered as ATTACK AS beside the viewer themselves.
+   */
+  attackAs?: AttackAsOption[];
+  /** The viewer's login, for reading an NPC's sheet (GET /api/sheets/npcs/controlled/:id). */
+  authToken?: string | null;
 }) {
   const cfg = ATTACK_PANEL_CONFIG[system];
+  // Who attacks: the viewer (null) or one of their NPCs, by token.
+  const [attacker, setAttacker] = useState<number | null>(null);
+  // Between choosing an attacker and their sheet arriving: nothing to fire yet.
+  const [loading, setLoading] = useState(false);
+  useEffect(() => { if (attacker !== null && !attackAs.some((a) => a.id === attacker)) setAttacker(null); }, [attackAs, attacker]);
   // `key` rather than `index`, because a mount is identified by the pair
   // (vehicle, mount) and the index alone stopped being unique.
   const [weapons, setWeapons] = useState<WeaponChoice[]>([]);
@@ -598,8 +577,10 @@ export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombu
   useEffect(() => {
     const s = socketRef.current;
     if (!s) return;
-    const onSheetData = (sheet: any) => {
-      if (!sheet || sheet.username !== userName) return;
+    // What the chosen attacker can fire, from their sheet: the player's own, sent by the server,
+    // or an NPC's the GM gave them (or the GM's), read from its read-only route.
+    const apply = (sheet: any) => {
+      setLoading(false);
       const rows: WeaponChoice[] = [];
       for (let i = 1; i <= 4; i++) {
         const row = readWeapon(sheet.data, `weapon${i}`);
@@ -652,8 +633,6 @@ export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombu
         setLuckSpend(prev => Math.min(prev, luck));
       }
     };
-    s.on('sheetData', onSheetData);
-    s.emit('requestMySheet');
     if (cfg.hasLuck) {
       fetch('/api/settings').then(r => r.json()).then((rows) => {
         if (Array.isArray(rows)) {
@@ -661,11 +640,22 @@ export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombu
         }
       }).catch(() => {});
     }
+    if (attacker !== null) {
+      let live = true;
+      fetch(`/api/sheets/npcs/controlled/${attacker}`, { headers: { Authorization: `Bearer ${authToken ?? ''}` } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((npc) => { if (live) apply({ data: npc?.data ?? {} }); })
+        .catch(() => { if (live) apply({ data: {} }); });
+      return () => { live = false; };
+    }
+    const onSheetData = (sheet: any) => { if (sheet && sheet.username === userName) apply(sheet); };
+    s.on('sheetData', onSheetData);
+    s.emit('requestMySheet');
     return () => { s.off('sheetData', onSheetData); };
-  }, [userName, system]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [userName, system, attacker]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fire = () => {
-    if (selected === null) return;
+    if (selected === null || loading) return;
     const choice = weapons.find(w => w.key === selected);
     if (!choice) return;
     if (choice.ram) {
@@ -678,6 +668,7 @@ export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombu
     socketRef.current?.emit('sheetAttack', {
       targetId,
       weaponIndex: choice.index,
+      ...(attacker !== null ? { location_id: attacker } : {}),
       ...(choice.cyberIndex ? { cyberIndex: choice.cyberIndex } : {}),
       ...(choice.vehicleIndex ? { vehicleIndex: choice.vehicleIndex } : {}),
       ...(choice.rideMount ? { rideMount: true } : {}),
@@ -693,10 +684,20 @@ export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombu
     setIsDiceTrayOpen(true);
   };
 
+  const picker = (
+    <AttackAsPicker options={attackAs} value={attacker}
+      onChange={(id) => { setAttacker(id); setLoading(true); setWeapons([]); setSelected(null); setLuckSpend(0); setLuckNegate(false); }} />
+  );
+
   if (weapons.length === 0) {
     return (
-      <div style={{ color: '#888', fontSize: '0.7rem', marginBottom: '6px' }}>
-        NO USABLE WEAPONS — set NAME, DMG (e.g. {cfg.dmgExample}) and SKILL on your CHARACTER_SHEET weapons rows.
+      <div style={{ marginBottom: '6px' }}>
+        {picker}
+        <div style={{ color: 'var(--green)', opacity: 0.75, fontSize: '0.7rem' }}>
+          {loading ? 'READING ITS SHEET…' : attacker === null
+            ? <>NO USABLE WEAPONS — set NAME, DMG (e.g. {cfg.dmgExample}) and SKILL on your CHARACTER_SHEET weapons rows.</>
+            : <>NO USABLE WEAPONS — its sheet has no weapon row with NAME, DMG (e.g. {cfg.dmgExample}) and SKILL. Only the GM changes it.</>}
+        </div>
       </div>
     );
   }
@@ -708,6 +709,7 @@ export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombu
   const isRam = !!chosen?.ram;
   return (
     <div style={{ marginBottom: '6px' }}>
+      {picker}
       <select
         aria-label="Weapon"
         value={selected ?? ''}
@@ -748,7 +750,7 @@ export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombu
           )}
         </label>
       )}
-      <button className="upload-btn" style={{ width: '100%', padding: '6px', backgroundColor: '#cc2200', color: '#fff', fontWeight: 'bold' }} onClick={fire}>
+      <button className="upload-btn" style={{ width: '100%', padding: '6px', fontWeight: 'bold' }} onClick={fire}>
         {isMelee ? (system === 'cities_without_number' ? 'STRIKE' : 'SWING') : 'FIRE'}
       </button>
     </div>
@@ -760,6 +762,10 @@ export function SheetAttackPanel({ system, userName, socketRef, targetId, rhombu
 interface DiceMenuProps {
   userName: string;
   token?: string;
+  /** The viewer's login (a player's own, or the GM's), for reading an NPC's sheet to attack as it. */
+  writeToken?: string | null;
+  /** Every token, for whom ATTACK AS offers (tokenActions.ts attackAsOptions). */
+  locations?: any[];
   customDice?: CustomDie[];
   onOpenCustomDieBuilder?: (die?: CustomDie) => void;
   onDeleteCustomDie?: (id: number | string) => void;
@@ -770,11 +776,28 @@ interface DiceMenuProps {
   attackPending?: { targetId: number; targetName: string; attackType: 'melee' | 'ranged'; ac: number; vehicle?: AttackVehicle | null } | null;
   onCancelAttack?: () => void;
   gameSystem?: string;
+  /** Someone else rolled while the tray was shut (6c4g, utils/rollNotify.ts): DICE_TRAY.exe flashes till it opens. */
+  hasUnseenRoll?: boolean;
+  /** The NPCs in the fight running in this scene, by token (tokenActions.ts fightTokens): ATTACK AS lists them first. */
+  fight?: number[];
 }
 
-export function DiceMenu({ userName, token, socketRef, rhombusState, setIsDiceTrayOpen, setNotification, attackPending, onCancelAttack, gameSystem, customDice = [], onOpenCustomDieBuilder, onDeleteCustomDie }: DiceMenuProps) {
+export function DiceMenu({ userName, token, writeToken, locations = [], socketRef, rhombusState, setIsDiceTrayOpen, setNotification, attackPending, onCancelAttack, gameSystem, customDice = [], onOpenCustomDieBuilder, onDeleteCustomDie, hasUnseenRoll = false, fight }: DiceMenuProps) {
   const isAdmin = !!token;
+  // ATTACK AS (8b6a): whom this viewer may attack with in the target's scene, and, for a game made in the builder, the one
+  // picked for this attack (held with the attack it was picked for, so a new attack starts as YOU, as the server's does).
+  const attackAs = attackPending
+    ? attackAsOptions({ locations, userName, isGm: isAdmin, target: locations.find((l: any) => l.id === attackPending.targetId), controls: controlsToken, fight })
+    : [];
+  const [pickedAs, setPickedAs] = useState<{ attack: unknown; id: number | null } | null>(null);
+  const attackingAs = pickedAs && pickedAs.attack === attackPending ? pickedAs.id : null;
+  const attackAsPicked = (id: number | null) => {
+    setPickedAs({ attack: attackPending, id });
+    socketRef.current?.emit('attackAs', { locationId: id });
+  };
   const defenseLabel = getTokenDefense(gameSystem).label;
+  // A built game's weapon says whether it is melee or ranged (2026-12-22): till one is picked it is only an ATTACK, as the token's menu has it.
+  const attackWord = isCustomSystem(gameSystem) ? 'ATTACK' : attackPending?.attackType.toUpperCase();
   const diceTypes = [2, 4, 6, 8, 10, 12, 20, 100];
   const [diceCounts, setDiceCounts] = useState<Record<number, number>>({});
   const [customCounts, setCustomCounts] = useState<Record<string, number>>({});
@@ -842,8 +865,9 @@ export function DiceMenu({ userName, token, socketRef, rhombusState, setIsDiceTr
       </header>
 
       {attackPending && (
-        <div style={{ marginBottom: '10px', padding: '8px 10px', border: '1px solid #cc2200', background: 'rgba(30,0,0,0.7)', flexShrink: 0 }}>
-          <div style={{ color: '#ff4444', fontSize: '0.8rem', fontWeight: 'bold', marginBottom: '4px', letterSpacing: '1px' }}>
+        // In the theme's own colors, as every window (the user, 2026-11-25: red on red was hard to read, colour blind above all).
+        <div data-testid="attack-box" style={{ marginBottom: '10px', padding: '8px 10px', border: '1px solid var(--green)', background: 'var(--panel-bg)', flexShrink: 0 }}>
+          <div style={{ color: 'var(--green)', fontSize: '0.8rem', fontWeight: 'bold', marginBottom: '4px', letterSpacing: '1px' }}>
             ATTACK ROLL — vs {attackPending.targetName}
           </div>
           {attackPending.vehicle && (
@@ -858,7 +882,7 @@ export function DiceMenu({ userName, token, socketRef, rhombusState, setIsDiceTr
                   ABOARD: {attackPending.vehicle.occupants!.join(', ').toUpperCase()}
                 </div>
               )}
-              <div style={{ color: '#888', marginTop: '2px' }}>
+              <div style={{ color: 'var(--green)', opacity: 0.75, marginTop: '2px' }}>
                 DAMAGE HITS THE VEHICLE UNTIL IT IS DESTROYED
               </div>
             </div>
@@ -867,9 +891,20 @@ export function DiceMenu({ userName, token, socketRef, rhombusState, setIsDiceTr
             {hasSheetCombat(gameSystem)
               ? 'PICK A WEAPON — TO-HIT, DAMAGE & ARMOR RESOLVE AUTOMATICALLY'
               : isAdmin
-                ? `${attackPending.attackType.toUpperCase()} · ${defenseLabel} ${attackPending.ac} · Roll ${attackPending.ac}+ to hit`
-                : attackPending.attackType.toUpperCase()}
+                ? `${attackWord} · ${defenseLabel} ${attackPending.ac} · Roll ${attackPending.ac}+ to hit`
+                : attackWord}
           </div>
+          {/* A game made in the builder (8b6a): the d20's HIT is the picked character's, and only its sheet's DAMAGE reaches it. */}
+          {!hasSheetCombat(gameSystem) && isCustomSystem(gameSystem) && (
+            <AttackAsPicker options={attackAs} value={attackingAs} onChange={attackAsPicked} />
+          )}
+          {/* The to-hit from the sheet, said where the roll is chosen (the user, 2026-12-01: "it's not clear that you can use a hit
+              roll from the gear tab"): a weapon's HIT answers the attack as the d20 here does. */}
+          {!hasSheetCombat(gameSystem) && isCustomSystem(gameSystem) && (
+            <div data-testid="attack-hit-hint" style={{ color: 'var(--green)', opacity: 0.8, fontSize: '0.65rem', letterSpacing: '0.5px', margin: '6px 0' }}>
+              ROLL A d20 BELOW, A WEAPON'S HIT ON {attackingAs !== null ? 'ITS' : 'YOUR'} SHEET'S ACTIONS, OR CAST A SPELL
+            </div>
+          )}
           {hasSheetCombat(gameSystem) && (
             <SheetAttackPanel
               system={gameSystem}
@@ -878,9 +913,11 @@ export function DiceMenu({ userName, token, socketRef, rhombusState, setIsDiceTr
               targetId={attackPending.targetId}
               rhombusState={rhombusState}
               setIsDiceTrayOpen={setIsDiceTrayOpen}
+              attackAs={attackAs}
+              authToken={writeToken || token}
             />
           )}
-          <button className="upload-btn" style={{ width: '100%', padding: '5px', fontSize: '0.75rem', backgroundColor: 'transparent', color: '#888', border: '1px solid #444' }} onClick={() => { socketRef.current?.emit('cancelAttack'); onCancelAttack?.(); }}>
+          <button className="upload-btn" style={{ width: '100%', padding: '5px', fontSize: '0.75rem' }} onClick={() => { socketRef.current?.emit('cancelAttack'); onCancelAttack?.(); }}>
             CANCEL ATTACK
           </button>
         </div>
@@ -891,44 +928,45 @@ export function DiceMenu({ userName, token, socketRef, rhombusState, setIsDiceTr
           <div key={sides} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'color-mix(in srgb, var(--black) 50%, transparent)', padding: '5px 10px', marginBottom: '5px', borderRadius: '4px', border: '1px solid var(--dark-green)' }}>
             <span style={{ fontWeight: 'bold', color: 'var(--cyan)', width: '40px' }}>d{sides}</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <button className="upload-btn" style={{ minWidth: '30px', padding: '0 5px' }} onClick={() => handleSubDice(sides)}>-</button>
+              <button className="upload-btn" aria-label={`One less d${sides}`} style={{ minWidth: '30px', padding: '0 5px' }} onClick={() => handleSubDice(sides)}>-</button>
               <span style={{ width: '20px', textAlign: 'center' }}>{diceCounts[sides] || 0}</span>
-              <button className="upload-btn" style={{ minWidth: '30px', padding: '0 5px' }} onClick={() => handleAddDice(sides)}>+</button>
+              <button className="upload-btn" aria-label={`One more d${sides}`} style={{ minWidth: '30px', padding: '0 5px' }} onClick={() => handleAddDice(sides)}>+</button>
             </div>
           </div>
         ))}
 
-        {/* Custom dice */}
-        {customDice.length > 0 && (
-          <div style={{ borderTop: '1px solid #1a3a1a', marginTop: '6px', paddingTop: '6px' }}>
-            {customDice.map(die => (
-              <div key={die.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'color-mix(in srgb, var(--black) 50%, transparent)', padding: '5px 10px', marginBottom: '5px', borderRadius: '4px', border: '1px solid #1a4a2a' }}>
+        {/* This game's dice (a built-in game's, or a custom system's own, 6c4a), then the table's from CUSTOM_DIE.EXE. */}
+        {([[customDice.filter(d => d.locked), "THIS GAME'S DICE"], [customDice.filter(d => !d.locked), "THE TABLE'S DICE"]] as const).map(([dice, heading]) => dice.length > 0 && (
+          <div key={heading} role="group" aria-label={heading} style={{ borderTop: '1px solid var(--dark-green)', marginTop: '6px', paddingTop: '6px' }}>
+            <div style={{ fontSize: '0.6rem', letterSpacing: 2, opacity: 0.75, marginBottom: '4px' }}>{heading}</div>
+            {dice.map(die => (
+              <div key={die.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'color-mix(in srgb, var(--black) 50%, transparent)', padding: '5px 10px', marginBottom: '5px', borderRadius: '4px', border: '1px solid var(--dark-green)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                  <span style={{ fontWeight: 'bold', color: 'var(--cyan)', whiteSpace: 'nowrap' }}>{die.name}</span>
+                  <span style={{ fontWeight: 'bold', color: die.color === 'danger' ? 'var(--danger)' : 'var(--cyan)', whiteSpace: 'nowrap' }}>{die.name}</span>
                   {isAdmin && !die.locked && (
                     <>
                       <button
                         onClick={() => onOpenCustomDieBuilder?.(die)}
-                        style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', padding: '0 2px', fontSize: '0.8rem', lineHeight: 1, flexShrink: 0 }}
-                        title="Edit die"
+                        style={{ background: 'none', border: 'none', color: 'var(--text)', opacity: 0.6, cursor: 'pointer', padding: '0 2px', fontSize: '0.8rem', lineHeight: 1, flexShrink: 0 }}
+                        title="Edit die" aria-label={`Edit ${die.name}`}
                       >⚙</button>
                       <button
                         onClick={() => onDeleteCustomDie?.(die.id)}
-                        style={{ background: 'none', border: 'none', color: '#444', cursor: 'pointer', padding: '0 2px', fontSize: '0.7rem', lineHeight: 1, flexShrink: 0 }}
-                        title="Delete die"
+                        style={{ background: 'none', border: 'none', color: 'var(--danger)', opacity: 0.6, cursor: 'pointer', padding: '0 2px', fontSize: '0.7rem', lineHeight: 1, flexShrink: 0 }}
+                        title="Delete die" aria-label={`Delete ${die.name}`}
                       >✕</button>
                     </>
                   )}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <button className="upload-btn" style={{ minWidth: '30px', padding: '0 5px' }} onClick={() => handleSubCustom(die.id)}>-</button>
+                  <button className="upload-btn" aria-label={`One less ${die.name}`} style={{ minWidth: '30px', padding: '0 5px' }} onClick={() => handleSubCustom(die.id)}>-</button>
                   <span style={{ width: '20px', textAlign: 'center' }}>{customCounts[die.id] || 0}</span>
-                  <button className="upload-btn" style={{ minWidth: '30px', padding: '0 5px' }} onClick={() => handleAddCustom(die.id)}>+</button>
+                  <button className="upload-btn" aria-label={`One more ${die.name}`} style={{ minWidth: '30px', padding: '0 5px' }} onClick={() => handleAddCustom(die.id)}>+</button>
                 </div>
               </div>
             ))}
           </div>
-        )}
+        ))}
 
         {isAdmin && (
           <button
@@ -968,7 +1006,7 @@ export function DiceMenu({ userName, token, socketRef, rhombusState, setIsDiceTr
         ROLL DICE
       </button>
 
-      <button className="upload-btn" style={{ flexShrink: 0, padding: '10px', fontSize: '0.8rem', width: '100%' }} onClick={() => setIsDiceTrayOpen((prev: any) => !prev)}>
+      <button className={hasUnseenRoll ? 'upload-btn unread-flash' : 'upload-btn'} style={{ flexShrink: 0, padding: '10px', fontSize: '0.8rem', width: '100%' }} onClick={() => setIsDiceTrayOpen((prev: any) => !prev)}>
         DICE_TRAY.exe
       </button>
     </div>
@@ -986,16 +1024,28 @@ interface QuickAccessMenuProps {
   setIsOpen: (v: boolean) => void;
   view: string;
   activeUsers: any[];
+  /** The map's raised roads: a token on one is found up there. */
+  decks?: Decks;
+  /** The map's bridges, listed as its buildings are once someone has said something about them. */
+  bridges?: Bridge[];
+  selectedBridge?: Bridge;
+  onSelectBridge?: (bridge: Bridge) => void;
 }
 
-export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation, isOpen, setIsOpen, view, activeUsers }: QuickAccessMenuProps) {
+/** What a row of QUICK_ACCESS says and does. */
+interface QuickRow { key: React.Key; name: string; isDanger: unknown; isFavorite: unknown; selected: boolean; select: () => void; zoom: () => void }
+
+export function QuickAccessMenu({
+  locations, onSelect, onZoom, selectedLocation, isOpen, setIsOpen, view, activeUsers, decks = null, bridges = [], selectedBridge, onSelectBridge,
+}: QuickAccessMenuProps) {
   const [showDanger, setShowDanger] = useState(false);
   const [showStarred, setShowStarred] = useState(false);
   const [showDistricts, setShowDistricts] = useState(false);
   const [showOthers, setShowOthers] = useState(false);
 
   const filteredLocations = locations.filter((l: any) => {
-    if (l.shape === 'enemy_rhombus' || l.battle_map_id != null) return false;
+    // No NPC, whichever side it is on: a friendly listed and an enemy not said which it was (the user, 2026-12-27).
+    if (l.shape === 'enemy_rhombus' || l.shape === 'friendly_rhombus' || l.battle_map_id != null) return false;
     if (l.shape === 'rhombus' && !activeUsers?.some((u: any) => u.userName === l.owner)) return false;
     return true;
   });
@@ -1004,37 +1054,53 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
   filteredLocations.forEach((loc: any) => {
     if (loc.district_name) {
       if (!districts[loc.district_name]) districts[loc.district_name] = { color: loc.district_color || '#00ff00', locations: [], center: [0, 0, 0], size: 0 };
-      const isDefined = isUserDefinedName(loc.name) || (loc.description && loc.description.trim() !== "");
+      const isDefined = isUserDefinedName(loc.name) || said(loc.description);
       if (isDefined && !loc.isDanger && !loc.isFavorite) districts[loc.district_name].locations.push(loc);
     }
   });
   Object.keys(districts).forEach(name => {
     const members = filteredLocations.filter((l: any) => l.district_name === name);
     if (members.length > 0) {
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, minY = Infinity, maxY = -Infinity;
-      members.forEach((l: any) => { minX = Math.min(minX, l.x - l.width / 2); maxX = Math.max(maxX, l.x + l.width / 2); minZ = Math.min(minZ, l.z - l.depth / 2); maxZ = Math.max(maxZ, l.z + l.depth / 2); minY = Math.min(minY, l.y); maxY = Math.max(maxY, l.y + l.height); });
-      districts[name].center = [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
-      districts[name].size = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
+      const { pos, size } = zoomTo(members);
+      districts[name].center = pos;
+      districts[name].size = size;
     }
   });
 
-  const definedLocations = filteredLocations.filter((l: any) => !l.parent_id && (isUserDefinedName(l.name) || (l.description && l.description.trim() !== "")));
+  const definedLocations = filteredLocations.filter((l: any) => !l.parent_id && (isUserDefinedName(l.name) || said(l.description)));
   const danger = definedLocations.filter((l: any) => l.isDanger);
   const starred = definedLocations.filter((l: any) => l.isFavorite);
   const others = definedLocations.filter((l: any) => !l.isDanger && !l.isFavorite && !l.district_name);
+  // After the buildings, by the same rule: a name or a description puts one here.
+  const definedBridges = bridges.filter(({ row }) => row.name || row.description);
+  const dangerBridges = definedBridges.filter(({ row }) => row.isDanger);
+  const starredBridges = definedBridges.filter(({ row }) => row.isFavorite && !row.isDanger);
+  const otherBridges = definedBridges.filter(({ row }) => !row.isDanger && !row.isFavorite);
 
-  const ListItem = ({ loc }: any) => (
-    <div className={`list-item ${selectedLocation?.id === loc.id ? 'selected' : ''}`} onClick={() => onSelect(loc)} style={{ cursor: 'pointer', paddingLeft: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+  // Rows drawn by a function, not a component made here: that was a new one at each render, so its rows were replaced, and a click with
+  // a render between press and release was lost (2026-12-22, seen on CI).
+  const row = (r: QuickRow) => (
+    <div key={r.key} className={`list-item ${r.selected ? 'selected' : ''}`} onClick={r.select} style={{ cursor: 'pointer', paddingLeft: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {!!loc.isDanger && <span style={{ color: 'var(--danger)', marginRight: '5px' }}>!</span>}
-        {!!loc.isFavorite && <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="#ff7b00" style={{marginRight:'5px',verticalAlign:'middle',flexShrink:0}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>}
-        {isUserDefinedName(loc.name) ? loc.name : getStructLabel(loc)}
+        {!!r.isDanger && <span style={{ color: 'var(--danger)', marginRight: '5px' }}>!</span>}
+        {!!r.isFavorite && <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="#ff7b00" style={{marginRight:'5px',verticalAlign:'middle',flexShrink:0}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>}
+        {r.name}
       </span>
       {view !== 'battle_map' && (
-        <button className="utility-btn" onClick={(e) => { e.stopPropagation(); onZoom({ pos: [loc.x, (loc.y || 0) + (loc.height || 2) / 2, loc.z], size: Math.max(loc.width || 2, loc.height || 2, loc.depth || 2) }); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', marginLeft: '5px' }}>◎</button>
+        <button className="utility-btn" onClick={(e) => { e.stopPropagation(); r.zoom(); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', marginLeft: '5px' }}>◎</button>
       )}
     </div>
   );
+  const listItem = (loc: any) => row({
+    key: loc.id, name: isUserDefinedName(loc.name) ? loc.name : getStructLabel(loc), isDanger: loc.isDanger, isFavorite: loc.isFavorite,
+    selected: selectedLocation?.id === loc.id, select: () => onSelect(loc),
+    zoom: () => onZoom(zoomTo(isToken(loc) ? [{ ...loc, y: standAt(decks, loc.y || 0, loc.x, loc.z) }] : [loc, ...locations.filter((l: any) => l.parent_id === loc.id)])),
+  });
+  // A bridge can have the id of a building, so its rows go by both.
+  const bridgeItem = (b: Bridge) => row({
+    key: `bridge-${b.id}`, name: b.label, isDanger: b.row.isDanger, isFavorite: b.row.isFavorite,
+    selected: selectedBridge?.id === b.id, select: () => onSelectBridge?.(b), zoom: () => onZoom(zoomTo([b.box])),
+  });
 
   return (
     <div className="panel quick-access-panel">
@@ -1046,22 +1112,22 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
         className="utility-btn"
         style={{ width: '100%', marginBottom: '10px' }}
         onClick={() => onZoom({ pos: [0, 0, 0], size: 80 })}
-      >⌂ RETURN_TO_ORIGIN</button>
+      >⌂ {view === 'battle_map' ? 'SHOW_WHOLE_MAP' : 'RETURN_TO_ORIGIN'}</button>
       <div className="location-list" style={{ maxHeight: 'calc(100vh - 250px)' }}>
-        {danger.length > 0 && (
+        {danger.length + dangerBridges.length > 0 && (
           <>
             <h4 className="category-header danger-text" onClick={() => setShowDanger(!showDanger)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showDanger ? '▼' : '▶'}</span>!! CRITICAL_SITES ({danger.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showDanger ? '▼' : '▶'}</span>!! CRITICAL_SITES ({danger.length + dangerBridges.length})
             </h4>
-            {showDanger && danger.map((loc: any) => <ListItem key={loc.id} loc={loc} />)}
+            {showDanger && [...danger.map(listItem), ...dangerBridges.map(bridgeItem)]}
           </>
         )}
-        {starred.length > 0 && (
+        {starred.length + starredBridges.length > 0 && (
           <>
             <h4 className="category-header starred-text" onClick={() => setShowStarred(!showStarred)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showStarred ? '▼' : '▶'}</span><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{marginRight:'5px',verticalAlign:'middle'}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg> PRIORITY_NODES ({starred.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showStarred ? '▼' : '▶'}</span><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style={{marginRight:'5px',verticalAlign:'middle'}}><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg> PRIORITY_NODES ({starred.length + starredBridges.length})
             </h4>
-            {showStarred && starred.map((loc: any) => <ListItem key={loc.id} loc={loc} />)}
+            {showStarred && [...starred.map(listItem), ...starredBridges.map(bridgeItem)]}
           </>
         )}
         {Object.keys(districts).length > 0 && (
@@ -1077,20 +1143,20 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
                     <button className="utility-btn" onClick={(e) => { e.stopPropagation(); onZoom({ pos: data.center, size: data.size }); }} style={{ padding: '4px 10px', fontSize: '0.7rem', cursor: 'pointer', color: data.color, borderColor: data.color }}>◎</button>
                   )}
                 </div>
-                {data.locations.length > 0 ? data.locations.map((loc: any) => <ListItem key={loc.id} loc={loc} />) : <div style={{ fontSize: '0.6rem', opacity: 0.5, paddingLeft: '35px' }}>NO_DEFINED_DATA</div>}
+                {data.locations.length > 0 ? data.locations.map((loc: any) => listItem(loc)) : <div style={{ fontSize: '0.6rem', opacity: 0.5, paddingLeft: '35px' }}>NO_DEFINED_DATA</div>}
               </div>
             ))}
           </>
         )}
-        {others.length > 0 && (
+        {others.length + otherBridges.length > 0 && (
           <>
             <h4 className="category-header" onClick={() => setShowOthers(!showOthers)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-              <span style={{ width: '20px', display: 'inline-block' }}>{showOthers ? '▼' : '▶'}</span>DEFINED_STRUCTURES ({others.length})
+              <span style={{ width: '20px', display: 'inline-block' }}>{showOthers ? '▼' : '▶'}</span>DEFINED_STRUCTURES ({others.length + otherBridges.length})
             </h4>
-            {showOthers && others.map((loc: any) => <ListItem key={loc.id} loc={loc} />)}
+            {showOthers && [...others.map(listItem), ...otherBridges.map(bridgeItem)]}
           </>
         )}
-        {definedLocations.length === 0 && Object.keys(districts).length === 0 && (
+        {definedLocations.length + definedBridges.length === 0 && Object.keys(districts).length === 0 && (
           <p style={{ fontSize: '0.7rem', opacity: 0.5 }}>NO_DEFINED_DATA_POINTS</p>
         )}
       </div>
@@ -1101,14 +1167,32 @@ export function QuickAccessMenu({ locations, onSelect, onZoom, selectedLocation,
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
 
 interface SidebarProps {
+  /** A map is loading; the GM asked for one; the server did it, or did not (hooks/useMapData). */
+  mapBusy?: boolean;
+  onMapLoading?: (name: string) => void;
+  onMapPlaced?: () => void;
+  onMapRefused?: (lost: boolean) => void;
   activeMenu: string;
   setActiveMenu: (v: any) => void;
   locations: any[];
   onSelect: (loc: any) => void;
   onZoom: (target: any) => void;
+  onWalk?: () => void;
+  onFoot?: boolean;
+  /** The map's raised roads, to find a token on one. */
+  decks?: Decks;
+  /** The map's bridges, for QUICK_ACCESS, and the one that's picked. */
+  bridges?: Bridge[];
+  selectedBridge?: Bridge;
+  onSelectBridge?: (bridge: Bridge) => void;
   selectedLocation: any;
   userName: string;
   token: string;
+  /**
+   * Who changes the player's own token (DiceMenu): the GM's token, or a player's own login. The server lets a player
+   * change only their own token, so it must know who they are (4b5a). `token` stays the GM's alone.
+   */
+  writeToken?: string | null;
   onLogout: () => void;
   audioEnabled: boolean;
   setAudioEnabled: (v: boolean) => void;
@@ -1123,11 +1207,11 @@ interface SidebarProps {
   isChatOpen: boolean;
   setIsChatOpen: (v: boolean) => void;
   hasUnreadChat: boolean;
+  /** Someone else rolled while the tray was shut (6c4g): the rail's DICE_ROLLER flashes, and a click opens the tray too. */
+  hasUnseenRoll?: boolean;
   syncRhombusToDB: (s: any) => void;
   view: string;
   activeBattleMapData: any;
-  isHitPointsOpen: boolean;
-  setIsHitPointsOpen: (v: boolean) => void;
   activeUsers: any[];
   setIsDiceTrayOpen: (v: any) => void;
   setNotification: (msg: string) => void;
@@ -1137,6 +1221,10 @@ interface SidebarProps {
   setIsBankOpen: (v: boolean) => void;
   isSheetOpen: boolean;
   setIsSheetOpen: (v: boolean) => void;
+  /** A blank sheet in a game with a guided new character, never opened (7c2): CHARACTER_SHEET blinks. */
+  newCharacterWaiting?: boolean;
+  isMyCharactersOpen?: boolean;
+  setIsMyCharactersOpen?: (v: boolean) => void;
   isVehiclesOpen?: boolean;
   setIsVehiclesOpen?: (v: boolean) => void;
   isEnemyVehiclesOpen?: boolean;
@@ -1155,19 +1243,48 @@ interface SidebarProps {
   onRollEnemies?: () => void;
   onRollFriendlies?: () => void;
   activeCombats?: import('../modules/initiative/hooks/useInitiative').ActiveCombat[];
+  /** The NPCs in the fight running in this scene, by token: ATTACK AS lists them first (8b6a). */
+  attackFight?: number[];
   onListCombats?: () => void;
   onJumpToScene?: (sceneKey: string) => void;
   onEndCombat?: (combatId: number) => void;
   currentTheme?: ThemeName;
   onThemeChange?: (theme: ThemeName) => void;
+  font?: string;
+  onFontChange?: (font: string) => void;
+  textSize?: string;
+  onTextSizeChange?: (size: string) => void;
+  /** Whether tokens move on their map (hooks/useTokensMove.ts), under TEXT SIZE. */
+  tokenAnimation?: OnOff;
+  onTokenAnimationChange?: (value: OnOff) => void;
+  /** How far their city map is drawn (utils/renderDistance.ts), over MAP SLOW?. */
+  renderDistance?: RenderDistance;
+  onRenderDistanceChange?: (distance: RenderDistance) => void;
+  /** For CHARACTER_CONTROLS, where the table's tokens are photos. */
+  tokenRing?: React.ReactNode;
   customDice?: CustomDie[];
   onOpenCustomDieBuilder?: (die?: CustomDie) => void;
   onDeleteCustomDie?: (id: number | string) => void;
 }
 
-export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom, selectedLocation, userName, token, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, syncRhombusToDB, view, activeBattleMapData, isHitPointsOpen, setIsHitPointsOpen, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, isVehiclesOpen, setIsVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie }: SidebarProps) {
+export function Sidebar({ tokenRing, tokenAnimation, onTokenAnimationChange, activeMenu, setActiveMenu, locations, onSelect, onZoom, onWalk, onFoot, decks, bridges, selectedBridge, onSelectBridge, selectedLocation, userName, token, writeToken, onLogout, audioEnabled, setAudioEnabled, masterVolume, setMasterVolume, musicVolume, setMusicVolume, rhombusState, setRhombusState, refreshLocations, socketRef, isChatOpen, setIsChatOpen, hasUnreadChat, hasUnseenRoll = false, syncRhombusToDB, view, activeBattleMapData, activeUsers, setIsDiceTrayOpen, setNotification, measureMode, setMeasureMode, isBankOpen, setIsBankOpen, isSheetOpen, setIsSheetOpen, newCharacterWaiting, isMyCharactersOpen, setIsMyCharactersOpen, isVehiclesOpen, setIsVehiclesOpen, isEnemyVehiclesOpen, setIsEnemyVehiclesOpen, gameSystem, attackPending, onCancelAttack, isRadioOpen, onToggleRadio, musicPlaying, currencyIcon, currentTheme, onThemeChange, font, onFontChange, textSize, onTextSizeChange, renderDistance, onRenderDistanceChange, isInitiativeOpen, onToggleInitiative, initiativeActive, initiativeNeedsRoll, onRollEnemies, onRollFriendlies, activeCombats, onListCombats, onJumpToScene, onEndCombat, customDice, onOpenCustomDieBuilder, onDeleteCustomDie, attackFight, mapBusy, onMapLoading, onMapPlaced, onMapRefused }: SidebarProps) {
   /** The rail label under the pointer, positioned from the button it belongs to. */
   const [railTip, setRailTip] = useState<{ label: string; x: number; y: number } | null>(null);
+  // A custom system's own words for the rail's labels; today's text otherwise.
+  const word = useWords(gameSystem);
+  // A custom system with the bank off has no BANK button (3b2b).
+  const parts = useParts(gameSystem);
+  const bankOn = parts('bank');
+  /**
+   * The BANK button's icon: today's table-wide choice, or, in a custom system with currencies of
+   * its own, its main currency's icon, else its symbol, else the app's own (3c2c3). The table-wide
+   * choice is not used there: it belongs to the built-in systems' single money.
+   */
+  const mainCurrency = currenciesFor(gameSystem)[0];
+  const bankIcon = mainCurrency ? mainCurrency.icon ?? mainCurrency.symbol ?? 'credits' : currencyIcon;
+  // A custom system with initiative off has no tracker button or panel (3b6a).
+  const initiativeOn = parts('initiative');
+  const characterControls = `${asLabel(word('character', 'singular', 'CHARACTER'))}_CONTROLS`;
   const userRhombus = locations.find((l: any) => l.shape === 'rhombus' && l.owner === userName && (
     view === 'battle_map' && activeBattleMapData
       ? (l.battle_map_id == activeBattleMapData.locationId && l.floor_index == activeBattleMapData.currentFloorIndex)
@@ -1175,6 +1292,18 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
   ));
   const isSelectedRhombus = selectedLocation?.shape === 'rhombus' || selectedLocation?.shape === 'enemy_rhombus' || selectedLocation?.shape === 'friendly_rhombus';
   const targetRhombus = isSelectedRhombus ? selectedLocation : userRhombus;
+
+  // Windows keep beside it (2026-12-27): told where it ends as its panel opens, not while that slides, or every window is moved 20 times.
+  const barRef = useRef<HTMLDivElement>(null);
+  const panelOpen = activeMenu !== 'none';
+  useLayoutEffect(() => {
+    const wide = (part: string) => barRef.current?.querySelector<HTMLElement>(part)?.offsetWidth ?? 0;
+    const tell = () => setSidebarEdge(wide('.icon-rail') + (panelOpen ? wide('.menu-content') + 1 : 0));
+    tell();
+    window.addEventListener('resize', tell);
+    return () => window.removeEventListener('resize', tell);
+  }, [panelOpen]);
+  useEffect(() => () => setSidebarEdge(0), []);
 
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const volumeHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1198,7 +1327,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
       // whatever the rest of the app is wearing. See utils/themeRoot.
       themeRoot(),
     )}
-    <div className={`sidebar ${activeMenu !== 'none' ? 'expanded' : ''}`}>
+    <div ref={barRef} className={`sidebar ${activeMenu !== 'none' ? 'expanded' : ''}`}>
       {/* One listener for the whole rail rather than handlers on fourteen buttons: the
           label a button wants is on the button, and the rail reads it on the way past. */}
       <div
@@ -1250,17 +1379,28 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
               <path d="M16.5 17h.01" />
             </svg>
           </button>
-          <button className={`rail-btn ${activeMenu === 'character_controls' ? 'active' : ''}`} onClick={() => setActiveMenu(activeMenu === 'character_controls' ? 'none' : 'character_controls')} aria-label="CHARACTER_CONTROLS" data-tip="CHARACTER_CONTROLS">
+          <button className={`rail-btn ${activeMenu === 'character_controls' ? 'active' : ''} ${newCharacterWaiting && activeMenu !== 'character_controls' ? 'unread-flash' : ''}`} onClick={() => setActiveMenu(activeMenu === 'character_controls' ? 'none' : 'character_controls')} aria-label={characterControls} data-tip={characterControls}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill={rhombusState?.color || 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="m5.219 11.34l5.96-7.925a1.02 1.02 0 0 1 1.642 0l5.96 7.925c.292.388.292.932 0 1.32l-5.96 7.925a1.02 1.02 0 0 1-1.642 0L5.22 12.66a1.1 1.1 0 0 1 0-1.32" />
             </svg>
           </button>
-          <button className={`rail-btn ${isHitPointsOpen ? 'active' : ''}`} onClick={() => setIsHitPointsOpen(!isHitPointsOpen)} aria-label="HIT_POINTS" data-tip="HIT_POINTS">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          {/* Their sheet in one click, where the heart was (the user, 2026-12-27). Named by its window: CHARACTER_CONTROLS has a CHARACTER_SHEET too. */}
+          <button className={`rail-btn ${isSheetOpen ? 'active' : ''} ${newCharacterWaiting && !isSheetOpen ? 'unread-flash' : ''}`} onClick={() => setIsSheetOpen(!isSheetOpen)} aria-label="SHEET.EXE" aria-pressed={isSheetOpen} data-tip="CHARACTER_SHEET">
+            {/* Bootstrap Icons' file-earmark-person, and its -fill while the sheet is open. MIT License, copyright (c) 2019-2024 The Bootstrap Authors. */}
+            <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor" style={{ stroke: 'none' }}>
+              {isSheetOpen
+                ? <path d="M9.293 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.707A1 1 0 0 0 13.707 4L10 .293A1 1 0 0 0 9.293 0M9.5 3.5v-2l3 3h-2a1 1 0 0 1-1-1M11 8a3 3 0 1 1-6 0a3 3 0 0 1 6 0m2 5.755V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-.245S4 12 8 12s5 1.755 5 1.755" />
+                : <path d="M11 8a3 3 0 1 1-6 0a3 3 0 0 1 6 0m3 6V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2M9.5 3A1.5 1.5 0 0 0 11 4.5h2v9.255S12 12 8 12s-5 1.755-5 1.755V2a1 1 0 0 1 1-1h5.5z" />}
             </svg>
           </button>
-          <button className={`rail-btn ${activeMenu === 'dice_menu' ? 'active' : ''}`} onClick={() => setActiveMenu(activeMenu === 'dice_menu' ? 'none' : 'dice_menu')} aria-label="DICE_ROLLER" data-tip="DICE_ROLLER">
+          <button
+            className={`rail-btn ${activeMenu === 'dice_menu' ? 'active' : ''} ${hasUnseenRoll ? 'unread-flash' : ''}`}
+            onClick={() => {
+              const click = diceRailClick(activeMenu, hasUnseenRoll);
+              setActiveMenu(click.menu);
+              if (click.openTray) setIsDiceTrayOpen(true);
+            }}
+            aria-label="DICE_ROLLER" data-tip="DICE_ROLLER">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <polygon points="12 2 20.5 7 20.5 17 12 22 3.5 17 3.5 7" />
               <polygon points="12 8 16.6 15.2 7.4 15.2" />
@@ -1300,9 +1440,11 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
               <line x1="12" y1="15" x2="16" y2="15" />
             </svg>
           </button>
-          <button className={`rail-btn ${isBankOpen ? 'active' : ''}`} onClick={() => setIsBankOpen(!isBankOpen)} aria-label="CITY_NET // BANK" data-tip="CITY_NET // BANK">
-            <CurrencyIcon icon={currencyIcon} size={24} />
-          </button>
+          {bankOn && (
+            <button className={`rail-btn ${isBankOpen ? 'active' : ''}`} onClick={() => setIsBankOpen(!isBankOpen)} aria-label="CITY_NET // BANK" data-tip="CITY_NET // BANK">
+              <CurrencyIcon icon={bankIcon} size={24} />
+            </button>
+          )}
           <button
             className={`rail-btn ${isRadioOpen ? 'active' : ''}`}
             onClick={onToggleRadio}
@@ -1322,7 +1464,7 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
               }} />
             )}
           </button>
-          {(token || initiativeActive) && (
+          {initiativeOn && (token || initiativeActive) && (
             <button
               className={`rail-btn ${activeMenu === 'initiative_tracker' || isInitiativeOpen ? 'active' : ''} ${initiativeNeedsRoll && !isInitiativeOpen && activeMenu !== 'initiative_tracker' ? 'initiative-needs-roll' : ''}`}
               onClick={token
@@ -1394,17 +1536,19 @@ export function Sidebar({ activeMenu, setActiveMenu, locations, onSelect, onZoom
       </div>
       <div className="menu-container">
         <div className="menu-content">
-          {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} />}
-          {activeMenu === 'quick_access' && <QuickAccessMenu locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
-          {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} />}
-          {activeMenu === 'character_controls' && <CharacterControlsMenu rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} gameSystem={gameSystem} />}
-          {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} />}
-          {activeMenu === 'dice_menu' && <DiceMenu userName={userName} token={token} socketRef={socketRef} rhombusState={rhombusState} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={setNotification} attackPending={attackPending} onCancelAttack={onCancelAttack} gameSystem={gameSystem} customDice={customDice} onOpenCustomDieBuilder={onOpenCustomDieBuilder} onDeleteCustomDie={onDeleteCustomDie} />}
-          {activeMenu === 'initiative_tracker' && (
+          {activeMenu === 'system_info' && <SystemInfoMenu userName={userName} token={token} currentTheme={currentTheme} onThemeChange={onThemeChange} font={font} onFontChange={onFontChange} textSize={textSize} onTextSizeChange={onTextSizeChange} tokenAnimation={tokenAnimation} onTokenAnimationChange={onTokenAnimationChange} renderDistance={renderDistance} onRenderDistanceChange={onRenderDistanceChange} />}
+          {activeMenu === 'quick_access' && <QuickAccessMenu decks={decks} bridges={bridges} selectedBridge={selectedBridge} onSelectBridge={onSelectBridge} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={selectedLocation} isOpen={true} setIsOpen={() => setActiveMenu('none')} view={view} activeUsers={activeUsers} />}
+          {activeMenu === 'nav_controls' && <NavControlsMenu onToggleHelp={() => setActiveMenu('none')} view={view} onWalk={onWalk} onFoot={onFoot} />}
+          {activeMenu === 'character_controls' && <CharacterControlsMenu tokenRing={tokenRing} rhombusState={rhombusState} setRhombusState={setRhombusState} selectedLocation={selectedLocation} setSelectedLocation={onSelect} refreshLocations={refreshLocations} token={token} userName={userName} locations={locations} socketRef={socketRef} syncRhombusToDB={syncRhombusToDB} view={view} activeBattleMapData={activeBattleMapData} measureMode={measureMode} setMeasureMode={setMeasureMode} isSheetOpen={isSheetOpen} setIsSheetOpen={setIsSheetOpen} newCharacterWaiting={newCharacterWaiting} isMyCharactersOpen={isMyCharactersOpen} setIsMyCharactersOpen={setIsMyCharactersOpen} isVehiclesOpen={isVehiclesOpen} setIsVehiclesOpen={setIsVehiclesOpen} isEnemyVehiclesOpen={isEnemyVehiclesOpen} setIsEnemyVehiclesOpen={setIsEnemyVehiclesOpen} gameSystem={gameSystem} />}
+          {activeMenu === 'city_data_base' && <CityDataBaseMenu token={token} emitUpdate={() => {}} mapBusy={mapBusy} onLoading={onMapLoading} onPlaced={onMapPlaced} onRefused={onMapRefused} />}
+          {activeMenu === 'dice_menu' && <DiceMenu userName={userName} token={token} writeToken={writeToken} locations={locations} socketRef={socketRef} rhombusState={rhombusState} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={setNotification} attackPending={attackPending} onCancelAttack={onCancelAttack} gameSystem={gameSystem} customDice={customDice} onOpenCustomDieBuilder={onOpenCustomDieBuilder} onDeleteCustomDie={onDeleteCustomDie} hasUnseenRoll={hasUnseenRoll} fight={attackFight} />}
+          {activeMenu === 'initiative_tracker' && initiativeOn && (
             <InitiativeNavPanel
+              system={gameSystem}
               initiativeActive={!!initiativeActive}
               activeCombats={activeCombats || []}
               locations={locations}
+              bridges={bridges}
               onRollEnemies={onRollEnemies}
               onRollFriendlies={onRollFriendlies}
               onToggleTracker={onToggleInitiative}

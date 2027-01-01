@@ -64,6 +64,14 @@ describe('ChatWindow', () => {
     expect(screen.getByText('Hi VIPER')).toBeInTheDocument();
   });
 
+  it('a message\'s time is this computer\'s, and only a word too long for the line is broken', () => {
+    const at = new Date(2026, 11, 28, 18, 5);
+    render(<ChatWindow {...baseProps} socket={makeSocket()} messages={[{ id: 1, sender: 'VIPER', text: 'Hello there', timestamp: at.toISOString() }]} />);
+    expect(screen.getByText(`[${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]`)).toBeInTheDocument();
+    expect(screen.getByText('Hello there').style.overflowWrap).toBe('anywhere');
+    expect(screen.getByText('Hello there').style.wordBreak).toBe('');
+  });
+
   it('calls onSendMessage with GLOBAL message on submit', async () => {
     const socket = makeSocket();
     const onSendMessage = vi.fn();

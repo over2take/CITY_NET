@@ -22,6 +22,12 @@ describe('consolidateRoads', () => {
     expect(result[0].z1).toBeCloseTo(0);
   });
 
+  it('gives a road drawn onto a 2.0 street none of its mark', () => {
+    const [drawn] = consolidateRoads([seg(7, 0, 80, 0)], [{ ...seg(10, 0, 50, 0), joined: 1 }]);
+    expect(drawn.x1).toBeCloseTo(10);
+    expect(drawn.joined).toBeUndefined();
+  });
+
   it('does NOT snap an endpoint outside the threshold', () => {
     const existing = [seg(0, 0, 10, 0)];
     // New segment endpoint at (20, 0) — 10 units away, beyond default snapDist=6

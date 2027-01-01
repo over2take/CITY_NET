@@ -40,13 +40,6 @@ const seedMap = (locationId, designation, imageUrl, orderIndex) =>
 
 beforeEach(async () => {
   db = await makeTestDb();
-  await run(db, `CREATE TABLE IF NOT EXISTS battle_maps (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    location_id INTEGER NOT NULL,
-    designation TEXT NOT NULL,
-    image_url TEXT NOT NULL,
-    order_index INTEGER NOT NULL
-  )`);
   app = makeApp();
 });
 

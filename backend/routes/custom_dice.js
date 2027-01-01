@@ -43,7 +43,7 @@ const validate = (body) => {
   return { name, sides, facesJson: JSON.stringify(faces) };
 };
 
-module.exports = (db, io, { recordAction }) => {
+module.exports = (db, io) => {
   const router = express.Router();
 
   /**
@@ -79,7 +79,6 @@ module.exports = (db, io, { recordAction }) => {
         const id = this.lastID;
         db.get('SELECT * FROM custom_dice WHERE id = ?', [id], (err2, row) => {
           if (err2) return res.status(500).json({ error: err2.message });
-          recordAction('custom_die_create', { id });
           broadcast();
           res.json(toDie(row));
         });
@@ -104,7 +103,6 @@ module.exports = (db, io, { recordAction }) => {
             if (/UNIQUE/i.test(err2.message)) return res.status(409).json({ error: 'a die with that name already exists' });
             return res.status(500).json({ error: err2.message });
           }
-          recordAction('custom_die_update', { id, old_data: old });
           broadcast();
           res.json({ message: 'Die updated' });
         }
@@ -119,7 +117,6 @@ module.exports = (db, io, { recordAction }) => {
       if (!row) return res.status(404).json({ error: 'Die not found' });
       db.run('DELETE FROM custom_dice WHERE id = ?', [id], (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });
-        recordAction('custom_die_delete', { id, data: row });
         broadcast();
         res.json({ message: 'Die deleted' });
       });

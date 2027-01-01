@@ -13,6 +13,7 @@ import { createRequire } from 'module';
 // The same object the route holds. An ESM default import of a CJS module is not
 // necessarily that object, so a spy on it would attach to a copy and never fire.
 const updater = createRequire(import.meta.url)('../updater.js');
+const { elevatedUsers } = createRequire(import.meta.url)('../middleware/auth.js');
 
 process.env.JWT_SECRET = 'test-secret';
 
@@ -373,7 +374,7 @@ describe('release channel routes', () => {
     delete process.env.IMAGE_TAG;
     vi.spyOn(updater, 'preflight').mockReturnValue(READY);
     const res = await request(app).get('/api/admin/update/channel').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
-    expect(res.body).toEqual({ channel: 'latest', dev: false, canSwitch: true });
+    expect(res.body).toEqual({ channel: 'latest', dev: false, canSwitch: true, devBuild: false });
   });
 
   it('PUT switches through updateChannel and tells the copy by name only', async () => {
@@ -420,6 +421,65 @@ describe('release channel routes', () => {
     expect((await request(app).get('/api/admin/update/channel').set('Authorization', `Bearer ${tempToken}`)).status).toBe(401);
     expect((await request(app).put('/api/admin/update/channel').send({ dev: true })).status).toBe(401);
   });
+
+  // GO BACK TO STABLE: POST /update/revert, and the copy GET names on a dev build.
+  const back = (token = ADMIN_TOKEN) => request(app).post('/api/admin/update/revert').set('Authorization', `Bearer ${token}`);
+  const PLAN = { ok: true, copy: 'city.db.before-dev-builds-2026-10-15T09-00-00.bak', dataDir: '/opt/citynet/backend/data', service: 'backend', image: 'img:dev' };
+
+  it('GET on a dev build names the copy going back would put back', async () => {
+    vi.spyOn(updater, 'isDevBuild').mockReturnValue(true);
+    vi.spyOn(updateChannel, 'newestDevCopy').mockReturnValue(PLAN.copy);
+    const res = await request(app).get('/api/admin/update/channel').set('Authorization', `Bearer ${ADMIN_TOKEN}`);
+    expect(res.body).toMatchObject({ devBuild: true, copy: PLAN.copy });
+  });
+
+  it('POST starts the helper with the plan, holds the lock, and names the copy', async () => {
+    vi.spyOn(updater, 'isDevBuild').mockReturnValue(true);
+    vi.spyOn(updater, 'preflight').mockReturnValue(READY);
+    vi.spyOn(updateChannel, 'revertPlan').mockReturnValue(PLAN);
+    const helper = { on: () => {} };
+    const started = vi.spyOn(updateChannel, 'startRevert').mockReturnValue(helper);
+    const tracked = vi.spyOn(updater, 'trackRevert').mockImplementation(() => {});
+    const res = await back();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ copy: PLAN.copy });
+    expect(started).toHaveBeenCalledWith(expect.objectContaining({ plan: PLAN, labels: READY.labels }));
+    expect(tracked).toHaveBeenCalledWith(helper);
+  });
+
+  it('POST refuses off a dev build, during an update, where the app cannot, and without a plan, saying what to do by hand', async () => {
+    // Stubbed, so a route that wrongly went ahead could never start a real helper.
+    const started = vi.spyOn(updateChannel, 'startRevert').mockReturnValue({ on: () => {} });
+    vi.spyOn(updater, 'trackRevert').mockImplementation(() => {});
+    vi.spyOn(updater, 'isDevBuild').mockReturnValue(false);
+    const notDev = await back();
+    expect(notDev.status).toBe(409);
+    expect(notDev.body.error).toMatch(/not running a dev build/);
+    updater.isDevBuild.mockReturnValue(true);
+    const cannot = await back();
+    expect(cannot.status).toBe(409);
+    expect(cannot.body.manual).toMatch(/IMAGE_TAG=latest/);
+    vi.spyOn(updater, 'preflight').mockReturnValue(READY);
+    vi.spyOn(updateChannel, 'revertPlan').mockReturnValue({ ok: false, error: 'There is no copy from before dev builds were turned on to go back to.' });
+    const noPlan = await back();
+    expect(noPlan.status).toBe(409);
+    expect(noPlan.body.error).toMatch(/no copy/);
+    expect(noPlan.body.manual).toMatch(/before-dev-builds/);
+    // Everything else ready, but an update under way.
+    updateChannel.revertPlan.mockReturnValue(PLAN);
+    vi.spyOn(updater, 'isRunning').mockReturnValue(true);
+    const busy = await back();
+    expect(busy.status).toBe(409);
+    expect(busy.body.error).toMatch(/update is running/);
+    expect(started).not.toHaveBeenCalled();
+  });
+
+  it('POST is the primary admin only, signed in', async () => {
+    const tempToken = jwt.sign({ id: 2, username: 'temp', role: 'admin', isTemporary: true }, 'test-secret');
+    expect((await back(tempToken)).status).toBe(401);
+    expect((await request(app).post('/api/admin/update/revert')).status).toBe(401);
+  });
+
   // POST /update on dev builds with a docker-compose.yml from before 1.8.1 (images written :latest).
   describe('an update on dev builds with an old docker-compose.yml', () => {
     const fsReal = createRequire(import.meta.url)('fs');
@@ -476,6 +536,52 @@ describe('release channel routes', () => {
       expect(synced).not.toHaveBeenCalled();
       expect(syncedAgain).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ─── update notes ─────────────────────────────────────────────────────────────
+
+describe('GET /api/admin/update/notes', () => {
+  const ask = (to, token = ADMIN_TOKEN) => request(app).get('/api/admin/update/notes').query({ to }).set('Authorization', `Bearer ${token}`);
+  let was;
+  beforeEach(() => { was = [process.env.APP_VERSION, process.env.IMAGE_TAG]; });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    ['APP_VERSION', 'IMAGE_TAG'].forEach((k, i) => { if (was[i] === undefined) delete process.env[k]; else process.env[k] = was[i]; });
+  });
+  // Cleared first: the spy is the setup's own stand-in for fetch, which remembers the calls of the test before.
+  const github = (text, status = 200) => vi.spyOn(globalThis, 'fetch').mockClear().mockImplementation(async () => ({ status, ok: status === 200, text: async () => text }));
+
+  it('says what lies between the version running and the one asked about, from the channel this server is on', async () => {
+    const asked = github('## 2.0.0\n- **New.** Yes.\n\n## 1.9.0\n- Old.\n');
+    process.env.APP_VERSION = '1.9.0';
+    delete process.env.IMAGE_TAG;
+    const res = await ask('2.0.0');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ read: true, versions: [{ version: '2.0.0', lines: [{ lead: 'New.', text: 'Yes.' }] }] });
+    expect(asked.mock.calls[0][0]).toContain('/main/');
+    process.env.IMAGE_TAG = 'dev';
+    await ask('2.0.0-dev.3');
+    expect(asked.mock.calls[1][0]).toContain('/dev/');
+  });
+
+  it('answers all the same when GitHub does not', async () => {
+    github('', 500);
+    const res = await ask('2.0.0');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ read: false, versions: [] });
+  });
+
+  it('asks GitHub nothing for a version that is none, or for someone who cannot update', async () => {
+    const asked = github('');
+    expect((await ask('../secrets')).status).toBe(400);
+    expect((await request(app).get('/api/admin/update/notes?to=2.0.0')).status).toBe(401);
+    // An editor the GM let in, whom the middleware does let through.
+    elevatedUsers.add('helper');
+    const editor = jwt.sign({ id: 2, username: 'helper', role: 'admin', isTemporary: true }, 'test-secret');
+    expect((await ask('2.0.0', editor)).status).toBe(403);
+    elevatedUsers.delete('helper');
+    expect(asked).not.toHaveBeenCalled();
   });
 });
 

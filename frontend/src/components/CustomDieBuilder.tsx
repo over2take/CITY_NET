@@ -128,7 +128,7 @@ export function CustomDieBuilder({ pos, setPos, onClose, onCreate, onUpdate, exi
       {/* Name — required */}
       <div style={{ marginBottom: '10px' }}>
         <div style={{ fontSize: '0.7rem', color: 'var(--green)', marginBottom: '4px', textAlign: 'center' }}>
-          NAME <span style={{ color: '#cc4400' }}>*</span>
+          NAME <span style={{ color: 'var(--danger)' }}>*</span>
         </div>
         <input
           ref={nameInputRef}
@@ -136,10 +136,12 @@ export function CustomDieBuilder({ pos, setPos, onClose, onCreate, onUpdate, exi
           value={name}
           onChange={e => handleNameChange(e.target.value)}
           placeholder="die name"
-          style={{ width: '100%', boxSizing: 'border-box', background: 'color-mix(in srgb, var(--black) 80%, transparent)', border: `1px solid ${nameError ? '#cc4400' : 'var(--dark-green)'}`, color: 'var(--green)', padding: '5px 8px', fontFamily: 'inherit', fontSize: '0.85rem' }}
+          aria-label="Die name"
+          aria-invalid={nameError ? true : undefined}
+          style={{ width: '100%', boxSizing: 'border-box', background: 'color-mix(in srgb, var(--black) 80%, transparent)', border: `1px solid ${nameError ? 'var(--danger)' : 'var(--dark-green)'}`, color: 'var(--green)', padding: '5px 8px', fontFamily: 'inherit', fontSize: '0.85rem' }}
         />
         {nameError && (
-          <div style={{ fontSize: '0.65rem', color: '#cc4400', marginTop: '3px', textAlign: 'center' }}>{nameError}</div>
+          <div role="alert" style={{ fontSize: '0.65rem', color: 'var(--danger)', marginTop: '3px', textAlign: 'center' }}>{nameError}</div>
         )}
       </div>
 
@@ -154,9 +156,11 @@ export function CustomDieBuilder({ pos, setPos, onClose, onCreate, onUpdate, exi
             onChange={e => handleSidesInput(e.target.value)}
             onKeyDown={handleSidesKeyDown}
             placeholder="##"
-            style={{ width: '48px', flexShrink: 0, background: 'color-mix(in srgb, var(--black) 80%, transparent)', border: `1px solid ${sidesError ? '#cc4400' : 'var(--dark-green)'}`, color: 'var(--green)', padding: '5px 6px', fontFamily: 'inherit', fontSize: '0.85rem', textAlign: 'center' }}
+            aria-label="Sides"
+            aria-invalid={sidesError ? true : undefined}
+            style={{ width: '48px', flexShrink: 0, background: 'color-mix(in srgb, var(--black) 80%, transparent)', border: `1px solid ${sidesError ? 'var(--danger)' : 'var(--dark-green)'}`, color: 'var(--green)', padding: '5px 6px', fontFamily: 'inherit', fontSize: '0.85rem', textAlign: 'center' }}
           />
-          <span style={{ fontSize: '0.7rem', color: '#888', flexShrink: 0 }}>Sides</span>
+          <span style={{ fontSize: '0.7rem', color: 'var(--green)', opacity: 0.6, flexShrink: 0 }}>Sides</span>
           <button
             className="upload-btn"
             style={{ width: 'auto', flexShrink: 0, marginTop: 0, padding: '5px 12px', fontSize: '0.7rem', letterSpacing: '1px' }}
@@ -166,7 +170,7 @@ export function CustomDieBuilder({ pos, setPos, onClose, onCreate, onUpdate, exi
           </button>
         </div>
         {sidesError && (
-          <div style={{ fontSize: '0.65rem', color: '#cc4400', marginTop: '3px', textAlign: 'center' }}>{sidesError}</div>
+          <div role="alert" style={{ fontSize: '0.65rem', color: 'var(--danger)', marginTop: '3px', textAlign: 'center' }}>{sidesError}</div>
         )}
       </div>
 
@@ -174,18 +178,19 @@ export function CustomDieBuilder({ pos, setPos, onClose, onCreate, onUpdate, exi
       {sides >= 2 && (
         <>
           <div style={{ fontSize: '0.7rem', color: 'var(--green)', marginBottom: '6px', textAlign: 'center' }}>
-            FACE VALUES <span style={{ color: '#555' }}>({sides} sides)</span>
+            FACE VALUES <span style={{ opacity: 0.5 }}>({sides} sides)</span>
           </div>
           <div style={{ overflowY: 'auto', height: `${faceAreaHeight}px`, flexShrink: 0, marginBottom: '14px', paddingRight: '4px' }}>
             {faces.map((val, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '5px' }}>
-                <span style={{ fontSize: '0.7rem', color: '#555', width: '22px', textAlign: 'right', flexShrink: 0 }}>{i + 1}</span>
+                <span style={{ fontSize: '0.7rem', color: 'var(--green)', opacity: 0.5, width: '22px', textAlign: 'right', flexShrink: 0 }}>{i + 1}</span>
                 <input
                   type="text"
                   value={val}
                   onChange={e => handleFaceChange(i, e.target.value)}
                   placeholder="value or symbol"
-                  style={{ flex: 1, background: 'color-mix(in srgb, var(--black) 80%, transparent)', border: `1px solid ${val.trim() ? 'var(--dark-green)' : '#333'}`, color: 'var(--green)', padding: '4px 7px', fontFamily: 'inherit', fontSize: '0.85rem' }}
+                  aria-label={`Face ${i + 1}`}
+                  style={{ flex: 1, background: 'color-mix(in srgb, var(--black) 80%, transparent)', border: `1px ${val.trim() ? 'solid' : 'dashed'} var(--dark-green)`, color: 'var(--green)', padding: '4px 7px', fontFamily: 'inherit', fontSize: '0.85rem' }}
                 />
               </div>
             ))}
@@ -194,7 +199,7 @@ export function CustomDieBuilder({ pos, setPos, onClose, onCreate, onUpdate, exi
       )}
 
       {serverError && (
-        <div style={{ fontSize: '0.65rem', color: '#cc4400', marginBottom: '6px', textAlign: 'center' }}>{serverError}</div>
+        <div role="alert" style={{ fontSize: '0.65rem', color: 'var(--danger)', marginBottom: '6px', textAlign: 'center' }}>{serverError}</div>
       )}
 
       <button

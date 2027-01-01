@@ -23,6 +23,9 @@ after any first one failed. Neither showed until a real install hit it.
      `IMAGE_TAG`, the original kept);
    - LOOK FOR DEV BUILDS ticked: a copy of the database, `IMAGE_TAG=dev` in both `.env` files, and
      an update onto a dev build;
+   - on a build that has it (the dev builds), GO BACK TO STABLE straight after the stack was
+     restarted by hand from the host: the copy put back (data written on the dev build gone, the dev
+     database set aside), then one more in-app update, and the box ticked again;
    - the box unticked: `IMAGE_TAG=latest` in both files.
 5. Removes everything it made: the containers, the registry, its images and the temp folder.
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HitPointsPanel, HealthReviewPanel } from '../HitPoints';
 import type { Location } from '../../types';
@@ -43,6 +43,18 @@ describe('HitPointsPanel: changing health', () => {
   it('does not show temp HP badge when hp_temp is 0', () => {
     render(<HitPointsPanel target={makeRhombus({ hp_temp: 0 })} token="" refreshLocations={vi.fn()} />);
     expect(screen.queryByText(/\+ \d+ TEMP/)).not.toBeInTheDocument();
+  });
+
+  it('TEMP and MAX: a minus typed is 0 (2026-12-17)', async () => {
+    render(<HitPointsPanel target={makeRhombus()} token="tok" refreshLocations={vi.fn()} />);
+    for (const [box, action] of [['Temp HP', 'set_temp'], ['Max HP', 'set_max']] as const) {
+      fireEvent.change(screen.getByLabelText(box), { target: { value: '-5' } });
+      expect((screen.getByLabelText(box) as HTMLInputElement).value).toBe('');
+      fireEvent.change(screen.getByLabelText(box), { target: { value: '7' } });
+      const set = screen.getByLabelText(box).parentElement!.querySelector('button')!;
+      await userEvent.click(set);
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/locations/1/health', expect.objectContaining({ body: expect.stringContaining(`"action":"${action}","amount":7`) })));
+    }
   });
 
   it('calls PUT /health with heal action on HEAL click', async () => {
@@ -120,6 +132,22 @@ describe('HitPointsPanel (HEALTH on your own token, or any for the GM)', () => {
     }));
     expect(screen.getByRole('button', { name: 'HEAD' })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('shows the token\'s injuries as they come, and another token\'s its own (8t3c: worked out while drawing)', async () => {
+    const { rerender } = render(<HitPointsPanel target={makeRhombus({ injuries: JSON.stringify({ head: true }) })} token="tok" refreshLocations={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Injuries' }));
+    expect(screen.getByRole('button', { name: 'HEAD' })).toHaveAttribute('aria-pressed', 'true');
+    // Changed here: shown at once, before the token says so.
+    await userEvent.click(screen.getByRole('button', { name: 'TORSO' }));
+    expect(screen.getByRole('button', { name: 'TORSO' })).toHaveAttribute('aria-pressed', 'true');
+    // A change from elsewhere: as the token now has it.
+    rerender(<HitPointsPanel target={makeRhombus({ injuries: JSON.stringify({ left_leg: true }) })} token="tok" refreshLocations={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'LEFT LEG' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'TORSO' })).toHaveAttribute('aria-pressed', 'false');
+    // Another token: its own.
+    rerender(<HitPointsPanel target={makeRhombus({ id: 2, injuries: '{}' })} token="tok" refreshLocations={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'LEFT LEG' })).toHaveAttribute('aria-pressed', 'false');
+  });
 });
 
 /** What a person reads: the text on screen, not the monitor's stylesheet. */
@@ -154,8 +182,16 @@ describe('HealthReviewPanel (HEALTH on somebody else\'s token)', () => {
     expect(shownText(container)).not.toMatch(/\d/);
   });
 
+  it('SR6 stun only while the game is SR6: one kept from before never shows in another (8t3c)', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ stun_current: 3, stun_monitor: 10 }) });
+    const { rerender } = render(<HealthReviewPanel location={makeRhombus()} gameSystem="shadowrun_6e" />);
+    expect(await screen.findByTestId('stun-track')).toBeInTheDocument();
+    rerender(<HealthReviewPanel location={makeRhombus()} gameSystem="cities_without_number" />);
+    expect(screen.queryByTestId('stun-track')).toBeNull();
+  });
+
   it('shows the injury map, and it cannot be changed from here', async () => {
-    render(<HealthReviewPanel location={makeRhombus({ injuries: JSON.stringify({ head: true }) } as any)} />);
+    render(<HealthReviewPanel location={makeRhombus({ injuries: JSON.stringify({ head: true }) })} />);
     await userEvent.click(screen.getByRole('button', { name: 'Injuries' }));
     expect(screen.getByTitle('HEAD')).toHaveAttribute('data-injured', 'yes');
     expect(screen.queryByRole('button', { name: 'HEAD' })).toBeNull();

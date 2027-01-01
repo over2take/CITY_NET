@@ -1,6 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { healthArc } from './utils/healthArc';
 
 interface HealthBarProps {
   hpCurrent: number;
@@ -8,9 +9,18 @@ interface HealthBarProps {
   hpTemp?: number;
   position?: [number, number, number];
   isBattleMap?: boolean;
+  /** How far the token reaches from its middle, before the zoom: the bar is drawn that much nearer, in front of it. */
+  reach?: number;
+  /** How far the token's own edge is from its middle: its health goes round that (utils/healthArc.ts). */
+  edge: number;
 }
 
-export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp = 0, position = [0, 2.0, 0], isBattleMap = false }) => {
+/** After everything of the map's that is see-through, the tokens and signs (10) among it, or what is drawn next covers it. */
+const OVER_TOKENS = 11;
+/** Drawn at least this much nearer than the token's middle, or its lower end goes into the ground when seen from low down. */
+const NEARER = 4;
+
+export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp = 0, position = [0, 2.0, 0], isBattleMap = false, reach = 1, edge }) => {
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const tempMaterialRef = useRef<THREE.ShaderMaterial>(null);
   
@@ -18,25 +28,28 @@ export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp =
   const hpPercent = Math.max(0, Math.min(1, hpCurrent / safeHpMax));
   const color = new THREE.Color().setHSL(0.33 * hpPercent, 1.0, 0.5);
   
+  const arc = useMemo(() => healthArc(isBattleMap, edge), [isBattleMap, edge]);
   const uniforms = useMemo(() => ({
     fillPercentage: { value: hpPercent },
     fillColor: { value: color },
     bgColor: { value: new THREE.Color(0.2, 0.2, 0.2) },
-    innerRadius: { value: isBattleMap ? 0.32 : 0.35 },
-    outerRadius: { value: isBattleMap ? 0.4 : 0.45 },
+    nearer: { value: Math.max(NEARER, reach) },
+    innerRadius: { value: arc.health[0] / arc.side },
+    outerRadius: { value: arc.health[1] / arc.side },
     startT: { value: isBattleMap ? 0.05 : 0.2 },
     endT: { value: isBattleMap ? 0.95 : 0.8 }
-  }), [hpPercent, color, isBattleMap]);
+  }), [hpPercent, color, isBattleMap, reach, arc]);
 
   const tempUniforms = useMemo(() => ({
     fillPercentage: { value: Math.max(0, Math.min(1, hpTemp / 100)) },
     fillColor: { value: new THREE.Color('#00ccff') },
     bgColor: { value: new THREE.Color(0.1, 0.1, 0.15) },
-    innerRadius: { value: isBattleMap ? 0.25 : 0.25 },
-    outerRadius: { value: isBattleMap ? 0.3 : 0.32 },
+    nearer: { value: Math.max(NEARER, reach) },
+    innerRadius: { value: arc.temp[0] / arc.side },
+    outerRadius: { value: arc.temp[1] / arc.side },
     startT: { value: isBattleMap ? 0.05 : 0.2 },
     endT: { value: isBattleMap ? 0.95 : 0.8 }
-  }), [hpTemp, isBattleMap]);
+  }), [hpTemp, isBattleMap, reach, arc]);
 
   useFrame(() => {
     if (materialRef.current) {
@@ -52,13 +65,18 @@ export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp =
 
   const vertexShader = `
     varying vec2 vUv;
+    uniform float nearer;
     void main() {
       vUv = uv;
+      // As large as the group it is in, which grows with the token as the camera goes further out.
+      float size = length(modelMatrix[0].xyz);
       // Billboard the mesh to always face camera
       vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-      mvPosition.xy += position.xy * ${isBattleMap ? '5.0' : '1.0'};
-      mvPosition.x += ${isBattleMap ? '0.0' : '2.2'}; // Center on Battle Map, offset on City Map
+      mvPosition.xy += position.xy * size;
       gl_Position = projectionMatrix * mvPosition;
+      // Its place on the screen is its own; its depth is in front of the token, so the token never covers it and a building in front still does.
+      vec4 near = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + min(nearer * size, -mvPosition.z * 0.5), 1.0);
+      gl_Position.z = near.z / near.w * gl_Position.w;
     }
   `;
 
@@ -100,30 +118,31 @@ export const HealthBar: React.FC<HealthBarProps> = ({ hpCurrent, hpMax, hpTemp =
   `;
 
   return (
+    // On a battle map, which is flat, only tokens could be in front of it: it is over them all.
     <group position={position}>
-      <mesh raycast={() => null}>
-        <planeGeometry args={[5, 5]} />
+      <mesh raycast={() => null} renderOrder={OVER_TOKENS}>
+        <planeGeometry args={[arc.side, arc.side]} />
         <shaderMaterial 
           ref={materialRef}
           vertexShader={vertexShader}
           fragmentShader={fragmentShader}
           uniforms={uniforms}
           transparent={true}
-          depthTest={true}
+          depthTest={!isBattleMap}
           depthWrite={false}
         />
       </mesh>
 
       {hpTemp > 0 && (
-        <mesh raycast={() => null}>
-          <planeGeometry args={[5, 5]} />
+        <mesh raycast={() => null} renderOrder={OVER_TOKENS}>
+          <planeGeometry args={[arc.side, arc.side]} />
           <shaderMaterial 
             ref={tempMaterialRef}
             vertexShader={vertexShader}
             fragmentShader={fragmentShader}
             uniforms={tempUniforms}
             transparent={true}
-            depthTest={true}
+            depthTest={!isBattleMap}
             depthWrite={false}
           />
         </mesh>

@@ -620,6 +620,7 @@ header {
 .danger-btn:hover {
   background: #ff0000 !important;
   color: #000 !important;
+  text-shadow: none !important; /* A black shadow behind black letters smeared them. */
 }
 
 .highlight {
@@ -646,8 +647,16 @@ header {
   --rail-icon:        clamp(18px,  2.4vh, 24px);
   --rail-icon-sm:     clamp(15px,  2vh,   20px);
   --rail-system-icon: clamp(26px,  3.5vh, 35px);
-  --rail-gap:         clamp(4px,   2vh,   20px);
+  /* Closer together in a low window, or they don't all fit. */
+  --rail-gap:         clamp(2px, min(2vh, 8vh - 46px), 20px);
   --rail-top-padding: clamp(6px,   1.5vh, 15px);
+}
+
+/* A built-in example's page in the builder (4d1b): its controls are locked, so they look it.
+   A filter rather than colors, since the pages color their controls inline from the theme. */
+.builder-locked :is(input, select, textarea, button):disabled {
+  cursor: not-allowed;
+  filter: saturate(0.4) brightness(0.75);
 }
 
 .icon-rail {
@@ -680,10 +689,12 @@ header {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  /* Still too many: scrolled, never under the buttons above and below. */
+  justify-content: safe center;
   gap: var(--rail-gap);
   align-items: center;
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: none;
 }
 
 /*
@@ -725,6 +736,8 @@ header {
   transition: all 0.2s;
   border-radius: 4px;
 }
+
+.rail-center > * { flex-shrink: 0; }
 
 .rail-btn svg {
   width: var(--rail-icon);
@@ -972,6 +985,9 @@ header {
   letter-spacing: 1px;
   text-transform: uppercase;
   text-shadow: 0 0 1px currentColor, 0 0 1px currentColor;
+  /* A long name breaks, rather than push the × off the window. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Every window's title bar is solid: the theme's color with the name knocked out of it,
@@ -996,7 +1012,8 @@ header {
   border-bottom: 1px solid var(--dark-green);
 }
 
-.win95-close-btn {
+.win95-close-btn,
+.win95-min-btn {
   background: var(--black);
   border: 1px solid var(--green);
   color: var(--green);
@@ -1012,10 +1029,134 @@ header {
   align-items: center;
 }
 
+.win95-min-btn:hover {
+  background: var(--green);
+  color: var(--black);
+  border-color: var(--black);
+}
+
 .win95-close-btn:hover {
   background: #330000;
   color: #ff0000;
   border-color: #ff0000;
+}
+
+/* MY_CHARACTERS.EXE's cards (Phase 9): the picture with the name over it, a strip saying where they are, and what can be done. */
+.my-cards-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.75rem; letter-spacing: 1px; margin-bottom: 10px; text-align: left; }
+.my-cards-head > span:first-child { flex: 1 1 auto; }
+.my-cards-head .held { color: var(--warning); }
+.my-cards-no { text-align: left; color: var(--danger); border: 1px solid var(--danger); padding: 4px 8px; font-size: 0.7rem; margin-bottom: 8px; }
+.my-cards-said { text-align: left; color: var(--cyan); font-size: 0.7rem; letter-spacing: 1px; }
+.my-cards-said:not(:empty) { margin-bottom: 8px; }
+.my-cards-note { text-align: left; font-size: 0.65rem; opacity: 0.75; line-height: 1.6; margin: 12px 0 0; }
+.my-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px; padding: 4px; }
+.my-card { --card: var(--green); display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--card); background: var(--black); color: var(--card); }
+.my-card.dead { --card: var(--danger); }
+.my-card.playing { outline: 2px solid var(--card); outline-offset: 2px; }
+.my-card-top { position: relative; overflow: hidden; height: 116px; display: flex; align-items: flex-end; gap: 12px; padding: 12px; box-sizing: border-box; }
+.my-card-top.has { background-size: cover; background-position: center; }
+.my-card-top.has::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--black) 85%, transparent), color-mix(in srgb, var(--black) 40%, transparent)); }
+.my-card-face { position: relative; width: 68px; height: 68px; flex-shrink: 0; border: 1px solid var(--card); background: color-mix(in srgb, var(--card) 6%, var(--black)); }
+.my-card-face img, .my-card-face svg { display: block; width: 100%; height: 100%; object-fit: cover; fill: currentColor; }
+.my-card-face svg { opacity: 0.35; }
+/* TOKEN_RING: their token as it is, and the rings to pick from. */
+.ring-now { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 8px; background: none; border: 1px solid var(--green); color: var(--green); font: inherit; font-size: 0.7rem; cursor: pointer; text-align: left; }
+.ring-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+.ring-list button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 6px 0 5px; background: none; border: 1px solid var(--dark-green); color: var(--green); font: inherit; font-size: 0.55rem; letter-spacing: 0; cursor: pointer; }
+.ring-list button[aria-pressed=true] { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 14%, transparent); }
+.ring-now:hover, .ring-list button:hover { border-color: var(--cyan); }
+/* Not the map's canvas, which fills the screen under everything (`canvas`, above). Its edge, for what comes off a ring, lies over what is beside it. */
+.ring-now canvas, .ring-list canvas { position: static; display: block; width: var(--ring) !important; height: var(--ring) !important; margin: calc(var(--ring) * -0.12); pointer-events: none; }
+/* NPC_SHEET.EXE's TOKEN: its color, and its ring under it. */
+.npc-token { display: flex; flex-direction: column; gap: 8px; flex: 0 1 auto; min-height: 0; max-height: 55%; overflow-y: auto; padding: 8px 0; margin-bottom: 6px; border-bottom: 1px solid var(--green); text-align: left; scrollbar-width: thin; scrollbar-color: var(--dark-green) var(--black); }
+.npc-token > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.npc-token label { display: flex; align-items: center; gap: 8px; font-size: 0.7rem; }
+.npc-token input[type=color] { width: 64px; height: 28px; padding: 2px; box-sizing: border-box; background: none; border: 1px solid var(--green); cursor: pointer; }
+.npc-token .utility-btn { width: auto; margin: 0; padding: 4px 12px; font-size: 0.7rem; }
+.npc-token small { font-size: 0.6rem; opacity: 0.75; }
+.npc-token .ring-list { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+/* CROP.EXE: the picture on its ring, and what sets it. */
+.crop-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 4px; font-size: 12px; text-align: left; color: var(--green); }
+/* Not the map's canvas, which fills the screen under everything (`canvas`, above). */
+.crop-body canvas { position: static; display: block; width: 132px !important; height: 132px !important; }
+.crop-body canvas.crop-city { width: 66px !important; height: 66px !important; margin: 0 auto; }
+.crop-body canvas.crop-big { width: 320px !important; height: auto !important; max-width: 100%; aspect-ratio: 1; box-sizing: border-box; border: 1px solid var(--dark-green); touch-action: none; cursor: grab; }
+.crop-body canvas.crop-big:active { cursor: grabbing; }
+.crop-body canvas.crop-big.wand { cursor: crosshair; }
+.crop-body canvas.crop-big.rub, .crop-body canvas.crop-big.back { cursor: none; }
+.crop-view { position: relative; width: 320px; max-width: 100%; overflow: hidden; }
+.crop-brush { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); box-sizing: border-box; border: 1px solid var(--cyan); border-radius: 50%; box-shadow: 0 0 0 1px var(--black), inset 0 0 0 1px var(--black); pointer-events: none; }
+.crop-big:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.crop-side { flex: 1 1 190px; min-width: 0; display: flex; flex-direction: column; gap: 9px; line-height: 1.2; }
+.crop-why { display: block; min-height: 1.3em; margin-top: -6px; font-size: 0.65rem; color: var(--warning); }
+.crop-body ol { flex: 1 1 100%; margin: 0; padding-left: 20px; font-size: 0.75rem; line-height: 1.5; text-align: left; }
+.crop-body ol .done { opacity: 0.55; }
+.crop-side input[type=range] { display: block; width: 100%; box-sizing: border-box; margin: 2px 0 0; padding: 0; }
+.crop-side label { margin: 0; }
+.crop-side label > input:disabled { opacity: 0.35; pointer-events: none; }
+.crop-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 4px; }
+.crop-side .crop-tools button { width: 100%; margin: 0; padding: 5px 3px; font-size: 11px; line-height: 1.2; letter-spacing: 0; }
+.crop-side > .crop-tools { margin-top: 2px; }
+.crop-body p { flex-basis: 100%; margin: 0; min-height: 2.6em; line-height: 1.3; }
+.crop-body p.wrong { color: var(--danger); }
+.my-card-who { position: relative; min-width: 0; min-height: 60px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left; }
+.my-card-who b { font-weight: normal; font-size: 1.15rem; line-height: 1.1; letter-spacing: 1px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.my-card-who span { font-size: 0.65rem; opacity: 0.85; overflow-wrap: anywhere; }
+.my-card-top.has .my-card-who { text-shadow: 0 0 4px var(--black), 0 0 2px var(--black); }
+.my-card-drop { position: absolute; right: 6px; top: 6px; z-index: 1; display: flex; gap: 4px; }
+.my-card-drop label, .my-card-drop button { background: var(--black); border: 1px solid var(--green); color: var(--green); font: inherit; font-size: 0.6rem; line-height: 1.4; letter-spacing: 1px; padding: 1px 6px; margin: 0; width: auto; cursor: pointer; }
+.my-card-drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.my-card-drop label:focus-within { outline: 1px solid var(--cyan); outline-offset: 2px; }
+.my-card-state { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 30px; box-sizing: border-box; padding: 5px 12px; border-block: 1px solid color-mix(in srgb, var(--card) 40%, transparent); font-size: 0.7rem; letter-spacing: 1px; }
+.my-card.playing:not(.dead) .my-card-state { background: var(--card); color: var(--black); }
+.my-card-does { display: flex; margin-top: auto; }
+.my-card-does button { flex: 1; background: none; border: 0; border-left: 1px solid var(--dark-green); color: var(--green); padding: 9px 6px; margin: 0; font: inherit; font-size: 0.7rem; letter-spacing: 1px; cursor: pointer; }
+.my-card-does button:first-child { border-left: 0; }
+.my-card-does button:hover:not(:disabled) { background: var(--green); color: var(--black); }
+
+/* DELETE, and what it asks on the card (2026-12-22). */
+.my-card-does button.red, .my-card-delete button.red { color: var(--danger); }
+.my-card-does button.red:hover:not(:disabled), .my-card-delete button.red:hover:not(:disabled) { background: var(--danger); color: var(--black); }
+.my-card-delete { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin: 0; text-align: left; }
+.my-card-delete p { margin: 0; font-size: 0.65rem; line-height: 1.6; color: var(--danger); overflow-wrap: anywhere; }
+.my-card-delete b { white-space: pre-wrap; color: var(--green); font-size: 0.75rem; }
+.my-card-delete input { width: 100%; box-sizing: border-box; margin: 0; padding: 5px 8px; background: var(--black); border: 1px solid var(--danger); color: var(--green); font: inherit; font-size: 0.75rem; text-transform: none; }
+.my-card-delete div { display: flex; gap: 8px; }
+.my-card-delete button { flex: 1; background: none; border: 1px solid var(--green); color: var(--green); padding: 5px 6px; margin: 0; font: inherit; font-size: 0.7rem; letter-spacing: 1px; cursor: pointer; }
+.my-card-delete button.red { border-color: var(--danger); }
+.my-card.plus { border-style: dashed; min-height: 176px; align-items: center; justify-content: center; gap: 4px; padding: 12px; margin: 0; font: inherit; font-size: 0.8rem; letter-spacing: 1px; cursor: pointer; }
+.my-card.plus i { font-style: normal; font-size: 2.4rem; line-height: 1; }
+.my-card.plus span { font-size: 0.65rem; opacity: 0.8; text-align: center; }
+
+/* DICE_TRAY.EXE's board (6c4e): a 16 by 2 character display, each cell 5 by 7 dots, lit in the
+   theme's primary (--board-on, set by the board from the theme). */
+.tray-board {
+  /* As wide as the window gives it, the dots square and scaling with it, so it never runs past the
+     window's edge whatever its width. */
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 5px 3px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--board-on) 4%, var(--black));
+  border: 1px solid color-mix(in srgb, var(--board-on) 25%, transparent);
+  border-radius: 3px;
+}
+.tray-board-cell { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; }
+.tray-board-px { aspect-ratio: 1; border-radius: 0.5px; background: color-mix(in srgb, var(--board-on) 9%, transparent); }
+.tray-board-px.on { background: var(--board-on); box-shadow: 0 0 3px color-mix(in srgb, var(--board-on) 80%, transparent); }
+
+/* A toggle in a window's title bar (DICE_TRAY.EXE's ANIMATION): framed like the close button,
+   without its red, which says "close". */
+.win95-title-toggle {
+  border: 1px solid var(--green);
+  cursor: pointer;
+}
+.win95-title-toggle:hover,
+.win95-title-toggle:focus-visible {
+  background: color-mix(in srgb, var(--green) 18%, var(--black)) !important;
+  outline: none;
 }
 
 .win95-content {
@@ -1244,6 +1385,26 @@ select option {
   transition: all 0.2s;
 }
 
+/* The person's TEXT SIZE (2026-12-18, sheets/textSize.ts): the sidebar's panels grown by it, as every window is (DraggableWindow); the GM's
+   ADMIN panel too, its place and height divided as a window's are, which a zoom would grow; and a confirm box in the middle of the screen. */
+.sidebar-panel { zoom: var(--text-size, 1); }
+.admin-panel {
+  zoom: var(--text-size, 1);
+  top: calc(80px / var(--text-size, 1)) !important;
+  right: calc(20px / var(--text-size, 1)) !important;
+  /* What the window has left: 80px above it and 18px below, then its own padding and borders, which grow with the text. */
+  max-height: calc((100dvh - 98px) / var(--text-size, 1) - 42px) !important;
+}
+.crt-container > .modal-overlay > .panel { zoom: var(--text-size, 1); }
+
+/* The person's FONT (2026-12-18, sheets/userFonts.ts): every window's text in it, over each part's own font; the theme's when none. */
+.has-user-font, .has-user-font * { font-family: var(--user-font) !important; }
+/* READABLE and DYSLEXIA FRIENDLY keep their own spacing, not the terminal's wide one, which crowded what they draw (2026-12-18). */
+.own-spacing, .own-spacing * { letter-spacing: normal !important; }
+
+/* A line on ACTIONS whose kind a condition stops (2026-12-17): its cells dimmed, every button still pressed. */
+.action-stopped > * { opacity: 0.5; }
+
 button:disabled, .utility-btn:disabled, .upload-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -1254,12 +1415,21 @@ button:disabled, .utility-btn:disabled, .upload-btn:disabled {
   background: var(--black) !important;
 }
 
+/* A pick not open to this character yet: off, but its name has to read beside what it needs. */
+button.choice-off:disabled {
+  border-color: var(--green) !important;
+  color: var(--green) !important;
+  pointer-events: auto;
+}
+
 .utility-btn.active {
   background: var(--green);
   color: var(--black);
   box-shadow: var(--glow);
   border-style: solid;
 }
+/* Brighter under the mouse is for the others: on a pressed one it washed its thin letters out (2026-12-26). */
+.utility-btn.active:hover { filter: none; }
 
 .utility-btn.active.star-btn {
   background: #ff7b00;
@@ -1308,6 +1478,67 @@ button:disabled, .utility-btn:disabled, .upload-btn:disabled {
 @keyframes death-pulse {
   0%, 100% { color: #ff3333; text-shadow: none; }
   50% { color: #ff6666; text-shadow: 0 0 8px #ff6666; }
+}
+
+/* A closed GEAR band something just landed in (G3): three pulses in a second and a half, never a lasting blink, then
+   lit (a tint of the theme's own color, set on the head) until opened. None where motion is turned down. */
+@keyframes gear-band-news {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.gear-band-news {
+  text-shadow: 0 0 6px var(--green);
+  animation: gear-band-news 0.5s ease-in-out 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gear-band-news { animation: none; }
+}
+
+/* The GM's gifts (GiftNotices.tsx): each row fades in, and out over FADE_MS before it goes; the box with its last. */
+@keyframes gift-fade-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.gift-row, .gift-box {
+  animation: gift-fade-in 200ms ease-out;
+  transition: opacity 400ms ease-in;
+}
+
+.gift-row.leaving, .gift-box.leaving {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gift-row, .gift-box { animation: none; transition: none; }
+}
+
+/* A hit waiting on a token (8w2; mockup waiting-hits-quicker, answer 4 A): its ! box blinks once a second, lit and still where
+   the viewer's system asks for less motion. Told by its shape (a heavy !), never by its color alone. */
+@keyframes waiting-bang {
+  50% { background: var(--danger); color: var(--black); }
+}
+
+.waiting-bang {
+  animation: waiting-bang 1s steps(1, end) infinite;
+}
+
+/* The layer a token's ! sits in (Rhombuses.tsx ConditionIcons): above every canvas (z-index 5, above) until drei gives it
+   its own z-index as the camera moves. Without it, on the dev server, a click on the ! went to the map. */
+.map-clickable-layer {
+  z-index: 6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting-bang { animation: none; background: var(--danger) !important; color: var(--black) !important; }
+}
+
+/* FIND on GEAR (G4) has its own × in the theme; the browser's is blue whatever the theme. */
+.gear-find::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .login-panel h1 {
@@ -1383,6 +1614,27 @@ button:disabled, .utility-btn:disabled, .upload-btn:disabled {
 @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
 .unread-blink { animation: blink 1s linear infinite; }
 
+.nav-last {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 6px 0;
+  border: none;
+  background: none;
+  color: var(--dark-green);
+  font: inherit;
+  letter-spacing: 3px;
+  cursor: default;
+  opacity: 0;
+  animation: nav-last 17s steps(1) infinite;
+}
+.nav-last svg { position: absolute; inset: 0; margin: auto; visibility: hidden; }
+.nav-last:hover, .nav-last:focus-visible { border: none; background: none; color: var(--cyan); box-shadow: none; cursor: pointer; animation: none; opacity: 1; }
+.nav-last:hover svg, .nav-last:focus-visible svg { visibility: visible; }
+.nav-last:hover span, .nav-last:focus-visible span { visibility: hidden; }
+@keyframes nav-last { 0%, 100% { opacity: 0; } 95% { opacity: 0.7; } 95.8% { opacity: 0; } 97% { opacity: 0.5; } 97.6% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nav-last { animation: none; } }
+
 .battle-indicator { z-index: 5 !important; }
 
 
@@ -1447,6 +1699,8 @@ button:disabled, .utility-btn:disabled, .upload-btn:disabled {
 
 .district-member .member-name:hover { color: var(--green); text-decoration: underline; }
 .district-member .member-name:focus-visible { outline: 1px solid var(--green); outline-offset: 1px; }
+/* A shop shelf's column head (8a7c1), reached by Tab: a ring in the theme's own color, not the browser's. */
+.shop-sort-head:focus-visible { outline: 1px solid var(--green); outline-offset: 2px; }
 .district-member .upload-btn { width: 100%; }
 
 /* Themed scrollbar for a nested scroll container.
@@ -1457,3 +1711,177 @@ button:disabled, .utility-btn:disabled, .upload-btn:disabled {
 .crt-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .crt-scroll::-webkit-scrollbar-track { background: var(--black); }
 .crt-scroll::-webkit-scrollbar-thumb { background: var(--dark-green); border: 1px solid var(--green); }
+
+/* The game-system picker's list (components/SystemPicker.tsx). It scrolls itself inside a
+   portalled box, so it needs the themed scrollbar of its own - a nested scroller otherwise
+   draws the platform's wide default. */
+.system-picker-list {
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dark-green) var(--black);
+  padding-bottom: 4px;
+}
+.system-picker-list::-webkit-scrollbar { width: 6px; }
+.system-picker-list::-webkit-scrollbar-track { background: var(--black); }
+.system-picker-list::-webkit-scrollbar-thumb {
+  background: var(--dark-green);
+  border: 1px solid var(--green);
+  border-radius: 3px;
+}
+
+/* COMBINE_STRUCTURES' list of saved models. */
+.saved-models { font-size: .74rem; line-height: 1.4; }
+.saved-models summary { display: flow-root list-item; margin: 14px 0 6px; padding-top: 9px; border-top: 1px solid var(--dark-green); color: color-mix(in srgb, var(--cyan) 70%, var(--green)); letter-spacing: .06em; cursor: pointer; }
+.saved-models summary span { float: right; color: var(--green); letter-spacing: normal; }
+.saved-models select { box-sizing: border-box; min-width: 0; }
+.saved-models option { background: var(--black); color: var(--green); }
+.saved-models .city-hint { margin: 8px 0; font-size: .7rem; }
+
+/* CITY_GENERATOR (2026-12-27, components/CityGenerator.tsx): one height whatever page is open, so that its buttons stay where they are. */
+.admin-panel:has(.city-menu) {
+  height: min(700px, calc((100dvh - 98px) / var(--text-size, 1) - 42px));
+  max-width: calc(100vw - 72px);
+  right: 12px !important;
+}
+.city-menu { display: flex; flex-direction: column; height: 100%; font-size: .74rem; line-height: 1.4; text-align: left; }
+.city-menu header { flex: none; margin-bottom: 8px; }
+.city-menu header h3 { margin: 0; }
+.city-menu header .close-btn { position: static; }
+.city-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; flex: none; margin-bottom: 6px; }
+.city-tabs button { min-width: 0; padding: 7px 2px; background: none; color: var(--green); border: 1px solid var(--dark-green); border-bottom-color: var(--green); font-family: inherit; font-size: .72rem; letter-spacing: .04em; cursor: pointer; }
+.city-tabs button[aria-selected=true] { background: var(--green); color: var(--black); border-color: var(--green); font-weight: bold; }
+.city-tabs button[aria-selected=true]:hover, .city-choice button[aria-pressed=true]:hover, .city-cog:hover { filter: none; }
+/* Off, but still to be read: what is on the way, and what a city got none of. */
+.city-tabs button:disabled, .city-page .city-found:disabled { border-style: dashed; border-color: var(--dark-green) !important; color: var(--green) !important; cursor: default; }
+.city-tabs button:disabled { opacity: .65; }
+.city-page { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.city-page > .utility-btn { width: 100%; }
+
+.city-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--dark-green); }
+.city-row.tall { grid-template-columns: minmax(0, 1fr); padding: 5px 0; }
+.city-row:last-child { border-bottom: 0; }
+.city-row-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.city-row small { grid-column: 1 / -1; color: var(--cyan); font-size: .66rem; line-height: 1.35; }
+.city-cog { display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; background: none; color: var(--green); border: 1px solid var(--dark-green); cursor: pointer; }
+.city-cog:hover, .city-cog[aria-expanded=true] { background: var(--green); color: var(--black); }
+.city-choice { display: flex; }
+.city-choice button { margin: 0 0 0 -1px; padding: 5px 7px; background: none; color: var(--green); border: 1px solid var(--green); font-family: inherit; font-size: .66rem; letter-spacing: 0; cursor: pointer; }
+.city-choice button[aria-pressed=true] { background: var(--green); color: var(--black); font-weight: bold; }
+.city-choice.full button { flex: 1; }
+.city-choice.wide { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.city-choice.wide button { grid-column: span 2; margin: 0; }
+.city-choice.wide button:nth-child(n+4) { grid-column: span 3; }
+.city-page select, .city-page input:not([type=checkbox]):not([type=radio]):not([type=range]) { box-sizing: border-box; width: 100%; min-width: 0; padding: 5px; background: var(--black); color: var(--green); border: 1px solid var(--green); font: inherit; font-size: .72rem; }
+.city-page optgroup, .city-page option { background: var(--black); color: var(--green); }
+
+.city-more { margin: 8px 0; padding: 8px; border: 1px solid var(--green); font-size: .7rem; }
+.city-tick { display: flex; align-items: center; gap: 7px; padding: 4px 0; cursor: pointer; }
+.city-tick:has(:disabled) { opacity: .6; cursor: default; }
+.city-tick input { width: 13px; height: 13px; margin: 0; accent-color: var(--green); }
+.city-share { display: block; padding: 4px 0; }
+.city-share input { display: block; width: 100%; padding: 0; margin: 5px 0; accent-color: var(--green); cursor: pointer; }
+.city-page .city-hint { margin: 4px 0; font-size: .68rem; }
+
+.city-size { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; margin-top: 4px; text-align: center; font-size: .68rem; }
+.city-size b { padding-top: 4px; font-size: .9rem; font-weight: normal; }
+.city-size span { display: block; margin-top: 3px; }
+/* As much room on the left as the number box's own arrows take on the right, so that the number is over its name. */
+.city-page .city-size input { padding-left: 20px; text-align: center; }
+.city-size input:invalid { border-color: var(--warning); }
+.city-drawn { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; font-size: .7rem; }
+.city-drawn button, .city-seed button { margin: 0; }
+.city-seed { display: flex; gap: 6px; }
+.city-seed button { padding: 2px 10px; }
+.city-last-seed { padding: 0; background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+
+.city-page .city-found { display: grid; grid-template-columns: 3ch minmax(0, 1fr) auto; gap: 6px; width: 100%; margin: 4px 0 0; padding: 6px; background: none; color: var(--green); border: 1px solid var(--dark-green); font-family: inherit; font-size: .72rem; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.city-found span { color: var(--cyan); }
+.city-page .city-found:disabled { opacity: 1; }
+.city-found:disabled strong { color: var(--warning); }
+
+.city-foot { flex: none; margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--green); }
+.city-steps { max-height: 24vh; margin-bottom: 6px; overflow: auto; overflow-wrap: anywhere; font-size: .75rem; line-height: 1.5; }
+.city-steps .failed { color: var(--danger); }
+.city-status { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; font-size: .64rem; color: color-mix(in srgb, var(--cyan) 70%, var(--green)); }
+.city-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.city-pair button { min-width: 0; margin: 0; padding-inline: 3px; font-size: .7rem; letter-spacing: .02em; }
+/* Keep the generator and its portalled result in the active palette. */
+.city-pair .city-replace { background: var(--black); color: var(--danger); border: 1px solid var(--danger); text-shadow: none; }
+.city-pair .city-replace:hover { background: var(--danger); color: var(--black); filter: none; }
+.admin-notice {
+  --notice-color: var(--danger);
+  color: var(--green);
+  background: var(--black);
+  border-color: var(--notice-color);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--notice-color) 50%, transparent);
+}
+.admin-notice.city-complete { --notice-color: var(--green); }
+.admin-notice .alert-text {
+  color: var(--notice-color);
+  text-shadow: none;
+}
+
+/* The loading sign (2026-12-27): above every window and every box, and nothing under it can be pressed through it. */
+.map-loading {
+  zoom: var(--text-size, 1);
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 90000;
+  box-sizing: border-box;
+  width: min(400px, calc(100% - 32px));
+  background: var(--black);
+  font-size: .75rem;
+  line-height: 1.6;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.map-loading h3 { margin: 0 0 8px; font-size: .9rem; text-align: left; }
+.map-loading button { margin-top: 10px; }
+/* The same for a battle map's picture (components/MapPicture.tsx), on the map itself. */
+.map-words { width: max-content; max-width: 300px; background: var(--black); font-size: .75rem; line-height: 1.6; text-align: center; }
+.map-words button { margin-top: 8px; }
+
+/* The GAME tab (2026-12-30, components/GameTab.tsx): the game at the top, its pages as CITY_GENERATOR's, a setting to a row. */
+.game-tab { font-size: .74rem; line-height: 1.4; text-align: left; }
+.game-running { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.game-page h5 { margin: 12px 0 4px; font-size: .68rem; font-weight: normal; letter-spacing: .08em; text-align: left; color: color-mix(in srgb, var(--green) 70%, transparent); }
+.game-page > h5:first-child { margin-top: 8px; }
+/* Side by side, an odd one out as wide as the panel. */
+.game-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.game-tab > .game-two { margin: 0 0 8px; }
+.game-page h5 + .game-two { margin-top: 0; }
+.game-two > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.game-two > * { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.game-page select, .game-page .city-row input { box-sizing: border-box; min-width: 0; max-width: 100%; padding: 5px; background: var(--black); color: var(--green); border: 1px solid var(--green); font: inherit; font-size: .68rem; }
+.game-page .city-row input { width: 72px; text-align: center; }
+.game-said { margin: 10px 0 0; color: var(--cyan); letter-spacing: .06em; }
+
+/* The CITY tab (2026-12-27, components/CityTab.tsx). */
+.admin-panel input[type=range] { box-sizing: border-box; margin-inline: 0; }
+.admin-panel .city-gen-btn { display: block; width: 100%; padding: 16px 10px; background: var(--green); color: var(--black); border: 1px solid var(--green); box-shadow: var(--glow); font-family: inherit; font-size: 1.05rem; font-weight: bold; letter-spacing: 3px; cursor: pointer; }
+.city-gen-btn:hover { filter: none; box-shadow: var(--glow), inset 0 0 0 2px var(--black); }
+.city-gen-btn small { display: block; margin-top: 5px; font-size: .68rem; font-weight: normal; letter-spacing: 0; }
+.city-fold { margin-top: 10px; border: 1px solid var(--dark-green); }
+.city-fold.open { border-color: var(--green); }
+.city-fold-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 9px 10px; background: none; border: 0; color: color-mix(in srgb, var(--cyan) 70%, var(--green)); font-family: inherit; font-size: .8rem; letter-spacing: .06em; text-align: left; cursor: pointer; }
+.city-fold-name small { color: var(--green); font-size: .7rem; letter-spacing: 0; text-align: right; }
+.city-fold-in { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 10px 10px; }
+.city-fold-in > * { grid-column: 1 / -1; min-width: 0; }
+.city-fold-in > .half { grid-column: auto; }
+.city-fold-in h5 { margin: 4px 0 -3px; text-align: left; font-size: .68rem; font-weight: normal; letter-spacing: .08em; color: color-mix(in srgb, var(--green) 70%, transparent); }
+.city-tool { display: flex; align-items: center; gap: 6px; color: var(--cyan); }
+.city-tool .utility-btn { flex: 1; min-width: 0; margin: 0; }
+.city-last { border-top: 1px solid var(--danger); padding-top: 8px; }
+.city-trees { padding: 10px; border: 1px solid var(--green); }
+.city-trees, .city-slide, .city-scale label, .city-box { font-size: .7rem; }
+.city-trees input, .city-slide input { display: block; width: 100%; margin: 6px 0 0; }
+.city-scale label { display: block; margin-bottom: 5px; }
+.city-scale > div { display: flex; gap: 5px; align-items: center; }
+.city-scale input[type=range] { flex: 1; min-width: 0; }
+.city-scale input[type=number] { width: 60px; box-sizing: border-box; background: var(--black); color: var(--green); border: 1px solid var(--green); padding: 5px; }
+.city-boxes { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.city-box { display: flex; align-items: center; gap: 4px; cursor: pointer; }

@@ -1,12 +1,21 @@
-import React, { useRef, useMemo, useEffect, useContext } from 'react';
+import type { IndustrialSelector } from '../cityGen/types';
+import type { UrbanSelector } from '../cityGen/streetBuilding';
+import { ORIGINAL_CORPORATE_COUNT, fitTower, type TowerSelector } from '../cityGen/corporatePool';
+import React, { useRef, useMemo, useLayoutEffect, useContext } from 'react';
+import { useBuildingClick } from '../hooks/useBuildingClick';
 import * as THREE from 'three';
-import { Html, Bvh } from '@react-three/drei';
+import { syncBuildingEdges } from '../utils/buildingEdges';
+import { Html, Bvh, Edges } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { isUserDefinedName } from '../utils/locationHelpers';
+import { structureColor } from '../utils/structureColor';
+import { isDescribed, markColor } from '../utils/placeMarks';
+import { isFightingAt } from '../utils/battlePlaces';
+import { BattleSwords } from './BattleMarks';
 import { renderBaseGeometry } from '../utils/threeHelpers';
 import { ThemeContext } from '../theme/themes';
 
-export const Building = React.memo(({ location, children, onClick, isSelected, isBatchSelected, isOverlapped, isHidden, setTargetObject, editMeshRef, token, userName, refreshLocations, setIsDragging, isDragging, socket, activeUsers }: any) => {
+export const Building = React.memo(({ meshLines = true, location, children, onClick, isSelected, isBatchSelected, isOverlapped, isHidden, setTargetObject, editMeshRef, token, userName, refreshLocations, setIsDragging, isDragging, socket, activeUsers }: any) => {
   const theme = useContext(ThemeContext);
   const meshRef = useRef<THREE.Mesh>(null);
   
@@ -22,25 +31,14 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
   const currentZ = (minZ + maxZ) / 2;
   const groupPos: [number, number, number] = [currentX, minY, currentZ];
   
-  const hasData = isUserDefinedName(location.name) || 
-                  (location.description && location.description.trim() !== "") ||
-                  (location.npcs && location.npcs.trim() !== "");
-  let baseColor = location.color || "#00aa33";
-  if (location.district_color) baseColor = location.district_color;
-  if (hasData) {
-    baseColor = "#8800ff";
-  } else {
-    baseColor = "#00ff00"; // Neon green if it has no name, description, and residence
-  }
+  const mark = markColor(location, isUserDefinedName(location.name) || isDescribed(location), theme);
 
   let maxY = -Infinity;
   parts.forEach(p => {
     maxY = Math.max(maxY, p.y + p.height / 2);
   });
 
-  const isBattleActive = activeUsers && activeUsers.some((user: any) => user.currentBattleMapId && Number(user.currentBattleMapId) === Number(location.id));
-
-  const dragDist = useRef(0);
+  const click = useBuildingClick(isDragging, () => location, () => onClick());
 
   return (
     <group 
@@ -55,20 +53,10 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
           </div>
         </Html>
       )}
-      {isBattleActive && (
-          <Html position={[0, maxY - minY + 2, 0]} center wrapperClass="battle-indicator" style={{ pointerEvents: 'none' }}>
-            <div style={{
-                fontSize: '24px', 
-                filter: 'drop-shadow(0 0 10px var(--danger))',
-                animation: 'pulse 1.5s infinite',
-                pointerEvents: 'none'
-            }}>
-                ⚔️
-            </div>
-          </Html>
-        )}
+      {isFightingAt(activeUsers, location.id) && <BattleSwords position={[0, maxY - minY + 2, 0]} />}
       {parts.map((p, idx) => {
         const isRoot = idx === 0;
+        const lineColor = isHidden ? '#555555' : isBatchSelected ? theme.highlight : mark ?? structureColor(p.color, location.district_color, theme.primary);
         const rootQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(location.rotation_x || 0, location.rotation || 0, location.rotation_z || 0, 'YXZ'));
           const rootQuatInv = rootQuat.clone().invert();
           
@@ -87,41 +75,34 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
                   ref={isRoot ? meshRef as any : null}
                   userData={{ id: p.id }}
                   
-                  onPointerDown={() => { dragDist.current = 0; }}
-                  onPointerMove={(e) => { dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY); }}
-                  onPointerUp={(e) => {
-                      if (dragDist.current < 10) {
-                          e.stopPropagation();
-                          onClick();
-                      }
-                  }}
+                  {...click}
               >
                 {renderBaseGeometry(p.shape, p.polyCount || 5)}
                 <meshBasicMaterial transparent opacity={0.01} depthWrite={false} />
               </mesh>
 
-              {/* Wireframe */}
-              <mesh raycast={() => null}>
-                {renderBaseGeometry(p.shape, p.polyCount || 5)}
-                <meshBasicMaterial
-                  color={isHidden ? '#555555' : isBatchSelected ? theme.highlight : location.isDanger ? theme.danger : location.isFavorite ? theme.friendly : hasData ? "#8800ff" : ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary)}
-                  wireframe={true}
-                />
-              </mesh>
+              {meshLines && (
+                <mesh raycast={() => null}>
+                  {renderBaseGeometry(p.shape, p.polyCount || 5)}
+                  <meshBasicMaterial color={lineColor} wireframe />
+                </mesh>
+              )}
 
               {/* Solid Fill */}
               <mesh raycast={() => null}>
                 {renderBaseGeometry(p.shape, p.polyCount || 5)}
                 <meshBasicMaterial
-                  color={isHidden ? '#333333' : location.isDanger ? theme.danger : location.isFavorite ? theme.friendly : hasData ? "#8800ff" : ((p.color && p.color !== "#00ff00") ? p.color : location.district_color ? location.district_color : theme.primary)}
+                  color={isHidden ? '#333333' : mark ?? structureColor(p.color, location.district_color, theme.primary)}
                   transparent={true}
-                  opacity={isHidden ? 0.18 : (isSelected || isBatchSelected) ? 0.3 : (isOverlapped ? 0.0 : 0.05)}
+                  opacity={isHidden ? 0.18 : (isOverlapped || isSelected || isBatchSelected) ? 0.3 : 0.05}
                   depthTest={!isOverlapped}
+                  depthWrite={!isOverlapped}
                   />
+                {!meshLines && p.shape !== 'none' && <Edges color={lineColor} threshold={1} />}
                 </mesh>
 
               {/* Diagonal hatch overlay for hidden structures */}
-              {isHidden && (
+              {meshLines && isHidden && (
                 <mesh raycast={() => null}>
                   {renderBaseGeometry(p.shape, p.polyCount || 5)}
                   <meshBasicMaterial color="#666666" wireframe={true} transparent opacity={0.4} />
@@ -134,15 +115,18 @@ export const Building = React.memo(({ location, children, onClick, isSelected, i
   );
 });
 
-export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect, isDragging }: { shape: string, polyCount: number, elements: any[], onSelect: (rootLoc: any) => void, isDragging?: boolean }) => {
+export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect, isDragging, meshLines = true }: { meshLines?: boolean; shape: string, polyCount: number, elements: any[], onSelect: (rootLoc: any) => void, isDragging?: boolean }) => {
     const theme = useContext(ThemeContext);
+    const lineRef = useRef<THREE.InstancedBufferGeometry>(null);
     const wireframeMeshRef = useRef<THREE.InstancedMesh>(null);
     const fillMeshRef = useRef<THREE.InstancedMesh>(null);
     const hitMeshRef = useRef<THREE.InstancedMesh>(null);
     const tempObj = new THREE.Object3D();
 
-    useEffect(() => {
-        if (!wireframeMeshRef.current || !hitMeshRef.current || !fillMeshRef.current) return;
+    // Token overlap moves a building out of this batch. Resizing creates fresh
+    // meshes at the origin, so populate them before the next frame can draw.
+    useLayoutEffect(() => {
+        if (!hitMeshRef.current || !fillMeshRef.current) return;
         elements.forEach((el, i) => {
             tempObj.position.set(el.x, el.y + el.height / 2, el.z);
             tempObj.rotation.set(el.rotation_x || 0, el.rotation || 0, el.rotation_z || 0, 'YXZ');
@@ -156,27 +140,22 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
                 tempObj.scale.set(0, 0, 0);
                 tempObj.updateMatrix();
             }
-            wireframeMeshRef.current!.setMatrixAt(i, tempObj.matrix);
+            wireframeMeshRef.current?.setMatrixAt(i, tempObj.matrix);
             fillMeshRef.current!.setMatrixAt(i, tempObj.matrix);
             
             const parentLoc = el.rootLoc || el;
-            const hasData = isUserDefinedName(parentLoc.name) || 
-                            (parentLoc.description && parentLoc.description.trim() !== "") || 
-                            (parentLoc.npcs && parentLoc.npcs.trim() !== "");
-            
-            let color = theme.primary;
-            if (parentLoc.district_color) color = parentLoc.district_color;
-            if (el.color && el.color !== "#00ff00") color = el.color;
-            if (hasData) color = "#8800ff";
-            if (parentLoc.isFavorite) color = theme.friendly;
-            if (parentLoc.isDanger) color = theme.danger;
+            const color = markColor(parentLoc, isUserDefinedName(parentLoc.name) || isDescribed(parentLoc), theme) ?? structureColor(el.color, parentLoc.district_color, theme.primary);
             
             const threeColor = new THREE.Color(color);
-            wireframeMeshRef.current!.setColorAt(i, threeColor);
+            wireframeMeshRef.current?.setColorAt(i, threeColor);
             fillMeshRef.current!.setColorAt(i, threeColor);
         });
-        wireframeMeshRef.current!.instanceMatrix.needsUpdate = true;
-        if (wireframeMeshRef.current!.instanceColor) wireframeMeshRef.current!.instanceColor.needsUpdate = true;
+        const wire = wireframeMeshRef.current;
+        if (wire) {
+          wire.instanceMatrix.needsUpdate = true;
+          if (wire.instanceColor) wire.instanceColor.needsUpdate = true;
+        }
+        if (lineRef.current) syncBuildingEdges(lineRef.current, fillMeshRef.current);
         
         fillMeshRef.current!.instanceMatrix.needsUpdate = true;
         if (fillMeshRef.current!.instanceColor) fillMeshRef.current!.instanceColor.needsUpdate = true;
@@ -184,9 +163,10 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
         hitMeshRef.current!.instanceMatrix.needsUpdate = true;
         hitMeshRef.current!.computeBoundingBox();
         hitMeshRef.current!.computeBoundingSphere();
-    }, [elements, theme]);
+    }, [elements, theme, meshLines]);
 
-    const dragDist = useRef(0);
+    const click = useBuildingClick(isDragging,
+        index => index === undefined ? undefined : elements[index]?.rootLoc, onSelect);
 
     const hitGeometry = useMemo(() => {
         const segs = Math.max(3, polyCount);
@@ -205,44 +185,42 @@ export const InstancedShape = React.memo(({ shape, polyCount, elements, onSelect
 
     return (
         <group>
-            {/* Visual Wireframe - No raycasting */}
-            <instancedMesh ref={wireframeMeshRef} frustumCulled={false} args={visMeshArgs as any} raycast={() => null}>
+            {meshLines ? (
+              <instancedMesh ref={wireframeMeshRef} frustumCulled={false} args={visMeshArgs as any} raycast={() => null}>
                 {renderBaseGeometry(shape, polyCount)}
-                <meshBasicMaterial wireframe={true} />
-            </instancedMesh>
-            
+                <meshBasicMaterial wireframe />
+              </instancedMesh>
+            ) : shape !== 'none' && (
+              <lineSegments frustumCulled={false} raycast={() => null}>
+                <instancedBufferGeometry key={elements.length} ref={lineRef} />
+                <lineBasicMaterial vertexColors defines={{ USE_INSTANCING: 1 }} />
+              </lineSegments>
+            )}
+
             {/* Holographic Face Fill - No raycasting */}
             <instancedMesh ref={fillMeshRef} frustumCulled={false} args={visMeshArgs as any} raycast={() => null}>
                 {renderBaseGeometry(shape, polyCount)}
                 <meshBasicMaterial color={theme.background} />
             </instancedMesh>
 
-            {/* Solid Hitbox - Low opacity is more reliable for R3F raycasting than colorWrite=false */}
+            {/* Solid hitbox: clicked, never drawn. Drawn nearly see-through (until 2026-12-26), it was every building a second time:
+                a fifth or more of the work of a machine without a graphics card. */}
             <Bvh>
                 <instancedMesh 
                     ref={hitMeshRef} 
                     frustumCulled={false}
                     
                     args={hitMeshArgs as any}
-                    onPointerDown={() => { dragDist.current = 0; }}
-                    onPointerMove={(e) => { dragDist.current += Math.abs(e.movementX) + Math.abs(e.movementY); }}
-                    onPointerUp={(e) => {
-                        if (dragDist.current < 10) {
-                            e.stopPropagation();
-                            if (e.instanceId !== undefined && elements[e.instanceId]) {
-                                onSelect(elements[e.instanceId].rootLoc);
-                            }
-                        }
-                    }}
+                    {...click}
                 >
-                    <meshBasicMaterial transparent opacity={0.01} depthWrite={false} />
+                    <meshBasicMaterial visible={false} />
                 </instancedMesh>
             </Bvh>
         </group>
     );
 });
 
-export const InstancedBuildings = React.memo(({ buildings, onSelect, isDragging }: { buildings: any[], onSelect: (loc: any) => void, isDragging?: boolean }) => {
+export const InstancedBuildings = React.memo(({ buildings, onSelect, isDragging, meshLines = true }: { meshLines?: boolean; buildings: any[], onSelect: (loc: any) => void, isDragging?: boolean }) => {
     const groups = useMemo(() => {
         const result: { [key: string]: any[] } = {};
         buildings.forEach(el => {
@@ -265,7 +243,8 @@ export const InstancedBuildings = React.memo(({ buildings, onSelect, isDragging 
                         key={key} 
                         shape={shape} 
                         polyCount={parseInt(pcStr)}
-                        elements={items} 
+                        elements={items}
+                        meshLines={meshLines}
                         onSelect={onSelect} 
                         isDragging={isDragging}
                     />
@@ -294,7 +273,10 @@ export const generateThemedBuildingsForPlot = (
    * the city generator passes its seeded rng so a seed reproduces the buildings, not
    * just the street layout.
    */
-  rng?: () => number
+  rng?: () => number,
+  selectTower?: TowerSelector,
+  selectUrban?: UrbanSelector,
+  selectIndustry?: IndustrialSelector
 ) => {
   const rand = rng ?? Math.random;
   const startIndex = rawBuildings.length;
@@ -303,7 +285,7 @@ export const generateThemedBuildingsForPlot = (
   // Style counts: update these if adding new styles for each zone type
   const SLUMS_STYLE_COUNT = 1;
   const INDUSTRIAL_STYLE_COUNT = 10;
-  const CORPO_STYLE_COUNT = 11;
+  const CORPO_STYLE_COUNT = ORIGINAL_CORPORATE_COUNT;
   const URBAN_STYLE_COUNT = 10;
   const LANDMARK_STYLE_COUNT = 13;
   const MARKETS_STYLE_COUNT = 5;
@@ -447,7 +429,9 @@ export const generateThemedBuildingsForPlot = (
 
   // 2. INDUSTRIAL
   if (zoneTypeVal < 0) {
-    const industrialStyle = styleOverride !== undefined ? styleOverride % INDUSTRIAL_STYLE_COUNT : Math.floor(rand() * INDUSTRIAL_STYLE_COUNT);
+    const roll = styleOverride === undefined ? rand() : 0;
+    const industrialStyle = styleOverride !== undefined ? styleOverride % INDUSTRIAL_STYLE_COUNT
+      : Math.floor(roll * INDUSTRIAL_STYLE_COUNT);
     
     // Create the base concrete pad platform
     const root = { name: '', description: '', x: bx, y: 0, z: bz, width: bw, depth: bd, height: 1.2, color, shape: 'box', polyCount: 5, rotation: 0 };
@@ -573,6 +557,15 @@ export const generateThemedBuildingsForPlot = (
       rawBuildings.push({ name: '', x: bx + bw * 0.2, y: 1.2, z: bz - bd * 0.25, width: tankR * 2, depth: tankR * 2, height: tankH, color, shape: 'cylinder', polyCount: 5, parent_name: 'ROOT' });
       for(let i=0; i<4; i++) {
         rawBuildings.push({ name: '', x: bx + bw*0.25, y: 1.2 + Math.floor(i/2)*1.0, z: bz + bd*0.2 + (i%2)*1.0, width: 0.9, depth: 0.9, height: 0.9, color: '#ddaa22', shape: 'box', polyCount: 5, parent_name: 'ROOT' });
+      }
+    }
+    // Original styles draw different numbers of random values. Keep those
+    // draws and the indexed pad, replacing only its children when selected.
+    if (selectIndustry && styleOverride === undefined) {
+      const parts = selectIndustry({ x: bx, z: bz, w: bw, d: bd }, roll, root.height);
+      if (parts) {
+        rawBuildings.length = startIndex + 1;
+        rawBuildings.push(...parts);
       }
     }
     return;
@@ -951,7 +944,17 @@ export const generateThemedBuildingsForPlot = (
       baseD = Math.max(4.0, bd * 0.3);
     }
 
-    const corpoStyle = styleOverride !== undefined ? styleOverride % CORPO_STYLE_COUNT : Math.floor(rand() * CORPO_STYLE_COUNT); // 11 styles
+    const site = { x: bx, z: bz, w: baseW, d: baseD };
+    const roll = styleOverride === undefined ? rand() : 0;
+    const corpoStyle = styleOverride !== undefined ? styleOverride % CORPO_STYLE_COUNT
+      : selectTower?.(site, roll, CORPO_STYLE_COUNT) ?? Math.floor(roll * CORPO_STYLE_COUNT);
+    if (typeof corpoStyle !== 'number') {
+      const parts = fitTower(corpoStyle, site, h, roll);
+      rawBuildings.push(...parts);
+      const key = getGridKey(bx, bz);
+      (spatialGrid[key] ??= []).push(parts[0]);
+      return;
+    }
 
     if (corpoStyle === 0) {
       // Style 0: Asymmetrical Nexus (main tower + data-centre annex + skybridges)
@@ -1141,7 +1144,20 @@ export const generateThemedBuildingsForPlot = (
   // 4. URBAN (APARTMENT COMPLEXES)
   if (zoneTypeVal > 0.3 && zoneTypeVal < 0.8) {
     const h = overrideH !== undefined ? overrideH : (10 + rand() * 20) * (0.8 + rand() * 0.4);
-    const urbanStyle = styleOverride !== undefined ? styleOverride % URBAN_STYLE_COUNT : Math.floor(rand() * URBAN_STYLE_COUNT);
+    const site = { x: bx, z: bz, w: bw, d: bd };
+    const roll = styleOverride === undefined ? rand() : 0;
+    const urbanStyle = styleOverride !== undefined ? styleOverride % URBAN_STYLE_COUNT
+      : selectUrban?.(site, h, roll, URBAN_STYLE_COUNT) ?? Math.floor(roll * URBAN_STYLE_COUNT);
+    if (typeof urbanStyle !== 'number') {
+      const parts = urbanStyle;
+      rawBuildings.push(...parts);
+      for (const part of parts) {
+        if (part.y !== 0) continue;
+        const key = getGridKey(part.x, part.z);
+        (spatialGrid[key] ??= []).push(part);
+      }
+      return;
+    }
 
     if (urbanStyle === 0) {
       // Style 0: Courtyard Apartment (Hollow O-block)

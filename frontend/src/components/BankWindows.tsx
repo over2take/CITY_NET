@@ -1,11 +1,21 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { DraggableWindow } from './DraggableWindow';
+import { useParts } from '../sheets/parts';
+import { currenciesFor, formatAmount, isUploadedIcon, parseAmount, type BankCurrencyAccount, type Currency } from '../sheets/currencies';
+import {
+  amountExample, amountProblem, bankRefusal, celebrationsFor, payShare, readAccountEdit, type BankAction,
+} from '../sheets/moneyText';
 import creditsPngIcon from '../assets/Credits.png';
 
 export type BankSoundKey = 'cashregister' | 'debtpaid' | 'highroller' | 'firstpay' | 'overdraft';
 export type BankSoundVolumes = Record<BankSoundKey, number>;
 
 export function CurrencyIcon({ icon, size = 18, color = 'currentColor' }: { icon?: string; size?: number; color?: string }) {
+  // An uploaded icon (3c2c3) is drawn as it was made, through <img> only: never inlined, so an SVG
+  // cannot run anything, and /uploads serves it sandboxed besides.
+  if (isUploadedIcon(icon)) {
+    return <img src={icon} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain', flexShrink: 0 }} />;
+  }
   if (!icon || icon === 'credits') {
     return <div style={{ width: size, height: size, backgroundColor: color, WebkitMaskImage: `url(${creditsPngIcon})`, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskImage: `url(${creditsPngIcon})`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center', flexShrink: 0 }} />;
   }
@@ -26,9 +36,21 @@ interface AdminBankWindowProps {
   targetUser: string;
   socket: any;
   token: string;
+  /** The running system: a custom one with the bank off shows no bank at all (3b2b). */
+  system?: string;
 }
 
-export function AdminBankWindow({ pos, setPos, onClose, targetUser, socket, token }: AdminBankWindowProps) {
+/** The GM's view of one player's account; nothing while the running system has the bank off. */
+export function AdminBankWindow(props: AdminBankWindowProps) {
+  return useParts(props.system)('bank') ? <AdminBankAccount {...props} /> : null;
+}
+
+function AdminBankAccount(props: AdminBankWindowProps) {
+  // A custom system with currencies of its own has an account in each (3c2b5).
+  return currenciesFor(props.system).length ? <AdminBankCurrencies {...props} /> : <AdminBankMoney {...props} />;
+}
+
+function AdminBankMoney({ pos, setPos, onClose, targetUser, socket, token }: AdminBankWindowProps) {
   const [bankData, setBankData] = useState({ balance: 0, debt: 0 });
   const [balInput, setBalInput] = useState('');
   const [debtInput, setDebtInput] = useState('');
@@ -59,14 +81,93 @@ export function AdminBankWindow({ pos, setPos, onClose, targetUser, socket, toke
     <DraggableWindow title={`BANK_ADMIN.EXE · ${targetUser}`} pos={pos} setPos={setPos} onClose={onClose} windowStyle={{ width: '300px' }}>
       <div style={{ padding: '10px' }}>
         <div style={{ marginBottom: '10px' }}>
-          <label style={{ color: '#00ff66', display: 'block', marginBottom: '5px' }}>Balance</label>
-          <input type="number" step="1" value={balInput} onChange={e => setBalInput(e.target.value)} style={{ width: '100%', padding: '5px', background: '#000', color: '#fff', border: '1px solid #333' }} />
+          <label htmlFor="bank-admin-balance" style={{ color: 'var(--green)', display: 'block', marginBottom: '5px' }}>Balance</label>
+          <input id="bank-admin-balance" type="number" step="1" value={balInput} onChange={e => setBalInput(e.target.value)} style={{ width: '100%', padding: '5px', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--dark-green)' }} />
         </div>
         <div style={{ marginBottom: '15px' }}>
-          <label style={{ color: '#ff0044', display: 'block', marginBottom: '5px' }}>Debt</label>
-          <input type="number" step="1" value={debtInput} onChange={e => setDebtInput(e.target.value)} style={{ width: '100%', padding: '5px', background: '#000', color: '#fff', border: '1px solid #333' }} />
+          <label htmlFor="bank-admin-debt" style={{ color: 'var(--danger)', display: 'block', marginBottom: '5px' }}>Debt</label>
+          <input id="bank-admin-debt" type="number" step="1" value={debtInput} onChange={e => setDebtInput(e.target.value)} style={{ width: '100%', padding: '5px', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--dark-green)' }} />
         </div>
         <button className="panel-btn" style={{ width: '100%' }} onClick={handleSave}>SAVE CHANGES</button>
+      </div>
+    </DraggableWindow>
+  );
+}
+
+/**
+ * One player's accounts in a custom system's own currencies (3c2b5, mockup approved 2026-10-02):
+ * a row for each, the main one first, the balance and (where it can be owed, or is) the debt
+ * written the currency's way. Each row says how it read what was typed, or what the currency
+ * won't allow, and SAVE CHANGES sends only the accounts that changed, once every row is good.
+ */
+function AdminBankCurrencies({ pos, setPos, onClose, targetUser, socket, token, system }: AdminBankWindowProps) {
+  const currencies = currenciesFor(system);
+  const [held, setHeld] = useState<Record<string, { balance: number; debt: number }>>({});
+  const [edits, setEdits] = useState<Record<string, { balance: string; debt: string }>>({});
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleUpdate = (data: { username: string; balance: number; debt: number; currencies?: BankCurrencyAccount[] }) => {
+      if (data.username !== targetUser) return;
+      const list = currenciesFor(system);
+      const accounts = Object.fromEntries(list.map((c, i) => {
+        const a = data.currencies?.find((x) => x.id === c.id) ?? (i === 0 ? data : { balance: 0, debt: 0 });
+        return [c.id, { balance: Number(a.balance) || 0, debt: Number(a.debt) || 0 }];
+      }));
+      setHeld(accounts);
+      setEdits(Object.fromEntries(list.map((c) => [c.id, { balance: formatAmount(c, accounts[c.id].balance), debt: formatAmount(c, accounts[c.id].debt) }])));
+    };
+    socket.on('bankUpdate', handleUpdate);
+    socket.emit('requestBankBalance', { username: targetUser });
+    return () => socket.off('bankUpdate', handleUpdate);
+  }, [targetUser, socket, system]);
+
+  /** A debt box where the currency can be owed, or something is owed in it all the same. */
+  const hasDebt = (c: Currency) => c.debt || (held[c.id]?.debt ?? 0) > 0;
+  const readRow = (c: Currency) => readAccountEdit(c, edits[c.id]?.balance ?? '', hasDebt(c) ? edits[c.id]?.debt ?? '' : null);
+
+  const handleSave = () => {
+    const rows = currencies.map((c) => ({ c, read: readRow(c) }));
+    const bad = rows.find((r) => !r.read.ok);
+    if (bad && !bad.read.ok) { setProblem(`${bad.c.name}: ${bad.read.problem}`); return; }
+    for (const { c, read } of rows) {
+      if (!read.ok) continue;
+      if (held[c.id] && read.balance === held[c.id].balance && read.debt === held[c.id].debt) continue;
+      socket.emit('adminUpdateBank', { token, username: targetUser, balance: read.balance, debt: read.debt, currency: c.id });
+    }
+    onClose();
+  };
+
+  const input: React.CSSProperties = { width: '100%', padding: '5px', background: 'var(--black)', color: 'var(--text)', border: '1px solid var(--dark-green)', boxSizing: 'border-box' };
+  return (
+    <DraggableWindow title={`BANK_ADMIN.EXE · ${targetUser}`} pos={pos} setPos={setPos} onClose={onClose} windowStyle={{ width: '360px' }}>
+      <div style={{ padding: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) minmax(0, 1fr)', gap: '4px 8px', fontSize: '10px', letterSpacing: '1px', opacity: 0.7 }}>
+          <span /><span>BALANCE</span><span>DEBT</span>
+        </div>
+        {currencies.map((c) => {
+          const read = readRow(c);
+          const set = (field: 'balance' | 'debt', value: string) => {
+            setProblem(null);
+            setEdits((e) => ({ ...e, [c.id]: { ...(e[c.id] ?? { balance: '', debt: '' }), [field]: value } }));
+          };
+          return (
+            <div key={c.id} data-testid={`admin-account-${c.id}`}>
+              <div style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) minmax(0, 1fr)', gap: '4px 8px', alignItems: 'center' }}>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', letterSpacing: '1px' }}>{c.name.toUpperCase()}</span>
+                <input type="text" aria-label={`${c.name} balance`} value={edits[c.id]?.balance ?? ''} onChange={(e) => set('balance', e.target.value)} style={input} />
+                {hasDebt(c)
+                  ? <input type="text" aria-label={`${c.name} debt`} value={edits[c.id]?.debt ?? ''} onChange={(e) => set('debt', e.target.value)} style={input} />
+                  : <span style={{ fontSize: '10px', letterSpacing: '1px', opacity: 0.5 }}>NO DEBT</span>}
+              </div>
+              <div data-testid={`admin-read-${c.id}`} style={{ fontSize: '10px', minHeight: '1.2em', marginLeft: '72px', color: read.ok ? 'var(--cyan)' : 'var(--danger)' }}>
+                {read.ok ? `= ${formatAmount(c, read.balance)}${read.debt ? ` · OWES ${formatAmount(c, read.debt)}` : ''}` : read.problem}
+              </div>
+            </div>
+          );
+        })}
+        <button className="panel-btn" style={{ width: '100%' }} onClick={handleSave}>SAVE CHANGES</button>
+        {problem && <div role="status" style={{ color: 'var(--danger)', fontSize: '11px' }}>{problem}</div>}
       </div>
     </DraggableWindow>
   );
@@ -79,11 +180,28 @@ interface AdminPayWindowProps {
   socket: any;
   token: string;
   activeUsers: any[];
+  /** The running system: a custom one with the bank off shows no bank at all (3b2b). */
+  system?: string;
 }
 
-export function AdminPayWindow({ pos, setPos, onClose, socket, token, activeUsers }: AdminPayWindowProps) {
+/** PAY_PLAYERS; nothing while the running system has the bank off. */
+export function AdminPayWindow(props: AdminPayWindowProps) {
+  return useParts(props.system)('bank') ? <AdminPay {...props} /> : null;
+}
+
+function AdminPay({ pos, setPos, onClose, socket, token, activeUsers, system }: AdminPayWindowProps) {
   const [amount, setAmount] = useState('');
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  /**
+   * A custom system with currencies of its own pays in the one picked, the main one unless another
+   * is (3c2b5): the amount read as written, sent in whole units with the currency. None in a
+   * built-in system, which pays today's money.
+   */
+  const currencies = currenciesFor(system);
+  const [currencyId, setCurrencyId] = useState<string | null>(null);
+  const currency: Currency | null = currencies.find((c) => c.id === currencyId) ?? currencies[0] ?? null;
+  const read = currency ? parseAmount(currency, amount) : null;
+  const problem = currency && read ? amountProblem(currency, read, { positive: true }) : null;
 
   const allUsers = (activeUsers || [])
     .filter((u: any) => !u.isNPC && !(u.isAdmin && !u.isTemporaryAdmin))
@@ -94,36 +212,55 @@ export function AdminPayWindow({ pos, setPos, onClose, socket, token, activeUser
     setSelectedUsers(prev => prev.includes(u) ? prev.filter(x => x !== u) : [...prev, u]);
   };
 
-  const handlePay = () => {
-    const total = parseFloat(amount);
-    if (!isNaN(total) && total > 0 && selectedUsers.length > 0) {
-      socket.emit('adminPayPlayers', { token, usernames: selectedUsers, totalAmount: total });
+  /** The total to pay, or NaN when there is none to pay. */
+  const total = currency ? (read?.ok && read.amount > 0 ? read.amount : NaN) : parseFloat(amount);
+  const pay = (usernames: string[]) => {
+    if (!isNaN(total) && total > 0 && usernames.length > 0) {
+      socket.emit('adminPayPlayers', { token, usernames, totalAmount: total, ...(currency ? { currency: currency.id } : {}) });
       onClose();
     }
   };
-
-  const handleDivideAll = () => {
-    const total = parseFloat(amount);
-    if (!isNaN(total) && total > 0 && allUsers.length > 0) {
-      socket.emit('adminPayPlayers', { token, usernames: allUsers, totalAmount: total });
-      onClose();
-    }
-  };
+  const handlePay = () => pay(selectedUsers);
+  const handleDivideAll = () => pay(allUsers);
+  /** Who a press would pay: those ticked, or everybody for SPLIT_AMONG_ALL. */
+  const payees = selectedUsers.length || allUsers.length;
 
   return (
     <DraggableWindow title="PAYROLL.EXE" pos={pos} setPos={setPos} onClose={onClose} windowStyle={{ width: '300px' }}>
       <div style={{ padding: '10px' }}>
-        <label style={{ display: 'block', marginBottom: '5px', color: '#00ff66' }}>TOTAL_AMOUNT</label>
-        <input type="number" step="1" min="1" value={amount} onChange={e => setAmount(e.target.value)} style={{ width: '100%', padding: '5px', marginBottom: '15px', background: '#000', color: '#fff', border: '1px solid #333' }} />
-
-        <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid #333', padding: '5px', marginBottom: '10px', background: 'rgba(0,0,0,0.5)' }}>
-          {allUsers.length === 0 ? (
-            <div style={{ color: '#888', fontSize: '12px' }}>No users online.</div>
-          ) : allUsers.map((u: string) => (
-            <div key={u} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '5px' }}>
-              <input type="checkbox" checked={selectedUsers.includes(u)} onChange={() => toggleUser(u)} />
-              <span style={{ color: '#fff' }}>{u}</span>
+        {currencies.length > 1 && (
+          <>
+            <label htmlFor="payroll-currency" style={{ display: 'block', marginBottom: '5px', color: 'var(--green)' }}>CURRENCY</label>
+            <select id="payroll-currency" value={currency?.id} onChange={(e) => { setCurrencyId(e.target.value); setAmount(''); }}
+              style={{ width: '100%', padding: '5px', marginBottom: '10px', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--dark-green)' }}>
+              {currencies.map((c) => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
+            </select>
+          </>
+        )}
+        <label htmlFor="payroll-amount" style={{ display: 'block', marginBottom: '5px', color: 'var(--green)' }}>TOTAL_AMOUNT</label>
+        {currency ? (
+          <>
+            <input id="payroll-amount" type="text" aria-label="Total amount" autoComplete="off" value={amount} onChange={e => setAmount(e.target.value)}
+              style={{ width: '100%', padding: '5px', marginBottom: '4px', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--dark-green)', boxSizing: 'border-box' }} />
+            <div data-testid="payroll-share" style={{ fontSize: '10px', minHeight: '2.4em', marginBottom: '8px', lineHeight: 1.4,
+              color: problem ? 'var(--danger)' : 'var(--cyan)', opacity: amount.trim() ? 1 : 0.6 }}>
+              {problem ?? (!isNaN(total) && payees
+                ? `${formatAmount(currency, total)} for ${payShare(currency, total, payees)}`
+                : `Write it like ${amountExample(currency)}`)}
             </div>
+          </>
+        ) : (
+          <input id="payroll-amount" type="number" step="1" min="1" aria-label="Total amount" value={amount} onChange={e => setAmount(e.target.value)} style={{ width: '100%', padding: '5px', marginBottom: '15px', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--dark-green)' }} />
+        )}
+
+        <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid var(--dark-green)', padding: '5px', marginBottom: '10px', background: 'color-mix(in srgb, var(--black) 50%, transparent)' }}>
+          {allUsers.length === 0 ? (
+            <div style={{ color: 'color-mix(in srgb, var(--green) 65%, transparent)', fontSize: '12px' }}>No users online.</div>
+          ) : allUsers.map((u: string) => (
+            <label key={u} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '5px', cursor: 'pointer' }}>
+              <input type="checkbox" checked={selectedUsers.includes(u)} onChange={() => toggleUser(u)} />
+              <span>{u}</span>
+            </label>
           ))}
         </div>
 
@@ -301,8 +438,6 @@ const OVERDRAFT_CSS = `
 }
 `;
 
-const HIGH_ROLLER_THRESHOLD = 10000;
-
 const HIGH_ROLLER_CSS = `
 @keyframes credit-rain {
   0%   { transform: translateY(-10px) rotate(0deg); opacity: 1; }
@@ -339,10 +474,13 @@ interface BankWindowProps {
   pos: { x: number; y: number };
   setPos: (pos: { x: number; y: number }) => void;
   onClose: () => void;
-  bankData: { balance: number; debt: number };
+  /** The main currency's balance and debt; `currencies` lists every currency's under a custom system with its own (3c2b3). */
+  bankData: { balance: number; debt: number; currencies?: BankCurrencyAccount[] };
   socket: any;
   userName: string;
   isBankOpen: boolean;
+  /** The running system: a custom one with the bank off shows no bank at all (3b2b). */
+  system?: string;
   firstPayDone?: boolean;
   highRollerDone?: boolean;
   audioEnabled?: boolean;
@@ -350,7 +488,20 @@ interface BankWindowProps {
   currencyIcon?: string;
 }
 
-const CONFETTI_COLORS = ['#ff0066', '#00ff66', 'var(--warning)', '#00ccff', '#ff6600', '#cc00ff', '#ffffff'];
+/**
+ * A player's account in one of a custom system's currencies, from the last bank update. The main
+ * currency's is the balance and debt every update carries, so it is known even before an update
+ * lists the others; a currency not listed yet holds nothing.
+ */
+const accountIn = (bankData: BankWindowProps['bankData'], currencies: Currency[], c: Currency) =>
+  bankData.currencies?.find((a) => a.id === c.id)
+  ?? (c.id === currencies[0]?.id ? { id: c.id, balance: bankData.balance, debt: bankData.debt } : { id: c.id, balance: 0, debt: 0 });
+
+/** An amount that wraps between coins, never between a number and its coin or symbol. */
+const unbroken = (text: string) => text.replace(/(\d) (\S)/g, '$1\u00a0$2');
+
+// Festive, in the theme's own colors.
+const CONFETTI_COLORS = ['var(--green)', 'var(--cyan)', 'var(--warning)', 'var(--danger)', 'var(--green)', 'var(--cyan)', 'var(--warning)'];
 
 const CELEBRATION_CSS = `
 @keyframes confetti-fall {
@@ -373,7 +524,7 @@ const CELEBRATION_CSS = `
 }
 @keyframes star-glow {
   0%, 100% { text-shadow: 0 0 8px var(--warning), 0 0 20px var(--warning); }
-  50%       { text-shadow: 0 0 20px var(--warning), 0 0 50px #ff8800, 0 0 80px var(--warning); }
+  50%       { text-shadow: 0 0 20px var(--warning), 0 0 50px var(--danger), 0 0 80px var(--warning); }
 }
 @keyframes debt-free-shimmer {
   0%   { background-position: -200% center; }
@@ -381,7 +532,37 @@ const CELEBRATION_CSS = `
 }
 `;
 
-export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, isBankOpen, firstPayDone, highRollerDone, audioEnabled, soundVolumes, currencyIcon }: BankWindowProps) {
+export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, isBankOpen, system, firstPayDone, highRollerDone, audioEnabled, soundVolumes, currencyIcon }: BankWindowProps) {
+  const bankOn = useParts(system)('bank');
+  /**
+   * A custom system's own currencies (3c2b3, mockup approved 2026-10-02): every account listed,
+   * the boxes below for the one picked. None for a built-in system, which keeps today's window.
+   */
+  const currencies = currenciesFor(system);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const picked: Currency | null = currencies.find((c) => c.id === pickedId) ?? currencies[0] ?? null;
+  /** Why the bank last did nothing, as the server said (bankRefused), until the next try. */
+  const [refused, setRefused] = useState<string | null>(null);
+  const bankDataRef = useRef(bankData);
+  bankDataRef.current = bankData;
+  useEffect(() => {
+    if (!socket || !currencies.length) return;
+    const onRefused = (data: { action: BankAction; reason: string; currency: string | null }) => {
+      const list = currenciesFor(system);
+      const c = list.find((x) => x.id === data?.currency);
+      if (c) setRefused(bankRefusal(c, data.action, data.reason, accountIn(bankDataRef.current, list, c)));
+    };
+    socket.on('bankRefused', onRefused);
+    return () => socket.off('bankRefused', onRefused);
+  }, [socket, system, currencies.length]);
+  /**
+   * The celebrations: every built-in system as today; a custom system's only if its GM turned them
+   * on, whale status only at its own threshold (decided with the user, 2026-10-02). Read from a ref
+   * in the effects below, which run on the main balance alone.
+   */
+  const party = celebrationsFor(system);
+  const partyRef = useRef(party);
+  partyRef.current = party;
   const vol = (key: string) => (soundVolumes?.[key] ?? 1);
   const audioEnabledRef = useRef(audioEnabled);
   useEffect(() => { audioEnabledRef.current = audioEnabled; }, [audioEnabled]);
@@ -429,7 +610,7 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
   // Debt paid off
   useEffect(() => {
     if (!bankInitializedRef.current) return;
-    if (prevDebtRef.current > 0 && bankData.debt === 0) {
+    if (prevDebtRef.current > 0 && bankData.debt === 0 && partyRef.current.on) {
       if (audioEnabledRef.current && !startupGraceRef.current) playProudFanfare(vol('debtpaid'));
       if (!isBankOpenRef.current) { prevDebtRef.current = bankData.debt; return; }
       setShowCelebration(true);
@@ -458,7 +639,7 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
       if (canPlaySound) playCashRegister(vol('cashregister'));
 
       // First Paycheck: balance was ≤ 0, now positive
-      if (prev <= 0 && curr > 0 && !hasFirstPayFiredRef.current) {
+      if (prev <= 0 && curr > 0 && !hasFirstPayFiredRef.current && partyRef.current.on) {
         hasFirstPayFiredRef.current = true; socket.emit("markFirstPayDone", { username: userName });
         if (canPlaySound) playCalibration(vol('firstpay'));
         if (bankIsOpen) {
@@ -469,7 +650,8 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
       }
 
       // High Roller: balance crosses threshold for first time this session
-      if (curr >= HIGH_ROLLER_THRESHOLD && !hasHighRollerFiredRef.current) {
+      const whale = partyRef.current.whale;
+      if (whale !== null && curr >= whale && !hasHighRollerFiredRef.current) {
         hasHighRollerFiredRef.current = true;
         socket.emit('markHighRollerDone', { username: userName });
         if (canPlaySound) playHighRollerSound(vol('highroller'));
@@ -482,7 +664,7 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
     }
 
     // Overdraft: balance just went negative
-    if (prev >= 0 && curr < 0) {
+    if (prev >= 0 && curr < 0 && partyRef.current.on) {
       if (canPlaySound) playWompWomp(vol('overdraft'));
       if (bankIsOpen) {
         setShowOverdraft(true);
@@ -494,9 +676,25 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
     prevBalanceRef.current = curr;
   }, [bankData.balance]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!isBankOpen) return null;
+  if (!isBankOpen || !bankOn) return null;
+
+  // In a custom currency the box reads money as written ("2 gp 5 sp", "$4.34"), says how it read
+  // it, and sends whole smallest units for the picked currency; CONFIRM waits for an amount.
+  const promptRead = picked ? parseAmount(picked, promptAmount) : null;
+  const promptProblem = picked && promptRead ? amountProblem(picked, promptRead, { positive: true }) : null;
+  const promptReady = !promptRead || (promptRead.ok && promptRead.amount > 0);
+
+  const open = (prompt: 'withdraw' | 'borrow' | 'pay') => { setRefused(null); setActivePrompt(prompt); };
 
   const handleAction = () => {
+    if (picked && promptRead) {
+      if (!promptRead.ok || promptRead.amount <= 0) return;
+      const event = { withdraw: 'withdrawFunds', borrow: 'borrowFunds', pay: 'payDebt' }[activePrompt!];
+      socket.emit(event, { username: userName, amount: promptRead.amount, currency: picked.id });
+      setActivePrompt(null);
+      setPromptAmount('');
+      return;
+    }
     const amount = parseFloat(promptAmount);
     if (isNaN(amount) || amount <= 0) {
       setActivePrompt(null);
@@ -516,45 +714,108 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
     setPromptAmount('');
   };
 
-  const roundedBalance = Math.round(bankData.balance * 100) / 100;
-  const roundedDebt = Math.round(bankData.debt * 100) / 100;
-  const balanceColor = roundedBalance > 0 ? '#00ff66' : roundedBalance < 0 ? '#ff0044' : '#fff';
-  const debtColor = roundedDebt > 0 ? '#ff0044' : '#fff';
+  // The picked currency's account in a custom system's money; the one balance otherwise.
+  const shown = picked ? accountIn(bankData, currencies, picked) : bankData;
+  const roundedBalance = Math.round(shown.balance * 100) / 100;
+  const roundedDebt = Math.round(shown.debt * 100) / 100;
+  const balanceColor = roundedBalance > 0 ? 'var(--green)' : roundedBalance < 0 ? 'var(--danger)' : 'var(--green)';
+  const debtColor = roundedDebt > 0 ? 'var(--danger)' : 'var(--green)';
+  const pickedName = picked ? picked.name.toUpperCase() : '';
+  /** A figure in a box: the currency's own writing, or today's icon and two decimals. */
+  // A currency's own icon, where it has one, goes before its amount as today's does (3c2c3).
+  const figure = (value: number, color: string) => (picked
+    ? <>
+      {picked.icon && <CurrencyIcon icon={picked.icon} size={18} color={color} />}
+      <span style={{ fontSize: '20px', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{unbroken(formatAmount(picked, value))}</span>
+    </>
+    : <><CurrencyIcon icon={currencyIcon} size={18} color={color} />{formatBankValue(value)}</>);
+  // A currency that can't be owed has no DEBT box, unless something is owed in it all the same.
+  const showDebt = !picked || picked.debt || shown.debt > 0;
 
   return (
     <DraggableWindow title="BANK.EXE" pos={pos} setPos={setPos} onClose={onClose} windowStyle={{ width: '420px' }} contentStyle={{ overflow: 'hidden', maxHeight: 'none', minHeight: '220px' }}>
+      {picked && currencies.length > 1 && (
+        <div role="group" aria-label="Accounts" style={{ margin: '10px 10px 0', border: '1px solid var(--dark-green)', display: 'flex', flexDirection: 'column' }}>
+          {currencies.map((c, i) => {
+            const a = accountIn(bankData, currencies, c);
+            const on = c.id === picked.id;
+            return (
+              <button key={c.id} type="button" aria-pressed={on} data-testid={`bank-account-${c.id}`}
+                onClick={() => { setPickedId(c.id); setRefused(null); }}
+                style={{
+                  display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: '2px 10px', width: '100%', padding: '5px 8px',
+                  background: on ? 'color-mix(in srgb, var(--green) 14%, transparent)' : 'transparent',
+                  boxShadow: on ? 'inset 3px 0 0 var(--green)' : 'none',
+                  border: 0, borderBottom: i < currencies.length - 1 ? '1px solid var(--dark-green)' : 0,
+                  color: 'var(--green)', fontFamily: 'inherit', fontSize: '12px', fontWeight: on ? 'bold' : 'normal', textAlign: 'left', cursor: 'pointer',
+                }}>
+                <span>{c.name.toUpperCase()}{i === 0 && <span style={{ fontSize: '9px', opacity: 0.6, marginLeft: '6px', fontWeight: 'normal' }}>MAIN</span>}</span>
+                <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: a.balance < 0 ? 'var(--danger)' : undefined }}>{unbroken(formatAmount(c, a.balance))}</span>
+                {a.debt > 0 && <span style={{ gridColumn: 2, textAlign: 'right', color: 'var(--danger)', fontSize: '10px', fontWeight: 'normal' }}>OWES {unbroken(formatAmount(c, a.debt))}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: '20px', padding: '10px' }}>
-        <div style={{ flex: 1, border: '1px solid #333', padding: '10px', background: 'rgba(0,0,0,0.5)' }}>
-          <div style={{ textAlign: 'center', fontSize: '12px', color: '#888', marginBottom: '5px', textTransform: 'uppercase' }}>BALANCE</div>
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '24px', color: balanceColor, marginBottom: '15px' }}>
-            <CurrencyIcon icon={currencyIcon} size={18} color={balanceColor} />
-            {formatBankValue(bankData.balance)}
+        <div style={{ flex: 1, minWidth: 0, border: '1px solid var(--dark-green)', padding: '10px', background: 'color-mix(in srgb, var(--black) 50%, transparent)' }}>
+          <div style={{ textAlign: 'center', fontSize: '12px', color: 'color-mix(in srgb, var(--green) 65%, transparent)', marginBottom: '5px', textTransform: 'uppercase' }}>{picked ? `BALANCE · ${pickedName}` : 'BALANCE'}</div>
+          <div data-testid="bank-balance" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '24px', color: balanceColor, marginBottom: '15px' }}>
+            {figure(shown.balance, balanceColor)}
           </div>
-          <button className="panel-btn" style={{ width: '100%' }} onClick={() => setActivePrompt('withdraw')}>WITHDRAW</button>
+          <button className="panel-btn" style={{ width: '100%' }} onClick={() => open('withdraw')}>WITHDRAW</button>
         </div>
 
-        <div style={{ flex: 1, border: '1px solid #333', padding: '10px', background: 'rgba(0,0,0,0.5)' }}>
-          <div style={{ textAlign: 'center', fontSize: '12px', color: '#888', marginBottom: '5px', textTransform: 'uppercase' }}>DEBT</div>
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '24px', color: debtColor, marginBottom: '15px' }}>
-            <CurrencyIcon icon={currencyIcon} size={18} color={debtColor} />
-            {formatBankValue(bankData.debt)}
+        {showDebt && (
+          <div style={{ flex: 1, minWidth: 0, border: '1px solid var(--dark-green)', padding: '10px', background: 'color-mix(in srgb, var(--black) 50%, transparent)' }}>
+            <div style={{ textAlign: 'center', fontSize: '12px', color: 'color-mix(in srgb, var(--green) 65%, transparent)', marginBottom: '5px', textTransform: 'uppercase' }}>{picked ? `DEBT · ${pickedName}` : 'DEBT'}</div>
+            <div data-testid="bank-debt" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '24px', color: debtColor, marginBottom: '15px' }}>
+              {figure(shown.debt, debtColor)}
+            </div>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button className="panel-btn" style={{ flex: 1 }} onClick={() => open('borrow')} disabled={!!picked && !picked.debt}>BORROW</button>
+              <button className="panel-btn" style={{ flex: 1 }} onClick={() => open('pay')}>PAY</button>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button className="panel-btn" style={{ flex: 1 }} onClick={() => setActivePrompt('borrow')}>BORROW</button>
-            <button className="panel-btn" style={{ flex: 1 }} onClick={() => setActivePrompt('pay')}>PAY</button>
-          </div>
-        </div>
+        )}
       </div>
 
-      <CandleChart balance={bankData.balance} />
+      {picked && !picked.debt && (
+        <div style={{ textAlign: 'center', fontSize: '10px', letterSpacing: '1px', opacity: 0.6, color: 'var(--green)', padding: '0 10px 6px' }}>
+          {pickedName} CAN&apos;T BE BORROWED IN THIS GAME{picked.negative ? '' : ' · NEVER BELOW ZERO'}
+        </div>
+      )}
+      {refused && (
+        <div role="status" style={{ color: 'var(--danger)', fontSize: '11px', textAlign: 'center', padding: '0 10px 6px' }}>{refused}</div>
+      )}
+
+      {/* Keyed by currency, so picking another starts its own chart rather than reading the switch as a crash. */}
+      <CandleChart key={picked ? picked.id : 'money'} balance={shown.balance} />
 
       {activePrompt && (
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 10 }}>
-          <div style={{ background: '#111', border: '1px solid #444', padding: '20px', width: '200px' }}>
-            <div style={{ color: '#00ff66', marginBottom: '10px', textTransform: 'uppercase', textAlign: 'center' }}>AMOUNT TO {activePrompt === 'pay' ? 'PAY OFF' : activePrompt.toUpperCase()}?</div>
-            <input type="number" step="1" min="1" value={promptAmount} onChange={(e) => setPromptAmount(e.target.value)} style={{ width: '100%', padding: '5px', marginBottom: '10px', background: '#000', color: '#fff', border: '1px solid #333', outline: 'none', textAlign: 'center' }} autoFocus />
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'color-mix(in srgb, var(--black) 80%, transparent)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 10 }}>
+          <div style={{ background: 'var(--black)', border: '1px solid var(--dark-green)', padding: '20px', width: '200px' }}>
+            <div style={{ color: 'var(--green)', marginBottom: '10px', textTransform: 'uppercase', textAlign: 'center' }}>
+              AMOUNT TO {activePrompt === 'pay' ? 'PAY OFF' : activePrompt.toUpperCase()}?
+              {picked && <div style={{ fontSize: '10px', opacity: 0.7 }}>IN {pickedName}</div>}
+            </div>
+            {picked ? (
+              <>
+                <input type="text" aria-label="Amount" autoComplete="off" value={promptAmount}
+                  onChange={(e) => setPromptAmount(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleAction(); }}
+                  style={{ width: '100%', padding: '5px', marginBottom: '6px', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--dark-green)', outline: 'none', textAlign: 'center' }} autoFocus />
+                <div data-testid="bank-amount-read" style={{ minHeight: '2.4em', fontSize: '10px', textAlign: 'center', marginBottom: '6px', lineHeight: 1.4,
+                  color: promptProblem ? 'var(--danger)' : promptAmount.trim() ? 'var(--cyan)' : 'var(--text)', opacity: promptAmount.trim() ? 1 : 0.6 }}>
+                  {promptProblem ?? (promptAmount.trim() && promptRead?.ok ? `READS AS ${formatAmount(picked, promptRead.amount)}` : `Write it like ${amountExample(picked)}`)}
+                </div>
+              </>
+            ) : (
+              <input type="number" step="1" min="1" aria-label="Amount" value={promptAmount} onChange={(e) => setPromptAmount(e.target.value)} style={{ width: '100%', padding: '5px', marginBottom: '10px', background: 'var(--black)', color: 'var(--green)', border: '1px solid var(--dark-green)', outline: 'none', textAlign: 'center' }} autoFocus />
+            )}
             <div style={{ display: 'flex', gap: '10px' }}>
-              <button className="panel-btn" style={{ flex: 1 }} onClick={handleAction}>CONFIRM</button>
+              <button className="panel-btn" style={{ flex: 1 }} onClick={handleAction} disabled={!promptReady}>CONFIRM</button>
               <button className="panel-btn" style={{ flex: 1 }} onClick={() => setActivePrompt(null)}>CANCEL</button>
             </div>
           </div>
@@ -581,11 +842,11 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
           ))}
 
           {/* Dark backing so text is readable */}
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.72)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '16px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'color-mix(in srgb, var(--black) 72%, transparent)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '16px' }}>
 
             <div style={{
               fontSize: '26px', fontWeight: 'bold', fontFamily: 'monospace', textAlign: 'center',
-              background: 'linear-gradient(90deg, #00ff66, #00ccff, #00ff66)',
+              background: 'linear-gradient(90deg, var(--green), var(--cyan), var(--green))',
               backgroundSize: '200% auto',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
@@ -595,7 +856,7 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
             </div>
 
             <div style={{
-              fontSize: '13px', color: '#aaa', fontFamily: 'monospace', textAlign: 'center',
+              fontSize: '13px', color: 'color-mix(in srgb, var(--green) 65%, transparent)', fontFamily: 'monospace', textAlign: 'center',
               animation: 'congrats-pop 0.6s 0.15s cubic-bezier(0.34,1.56,0.64,1) both',
             }}>
               DEBT CLEARED — YOU ARE FREE
@@ -640,12 +901,12 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
             }}>₡</div>
           ))}
 
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.78)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '20px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'color-mix(in srgb, var(--black) 78%, transparent)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '20px' }}>
             <div style={{ fontSize: '52px', animation: 'whale-pop 0.65s cubic-bezier(0.34,1.56,0.64,1) both' }}>🐋</div>
 
             <div style={{
               fontSize: '22px', fontWeight: 'bold', fontFamily: 'monospace', textAlign: 'center',
-              background: 'linear-gradient(90deg, var(--warning), #ff8800, var(--warning))',
+              background: 'linear-gradient(90deg, var(--warning), var(--danger), var(--warning))',
               backgroundSize: '200% auto',
               WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
               animation: 'whale-pop 0.65s 0.1s cubic-bezier(0.34,1.56,0.64,1) both, gold-shimmer 2s linear 0.75s infinite',
@@ -654,9 +915,9 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
             </div>
 
             <div style={{ fontSize: '13px', color: 'var(--warning)', fontFamily: 'monospace', textAlign: 'center', opacity: 0.8, animation: 'whale-pop 0.5s 0.3s both' }}>
-              BALANCE EXCEEDED ₡{HIGH_ROLLER_THRESHOLD.toLocaleString()}
+              BALANCE EXCEEDED {currencies.length ? formatAmount(currencies[0], party.whale ?? 0) : `₡${(party.whale ?? 0).toLocaleString()}`}
             </div>
-            <div style={{ fontSize: '12px', color: '#888', fontFamily: 'monospace', textAlign: 'center', animation: 'whale-pop 0.5s 0.45s both' }}>
+            <div style={{ fontSize: '12px', color: 'color-mix(in srgb, var(--green) 65%, transparent)', fontFamily: 'monospace', textAlign: 'center', animation: 'whale-pop 0.5s 0.45s both' }}>
               The city knows your name now.
             </div>
 
@@ -672,12 +933,12 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
         <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', zIndex: 20, borderRadius: 'inherit' }}>
           <style>{FIRST_PAY_CSS}</style>
 
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.78)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '20px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'color-mix(in srgb, var(--black) 78%, transparent)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '20px' }}>
             <div style={{ fontSize: '52px', animation: 'coin-bounce 0.7s cubic-bezier(0.34,1.56,0.64,1) both' }}>🎊</div>
 
             <div style={{
               fontSize: '20px', fontWeight: 'bold', fontFamily: 'monospace', textAlign: 'center',
-              background: 'linear-gradient(90deg, #00ff66, #00ccff, #00ff66)',
+              background: 'linear-gradient(90deg, var(--green), var(--cyan), var(--green))',
               backgroundSize: '200% auto',
               WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
               animation: 'coin-bounce 0.7s 0.12s cubic-bezier(0.34,1.56,0.64,1) both, pay-shimmer 2s linear 0.82s infinite',
@@ -685,10 +946,10 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
               FIRST PAYDAY
             </div>
 
-            <div style={{ fontSize: '13px', color: '#00ff66', fontFamily: 'monospace', textAlign: 'center', animation: 'coin-bounce 0.5s 0.3s both' }}>
+            <div style={{ fontSize: '13px', color: 'var(--green)', fontFamily: 'monospace', textAlign: 'center', animation: 'coin-bounce 0.5s 0.3s both' }}>
               Welcome to the economy, choom.
             </div>
-            <div style={{ fontSize: '12px', color: '#888', fontFamily: 'monospace', textAlign: 'center', animation: 'coin-bounce 0.5s 0.45s both' }}>
+            <div style={{ fontSize: '12px', color: 'color-mix(in srgb, var(--green) 65%, transparent)', fontFamily: 'monospace', textAlign: 'center', animation: 'coin-bounce 0.5s 0.45s both' }}>
               Try not to spend it all at once.
             </div>
 
@@ -704,7 +965,7 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
         <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', zIndex: 20, borderRadius: 'inherit' }}>
           <style>{OVERDRAFT_CSS}</style>
 
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.82)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '16px' }}>
+          <div style={{ position: 'absolute', inset: 0, background: 'color-mix(in srgb, var(--black) 82%, transparent)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '16px' }}>
 
             {/* Row of drooping sad faces */}
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -718,26 +979,26 @@ export function BankWindow({ pos, setPos, onClose, bankData, socket, userName, i
             </div>
 
             <div style={{
-              fontSize: '18px', fontWeight: 'bold', fontFamily: 'monospace', color: '#ff4444', textAlign: 'center',
+              fontSize: '18px', fontWeight: 'bold', fontFamily: 'monospace', color: 'var(--danger)', textAlign: 'center',
               animation: 'overdraft-flicker 2s 0.5s ease-in-out infinite',
             }}>
               BALANCE NEGATIVE
             </div>
 
             <div style={{
-              fontSize: '13px', color: '#ff8888', fontFamily: 'monospace', textAlign: 'center', maxWidth: '280px',
+              fontSize: '13px', color: 'color-mix(in srgb, var(--danger) 75%, transparent)', fontFamily: 'monospace', textAlign: 'center', maxWidth: '280px',
               animation: 'fine-print-slide 0.5s 0.6s both',
             }}>
               We'll overlook the overdraft fee.
             </div>
             <div style={{
-              fontSize: '11px', color: '#888', fontFamily: 'monospace', textAlign: 'center', fontStyle: 'italic',
+              fontSize: '11px', color: 'color-mix(in srgb, var(--green) 65%, transparent)', fontFamily: 'monospace', textAlign: 'center', fontStyle: 'italic',
               animation: 'fine-print-slide 0.5s 0.85s both',
             }}>
               This time...
             </div>
 
-            <button className="panel-btn" onClick={() => setShowOverdraft(false)} style={{ marginTop: '8px', borderColor: '#ff4444', color: '#ff4444', animation: 'fine-print-slide 0.4s 1.1s both' }}>
+            <button className="panel-btn" onClick={() => setShowOverdraft(false)} style={{ marginTop: '8px', borderColor: 'var(--danger)', color: 'var(--danger)', animation: 'fine-print-slide 0.4s 1.1s both' }}>
               I'M SORRY 😔
             </button>
           </div>
@@ -850,21 +1111,21 @@ function CandleChart({ balance }: { balance: number }) {
   const lastPrice = lastCandle.close;
   const firstPrice = candles[0].open;
   const sessionUp = lastPrice >= firstPrice;
-  const upColor = '#00ff66';
+  const upColor = 'var(--green)';
   const downColor = 'var(--danger)';
   const priceColor = sessionUp ? upColor : downColor;
 
   return (
     <div style={{ padding: '0 10px 10px', userSelect: 'none' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '4px' }}>
-        <span style={{ fontSize: '9px', color: '#444', fontFamily: 'monospace', letterSpacing: '1px' }}>{ticker.name} &nbsp; {ticker.ticker}</span>
+        <span style={{ fontSize: '9px', color: 'color-mix(in srgb, var(--green) 65%, transparent)', fontFamily: 'monospace', letterSpacing: '1px' }}>{ticker.name} &nbsp; {ticker.ticker}</span>
         <span style={{ fontSize: '10px', fontFamily: 'monospace', color: priceColor, textShadow: `0 0 6px ${priceColor}` }}>
           {sessionUp ? '▲' : '▼'} {Math.abs(lastPrice - firstPrice).toFixed(2)}
         </span>
       </div>
-      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ display: 'block', background: 'rgba(0,0,0,0.4)', border: '1px solid #1a1a1a' }}>
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ display: 'block', background: 'color-mix(in srgb, var(--black) 40%, transparent)', border: '1px solid var(--dark-green)' }}>
         {[0.25, 0.5, 0.75].map(t => (
-          <line key={t} x1={PAD.left} x2={W - PAD.right} y1={PAD.top + chartH * t} y2={PAD.top + chartH * t} stroke="#0d200d" strokeWidth="1" />
+          <line key={t} x1={PAD.left} x2={W - PAD.right} y1={PAD.top + chartH * t} y2={PAD.top + chartH * t} style={{ stroke: 'var(--dark-green)' }} strokeWidth="1" />
         ))}
 
         {candles.map((c, i) => {
@@ -876,29 +1137,29 @@ function CandleChart({ balance }: { balance: number }) {
           const bodyH = Math.max(1, bodyBot - bodyTop);
           return (
             <g key={i}>
-              <line x1={x} x2={x} y1={toY(c.high)} y2={toY(c.low)} stroke={color} strokeWidth="1" opacity="0.6" />
+              <line x1={x} x2={x} y1={toY(c.high)} y2={toY(c.low)} style={{ stroke: color }} strokeWidth="1" opacity="0.6" />
               <rect
                 x={x - bodyW / 2} y={bodyTop} width={bodyW} height={bodyH}
-                fill={bull ? color : 'none'} stroke={color} strokeWidth="1"
+                style={{ fill: bull ? color : 'none', stroke: color }} strokeWidth="1"
               />
             </g>
           );
         })}
 
         <line x1={PAD.left} x2={W - PAD.right} y1={toY(lastPrice)} y2={toY(lastPrice)}
-          stroke={priceColor} strokeWidth="1" strokeDasharray="3 3" opacity="0.6" />
+          style={{ stroke: priceColor }} strokeWidth="1" strokeDasharray="3 3" opacity="0.6" />
 
         <text x={W - PAD.right + 4} y={toY(lastPrice) + 3} textAnchor="start"
-          fill={priceColor} fontSize="8" fontFamily="monospace">
+          style={{ fill: priceColor }} fontSize="8" fontFamily="monospace">
           {lastPrice.toFixed(1)}
         </text>
 
         <text x={W - PAD.right + 4} y={PAD.top + 4} textAnchor="start"
-          fill="#333" fontSize="7" fontFamily="monospace">
+          style={{ fill: 'color-mix(in srgb, var(--green) 45%, transparent)' }} fontSize="7" fontFamily="monospace">
           {maxP.toFixed(0)}
         </text>
         <text x={W - PAD.right + 4} y={H - PAD.bottom} textAnchor="start"
-          fill="#333" fontSize="7" fontFamily="monospace">
+          style={{ fill: 'color-mix(in srgb, var(--green) 45%, transparent)' }} fontSize="7" fontFamily="monospace">
           {minP.toFixed(0)}
         </text>
       </svg>

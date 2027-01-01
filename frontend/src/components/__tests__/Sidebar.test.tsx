@@ -2,9 +2,11 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NavControlsMenu, SystemInfoMenu, DiceMenu, QuickAccessMenu, CharacterControlsMenu } from '../Sidebar';
+import { mapDecks } from '../../utils/decks';
+import { mapBridges } from '../../utils/bridges';
 
 vi.mock('../../assets/Credits.png', () => ({ default: 'credits.png' }));
 vi.mock('../CityDatabase', () => ({
@@ -19,21 +21,45 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('NavControlsMenu', () => {
   it('renders NAV_CONTROLS header', () => {
-    render(<NavControlsMenu onToggleHelp={vi.fn()} />);
+    render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" />);
     expect(screen.getByText('NAV_CONTROLS')).toBeInTheDocument();
   });
 
-  it('renders all four control entries', () => {
-    render(<NavControlsMenu onToggleHelp={vi.fn()} />);
-    expect(screen.getByText('GIMBALL / ROTATE')).toBeInTheDocument();
+  it('says how to move on the map being looked at', () => {
+    render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" />);
+    expect(screen.getByText('ROTATE / TILT VIEW')).toBeInTheDocument();
     expect(screen.getByText('PAN / MOVE VIEW')).toBeInTheDocument();
     expect(screen.getByText('ZOOM IN/OUT')).toBeInTheDocument();
     expect(screen.getByText('SPOT / PING LOCATION')).toBeInTheDocument();
+    cleanup();
+    render(<NavControlsMenu onToggleHelp={vi.fn()} view="battle_map" />);
+    expect(screen.getByText('PAN / MOVE VIEW')).toBeInTheDocument();
+    expect(screen.queryByText('ROTATE / TILT VIEW')).toBeNull();
+  });
+
+  it('its last line is there only with somewhere to go', async () => {
+    const onWalk = vi.fn();
+    const { rerender } = render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" />);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    rerender(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={onWalk} />);
+    expect(screen.getAllByRole('button')[1]).toHaveAccessibleName('JACK_IN');
+    await userEvent.click(screen.getAllByRole('button')[1]);
+    expect(onWalk).toHaveBeenCalledTimes(1);
+  });
+
+  it('at eye level says only how to move there, and the map\'s again after', () => {
+    const { rerender } = render(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={vi.fn()} onFoot />);
+    expect(screen.getByText('MOUSE ON / OFF')).toBeInTheDocument();
+    expect(screen.queryByText('ROTATE / TILT VIEW')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    rerender(<NavControlsMenu onToggleHelp={vi.fn()} view="map" onWalk={vi.fn()} />);
+    expect(screen.getByText('ROTATE / TILT VIEW')).toBeInTheDocument();
+    expect(screen.queryByText('MOUSE ON / OFF')).toBeNull();
   });
 
   it('calls onToggleHelp(false) on back button click', async () => {
     const onToggleHelp = vi.fn();
-    render(<NavControlsMenu onToggleHelp={onToggleHelp} />);
+    render(<NavControlsMenu onToggleHelp={onToggleHelp} view="map" />);
     await userEvent.click(screen.getByText('◀'));
     expect(onToggleHelp).toHaveBeenCalledWith(false);
   });
@@ -42,6 +68,17 @@ describe('NavControlsMenu', () => {
 // ─── SystemInfoMenu ───────────────────────────────────────────────────────────
 
 describe('SystemInfoMenu', () => {
+  it('says what an update brings once Check for update finds one', async () => {
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ({ ok: true, json: async () => ({ read: true, versions: [{ version: '1.2.0', lines: [{ lead: 'Boats.', text: 'They float.' }] }] }) } as Response));
+    render(<SystemInfoMenu userName="GM" token={`a.${btoa(JSON.stringify({ isTemporary: false }))}.b`} />);
+    expect(screen.queryByRole('region', { name: "What's new" })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Check for update' }));
+    // A development page pretends to find 1.2.0, a second later.
+    expect(await screen.findByText('Boats.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(asked).toHaveBeenCalledWith('/api/update/notes?to=1.2.0', expect.anything());
+    asked.mockRestore();
+  });
+
   it('renders operator name', () => {
     render(<SystemInfoMenu userName="GHOST" token="" />);
     expect(screen.getByText('GHOST')).toBeInTheDocument();
@@ -61,6 +98,49 @@ describe('SystemInfoMenu', () => {
 // ─── DiceMenu ─────────────────────────────────────────────────────────────────
 
 describe('DiceMenu', () => {
+  it("lists this game's dice (read-only), then the table's; rolling one sends its id (6c4a)", async () => {
+    const socketRef = makeSocketRef();
+    const customDice = [
+      { id: 'own:good', name: 'Good', sides: 6, faces: [{ value: '✶' }], locked: true },
+      { id: 'own:bad', name: 'Bad', sides: 4, faces: [{ value: '✕' }], locked: true, color: 'danger' as const },
+      { id: 3, name: 'Bone', sides: 6, faces: [{ value: '1' }] },
+    ];
+    render(<DiceMenu userName="GHOST" socketRef={socketRef} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={vi.fn()} setNotification={vi.fn()} customDice={customDice} token="t" onOpenCustomDieBuilder={vi.fn()} onDeleteCustomDie={vi.fn()} />);
+    const game = screen.getByRole('group', { name: "THIS GAME'S DICE" });
+    const table = screen.getByRole('group', { name: "THE TABLE'S DICE" });
+    expect(game.textContent).toContain('Good');
+    expect(game.textContent).toContain('Bad');
+    expect(table.textContent).toContain('Bone');
+    // Only the table's can be edited or deleted here; the game's are the builder's.
+    expect(screen.queryByRole('button', { name: 'Edit Good' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit Bone' })).toBeTruthy();
+    // A bad die in the danger color, everything else the theme's: no fixed greens left.
+    expect((screen.getByText('Bad') as HTMLElement).style.color).toBe('var(--danger)');
+    expect((screen.getByText('Good') as HTMLElement).style.color).toBe('var(--cyan)');
+    await userEvent.click(screen.getByRole('button', { name: 'One more Good' }));
+    await userEvent.click(screen.getByRole('button', { name: 'One more Good' }));
+    await userEvent.click(screen.getByRole('button', { name: /ROLL DICE/ }));
+    expect(socketRef.current.emit).toHaveBeenCalledWith('requestCustomDiceRoll', expect.objectContaining({ dieId: 'own:good', count: 2 }));
+  });
+
+  it("draws its dice rows in the theme's colors only", () => {
+    const src = readFileSync(resolve(__dirname, '../Sidebar.tsx'), 'utf8');
+    const menu = src.slice(src.indexOf('export function DiceMenu'), src.indexOf('export function', src.indexOf('export function DiceMenu') + 10));
+    expect(menu.match(/#1a3a1a|#1a4a2a|'#666'|'#444'/g)).toBeNull();
+  });
+
+  it('flashes DICE_TRAY.exe while someone else\'s roll waits unseen, and opens the tray from it (6c4g)', async () => {
+    const setIsDiceTrayOpen = vi.fn();
+    const { rerender } = render(<DiceMenu userName="GHOST" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'DICE_TRAY.exe' }).classList.contains('unread-flash')).toBe(false);
+    rerender(<DiceMenu userName="GHOST" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={setIsDiceTrayOpen} setNotification={vi.fn()} hasUnseenRoll />);
+    const tray = screen.getByRole('button', { name: 'DICE_TRAY.exe' });
+    expect(tray.classList.contains('unread-flash')).toBe(true);
+    await userEvent.setup().click(tray);
+    expect(setIsDiceTrayOpen).toHaveBeenCalledTimes(1);
+    expect(setIsDiceTrayOpen.mock.calls[0][0](false)).toBe(true);
+  });
+
   it('renders DICE_ROLLER header', () => {
     render(<DiceMenu userName="GHOST" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={vi.fn()} setNotification={vi.fn()} />);
     expect(screen.getByText('DICE_ROLLER')).toBeInTheDocument();
@@ -139,6 +219,13 @@ describe('DiceMenu', () => {
     expect(screen.getByText(/Roll 16\+ to hit/)).toBeInTheDocument();
   });
 
+  it('in a game made in the builder says only ATTACK: its weapon says melee or ranged (2026-12-22)', () => {
+    const pending = { targetId: 2, targetName: 'BRUTE', attackType: 'melee' as const, ac: 16 };
+    render(<DiceMenu userName="GHOST" token="admin-token" gameSystem="sys_0123456789abcdef" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={vi.fn()} setNotification={vi.fn()} attackPending={pending} />);
+    expect(screen.getByText(/^ATTACK · AC 16 · Roll 16\+ to hit$/)).toBeInTheDocument();
+    expect(screen.queryByText(/MELEE/)).toBeNull();
+  });
+
   it('hides AC and roll threshold from non-admin players', () => {
     const pending = { targetId: 2, targetName: 'BRUTE', attackType: 'ranged' as const, ac: 16 };
     render(<DiceMenu userName="GHOST" socketRef={makeSocketRef()} rhombusState={{ color: '#0f0' }} setIsDiceTrayOpen={vi.fn()} setNotification={vi.fn()} attackPending={pending} />);
@@ -204,6 +291,88 @@ const makeLocation = (overrides = {}): any => ({
 });
 
 describe('QuickAccessMenu', () => {
+  it('◎ aims at the whole building, every part of it: the middle of a tower on a wide base, not its foot (2026-12-24)', () => {
+    const onZoom = vi.fn();
+    const box = (id: number, more: object) => ({ id, name: '', shape: 'box', x: 10, y: 0, z: 20, width: 8, height: 4, depth: 6, ...more });
+    const locations = [box(1, { name: 'Kanda Tower' }), box(2, { parent_id: 1, y: 4, height: 60, x: 13, width: 4, depth: 4 }), box(3, { name: 'Shed', x: 90, height: null })];
+    render(<QuickAccessMenu locations={locations} onSelect={vi.fn()} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
+    fireEvent.click(screen.getByText(/DEFINED_STRUCTURES/));
+    for (const b of screen.getAllByText('◎')) fireEvent.click(b);
+    expect(onZoom.mock.calls).toEqual([[{ pos: [10.5, 32, 20], size: 64 }], [{ pos: [90, 1, 20], size: 8 }]]);
+  });
+
+  it('◎ aims at a token up on the raised road it stands on, and picking its row still gives the row as it is (2026-12-24)', () => {
+    const [onZoom, onSelect] = [vi.fn(), vi.fn()];
+    const decks = mapDecks([{ id: 1, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 8, width: 6, ramp_length: 20, pillar_spacing: 12 }]);
+    const token = (id: number, name: string, z: number) => ({ id, name, shape: 'rhombus', owner: name, x: 30, y: 0.1, z, width: 2, height: 2, depth: 2 });
+    const locations = [token(1, 'Rook', 0), token(2, 'Vesper', 20), { ...token(3, 'Pier', 0), shape: 'box' }];
+    render(<QuickAccessMenu decks={decks} locations={locations} onSelect={onSelect} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[{ userName: 'Rook' }, { userName: 'Vesper' }]} />);
+    fireEvent.click(screen.getByText(/DEFINED_STRUCTURES/));
+    for (const b of screen.getAllByText('◎')) fireEvent.click(b);
+    expect(onZoom.mock.calls.map(([to]) => to.pos[1])).toEqual([expect.closeTo(9.25, 5), expect.closeTo(1.1, 5), expect.closeTo(1.1, 5)]);
+    fireEvent.click(screen.getByText('Rook'));
+    expect(onSelect).toHaveBeenCalledWith(locations[0]);
+  });
+
+  it('lists no NPC, enemy or friendly, starred and in a district too (2026-12-27)', () => {
+    const npc = (id: number, shape: string, more = {}) => makeLocation({ id, name: `NPC ${id}`, description: 'x', shape, ...more });
+    render(<QuickAccessMenu locations={[npc(1, 'enemy_rhombus'), npc(2, 'friendly_rhombus'), npc(3, 'friendly_rhombus', { isFavorite: 1 }), npc(4, 'friendly_rhombus', { district_name: 'Docks' }), makeLocation({ id: 5, name: 'Pier' })]}
+      onSelect={vi.fn()} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
+    for (const h of screen.queryAllByText(/DEFINED_STRUCTURES|STARRED|DISTRICTS/)) fireEvent.click(h);
+    expect(screen.getByText('Pier')).toBeInTheDocument();
+    expect(screen.queryByText(/NPC \d/)).toBeNull();
+    expect(screen.queryByText(/Docks/i)).toBeNull();
+  });
+
+  it('lists a bridge with a name or a description as a building is, picks it and aims at the middle of it (2026-12-24)', () => {
+    const [onSelect, onSelectBridge, onZoom] = [vi.fn(), vi.fn(), vi.fn()];
+    const bridge = (id: number, more: object) => ({
+      id, points: [{ x: 0, z: id * 10 }, { x: 60, z: id * 10 }], height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, isFavorite: 0, isDanger: 0, npcs: 'Someone', ...more,
+    });
+    const bridges = mapBridges([bridge(1, { name: 'Rustwater Span' }), bridge(2, { description: 'Leaks.' }), bridge(3, {}), bridge(4, { name: 'Gate Span', isDanger: 1 }), bridge(5, { name: 'Toll Span', isFavorite: 1 })], []);
+    const menu = (more: object = {}) => <QuickAccessMenu locations={[makeLocation({ id: 1 })]} onSelect={onSelect} onZoom={onZoom} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]}
+      bridges={bridges} onSelectBridge={onSelectBridge} {...more} />;
+    const { container, rerender } = render(menu());
+    for (const heading of [/CRITICAL_SITES \(1\)/, /PRIORITY_NODES \(1\)/, /DEFINED_STRUCTURES \(3\)/]) fireEvent.click(screen.getByText(heading));
+    const rows = () => [...container.querySelectorAll('.list-item')];
+    // After the buildings; one with only someone there is not listed, as a building isn't.
+    expect(rows().map((r) => r.textContent)).toEqual(['!Gate Span◎', 'Toll Span◎', 'GHOST_HQ◎', 'Rustwater Span◎', 'BRIDGE 2◎']);
+    fireEvent.click(screen.getByText('Rustwater Span'));
+    expect(onSelectBridge.mock.calls).toEqual([[bridges[0]]]);
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(within(rows()[3] as HTMLElement).getByText('◎'));
+    expect(onZoom.mock.calls).toEqual([[{ pos: [30, 2, 10], size: 66 }]]);
+    expect(onSelectBridge).toHaveBeenCalledTimes(1);
+    // A building and a bridge with the same number are not both picked.
+    const picked = () => rows().filter((r) => r.classList.contains('selected')).map((r) => r.textContent);
+    rerender(menu({ selectedBridge: bridges[0] }));
+    expect(picked()).toEqual(['Rustwater Span◎']);
+    rerender(menu({ selectedLocation: { id: 1 } }));
+    expect(picked()).toEqual(['GHOST_HQ◎']);
+  });
+
+  it('with only bridges to list is not empty, and with none that say anything is (2026-12-24)', () => {
+    const menu = (more: object) => <QuickAccessMenu locations={[]} onSelect={vi.fn()} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]}
+      bridges={mapBridges([{ id: 1, points: [{ x: 0, z: 0 }, { x: 60, z: 0 }], height: 4, width: 6, ramp_length: 9, pillar_spacing: 12, photo_url: '/a.png', ...more }], [])} />;
+    const { rerender } = render(menu({ description: 'Leaks.' }));
+    expect(screen.queryByText('NO_DEFINED_DATA_POINTS')).toBeNull();
+    rerender(menu({}));
+    expect(screen.getByText('NO_DEFINED_DATA_POINTS')).toBeInTheDocument();
+  });
+
+  it('a row pressed is still there when the app redraws before the release, so the click counts (2026-12-22)', () => {
+    const onSelect = vi.fn();
+    const loc = (id: number, name: string, more: object = {}) => ({ id, name, description: 'x', shape: 'box', x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1, ...more });
+    const menu = () => <QuickAccessMenu locations={[loc(1, 'Ogre'), loc(2, 'Vault', { isDanger: true }), loc(3, 'Bar', { isFavorite: true })]} onSelect={onSelect} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />;
+    const { rerender } = render(menu());
+    for (const closed of screen.queryAllByText(/DEFINED_STRUCTURES|CRITICAL_SITES|PRIORITY_NODES/)) if (closed.textContent!.includes('▶')) fireEvent.click(closed);
+    const rows = ['Ogre', 'Vault', 'Bar'].map((n) => screen.getByText(n));
+    rerender(menu());
+    expect(rows.map((r) => r.isConnected)).toEqual([true, true, true]);
+    fireEvent.click(rows[0]);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
   it('renders QUICK_ACCESS header', () => {
     render(<QuickAccessMenu locations={[]} onSelect={vi.fn()} onZoom={vi.fn()} selectedLocation={null} isOpen={true} setIsOpen={vi.fn()} view="list" activeUsers={[]} />);
     expect(screen.getByText('QUICK_ACCESS')).toBeInTheDocument();
@@ -296,62 +465,30 @@ describe('CharacterControlsMenu', () => {
     expect(socketRef.current.emit).toHaveBeenCalledWith('requestRhombusPurge', expect.objectContaining({ id: 10 }));
   });
 
-  it('shows SAVE_STATS and no identity fields (name/notes live on the sheet)', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-    );
-    expect(screen.getByText('SAVE_STATS')).toBeInTheDocument();
-    expect(screen.queryByText('TOKEN_NAME')).not.toBeInTheDocument();
-    expect(screen.queryByText('TOKEN_NOTES')).not.toBeInTheDocument();
+  it('MY_CHARACTERS opens and closes their characters, under CHARACTER_SHEET', async () => {
+    const set = vi.fn();
+    const menu = (open: boolean) => <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={vi.fn()} isMyCharactersOpen={open} setIsMyCharactersOpen={set} />;
+    const { rerender } = render(menu(false));
+    const button = screen.getByRole('button', { name: 'MY_CHARACTERS' });
+    expect(button.previousElementSibling?.textContent).toBe('CHARACTER_SHEET');
+    await userEvent.click(button);
+    rerender(menu(true));
+    await userEvent.click(button);
+    expect(set.mock.calls).toEqual([[true], [false]]);
+    expect(button.className).toContain('active');
   });
 
-  it('shows ARMOR_CLASS label', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-    );
-    expect(screen.getByText('ARMOR_CLASS')).toBeInTheDocument();
-  });
-
-  it('shows MELEE and RANGED AC inputs', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-    );
-    expect(screen.getByText('MELEE')).toBeInTheDocument();
-    expect(screen.getByText('RANGED')).toBeInTheDocument();
-  });
-
-  it('AC fields are visible even with no deployed rhombus', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} />
-    );
-    expect(screen.getByText('ARMOR_CLASS')).toBeInTheDocument();
-    expect(screen.getByText('MELEE')).toBeInTheDocument();
-  });
-
-  it('CP:R mode replaces the AC editor with a sheet pointer', () => {
-    const setIsSheetOpen = vi.fn();
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={setIsSheetOpen} gameSystem="cyberpunk_red" />
-    );
-    expect(screen.queryByText('ARMOR_CLASS')).not.toBeInTheDocument();
-    expect(screen.queryByText('MELEE')).not.toBeInTheDocument();
-    expect(screen.getByText(/ARMOR \(SP\) IS MANAGED/)).toBeInTheDocument();
-  });
-
-  it('CP:R mode armor button opens the character sheet', async () => {
-    const setIsSheetOpen = vi.fn();
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={setIsSheetOpen} gameSystem="cyberpunk_red" />
-    );
-    await userEvent.click(screen.getByText(/ARMOR \(SP\) IS MANAGED/));
-    expect(setIsSheetOpen).toHaveBeenCalledWith(true);
-  });
-
-  it('generic system keeps the AC editor', () => {
-    render(
-      <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={vi.fn()} gameSystem="generic" />
-    );
-    expect(screen.getByText('ARMOR_CLASS')).toBeInTheDocument();
+  it('sets nothing the sheet does: no name, notes, max health or armor class, in any game (2026-12-22)', () => {
+    for (const gameSystem of ['generic', 'cities_without_number', 'cyberpunk_red', 'shadowrun_6e']) {
+      const { unmount, container } = render(
+        <CharacterControlsMenu rhombusState={baseRhombus} setRhombusState={vi.fn()} selectedLocation={null} setSelectedLocation={vi.fn()} refreshLocations={vi.fn()} token="" userName="GHOST" locations={[]} socketRef={makeSocketRef()} syncRhombusToDB={vi.fn()} view="list" activeBattleMapData={null} measureMode={false} setMeasureMode={vi.fn()} isSheetOpen={false} setIsSheetOpen={vi.fn()} gameSystem={gameSystem} />
+      );
+      expect(screen.getByText('CHARACTER_SHEET')).toBeInTheDocument();
+      expect(screen.queryByText(/TOKEN_NAME|TOKEN_NOTES|MAX HEALTH|ARMOR|MELEE|RANGED|SAVE_STATS/)).not.toBeInTheDocument();
+      // The token's color alone.
+      expect([...container.querySelectorAll('input')].map((i) => i.type)).toEqual(['color']);
+      unmount();
+    }
   });
 
   it('shows CLICK MAP TO PLACE label when rhombus is in active/scanning state', () => {
@@ -432,5 +569,20 @@ describe('the icon rail labels every button', () => {
 
   it('leaves none of them on the native tooltip, which is the slow one', () => {
     expect(railButtons.filter(tag => tag.includes('title='))).toEqual([]);
+  });
+});
+
+describe('the guided new character (7c2)', () => {
+  it('CHARACTER_SHEET blinks only while a new character waits', () => {
+    const props = {
+      rhombusState: { color: '#0f0' }, setRhombusState: vi.fn(), setSelectedLocation: vi.fn(), refreshLocations: vi.fn(), token: '', writeToken: '',
+      userName: 'WREN', locations: [], socketRef: { current: null }, syncRhombusToDB: vi.fn(), view: 'city', measureMode: false, setMeasureMode: vi.fn(),
+      isSheetOpen: false, setIsSheetOpen: vi.fn(), gameSystem: 'generic',
+    } as unknown as React.ComponentProps<typeof CharacterControlsMenu>;
+    const { rerender } = render(<CharacterControlsMenu {...props} />);
+    const sheet = () => screen.getByRole('button', { name: 'CHARACTER_SHEET' });
+    expect(sheet().classList.contains('unread-flash')).toBe(false);
+    rerender(<CharacterControlsMenu {...props} newCharacterWaiting />);
+    expect(sheet().classList.contains('unread-flash')).toBe(true);
   });
 });

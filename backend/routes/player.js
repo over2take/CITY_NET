@@ -3,10 +3,20 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { authenticate } = require('../middleware/auth');
+const { THEMES, saveSettings, settingsOf } = require('../accounts/settings');
 
 const SECURE_MODE = process.env.SECURE_MODE === 'true';
 const SECRET = process.env.JWT_SECRET;
 const SALT_ROUNDS = 10;
+
+/** Letters and digits a GM can read out to a player without mixing them up: no 0/O, no 1/I/L. */
+const TEMP_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+/**
+ * A temporary password from RESET: eight characters from the operating system's secure random
+ * source. It used to come from the browser-grade random numbers, which can be predicted and are
+ * not meant for secrets.
+ */
+const tempPassword = () => Array.from({ length: 8 }, () => TEMP_ALPHABET[crypto.randomInt(TEMP_ALPHABET.length)]).join('');
 
 // In-memory store for pending password reset requests (short-lived, 15 min TTL)
 const pendingResets = new Map(); // requestId -> { username, status, resetToken, expiresAt }
@@ -61,8 +71,8 @@ module.exports = (db, io) => {
     );
   });
 
-  // UI themes a player may persist (mirrors frontend theme/themes.ts ids)
-  const VALID_THEMES = ['classic', 'vaporwave', 'cyberpunk', 'crimson', 'ocean', 'solar', 'monochrome'];
+  // UI themes a player may persist (accounts/settings.js, mirroring frontend theme/themes.ts ids)
+  const VALID_THEMES = THEMES;
 
   // Player login — returns a player JWT. An optional `theme` (picked on the
   // login screen, e.g. for color-blind accessibility) is saved to the
@@ -83,7 +93,14 @@ module.exports = (db, io) => {
       if (pickedTheme && pickedTheme !== row.theme) {
         db.run('UPDATE player_accounts SET theme = ? WHERE username = ?', [pickedTheme, row.username]);
       }
-      const effectiveTheme = pickedTheme || (VALID_THEMES.includes(row.theme) ? row.theme : null);
+      // The account's theme setting too (2026-12-12): one picked in the game since, else the login screen's.
+      const account = { kind: 'player', username: row.username };
+      let kept = null;
+      try {
+        if (pickedTheme) await saveSettings(db, account, { theme: pickedTheme });
+        kept = (await settingsOf(db, account)).theme;
+      } catch { /* the account's row still says it */ }
+      const effectiveTheme = pickedTheme || kept || (VALID_THEMES.includes(row.theme) ? row.theme : null);
 
       const playerToken = jwt.sign(
         {
@@ -238,7 +255,7 @@ module.exports = (db, io) => {
   // Admin: reset a player's password to a random temp password
   router.post('/admin/players/:username/reset', authenticate, async (req, res) => {
     const { username } = req.params;
-    const tempPass = Math.random().toString(36).slice(2, 10).toUpperCase();
+    const tempPass = tempPassword();
     const password_hash = await bcrypt.hash(tempPass, SALT_ROUNDS);
 
     db.run(

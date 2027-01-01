@@ -107,6 +107,33 @@ describe('.env.example release channel', () => {
   });
 });
 
+describe('what an outside contribution can set off (2026-12-29)', () => {
+  const workflow = (name) => readRoot(`.github/workflows/${name}.yml`).replace(/\r\n/g, '\n');
+
+  it('releases only after a push to our own main, or by hand', () => {
+    // workflow_run goes by the branch's name: a pull request from a fork's main, its tests passed, started a release.
+    const [condition] = workflow('release').match(/^ {4}if: .*$/m);
+    expect(condition).toContain("github.event.workflow_run.event == 'push'");
+    expect(condition).toMatch(/workflow_dispatch' \|\| \(.*conclusion == 'success' && .*event == 'push'\)/);
+  });
+
+  it('runs every workflow with a token that only reads', () => {
+    for (const name of ['ci', 'dev-release', 'release']) {
+      const yml = workflow(name);
+      expect(yml, name).toMatch(/^permissions:\n {2}contents: read\n\n/m);
+      expect(yml, name).not.toMatch(/: write$/m);
+    }
+  });
+
+  it('gives a pull request\'s run no secrets', () => {
+    expect(workflow('ci')).not.toMatch(/secrets\.|pull_request_target/);
+  });
+
+  it('says one license everywhere', () => {
+    for (const p of ['', 'backend/', 'frontend/', 'e2e/']) expect(JSON.parse(readRoot(`${p}package.json`)).license, p).toBe('AGPL-3.0-only');
+  });
+});
+
 describe('dev release workflow', () => {
   const workflow = () => readRoot('.github/workflows/dev-release.yml');
 

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { startUpdate, waitForRestart, currentBootId } from '../utils/updateClient';
+import { UpdateNotes } from './UpdateNotes';
 
 interface Props {
   current: string;
@@ -21,7 +22,7 @@ export function UpdateModal({ current, latest, message, token, isDocker, onDismi
   const modalRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const offset = useRef({ x: 0, y: 0 });
-  const [pos, setPos] = useState({ x: Math.max(0, window.innerWidth / 2 - 180), y: 80 });
+  const [pos, setPos] = useState({ x: Math.max(0, window.innerWidth / 2 - 210), y: 80 });
 
   const onMouseDown = (e: React.MouseEvent) => {
     dragging.current = true;
@@ -78,12 +79,15 @@ export function UpdateModal({ current, latest, message, token, isDocker, onDismi
     left: pos.x,
     top: pos.y,
     zIndex: 1000,
-    width: 340,
-    background: 'var(--bg, #0a0a0a)',
+    width: 420,
+    maxWidth: '100vw',
+    boxSizing: 'border-box',
+    // --black, the windows' own: --bg is the browser's light or dark (index.css), white on a light one.
+    background: 'var(--black)',
     border: '1px solid var(--green, #00ff88)',
     fontFamily: 'monospace',
     color: 'var(--green, #00ff88)',
-    boxShadow: '0 0 20px rgba(0,255,136,0.15)',
+    boxShadow: '0 0 20px color-mix(in srgb, var(--green) 15%, transparent)',
   };
 
   const headerStyle: React.CSSProperties = {
@@ -127,7 +131,16 @@ export function UpdateModal({ current, latest, message, token, isDocker, onDismi
           {' → '}
           available: <span style={{ opacity: 1 }}>{latest}</span>
         </div>
+        <UpdateNotes token={token} latest={latest} />
         <div style={{ marginTop: '8px', fontSize: '0.6rem', opacity: 0.5 }}>
+          <a
+            href="https://github.com/over2take/CITY_NET/blob/main/CHANGELOG.md"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: 'var(--green, #00ff88)', marginRight: '14px' }}
+          >
+            CHANGELOG ↗
+          </a>
           <a
             href="https://github.com/over2take/CITY_NET/blob/main/UPGRADE.md"
             target="_blank"

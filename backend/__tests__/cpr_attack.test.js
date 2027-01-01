@@ -108,12 +108,13 @@ describe('applyArmor', () => {
 });
 
 describe('rollDeathSave', () => {
-  it('succeeds when die + penalty <= BODY', () => {
+  it('succeeds when die + penalty is under BODY', () => {
     expect(rollDeathSave(6, 0, dieRng(10, 5)).success).toBe(true);
-    expect(rollDeathSave(6, 0, dieRng(10, 6)).success).toBe(true);
   });
 
-  it('fails when die + penalty > BODY', () => {
+  it('fails when die + penalty is BODY itself, or over it', () => {
+    expect(rollDeathSave(6, 0, dieRng(10, 6)).success).toBe(false);
+    expect(rollDeathSave(6, 1, dieRng(10, 5)).success).toBe(false);
     expect(rollDeathSave(6, 0, dieRng(10, 7)).success).toBe(false);
   });
 

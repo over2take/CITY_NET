@@ -8,9 +8,10 @@
 
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TokenWindow } from '../TokenWindow';
+import { registerCustomTemplate } from '../../sheets/customTemplates';
 
 vi.mock('../TvPortrait', () => ({
   TvPortrait: ({ src, silhouette }: { src: string; silhouette?: boolean }) => (
@@ -100,6 +101,47 @@ describe('INFO', () => {
     expect(panel()).toHaveTextContent('Netrunner.');
   });
 
+  describe('in a custom system (4b3e)', () => {
+    const SYS = 'sys_cccccccccccccccc';
+    const sheet = { header: { nameField: 'name' }, sections: [{ id: 'who', label: 'WHO', layout: 'list' as const, fields: [
+      { id: 'reputation', label: 'Reputation', type: 'number' as const, visibility: 'public' as const },
+      { id: 'name', label: 'Callsign', type: 'text' as const, visibility: 'public' as const },
+      { id: 'secret', label: 'Secret', type: 'text' as const },
+      { id: 'ward', label: 'Ward', type: 'number' as const, sensitivity: 'combat' as const },
+      { id: 'creed', label: 'Creed', type: 'text' as const, visibility: 'public' as const },
+    ] }] };
+    const answer = (socket: ReturnType<typeof makeSocket>, fields: Record<string, unknown>) =>
+      act(() => socket.handlers.quickSheetData({ username: 'ghost', exists: true, fields }));
+
+    it('shows the name, then every EVERYONE field by its own label, a dash for one not filled in', () => {
+      registerCustomTemplate({ id: SYS, name: 'Hearth', words: {}, parts: {}, derived: [], sheet });
+      const socket = makeSocket();
+      show({ operator: 'ghost', socket, gameSystem: SYS });
+      // What the server sends: only fields marked public, never one deciding hits.
+      answer(socket, { name: 'Ash', reputation: 0, creed: '' });
+      const lines = screen.getByTestId('id-lines');
+      expect([...lines.children].map((l) => l.textContent)).toEqual(['CALLSIGNAsh', 'REPUTATION0', 'CREED—']);
+      expect(panel()).toHaveTextContent('Netrunner.');
+    });
+
+    it('never shows a private field or an attack number, whatever arrives', () => {
+      registerCustomTemplate({ id: SYS, name: 'Hearth', words: {}, parts: {}, derived: [], sheet });
+      const socket = makeSocket();
+      show({ operator: 'ghost', socket, gameSystem: SYS });
+      answer(socket, { name: 'Ash', secret: 'debts', ward: 14 });
+      expect(screen.getByTestId('id-lines')).not.toHaveTextContent('debts');
+      expect(screen.getByTestId('id-lines')).not.toHaveTextContent('14');
+      expect(screen.getByTestId('id-lines')).not.toHaveTextContent('WARD');
+    });
+
+    it('leaves a built-in system\'s handle and role exactly as they were', () => {
+      const socket = makeSocket();
+      show({ operator: 'ghost', socket, gameSystem: 'cyberpunk_red' });
+      answer(socket, { handle: 'Ghost', name: 'Ada', role: 'Netrunner' });
+      expect([...screen.getByTestId('id-lines').children].map((l) => l.textContent)).toEqual(['HANDLEGHOST', 'NAMEAda', 'ROLENETRUNNER']);
+    });
+  });
+
   it('ignores an answer about somebody else, and shows nothing extra without a sheet', () => {
     const socket = makeSocket();
     show({ operator: 'ghost', socket });
@@ -120,6 +162,20 @@ describe('INFO', () => {
     show({ location: enemy, tierPicker: { tiers: [{ id: 'mook', label: 'Mook' }, { id: 'boss', label: 'Boss' }], value: 'mook', onChange } });
     await userEvent.selectOptions(screen.getByLabelText('NPC tier'), 'boss');
     expect(onChange).toHaveBeenCalledWith('boss');
+    // A built-in system's tiers take no level.
+    expect(screen.queryByLabelText('NPC level')).toBeNull();
+  });
+
+  it('asks a custom system\'s GM for the level too, from 0 to 99 (4b4e)', () => {
+    const onLevelChange = vi.fn();
+    show({ location: enemy, tierPicker: { tiers: [{ id: 'mook', label: 'Mook' }], value: 'mook', onChange: vi.fn(), level: 3, onLevelChange } });
+    const level = screen.getByLabelText('NPC level') as HTMLInputElement;
+    expect(level.value).toBe('3');
+    fireEvent.change(level, { target: { value: '6' } });
+    fireEvent.change(level, { target: { value: '250' } });
+    fireEvent.change(level, { target: { value: '-4' } });
+    fireEvent.change(level, { target: { value: '' } });
+    expect(onLevelChange.mock.calls).toEqual([[6], [99], [0]]);
   });
 });
 
@@ -150,6 +206,22 @@ describe("the GM's part of HEALTH", () => {
     await userEvent.type(melee, '16');
     await userEvent.click(screen.getByRole('button', { name: 'SAVE' }));
     expect(onSaveDefense).toHaveBeenCalledWith(16, null);
+  });
+
+  it('says what is on the sheet where it is the sheet\'s, how far the GM\'s is from it, and BACK TO THE SHEET\'S', async () => {
+    const onDefenseBack = vi.fn();
+    const own = (by: number) => ({ ...defense, melee: 14 + by, own: { sheet: { melee: 14, ranged: 14 }, by: { melee: by, ranged: by } } });
+    show({ gmHealth: { defense: own(0), onSaveDefense: vi.fn(), onDefenseBack } });
+    openTab('HEALTH');
+    expect(panel()).toHaveTextContent('ON THE SHEET14');
+    expect(screen.queryByRole('button', { name: 'BACK TO THE SHEET\'S' })).toBeNull();
+    cleanup();
+    show({ gmHealth: { defense: own(2), onSaveDefense: vi.fn(), onDefenseBack } });
+    openTab('HEALTH');
+    expect(panel()).toHaveTextContent('MELEE_AC16');
+    expect(panel()).toHaveTextContent('+2 BY THE GM');
+    await userEvent.click(screen.getByRole('button', { name: 'BACK TO THE SHEET\'S' }));
+    expect(onDefenseBack).toHaveBeenCalledTimes(1);
   });
 
   it('CANCEL leaves defense as it was', async () => {
@@ -224,7 +296,7 @@ describe('the picture', () => {
 });
 
 describe('opening a folder on request', () => {
-  it('opens HEALTH when HIT_POINTS asks, and again after switching away', () => {
+  it('opens HEALTH when a sheet asks, and again after switching away', () => {
     const props = { ...baseProps() };
     const { rerender } = render(<TokenWindow {...props} folderRequest={{ folder: 'health', seq: 1 }} />);
     expect(screen.getByRole('tab', { name: 'HEALTH' })).toHaveAttribute('aria-selected', 'true');
@@ -240,11 +312,11 @@ describe('opening a folder on request', () => {
     expect(screen.getByRole('tab', { name: 'HEALTH' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('says which folder is open, so the sidebar can light HIT_POINTS', () => {
-    const onFolderChange = vi.fn();
-    render(<TokenWindow {...baseProps()} onFolderChange={onFolderChange} />);
-    expect(onFolderChange).toHaveBeenLastCalledWith('info');
-    openTab('HEALTH');
-    expect(onFolderChange).toHaveBeenLastCalledWith('health');
+  it('puts the window back if it is minimized', async () => {
+    const props = { ...baseProps() };
+    const { rerender } = render(<TokenWindow {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'MINIMIZE' }));
+    rerender(<TokenWindow {...props} folderRequest={{ folder: 'health', seq: 1 }} />);
+    expect(await screen.findByRole('button', { name: 'MINIMIZE' })).toBeInTheDocument();
   });
 });

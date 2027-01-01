@@ -1,40 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import { uploadCityLocations } from '../cityGen/uploadCityLocations';
+import { alleyDefaults } from '../cityGen/v2/blocks/alleyDetails';
+import { resolveDetails, spotsChosen } from '../cityGen/v2/details/detailSettings';
+import { areaAround } from '../cityGen/v2/roads/waterfront';
+import { CityGenerator } from './CityGenerator';
+import type { PlacementRow } from '../cityGen/v2/details/placementReport';
+import { DEFAULT_LAYOUT, hasBlocks } from '../utils/cityMenu';
+import { loadCampusModels, savedRoles } from '../utils/campusLibrary';
+import { newChange } from '../utils/oneChange';
+import { CampusModels, StructureRegistration } from './CampusModels';
+import { alleyPavement, pavedPassage } from '../cityGen/v2/blocks/alleys';
+import { architectureCatalog } from '../cityGen/architectureCatalog';
+import { designType, siteCatalog } from '../cityGen/v2/sites/siteCatalog';
+import { boundsOf, stretched } from '../cityGen/v2/sites/partSizes';
+import { architectureParts } from '../cityGen/architecture';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { themeRoot } from '../utils/themeRoot';
 import { viewCenterOf } from '../utils/viewCenter';
-import { BUILDING_TYPES, shopsAvailable, isShop, typeLabel } from '../data/buildingTypes';
+import { BUILDING_TYPES, shopsAvailable, isShopIn, typeLabel, typeOn, ownShopsIn, buildingTypeIn } from '../data/buildingTypes';
 import { EmptyShopSteps } from './EmptyShopSteps';
 import { BuildingExtrasEditor, type BuildingExtrasHandle } from './BuildingExtrasEditor';
-import { OVERDRAFT_RULE, BUYBACK_SETTING, DEFAULT_BUYBACK_PCT } from '../data/shopRules';
-import { xpAvailable } from './XpWindow';
+import { BUYBACK_SETTING, DEFAULT_BUYBACK_PCT } from '../data/shopRules';
 import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { isUserDefinedName, getStructLabel } from '../utils/locationHelpers';
+import { requestedPlace } from '../utils/editRequests';
 import { storedRotationOf } from '../utils/rotation';
 import { consolidateRoads } from '../utils/roadHelpers';
+import { joinDrawn } from '../utils/joinedStreets';
 import { generateThemedBuildingsForPlot } from './Buildings';
-import { generateCity, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
+import { generateCityChunked, SpatialGrid, seededRng, seedFrom, countGeneratedInRegion, makeRegionTest, type CityDetails, type SectionType, type OverpassDensity, type LayoutType, type WaterType, type RoundaboutDensity } from '../cityGen';
 
-/** Street layouts offered in the generator, with what each one reads as. */
-const LAYOUT_OPTIONS: { value: LayoutType; label: string }[] = [
-  { value: 'BSP', label: 'ORGANIC — IRREGULAR BLOCKS (DEFAULT)' },
-  { value: 'GRID', label: 'GRID — PLANNED, SQUARE BLOCKS' },
-  { value: 'SUPERBLOCK', label: 'SUPERBLOCK — TOWER IN PARK' },
-  { value: 'RING', label: 'RING — BELTWAYS AND SPOKES' },
-  { value: 'VORONOI', label: 'ORGANIC_CELLS — GREW, NOT PLANNED' },
-  { value: 'PERIMETER', label: 'DOWNTOWN — DENSE BLOCKS, STREET WALL' },
-];
-
-/**
- * Water to generate. NONE is the default and the off switch — the selector doubles as
- * the disable, rather than a checkbox that could disagree with it.
- */
-const WATER_OPTIONS: { value: WaterType; label: string }[] = [
-  { value: 'NONE', label: 'NONE — DRAW YOUR OWN (DEFAULT)' },
-  { value: 'RIVER', label: 'RIVER — DIVIDES THE CITY, BRIDGES IT' },
-  { value: 'COAST', label: 'COAST — WATERFRONT ON ONE EDGE' },
-  { value: 'LAKE', label: 'LAKE — AN OBSTACLE INSIDE IT' },
-];
-import type { BankSoundKey } from './BankWindows';
-import { playCashRegister, playWompWomp, playCalibration, playProudFanfare, playHighRollerSound } from './BankWindows';
 import { SignEditor, type SignData } from '../modules/signs';
 import { BUILTIN_FONTS, type RemoteFont } from '../utils/fontLoader';
 
@@ -42,32 +37,36 @@ import { BUILTIN_FONTS, type RemoteFont } from '../utils/fontLoader';
 
 import { PNG_EXPORT_PRESETS, DEFAULT_PNG_EXPORT_WIDTH } from '../utils/mapExportBounds';
 import { RECORD_DURATIONS, MAX_RECORD_SECONDS } from '../hooks/useMapExport';
-import { parseGrant, describeGrant } from '../utils/tokenControl';
+import { parseGrant, describeGrant, isToken } from '../utils/tokenControl';
+import { useParts } from '../sheets/parts';
+import { useCustomTemplate } from '../sheets/customTemplates';
+import { GameTab } from './GameTab';
+import { BridgeEditor } from './BridgeEditor';
+import { BattleMapsButton } from './BattleMarks';
+import { battlePlace, battlePlaceOf, mapScale, withMapScale } from '../utils/battlePlaces';
+import { findBridge, knownBridgesIn, raisedNote, type Bridge, type PickedBridge } from '../utils/bridges';
+import { siteOf, type LookColumns } from '../utils/bridgeLook';
+import { BuildCity, CityGenButton, CleanUp, MapSettings } from './CityTab';
+import { askToClear, clearMap, mapUnsaved } from '../utils/clearMap';
+import { npcsOnMap } from '../sheets/restCalls';
 
 
 // ─────────────────────────────────────────────────────────────────────────────
 
 function BattleAdminPanel({
   token, isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly,
-  tempBattleMapScale, setTempBattleMapScale, activeBattleMapData, locations, refreshLocations,
-  handleSaveDefault, handleLoadDefault, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, secureModeEnabled, onLogout,
-  globalSettings, fetchGlobalSettings, onOpenNpcLibrary, activeUsers,
+  tempBattleMapScale, setTempBattleMapScale, activeBattleMapData, locations, refreshLocations, bridges = [], refreshOverpasses,
+  handleSaveDefault, handleLoadDefault, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen, secureModeEnabled, onLogout,
+  globalSettings, fetchGlobalSettings, onOpenNpcLibrary, onOpenSystems, activeUsers, isPrimaryAdmin, socket,
 }: any) {
   const [tab, setTab] = useState<'battle_map' | 'game'>('battle_map');
+  // A custom system with the bank off has no pay or currency (3b2b).
+  const bankOn = useParts(globalSettings?.game_system)('bank');
 
-  const resolvedBattleMapScale = (() => {
-    if (tempBattleMapScale !== null) return tempBattleMapScale;
-    const loc = locations.find((l: any) => l.id === activeBattleMapData?.locationId);
-    if (!loc) return 5;
-    const idx = activeBattleMapData?.currentFloorIndex || 0;
-    if (typeof loc.map_scale_multiplier === 'string' && loc.map_scale_multiplier.startsWith('[')) {
-      try {
-        const arr = JSON.parse(loc.map_scale_multiplier);
-        return arr[idx] ?? 5;
-      } catch { return 5; }
-    }
-    return parseFloat(loc.map_scale_multiplier) || 5;
-  })();
+  /** The building or bridge whose map this is, and which of its floors. */
+  const place = battlePlace(activeBattleMapData?.locationId, locations, bridges);
+  const floor = activeBattleMapData?.currentFloorIndex || 0;
+  const resolvedBattleMapScale = tempBattleMapScale ?? mapScale(place?.scales, floor);
 
   const tabStyle = (active: boolean): React.CSSProperties => ({
     flex: 1, padding: '6px 4px', fontSize: '0.65rem', letterSpacing: '1px',
@@ -78,7 +77,7 @@ function BattleAdminPanel({
   });
 
   return (
-    <div className="panel admin-panel" style={{ width: '300px', maxHeight: '90vh', overflowY: 'auto', pointerEvents: 'auto' }}>
+    <div className="panel admin-panel" style={{ width: '300px', overflowY: 'auto', pointerEvents: 'auto' }}>
       <h3 style={{ textShadow: 'var(--glow)', margin: '0 0 10px 0' }}>BATTLE ADMIN</h3>
 
       <div style={{ display: 'flex', borderBottom: '1px solid var(--dark-green)', marginBottom: '12px' }}>
@@ -103,24 +102,12 @@ function BattleAdminPanel({
               value={resolvedBattleMapScale}
               onChange={(e) => setTempBattleMapScale(e.target.value)} style={{ width: '60px', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '5px' }} />
             <button className="utility-btn" onClick={() => {
-              if (tempBattleMapScale === null) return;
-              const loc = locations.find((l: any) => l.id === activeBattleMapData.locationId);
-              if (loc) {
-                let currentArr: any[] = [];
-                if (typeof loc.map_scale_multiplier === 'string' && loc.map_scale_multiplier.startsWith('[')) {
-                  try { currentArr = JSON.parse(loc.map_scale_multiplier); } catch (e) {}
-                } else {
-                  currentArr = [parseFloat(loc.map_scale_multiplier) || 5];
-                }
-                const idx = activeBattleMapData?.currentFloorIndex || 0;
-                const parsedScale = parseFloat(tempBattleMapScale.toString());
-                currentArr[idx] = !isNaN(parsedScale) ? parsedScale : 5;
-                fetch(`/api/locations/${loc.id}`, {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                  body: JSON.stringify({ ...loc, map_scale_multiplier: JSON.stringify(currentArr) }),
-                }).then(() => { setTempBattleMapScale(null); refreshLocations(); });
-              }
+              if (tempBattleMapScale === null || !place) return;
+              fetch(place.url, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify(place.change(withMapScale(place.scales, floor, parseFloat(String(tempBattleMapScale))))),
+              }).then(() => { setTempBattleMapScale(null); refreshLocations(); refreshOverpasses?.(); });
             }}>APPLY</button>
           </div>
         </div>
@@ -128,43 +115,51 @@ function BattleAdminPanel({
           <button className="map-save-btn" onClick={handleSaveDefault}>SAVE_DEFAULT</button>
           <button className="map-load-btn" onClick={handleLoadDefault}>LOAD_DEFAULT</button>
         </div>
-        <button className="utility-btn" onClick={() => setIsAdminPayOpen(true)} style={{ width: '100%', marginBottom: '10px' }}>PAY_PLAYERS</button>
+        {bankOn && <button className="utility-btn" onClick={() => setIsAdminPayOpen(true)} style={{ width: '100%', marginBottom: '10px' }}>PAY_PLAYERS</button>}
         {!secureModeEnabled && <button className="utility-btn danger-btn" onClick={() => { onLogout(); }} style={{ width: '100%' }}>EXIT_ADMIN_MODE</button>}
       </>}
 
-      {tab === 'game' && <>
-        <TTRPGSystemPanel token={token} onOpenNpcLibrary={onOpenNpcLibrary} activeUsers={activeUsers} />
-        <div style={{ marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px' }}>
-          <label style={{ fontSize: '0.8rem', display: 'block', marginBottom: '5px' }}>CURRENCY_ICON</label>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {(['credits', '$', '£', '€', '🪙'] as const).map(opt => (
-              <button
-                key={opt}
-                className={`utility-btn ${(globalSettings?.currency_icon || 'credits') === opt ? 'active' : ''}`}
-                style={{ padding: '4px 10px', fontSize: opt === 'credits' ? '0.6rem' : '1rem' }}
-                onClick={() => {
-                  fetch('/api/settings', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ key: 'currency_icon', value: opt }),
-                  }).then(() => fetchGlobalSettings());
-                }}
-              >
-                {opt === 'credits' ? 'DEFAULT' : opt}
-              </button>
-            ))}
-          </div>
-        </div>
-        <button onClick={() => setIsAdminPayOpen(true)} className="utility-btn" style={{ width: '100%', marginTop: '10px' }}>PAY_PLAYERS</button>
-        <BankSoundsPanel token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
-      </>}
+      {tab === 'game' && (
+        <GameTab token={token} mainAdmin={isPrimaryAdmin} game={globalSettings?.game_system ?? 'generic'} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings}
+          npcs={npcsOnMap(locations || [], 'battle_map', activeBattleMapData)} socketOf={() => socket} activeUsers={activeUsers}
+          onPay={() => setIsAdminPayOpen(true)} onXp={() => setIsAdminXpOpen(true)} onGive={setIsGiveOpen && (() => setIsGiveOpen(true))} onCatalogues={() => setIsCatalogueOpen?.(true)}
+          onOpenNpcLibrary={onOpenNpcLibrary} onOpenSystems={onOpenSystems} />
+      )}
     </div>
   );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function AdminPanel({
+/**
+ * The GM's panel: the battle map's own on a battle map, the city's everywhere else. Two components rather than an early
+ * return in one, so neither's hooks are ever counted against the other's: the city panel's useWords/useParts had come
+ * before the battle map's early return (2026-10-01), and entering a battle map then broke React's hook order.
+ */
+export function AdminPanel(props: any) {
+  if (props.view !== 'battle_map') return <CityAdminPanel {...props} />;
+  const {
+    token, isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly, tempBattleMapScale, setTempBattleMapScale,
+    activeBattleMapData, locations, refreshLocations, handleSaveDefault, handleLoadDefault, setIsAdminPayOpen, setIsAdminXpOpen,
+    setIsCatalogueOpen, setIsGiveOpen, secureModeEnabled, onLogout, globalSettings, fetchGlobalSettings, onOpenNpcLibrary, onOpenSystems,
+    activeUsers, isPrimaryAdmin, socketRef, bridges, refreshOverpasses,
+  } = props;
+  return (
+    <BattleAdminPanel
+      token={token}
+      isDeployingEnemy={isDeployingEnemy} setIsDeployingEnemy={setIsDeployingEnemy}
+      isDeployingFriendly={isDeployingFriendly} setIsDeployingFriendly={setIsDeployingFriendly}
+      tempBattleMapScale={tempBattleMapScale} setTempBattleMapScale={setTempBattleMapScale}
+      activeBattleMapData={activeBattleMapData} locations={locations} refreshLocations={refreshLocations} bridges={bridges} refreshOverpasses={refreshOverpasses}
+      handleSaveDefault={handleSaveDefault} handleLoadDefault={handleLoadDefault}
+      setIsAdminPayOpen={setIsAdminPayOpen} setIsAdminXpOpen={setIsAdminXpOpen} setIsCatalogueOpen={setIsCatalogueOpen} setIsGiveOpen={setIsGiveOpen} secureModeEnabled={secureModeEnabled} onLogout={onLogout}
+      globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings}
+      onOpenNpcLibrary={onOpenNpcLibrary} onOpenSystems={onOpenSystems} activeUsers={activeUsers} isPrimaryAdmin={isPrimaryAdmin} socket={socketRef.current}
+    />
+  );
+}
+
+function CityAdminPanel({
   socketRef, token, onLogout, refreshLocations, refreshRoads, locations, roads, editData, setEditData, editId, setEditId,
   transformMode, setTransformMode, targetObject, blockBuildings, setBlockBuildings, selectedLocation,
   setSelectedLocation, setTargetObject, isChatOpen, setIsChatOpen, controlsRef, view, setView, pendingRequests, setPendingRequests,
@@ -174,46 +169,60 @@ export function AdminPanel({
   assigningDistrict, setAssigningDistrict,
   hoveredStructureId, setHoveredStructureId,
   joinSelection, setJoinSelection, selectedClassification, setSelectedClassification, roadSelectionBounds, setRoadSelectionBounds,
-  roadTrail, setRoadTrail, waterTrail, setWaterTrail, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
+  roadTrail, setRoadTrail, setWaterTrail, waterSmooth, setWaterSmooth, fetchWaterBodies, roadDrawMode, setRoadDrawMode, snapToGrid, setSnapToGrid, snapRotation, setSnapRotation,
   drawingRoadWidth, setDrawingRoadWidth, isGeneratingMap, setIsGeneratingMap, citySectionType, setCitySectionType,
   roadLayerMode, setRoadLayerMode, overpassHeight, setOverpassHeight, overpassRampLength, setOverpassRampLength,
   overpassSplitRamps, setOverpassSplitRamps, overpassRampLengthStart, setOverpassRampLengthStart, overpassRampLengthEnd, setOverpassRampLengthEnd,
-  refreshOverpasses, overpasses, waterBodies,
-  renderSidewalks, setRenderSidewalks,
+  refreshOverpasses, overpasses, decks = null, waterBodies, bridges = [], selectedBridge, setSelectedBridge, setBridgeLook,
+  renderSidewalks, setRenderSidewalks, renderMeshLines, setRenderMeshLines,
   renderSignage, setRenderSignage,
-  signageDensity, setSignageDensity,
+  signageDensity, setSignageDensity, bigBanners, setBigBanners, movingSigns, setMovingSigns, groundGlow, setGroundGlow, lightLines, setLightLines, onOpenSignArt, streetLights = true, setStreetLights, lightDensity, setLightDensity, traffic, setTraffic,
   onRoadEraseModeChange,
   genExcludeRoads, setGenExcludeRoads, setRhombusState, setActiveSidebarMenu,
   editorGenParts, setEditorGenParts, editorGenType, setEditorGenType, editorStyleIndex, setEditorStyleIndex,
-  isCopyingSize, setIsCopyingSize, isAdmin, isPrimaryAdmin, setShowBattleMapManager,
+  isCopyingSize, setIsCopyingSize, isAdmin, isPrimaryAdmin, openBattleMaps,
   isPlantingTrees, setIsPlantingTrees, treeBatchSize, setTreeBatchSize, userName,
-    isDeployingEnemy, setIsDeployingEnemy, isDeployingFriendly, setIsDeployingFriendly, handleSaveDefault, handleLoadDefault,
-    tempCityMapScale, setTempCityMapScale, globalSettings, fetchGlobalSettings, tempBattleMapScale, setTempBattleMapScale, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen,
+    mapBusy, globalSettings, fetchGlobalSettings, activeBattleMapData, setIsAdminPayOpen, setIsAdminXpOpen, setIsCatalogueOpen, setIsGiveOpen,
     secureModeEnabled, currentLocBattleMaps, enterBattleMap,
     signs, fetchSigns, remoteFonts, setRemoteFonts, isPlacingSign, setIsPlacingSign, pendingSignPos, setPendingSignPos, selectedSignId, setSelectedSignId, signTransformMode, setSignTransformMode, signTransformActive, setSignTransformActive, handleUpdateSign, signMesh,
-    activeUsers, onGrantAccess, onRevokeAccess, onOpenNpcLibrary, onToggleHidden,
+    activeUsers, onGrantAccess, onRevokeAccess, onOpenNpcLibrary, onOpenSystems, onToggleHidden,
     onExportPng, onStartRecording, onStopRecording, isRecording, isExporting, recordSecondsLeft,
-    cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail,
-    cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityRoundabouts, setCityRoundabouts,
+    gameSystem,
+    onLocateCity, cityGenDrawMode, setCityGenDrawMode, genBoundaryTrail, setGenBoundaryTrail, lookingAround, setLookingAround,
+    cityDetailState, cityLayout, setCityLayout, citySeed, setCitySeed, lastCitySeed, setLastCitySeed, cityWater, setCityWater, cityParkPonds, setCityParkPonds, cityRoundabouts, setCityRoundabouts,
   }: any) {
-  if (view === 'battle_map') {
-    return (
-      <BattleAdminPanel
-        token={token}
-        isDeployingEnemy={isDeployingEnemy} setIsDeployingEnemy={setIsDeployingEnemy}
-        isDeployingFriendly={isDeployingFriendly} setIsDeployingFriendly={setIsDeployingFriendly}
-        tempBattleMapScale={tempBattleMapScale} setTempBattleMapScale={setTempBattleMapScale}
-        activeBattleMapData={activeBattleMapData} locations={locations} refreshLocations={refreshLocations}
-        handleSaveDefault={handleSaveDefault} handleLoadDefault={handleLoadDefault}
-        setIsAdminPayOpen={setIsAdminPayOpen} setIsAdminXpOpen={setIsAdminXpOpen} setIsCatalogueOpen={setIsCatalogueOpen} secureModeEnabled={secureModeEnabled} onLogout={onLogout}
-        globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings}
-        onOpenNpcLibrary={onOpenNpcLibrary} activeUsers={activeUsers}
-      />
-    );
-  }
 
+  const [steps, setSteps] = useState<string[]>([]);
+  const [failure, setFailure] = useState<string>();
+  const [cityBusy, setCityBusy] = useState(false);
+  // A custom system's own shops and building types, once it is loaded.
+  useCustomTemplate(gameSystem);
+  const localDetails = useState<CityDetails>({});
+  const [details, setDetails]: typeof localDetails = cityDetailState ?? localDetails;
+  const roleKey = 'cityNet.campusRoles.' + userName;
+  const [modelRoles, setModelRoles] = useState(() => savedRoles(roleKey));
+  const layout: LayoutType = cityLayout ?? DEFAULT_LAYOUT, metropolis = hasBlocks(layout);
+  const generation = {
+    ...details, alleyDetails: details.alleyDetails ?? alleyDefaults, openSpots: spotsChosen(details),
+    sectionType: citySectionType as SectionType, excludeRoads: !!genExcludeRoads,
+    layout, water: (cityWater ?? 'NONE') as WaterType,
+    parkPonds: !!cityParkPonds, roundabouts: (cityRoundabouts ?? 'off') as RoundaboutDensity,
+  };
+  const active = resolveDetails(generation);
+  const { enabled: detailsEnabled, alleys: alleysEnabled, parking } = active;
+  const { campusLayouts, openCourts } = details;
+  const updateDetails = (change: CityDetails) => setDetails(prev => ({ ...prev, ...change }));
   const [density, setDensity] = useState(8);
   const [overpassDensity, setOverpassDensity] = useState<OverpassDensity>('normal');
+  const [raiseStreets, setRaiseStreets] = useState(true);
+  const [report, setReport] = useState<{ rows: PlacementRow[]; seed: number }>();
+  const [lastPlan, setLastPlan] = useState<string>();
+  const planKey = view === 'city_gen' ? JSON.stringify([
+    // An inactive standalone preference cannot change the generated map.
+    { ...generation, garageDensity: active.designs.length ? active.garageDensity : undefined },
+    overpassDensity, metropolis && raiseStreets, modelRoles, citySeed, cityGenDrawMode,
+    cityGenDrawMode === 'draw' ? genBoundaryTrail : roadSelectionBounds,
+  ]) : undefined;
   const [allowedShapes, setAllowedShapes] = useState<string[]>(['box', 'cylinder', 'sphere']);
   const [activeUserEditing, setActiveUserEditing] = useState<any>(null);
   const [copyBuffer, setCopyBuffer] = useState<any>(null);
@@ -242,17 +251,32 @@ export function AdminPanel({
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket) return;
-    socket.on('editingStarted', (data: any) => setActiveUserEditing(data));
-    socket.on('editingStopped', () => setActiveUserEditing(null));
-    return () => { socket.off('editingStarted'); socket.off('editingStopped'); };
+    const started = (data: any) => setActiveUserEditing(data), stopped = () => setActiveUserEditing(null);
+    socket.on('editingStarted', started);
+    socket.on('editingStopped', stopped);
+    // These two alone: without naming them, closing the dashboard also took away useSocket's, which open the form for whoever is let in.
+    return () => { socket.off('editingStarted', started); socket.off('editingStopped', stopped); };
   }, [socketRef.current]);
 
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   /** The building photo and GM notes below the edit form; UPDATE_DATA_POINT commits them. */
   const extrasRef = React.useRef<BuildingExtrasHandle>(null);
-  const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; onConfirm: () => void } | null>(null);
+  /** The bridge in the form. Kept apart from what's picked, so picking something else doesn't lose what was typed. */
+  const [bridgeInForm, setBridgeInForm] = useState<PickedBridge | null>(null);
+  const editedBridge = view === 'bridge_editor' ? findBridge(bridges, bridgeInForm) : undefined;
+  const bridgeRoom = useMemo(() => (editedBridge ? siteOf(editedBridge, { roads, locations, waterBodies: waterBodies ?? [], overpasses: overpasses ?? [] }) : null),
+    [editedBridge, roads, locations, waterBodies, overpasses]);
+  const showBridgeLook = useCallback((columns: LookColumns | null) => setBridgeLook?.(columns && bridgeInForm ? { id: bridgeInForm.id, columns } : null), [setBridgeLook, bridgeInForm]);
+  // Gone while its form was open: deleted by someone else, or another map was loaded.
+  useEffect(() => { if (view === 'bridge_editor' && !editedBridge) setView('list'); }, [view, editedBridge, setView]);
+  const deleteBridge = async ({ id }: Bridge) => {
+    const res = await fetch(`/api/overpasses/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+    if (res.ok) refreshOverpasses?.();
+    else setAdminAlert('THE BRIDGE WAS NOT DELETED');
+  };
+  const [purgeConfirm, setPurgeConfirm] = useState<{ label: string; more?: string; yes?: string; onConfirm: () => void } | null>(null);
   const [adminAlert, setAdminAlert] = useState<string | null>(null);
-  const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>('city');
+  const [adminTab, setAdminTab] = useState<'city' | 'export' | 'game' | 'players'>(pendingRequests?.length ? 'players' : 'city');
   const [showOfflinePlayers, setShowOfflinePlayers] = useState(false);
   const [customLibrary, setCustomLibrary] = useState<any[]>([]);
   const [customLibraryLoading, setCustomLibraryLoading] = useState(false);
@@ -280,6 +304,50 @@ export function AdminPanel({
   }, [adminTab, fetchGlobalSettings]);
 
 
+  /** Onto the battle maps of the building or bridge that's picked, when it has any. */
+  /** Opens one of BUILD_CITY's tools. */
+  const openCityTool: Parameters<typeof BuildCity>[0]['onOpen'] = (tool) => {
+    if (tool === 'ADD_NEW_STRUCTURE') return startNew();
+    if (tool === 'CUSTOM_SIGNS') return setView('signs');
+    setSelectedLocation(null);
+    if (tool === 'BLOCK_GEN') {
+      const { tx, tz } = getCenterGroundTarget();
+      setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
+      setView('generator'); generateBlock();
+    }
+    if (tool === 'DRAW_ROADS') { setRoadTrail([]); setView('draw_roads'); }
+    if (tool === 'DRAW_WATER') { setWaterTrail([]); setView('draw_water'); }
+    if (tool === 'MNG_DISTRICT') { setDistrictSelection([]); setEditingDistrict(null); setAssigningDistrict(null); setView('district'); }
+    if (tool === 'COMBINE_STRUCTURES') { setJoinSelection([]); setView('join'); }
+  };
+
+  const saveCityScale = async (scale: number) => {
+    await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ key: 'map_scale_multiplier', value: scale }),
+    });
+    fetchGlobalSettings();
+  };
+
+  const purgeWater = async () => {
+    const res = await fetch('/api/water', { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+    if (res.ok) { setAdminAlert("ALL WATER CLEARED"); if (fetchWaterBodies) fetchWaterBodies(); }
+  };
+
+  const [clearing, setClearing] = useState(false);
+  const askClearMap = () => askToClear(mapUnsaved(), (label, yes, onConfirm) => setPurgeConfirm({
+    label, yes, onConfirm, more: "Players' tokens and saved maps stay. Everything else on the map goes, and UNDO can't bring it back.",
+  }), async () => {
+    setClearing(true);
+    if (!await clearMap(token)) setAdminAlert('CLEAR_FAILED');
+    setClearing(false);
+  });
+
+  const enterMapOf = (place: number) => currentLocBattleMaps?.length > 0 && (
+    <BattleMapsButton style={{ width: '100%', marginTop: '8px' }} onClick={() => enterBattleMap(place)}>ENTER_BATTLE_MAP ({currentLocBattleMaps.length})</BattleMapsButton>
+  );
+
   // The middle of the view, shared with the NPC library's PLACE (utils/viewCenter.ts).
   const getCenterGroundTarget = () => viewCenterOf(controlsRef.current);
 
@@ -293,7 +361,7 @@ export function AdminPanel({
 
   const startNewEnemy = () => {
     setEditId(null); setSelectedLocation(null);
-    const { tx, tz } = getCenterGroundTarget();
+    const { tx, tz } = viewCenterOf(controlsRef.current, decks);
     setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
     setEditData({
         name: '', description: '', npcs: '', x: tx, y: 0, z: tz,
@@ -308,7 +376,7 @@ export function AdminPanel({
 
   const startNewFriendly = () => {
     setEditId(null); setSelectedLocation(null);
-    const { tx, tz } = getCenterGroundTarget();
+    const { tx, tz } = viewCenterOf(controlsRef.current, decks);
     setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
     setEditData({
         name: '', description: '', npcs: '', x: tx, y: 0, z: tz,
@@ -356,6 +424,8 @@ export function AdminPanel({
                 const isRoot = !part.parent_name;
                 const pos = new THREE.Vector3(part.x, part.y, part.z);
                 pos.multiply(targetObject.scale);
+                const size = editorGenType === 'ARCHITECTURE' ? stretched(part, targetObject.scale) : undefined;
+                if (size) pos.y = size.y;
                 pos.applyEuler(new THREE.Euler(targetObject.rotation.x, targetObject.rotation.y, targetObject.rotation.z, 'YXZ'));
                   pos.add(targetObject.position);
                   
@@ -372,17 +442,19 @@ export function AdminPanel({
                       x: pos.x,
                       y: pos.y,
                       z: pos.z,
-                      width: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.width * targetObject.scale.x,
-                      height: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.height * targetObject.scale.y,
-                      depth: part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.depth * targetObject.scale.z,
+                      width: size ? size.width : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.width * targetObject.scale.x,
+                      height: size ? size.height : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.height * targetObject.scale.y,
+                      depth: size ? size.depth : part.shape === 'sphere' ? Math.min(part.width * targetObject.scale.x, part.depth * targetObject.scale.z) : part.depth * targetObject.scale.z,
                       rotation: finalEuler.y,
                       rotation_x: finalEuler.x,
                       rotation_z: finalEuler.z,
                     shape: part.shape,
+                    polyCount: part.polyCount ?? editData.polyCount,
                     color: part.color,
                     parent_name: part.parent_name,
                     isFavorite: isRoot ? editData.isFavorite : false,
                     isDanger: isRoot ? editData.isDanger : false,
+                    structure_type: !isRoot ? null : editorGenType === 'ARCHITECTURE' ? designType(editorStyleIndex) : editorGenType || null,
                 };
             });
             const rootParts = finalDataArray.filter(p => !p.parent_name);
@@ -479,7 +551,9 @@ export function AdminPanel({
             const r = Math.min(finalW, finalD);
             finalW = r; finalH = r; finalD = r;
         }
-        updates.push({ ...editData, x: targetObject.position.x, z: targetObject.position.z, y: targetObject.position.y, width: finalW, height: finalH, depth: finalD, ...storedRotationOf(targetObject) });
+        // A token is drawn above where it was put, by its own size and by the road it stands on.
+        const y = isToken(editData) ? editData.y : targetObject.position.y;
+        updates.push({ ...editData, x: targetObject.position.x, z: targetObject.position.z, y, width: finalW, height: finalH, depth: finalD, ...storedRotationOf(targetObject) });
     }
     const finalRoot = updates.find(u => u.id === editId) || updates[0];
     const res = await fetch(`/api/locations/${editId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoot) });
@@ -531,15 +605,24 @@ export function AdminPanel({
     }
   };
 
+  // The server tells every open map what went back, this one too.
+  const [undoing, setUndoing] = useState(false);
   const handleUndo = async () => {
-    const res = await fetch('/api/undo', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
-    if (res.ok) {
-        const data = await res.json();
+    setUndoing(true);
+    try {
+      const res = await fetch('/api/undo', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      if (res.ok) {
         refreshLocations();
-        if (data.type === 'water_create') fetchWaterBodies();
-    } else {
+        fetchWaterBodies?.();
+        setReport(undefined);
+      } else {
         const err = await res.json();
         setAdminAlert(err.error || "UNDO_FAILED");
+      }
+    } catch {
+      setAdminAlert("UNDO_FAILED");
+    } finally {
+      setUndoing(false);
     }
   };
 
@@ -551,9 +634,18 @@ export function AdminPanel({
    * already standing — useful in its own right, but not a fresh city.
    */
   const runGeneration = async (purgeFirst: boolean) => {
+              setCityBusy(true);
+              setFailure(undefined);
+              setSteps([]);
+              // All it saves, and what it clears first, is one change: one UNDO.
+              const change = newChange();
+              // From the first step the map is free to look around, and no drag or click on it loses the area, made or failed.
+              const start = (label: string) => { setLookingAround?.(true); setSteps(previous => [...previous, label]); };
               try {
                 const drawing = cityGenDrawMode === 'draw';
-                const tracedPoints = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
+                const trail = (genBoundaryTrail ?? []).map((p: any) => ({ x: p.x, z: p.z }));
+                // A line that crosses itself: clear, and build on, everything it goes around.
+                const tracedPoints = generation.layout === 'METROPOLIS' ? areaAround(trail).points : trail;
                 // Under three points cannot enclose an area; generateCity ignores such a
                 // boundary, so refuse here rather than silently generating over the bbox.
                 if (drawing && tracedPoints.length < 3) return setAdminAlert("TRACE AN AREA FIRST");
@@ -567,6 +659,11 @@ export function AdminPanel({
                   ? { min: { x: Math.min(...xs), z: Math.min(...zs) }, max: { x: Math.max(...xs), z: Math.max(...zs) } }
                   : roadSelectionBounds;
 
+                // Read opted-in prefabs before a regenerate can remove map content.
+                const needsModels = Object.values(modelRoles).some(active.usesRole);
+                if (needsModels) start('Load custom models');
+                const library = needsModels
+                  ? await loadCampusModels(token) : [];
                 // Clear the previous generation before building, and use the world as
                 // it is *after* that — placement tests against existing locations, so
                 // stale ones would leave the new city avoiding buildings that are gone.
@@ -575,17 +672,27 @@ export function AdminPanel({
                 let worldWater = waterBodies;
                 if (purgeFirst) {
                   const doomed = countGeneratedInRegion(locations, genBounds, drawing ? tracedPoints : null);
-                  if (doomed.removed > 0) {
+                  const lost = knownBridgesIn(bridges, makeRegionTest(genBounds, drawing ? tracedPoints : null));
+                  if (doomed.removed + lost > 0) {
                     const kept = doomed.kept > 0
                       ? ` ${doomed.kept} named structure${doomed.kept > 1 ? 's' : ''} will be kept.`
                       : '';
                     // Leads with the count: "regenerate?" invites a reflexive yes.
-                    if (!confirm(`This removes ${doomed.removed} generated structures.${kept}`)) return;
+                    const goes = [
+                      doomed.removed > 0 && `${doomed.removed} generated structures`,
+                      lost > 0 && `${lost} bridge${lost > 1 ? 's' : ''} you named or described`,
+                    ].filter(Boolean).join(' and ');
+                    if (!confirm(`This removes ${goes}.${kept}`)) {
+                      setSteps([]);
+                      return;
+                    }
                   }
 
+                  setReport(undefined);
+                  start('Clear generated area');
                   const purgeRes = await fetch('/api/locations/purge-region', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                     body: JSON.stringify(drawing ? { polygon: tracedPoints } : { bounds: genBounds }),
                   });
                   if (!purgeRes.ok) throw new Error(`Purge failed: ${purgeRes.status}`);
@@ -614,29 +721,26 @@ export function AdminPanel({
                 // the purge having failed.
                 setLastCitySeed?.(String(seed));
 
-                const { blocks, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = generateCity(
+                if (!purgeFirst) setReport(undefined);
+                start('Generate city');
+                const { report: rows, blocks, campusLayouts: layouts = [], openCourts: courts = [], alleys = [], alleyCounts, parkingAreas, roads: finalRoads, buildings: rawBuildings, overpasses: newOverpasses, waterBodies: newWater } = await generateCityChunked(
                   genBounds,
                   {
-                    sectionType: citySectionType as SectionType,
-                    excludeRoads: genExcludeRoads,
-                    overpassDensity,
-                    layout: cityLayout ?? 'BSP',
-                    water: cityWater ?? 'NONE',
-                    parkPonds: !!cityParkPonds,
-                    roundabouts: cityRoundabouts ?? 'off',
+                    ...generation, overpassDensity, overpasses: raiseStreets, modelRoles, includeReport: true,
                     boundary: drawing ? { points: tracedPoints } : undefined,
                   },
-                  { locations: worldLocations, roads: worldRoads, waterBodies: worldWater },
+                  { locations: worldLocations, roads: worldRoads, waterBodies: worldWater, library },
                   seededRng(seed)
                 );
 
                 // Water first: it shapes where the roads went, so it should exist
                 // before they are persisted. Marked generated so a later regenerate
                 // clears it without touching anything the GM drew.
+                if (newWater.length) start('Save water');
                 for (const w of newWater) {
                   const wRes = await fetch('/api/water', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                     body: JSON.stringify({ points: w.points, generated: true }),
                   });
                   if (!wRes.ok) throw new Error(`Water creation failed: ${wRes.status}`);
@@ -644,28 +748,44 @@ export function AdminPanel({
                 if (newWater.length > 0) fetchWaterBodies?.();
 
                 if (finalRoads.length > 0) {
-                  const rRes = await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoads) });
+                  start('Save roads');
+                  const rRes = await fetch('/api/roads', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalRoads) });
                   if (!rRes.ok) throw new Error(`Road creation failed: ${rRes.status}`);
                 }
 
+                if (newOverpasses.length) start('Save bridges');
                 for (const o of newOverpasses) {
-                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
+                  const oRes = await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(o) });
                   if (!oRes.ok) throw new Error(`Overpass creation failed: ${oRes.status}`);
                 }
                 
+                // Pedestrian passages share pavement geometry but remain independent of service lanes.
+                const walks = [...courts, ...layouts].map(({ passage }, i) => pavedPassage(passage, i, 'court_walk'));
                 // Grouping logic for parent_id using SPATIAL GRID for O(N) speed
-                const res = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(rawBuildings.filter(b => !b.parent_name)) });
-                if (!res.ok) throw new Error(`Building creation failed: ${res.status}`);
-                
-                const rootData = await res.json();
-                if (rootData.data) {
+                const parts = [
+                  ...rawBuildings.filter(b => !b.parent_name), ...alleys.map(alleyPavement), ...walks,
+                ];
+                if (parts.length) start('Save buildings and pavement');
+                const roots = await uploadCityLocations(parts, token, 'Building', change);
+                if (roots.length) {
                   const children: any[] = [];
                   // Reuse the generator's spatial hash to match each child to a
                   // nearby persisted root in O(1) instead of scanning all roots.
                   const rootGrid = new SpatialGrid();
-                  rootData.data.forEach((r: any) => rootGrid.add(r));
+                  // A wide courtyard can put a wing beyond the root's neighboring cells.
+                  // Keep proximity matching for plots with several independent roots.
+                  const byPlot = new Map<string, number | null>();
+                  for (const r of roots) {
+                    rootGrid.add(r);
+                    if (r.temp_block_id) byPlot.set(r.temp_block_id, byPlot.has(r.temp_block_id) ? null : r.id);
+                  }
 
                   rawBuildings.filter(b => b.parent_name === 'ROOT' || b.parent_name === 'CORP_ROOT').forEach(c => {
+                    const parent = c.temp_block_id ? byPlot.get(c.temp_block_id) : null;
+                    if (parent != null) {
+                      children.push({ ...c, parent_id: parent });
+                      return;
+                    }
                     for (const nKey of rootGrid.neighborKeys(c.x, c.z)) {
                       const cell = rootGrid.cells[nKey];
                       if (!cell) continue;
@@ -683,14 +803,27 @@ export function AdminPanel({
                     }
                   });
 
-                  if (children.length > 0) {
-                    const cRes = await fetch('/api/locations', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(children) });
-                    if (!cRes.ok) throw new Error(`Child building creation failed: ${cRes.status}`);
-                  }
+                  if (children.length) start('Save building details');
+                  await uploadCityLocations(children, token, 'Child building', change);
                 }
 
-                const bridgeNote = newOverpasses.length > 0 ? ` / ${newOverpasses.length} BRIDGE${newOverpasses.length > 1 ? 'S' : ''}` : '';
-                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}`);
+                const bridgeNote = raisedNote(newOverpasses, [...worldWater, ...newWater]);
+                const campusNote = detailsEnabled && campusLayouts ? ' / CAMPUSES · ' + layouts.length : '';
+                const courtNote = detailsEnabled && openCourts ? ' / OPEN COURTS · ' + courts.length : '';
+                const alleyNote = !detailsEnabled ? '' : alleysEnabled ? ' / PAVED ALLEYS · ' + alleys.length : ' / ALLEYS OFF';
+                const serviceNote = alleyCounts ? ' / MARKED · ' + alleyCounts.markings + ' / SERVICE PROPS · ' +
+                  (alleyCounts.utility + alleyCounts.bins + alleyCounts.loading + alleyCounts.vehicles) : '';
+                const garageNote = (active.designs.length ? ' / STANDALONE GARAGES · ' + (parkingAreas?.garages ?? 0) : '') +
+                  (active.courts.includes('garage')
+                    ? ' / GARAGE COURTS · ' + courts.filter(c => c.kind === 'garage').length : '');
+                const parkingNote = !detailsEnabled ? '' : !parking ? ' / PARKING OFF'
+                  : !active.streetDensity && !active.bays ? (active.garageDensity || active.courts.includes('garage') ? '' : ' / NO ACTIVE PARKING TYPES')
+                  : parkingAreas && (parkingAreas.street || parkingAreas.alley)
+                    ? ` / PARKING AREAS · ${parkingAreas.street} STREET + ${parkingAreas.alley} ALLEY-SIDE`
+                    : ' / NO STREET OR ALLEY PARKING FIT · CHECK DENSITY AND CLEAR SPACE';
+                setReport(rows ? { rows, seed } : undefined);
+                setLastPlan(planKey);
+                setAdminAlert(`CITY GENERATED: ${blocks.length} SECTORS${bridgeNote}${campusNote}${courtNote}${alleyNote}${serviceNote}${parkingNote}${garageNote}`);
                 refreshLocations();
                 if (newOverpasses.length > 0) refreshOverpasses?.();
                 // Stay on the panel with the area still selected, so layout and
@@ -698,8 +831,12 @@ export function AdminPanel({
                 // Generating again infills rather than overlapping: placement tests
                 // against existing locations, and roads consolidate onto existing ones.
             } catch (err: any) {
+              setFailure(err.message || 'Generation failed');
+              setReport(undefined);
               console.error(err);
               setAdminAlert(`SYSTEM_ERROR: ${err.message}. Area might be too large or complex.`);
+            } finally {
+              setCityBusy(false);
             }
   };
 
@@ -765,21 +902,21 @@ export function AdminPanel({
   const resolvedDeleteTarget = deleteTarget?.parent_id ? locations.find((l: any) => l.id === deleteTarget.parent_id) || deleteTarget : deleteTarget;
 
   return (
-    <div className="panel admin-panel" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+    <div className="panel admin-panel" style={{ overflowY: 'auto' }}>
       {adminAlert && createPortal(
         <div className="modal-overlay" style={{ zIndex: 10000 }}>
-          <div className="panel critical-alert">
-            <h2 className="alert-text">!! SYSTEM_ALERT !!</h2>
+          <div className={`panel critical-alert admin-notice${adminAlert.startsWith('CITY GENERATED:') ? ' city-complete' : ''}`}>
+            <h2 className="alert-text">{adminAlert.startsWith('CITY GENERATED:') ? 'CITY_GENERATOR' : '!! SYSTEM_ALERT !!'}</h2>
             <p>{adminAlert}</p>
             <div className="button-group" style={{marginTop: '20px'}}>
-              <button className="upload-btn danger-btn" onClick={() => setAdminAlert(null)}>ACKNOWLEDGE</button>
+              <button className="upload-btn utility-btn" onClick={() => setAdminAlert(null)}>ACKNOWLEDGE</button>
             </div>
           </div>
         </div>,
-        document.body
+        themeRoot()
       )}
       {purgeConfirm && (
-        <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM !!</h2><p>{purgeConfirm.label}</p><div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={() => { purgeConfirm.onConfirm(); setPurgeConfirm(null); }}>CONFIRM</button><button className="utility-btn" onClick={() => setPurgeConfirm(null)}>CANCEL</button></div></div></div>
+        <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM !!</h2><p>{purgeConfirm.label}</p>{purgeConfirm.more && <p style={{fontSize: '0.75rem'}}>{purgeConfirm.more}</p>}<div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={() => { setPurgeConfirm(null); purgeConfirm.onConfirm(); }}>{purgeConfirm.yes ?? 'CONFIRM'}</button><button className="utility-btn" onClick={() => setPurgeConfirm(null)}>CANCEL</button></div></div></div>
       )}
       {deleteTarget && resolvedDeleteTarget && (
         <div className="modal-overlay"><div className="panel critical-alert"><h2 className="alert-text">!! CONFIRM DELETE !!</h2><p>DELETE {locations.filter((l: any) => l.parent_id === resolvedDeleteTarget.id).length > 0 ? 'STRUCTURE GROUP' : 'STRUCTURE'}:</p><p className="highlight">[{isUserDefinedName(resolvedDeleteTarget.name) ? resolvedDeleteTarget.name : getStructLabel(resolvedDeleteTarget)}]</p><div className="button-group" style={{marginTop: '20px'}}><button className="upload-btn danger-btn" onClick={executeDelete}>DELETE</button><button className="utility-btn" onClick={() => setDeleteTarget(null)}>CANCEL</button></div></div></div>
@@ -803,7 +940,7 @@ export function AdminPanel({
                 FPS: {fps}
               </span>
             </div>
-            <button className="utility-btn" onClick={handleUndo} title="UNDO LAST CHANGE" style={{fontSize: '0.65rem', padding: '2px 8px'}}>⟲ UNDO</button>
+            <button className="utility-btn" onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST CHANGE" style={{fontSize: '0.65rem', padding: '2px 8px'}}>⟲ UNDO</button>
           </div>
 
           {/* Tab bar */}
@@ -812,6 +949,7 @@ export function AdminPanel({
               <button
                 key={tab}
                 onClick={() => setAdminTab(tab)}
+                className={tab === 'players' && adminTab !== tab && pendingRequests?.length > 0 ? 'unread-flash' : undefined}
                 style={{
                   flex: 1,
                   padding: '5px 4px',
@@ -825,7 +963,7 @@ export function AdminPanel({
                   cursor: 'pointer',
                 }}
               >
-                {tab.toUpperCase()}
+                {tab.toUpperCase()}{tab === 'players' && pendingRequests?.length > 0 && <span> [{pendingRequests.length}]</span>}
               </button>
             ))}
           </div>
@@ -846,20 +984,12 @@ export function AdminPanel({
                   </div>
                   <button
                     className="upload-btn"
-                    style={{ width: '100%', marginTop: '6px', backgroundColor: selectedLocation.is_hidden ? '#444' : 'transparent', borderColor: '#888', color: '#aaa' }}
+                    style={{ width: '100%', marginTop: '6px', background: selectedLocation.is_hidden ? 'var(--dark-green)' : 'transparent', opacity: 0.75 }}
                     onClick={handleToggleHidden}
                   >
                     {selectedLocation.is_hidden ? 'REVEAL_STRUCTURE' : 'HIDE_STRUCTURE'}
                   </button>
-                  {currentLocBattleMaps?.length > 0 && (
-                    <button
-                      className="upload-btn"
-                      style={{ width: '100%', marginTop: '8px', backgroundColor: '#5500ff' }}
-                      onClick={() => enterBattleMap(selectedLocation.id)}
-                    >
-                      ENTER_BATTLE_MAP ({currentLocBattleMaps.length})
-                    </button>
-                  )}
+                  {enterMapOf(selectedLocation.id)}
                 </>
               )}
               {copyBuffer && (
@@ -871,84 +1001,33 @@ export function AdminPanel({
               )}
             </div>
           )}
-          <button className="upload-btn" onClick={startNew}>+ ADD_NEW_STRUCTURE</button>
-          <button className={`utility-btn ${isPlantingTrees ? 'active' : ''}`} onClick={() => setIsPlantingTrees(!isPlantingTrees)} style={{marginTop: '10px', width: '100%'}}>{isPlantingTrees ? 'PLANTING_TREES: ON' : 'PLANTING_TREES: OFF'}</button>
-          {isPlantingTrees && (
-              <div style={{marginTop: '10px', padding: '10px', border: '1px solid #00ff66', background: 'rgba(0, 255, 102, 0.1)'}}>
-                  <label style={{fontSize: '0.7rem', color: '#00ff66'}}>TREES_PER_CLICK: {treeBatchSize}</label>
-                  <input type="range" min="1" max="20" value={treeBatchSize} onChange={e => setTreeBatchSize(parseInt(e.target.value))} style={{width: '100%'}} />
+          {!isBatchSelecting && selectedBridge && (
+            <div className="panel selection-panel" style={{marginBottom: '10px'}}>
+              <button className="close-btn" onClick={() => setSelectedBridge(null)}>X</button>
+              <h4>CURRENT_SELECTION:</h4>
+              <p className="highlight">{selectedBridge.label}</p>
+              <div className="button-group">
+                <button className="upload-btn" onClick={() => { setBridgeInForm({ id: selectedBridge.id, points: selectedBridge.row.points }); setView('bridge_editor'); }}>EDIT</button>
+                <button className="upload-btn danger-btn" onClick={() => setPurgeConfirm({ label: `DELETE BRIDGE [${selectedBridge.label}]?`, onConfirm: () => deleteBridge(selectedBridge) })}>DEL</button>
               </div>
+              {enterMapOf(battlePlaceOf(selectedBridge.id))}
+            </div>
           )}
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { 
-                setSelectedLocation(null); 
-                const { tx, tz } = getCenterGroundTarget();
-                setTargetObject({ position: new THREE.Vector3(tx, 0, tz), rotation: new THREE.Euler(), scale: new THREE.Vector3(1,1,1) });
-                setView('generator'); generateBlock(); 
-              }}>+ BLOCK_GEN</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadSelectionBounds(null); setView('city_gen'); }}>+ CITY_GEN</button>
-          </div>
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setRoadTrail([]); setView('draw_roads'); }}>+ DRAW_ROADS</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setWaterTrail([]); setView('draw_water'); }}>+ DRAW_WATER</button>
-          </div>
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setDistrictSelection([]); setEditingDistrict(null); setAssigningDistrict(null); setView('district'); }}>+ MNG_DISTRICT</button>
-              <button className="utility-btn" style={{flex: 1}} onClick={() => { setSelectedLocation(null); setJoinSelection([]); setView('join'); }}>+ CUSTOM_STRUCT</button>
-          </div>
+          <CityGenButton onClick={() => { setSelectedLocation(null); setRoadSelectionBounds(null); setLookingAround?.(false); setView('city_gen'); }} />
+          <BuildCity onOpen={openCityTool} planting={isPlantingTrees} onPlanting={setIsPlantingTrees} trees={treeBatchSize} onTrees={setTreeBatchSize} signs={(signs || []).length} />
+          {/* Used while playing, so always in sight. */}
           <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
               <button className="utility-btn enemy-btn" style={{flex: 1}} onClick={startNewEnemy}>+ ADD_ENEMY</button>
               <button className="utility-btn friendly-btn" style={{flex: 1}} onClick={startNewFriendly}>+ ADD_FRIENDLY</button>
           </div>
-          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setView('signs')}>+ CUSTOM_SIGNS ({(signs || []).length})</button>
-          <div style={{ marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px' }}>
-              <label style={{ fontSize: '0.8rem', display: 'block', marginBottom: '5px' }}>
-                  GLOBAL MAP SCALE (FT/UNIT): {tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-              </label>
-              <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                  <input type="range" min="0.1" max="50" step="0.1" 
-                      value={tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-                      onChange={(e) => setTempCityMapScale(e.target.value)} style={{ flex: 1 }} />
-                  <input type="number" step="0.1" 
-                      value={tempCityMapScale !== null ? tempCityMapScale : (globalSettings?.map_scale_multiplier || 5)}
-                      onChange={(e) => setTempCityMapScale(e.target.value)} style={{ width: '60px', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '5px' }} />
-                  <button className="utility-btn" onClick={() => {
-                      if (tempCityMapScale === null) return;
-                      fetch('/api/settings', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                          body: JSON.stringify({ key: 'map_scale_multiplier', value: !isNaN(parseFloat(tempCityMapScale.toString())) ? parseFloat(tempCityMapScale.toString()) : 5 })
-                      }).then(() => {
-                          setTempCityMapScale(null);
-                          fetchGlobalSettings();
-                      });
-                  }}>APPLY</button>
-              </div>
-          </div>
-
-          <div style={{display: 'flex', gap: '16px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--green)'}}>
-            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={renderSidewalks ?? true} onChange={e => setRenderSidewalks(e.target.checked)} />
-              SIDEWALKS
-            </label>
-            <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', fontSize: '0.7rem'}}>
-              <input type="checkbox" checked={renderSignage ?? true} onChange={e => setRenderSignage(e.target.checked)} />
-              SIGNAGE
-            </label>
-          </div>
-          {renderSignage && (
-            <div style={{marginTop: '6px'}}>
-              <label style={{fontSize: '0.7rem', opacity: 0.8}}>SIGN_DENSITY: {(signageDensity ?? 1).toFixed(1)}</label>
-              <input type="range" min="0.5" max="5" step="0.5" value={signageDensity ?? 1} onChange={e => setSignageDensity(parseFloat(e.target.value))} style={{width: '100%'}} />
-            </div>
-          )}
-
-          <button className={`utility-btn ${isBatchSelecting ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => { if (isBatchSelecting) setSelectedIds([]); setIsBatchSelecting(!isBatchSelecting); }}>{isBatchSelecting ? 'CANCEL_SELECTION' : 'BATCH_SELECT_DELETE'}</button>
-          {isBatchSelecting && <button className="upload-btn danger-btn" style={{marginTop: '10px'}} onClick={batchDelete}>DELETE_SELECTED ({selectedIds.length})</button>}
-          <div style={{marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px'}}>
-            <button className="utility-btn danger-btn" style={{width: '100%'}} onClick={() => setView('purge_roads')}>PURGE_ROADS</button>
-            <button className="utility-btn danger-btn" style={{marginTop: '5px', width: '100%'}} onClick={() => setPurgeConfirm({ label: 'DELETE ALL WATER?', onConfirm: async () => { const res = await fetch('/api/water', { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } }); if (res.ok) { setAdminAlert("ALL WATER CLEARED"); if (fetchWaterBodies) fetchWaterBodies(); } } })}>PURGE_ALL_WATER</button>
-          </div>
+          <MapSettings scale={globalSettings?.map_scale_multiplier || 5} onScale={saveCityScale}
+            sidewalks={renderSidewalks} onSidewalks={setRenderSidewalks} meshLines={renderMeshLines} onMeshLines={setRenderMeshLines}
+            signage={renderSignage} onSignage={setRenderSignage} signDensity={signageDensity} onSignDensity={setSignageDensity}
+            banners={bigBanners} onBanners={setBigBanners} moving={movingSigns} onMoving={setMovingSigns} lines={lightLines} onLines={setLightLines} onArt={onOpenSignArt}
+            streetLights={streetLights} onStreetLights={setStreetLights} lightDensity={lightDensity} onLightDensity={setLightDensity} glow={groundGlow} onGlow={setGroundGlow}
+            traffic={traffic} onTraffic={setTraffic} />
+          <CleanUp selecting={isBatchSelecting} onSelecting={(on) => { if (!on) setSelectedIds([]); setIsBatchSelecting(on); }} picked={selectedIds.length} onDeletePicked={batchDelete}
+            onPurgeRoads={() => setView('purge_roads')} onPurgeWater={() => setPurgeConfirm({ label: 'DELETE ALL WATER?', onConfirm: purgeWater })} onClearMap={askClearMap} busy={mapBusy || clearing} />
           {!secureModeEnabled && <button onClick={onLogout} className="logout-btn">EXIT_ADMIN_MODE</button>}
           </> /* end CITY tab */}
 
@@ -1031,76 +1110,24 @@ export function AdminPanel({
           </>)}
 
           {adminTab === 'game' && (
-            <>
-              <TTRPGSystemPanel token={token} onOpenNpcLibrary={onOpenNpcLibrary} activeUsers={activeUsers} />
-              <div style={{ marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px' }}>
-                <label style={{ fontSize: '0.8rem', display: 'block', marginBottom: '5px' }}>CURRENCY_ICON</label>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {(['credits', '$', '£', '€', '🪙'] as const).map(opt => (
-                    <button
-                      key={opt}
-                      className={`utility-btn ${(globalSettings?.currency_icon || 'credits') === opt ? 'active' : ''}`}
-                      style={{ padding: '4px 10px', fontSize: opt === 'credits' ? '0.6rem' : '1rem' }}
-                      onClick={() => {
-                        fetch('/api/settings', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                          body: JSON.stringify({ key: 'currency_icon', value: opt }),
-                        }).then(() => fetchGlobalSettings());
-                      }}
-                    >
-                      {opt === 'credits' ? 'DEFAULT' : opt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button onClick={() => setIsAdminPayOpen(true)} className="utility-btn" style={{ width: '100%', marginTop: '10px' }}>PAY_PLAYERS</button>
-              {/* Beside PAY_PLAYERS because it is the same gesture at the end of a
-                  session, and deliberately named for what it does: that one splits a pot,
-                  this one gives each character the same number.
-                  Hidden where the system has no experience at all - Cyberpunk RED spends
-                  Improvement Points and Shadowrun spends Karma - rather than offering a
-                  button whose only outcome is a window saying no. */}
-              {xpAvailable(globalSettings['game_system']) && (
-                <button onClick={() => setIsAdminXpOpen(true)} className="utility-btn" style={{ width: '100%', marginTop: '5px' }}>AWARD_EXPERIENCE</button>
-              )}
-              {/* What shops pay for second-hand goods. Beside the other two money controls
-                  because it is the same kind of decision: how much the party is worth. */}
-              {shopsAvailable(globalSettings['game_system']) && (
-                <>
-                  <BuybackPanel
-                    token={token}
-                    globalSettings={globalSettings}
-                    fetchGlobalSettings={fetchGlobalSettings}
-                  />
-                  {/* Beside the buy-back rate because both are about what shops trade in.
-                      Its own window, because a paste box and a preview table do not fit in
-                      a panel this narrow. */}
-                  <button
-                    onClick={() => setIsCatalogueOpen?.(true)}
-                    className="utility-btn"
-                    style={{ width: '100%', marginTop: '8px' }}
-                  >SHOP_CATALOGUES</button>
-                </>
-              )}
-              <BankSoundsPanel token={token} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings} />
-              <div style={{marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px'}}>
-                <button className="utility-btn danger-btn" style={{width: '100%'}} onClick={() => setPurgeConfirm({ label: 'CLEAR ALL CHAT HISTORY?', onConfirm: async () => { await fetch('/api/chat/purge', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } }); } })}>PURGE_CHAT_HISTORY</button>
-                <button className="utility-btn danger-btn" style={{marginTop: '5px', width: '100%'}} onClick={() => setPurgeConfirm({ label: 'CLEAR ALL DICE ROLL HISTORY?', onConfirm: () => { socketRef.current.emit('purgeDiceHistory', { token }); setAdminAlert("DICE ROLL HISTORY CLEARED"); } })}>PURGE_ROLL_HISTORY</button>
-              </div>
-            </>
+            <GameTab token={token} mainAdmin={isPrimaryAdmin} game={gameSystem ?? globalSettings?.game_system ?? 'generic'} globalSettings={globalSettings} fetchGlobalSettings={fetchGlobalSettings}
+              npcs={npcsOnMap(locations || [], view, activeBattleMapData)} socketOf={() => socketRef.current} activeUsers={activeUsers}
+              onPay={() => setIsAdminPayOpen(true)} onXp={() => setIsAdminXpOpen(true)} onGive={setIsGiveOpen && (() => setIsGiveOpen(true))} onCatalogues={() => setIsCatalogueOpen?.(true)}
+              onOpenNpcLibrary={onOpenNpcLibrary} onOpenSystems={onOpenSystems} />
           )}
 
           {/* ── PLAYERS TAB ── */}
           {adminTab === 'players' && (
             <>
-              {pendingRequests.length > 0 && pendingRequests.map((req: any, i: number) => (
+              {pendingRequests.map((req: any, i: number) => {
+                const { name, opens } = requestedPlace(req, locations, bridges);
+                return (
                 <div key={i} className="panel" style={{marginBottom: '10px', borderColor: 'var(--green)'}}>
                   <h4>EDIT_REQUEST: {req.userName}</h4>
-                  <p style={{fontSize: '0.7rem'}}>TARGET: {isUserDefinedName(req.locationName) ? req.locationName : `STRUCT_${req.locationId}`}</p>
+                  <p style={{fontSize: '0.7rem'}}>TARGET: {name}{!opens && ' · NO LONGER ON THE MAP'}</p>
                   <div className="button-group" style={{marginTop: '10px'}}>
-                    <button className="upload-btn" onClick={() => {
-                      socketRef.current.emit('approveEditing', { userId: req.userId, location: locations.find((l: any) => String(l.id) === String(req.locationId)) });
+                    <button className="upload-btn" disabled={!opens} onClick={() => {
+                      socketRef.current.emit('approveEditing', { userId: req.userId, ...opens });
                       setPendingRequests((prev: any[]) => prev.filter(r => r.userId !== req.userId));
                     }}>APPROVE</button>
                     <button className="upload-btn danger-btn" onClick={() => {
@@ -1109,7 +1136,8 @@ export function AdminPanel({
                     }}>DENY</button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
               {activeUserEditing && (
                 <div className="panel" style={{marginBottom: '10px', borderColor: 'var(--danger)'}}>
                   <h4>EDITING_NOW: {activeUserEditing.userName || activeUserEditing.userId}</h4>
@@ -1262,8 +1290,9 @@ export function AdminPanel({
 
                 if (roadLayerMode === 'overpass') {
                   if (overpassPaths.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
+                  const change = newChange();
                   for (const pts of overpassPaths) {
-                    await fetch('/api/overpasses', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({
+                    await fetch('/api/overpasses', { method: 'POST', headers: { ...change, 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({
                       points: pts, height: overpassHeight ?? 8, width: roadWidth,
                       ramp_length: overpassRampLength ?? 20,
                       ramp_length_start: overpassSplitRamps ? (overpassRampLengthStart ?? 20) : null,
@@ -1278,7 +1307,7 @@ export function AdminPanel({
 
                 if (allNewSegments.length === 0) return setAdminAlert("NO VALID PATHS DRAWN");
 
-                const finalSegments = consolidateRoads(allNewSegments, roads);
+                const finalSegments = joinDrawn(consolidateRoads(allNewSegments, roads), roads);
                 await fetch('/api/roads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(finalSegments) });
                 setAdminAlert(`DRAWN NETWORK GENERATED: ${finalSegments.length} SEGMENTS`); refreshLocations(); setView('list'); setRoadTrail([]);
             }}>GENERATE_FROM_DRAWINGS</button>
@@ -1353,7 +1382,8 @@ export function AdminPanel({
                 <p style={{marginTop: '8px', color: '#ff3300'}}>PURGE ALL {(overpasses || []).length} OVERPASSES?</p>
                 <div style={{display: 'flex', gap: '5px', marginTop: '8px'}}>
                   <button className="upload-btn danger-btn" style={{flex: 1}} onClick={async () => {
-                    await Promise.all((overpasses || []).map((o: any) => fetch(`/api/overpasses/${o.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })));
+                    const change = newChange();
+                    await Promise.all((overpasses || []).map((o: any) => fetch(`/api/overpasses/${o.id}`, { method: 'DELETE', headers: { ...change, Authorization: `Bearer ${token}` } })));
                     setAdminAlert('ALL OVERPASSES PURGED'); refreshOverpasses?.(); setView('list');
                     setOverpassPurgeConfirming(false);
                   }}>CONFIRM</button>
@@ -1370,16 +1400,16 @@ export function AdminPanel({
       {view === 'draw_water' && (
         <>
           <header style={{marginBottom: '10px'}}><h3>DRAW_WATER</h3><button onClick={() => { setView('list'); setWaterTrail([]); }} className="close-btn" style={{position: 'static'}}>X</button></header>
-          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>WATER_POINTS: {waterTrail.length}</p><p style={{opacity: 0.7, marginTop: '5px'}}>HOLD LEFT-CLICK TO TRACE BOUNDARY</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setWaterTrail([])}>CLEAR_DRAWING</button></div>
-          <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => {
-                if (waterTrail.length < 3) return setAdminAlert("DRAW A POLYGON WITH AT LEAST 3 POINTS");
-                const points = waterTrail.map((p: any) => ({ x: p.x, z: p.z }));
-                await fetch('/api/water', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ points }) });
-                setAdminAlert(`WATER BODY SAVED`); fetchWaterBodies(); setView('list'); setWaterTrail([]);
-            }}>SAVE_WATER_BODY</button>
-          {/* Same server-side undo as the main admin header. Distinct from
-              CLEAR_DRAWING above, which only discards the untraced trail. */}
-          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
+          <div className="editor-controls">
+              <label id="water-line" style={{fontSize: '0.7rem'}}>DRAWING_MODE</label>
+              <div className="button-group" role="group" aria-labelledby="water-line" style={{marginTop: '5px'}}>
+                  <button className={waterSmooth ? 'active' : ''} aria-pressed={!!waterSmooth} onClick={() => setWaterSmooth?.(true)} title="Take the shakes of your hand out of the line when it is saved. Water already on the map stays as it is.">SMOOTH</button>
+                  <button className={waterSmooth ? '' : 'active'} aria-pressed={!waterSmooth} onClick={() => setWaterSmooth?.(false)}>AS_DRAWN</button>
+              </div>
+          </div>
+          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}><p>HOLD LEFT-CLICK TO TRACE BOUNDARY</p><p style={{opacity: 0.7, marginTop: '5px'}}>SAVED WHEN YOU LET GO</p></div>
+          {/* The same server-side undo as in the panel's header. */}
+          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} disabled={undoing || cityBusy} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
         </>
       )}
 
@@ -1552,148 +1582,37 @@ export function AdminPanel({
       )}
 
       {view === 'city_gen' && (
-        <>
-          <header style={{marginBottom: '10px'}}><h3>CITY_GENERATOR</h3><button onClick={() => { setView('list'); setRoadSelectionBounds(null); }} className="close-btn" style={{position: 'static'}}>X</button></header>
-          <div className="editor-controls">
-            <label style={{fontSize: '0.7rem'}}>SECTION_TYPE</label>
-            <div className="button-group" style={{marginTop: '5px', display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-              {['MIXED', 'CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL'].map(t => (
-                <button 
-                  key={t} 
-                  className={citySectionType === t ? 'active' : ''} 
-                  style={{ flex: '1 1 80px', minWidth: '80px' }}
-                  onClick={() => setCitySectionType(t as any)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <button className={`utility-btn ${genExcludeRoads ? 'active' : ''}`} style={{marginTop: '10px', width: '100%'}} onClick={() => setGenExcludeRoads(!genExcludeRoads)}>{genExcludeRoads ? 'EXCLUDE_ROADS: ON' : 'EXCLUDE_ROADS: OFF'}</button>
-
-            <label style={{fontSize: '0.7rem', marginTop: '10px', display: 'block'}}>OVERPASS_DENSITY</label>
-            <div className="button-group" style={{marginTop: '5px', display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-              {(['off', 'sparse', 'normal', 'heavy'] as OverpassDensity[]).map(d => (
-                <button
-                  key={d}
-                  className={overpassDensity === d ? 'active' : ''}
-                  style={{ flex: '1 1 60px', minWidth: '60px' }}
-                  onClick={() => setOverpassDensity(d)}
-                  disabled={genExcludeRoads}
-                  title="How often a road crossing water is carried over by a bridge. Wide crossings are never bridged."
-                >
-                  {d.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label htmlFor="city-water" style={{fontSize: '0.7rem', opacity: 0.8, display: 'block', marginTop: '10px', marginBottom: '4px'}}>WATER</label>
-          <select
-            id="city-water"
-            value={cityWater ?? 'NONE'}
-            onChange={e => setCityWater?.(e.target.value)}
-            style={{width: '100%', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem'}}
-          >
-            {WATER_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-          <button
-            className={`utility-btn ${cityParkPonds ? 'active' : ''}`}
-            style={{marginTop: '8px', width: '100%'}}
-            title="Give some parks a pond. Independent of WATER — a pond sits inside its own plot and does not reshape the street grid."
-            onClick={() => setCityParkPonds?.(!cityParkPonds)}
-          >{cityParkPonds ? 'PARK_PONDS: ON' : 'PARK_PONDS: OFF'}</button>
-          <label style={{fontSize: '0.7rem', opacity: 0.8, display: 'block', marginTop: '10px', marginBottom: '4px'}}>ROUNDABOUTS</label>
-          <div className="button-group" style={{display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-            {(['off', 'sparse', 'normal'] as RoundaboutDensity[]).map(d => (
-              <button
-                key={d}
-                className={(cityRoundabouts ?? 'off') === d ? 'active' : ''}
-                style={{ flex: '1 1 60px', minWidth: '60px' }}
-                onClick={() => setCityRoundabouts?.(d)}
-                disabled={genExcludeRoads}
-                title="Put roundabouts where major roads meet. Applies to whichever layout is chosen; the island gets a monument or trees."
-              >
-                {d.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          <label htmlFor="city-seed" style={{fontSize: '0.7rem', opacity: 0.8, display: 'block', marginTop: '10px', marginBottom: '4px'}}>SEED <span style={{opacity: 0.6}}>(BLANK = RANDOM)</span></label>
-          <div style={{display: 'flex', gap: '6px'}}>
-            <input
-              id="city-seed"
-              value={citySeed ?? ''}
-              placeholder="RANDOM"
-              onChange={e => setCitySeed?.(e.target.value)}
-              style={{flex: 1, backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem', fontFamily: 'monospace'}}
-            />
-            <button className="utility-btn" title="CLEAR SEED" style={{padding: '2px 10px'}}
-              onClick={() => setCitySeed?.('')}>🗑</button>
-          </div>
-          {lastCitySeed
-            ? <p style={{fontSize: '0.65rem', opacity: 0.75, marginTop: '4px'}}>
-                LAST: <button
-                  onClick={() => setCitySeed?.(String(lastCitySeed))}
-                  title="REUSE THIS SEED"
-                  style={{background: 'none', border: 'none', color: 'var(--green)', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontFamily: 'monospace', fontSize: '0.65rem'}}
-                >{lastCitySeed}</button>
-              </p>
-            : null}
-          <p style={{fontSize: '0.65rem', opacity: 0.55, marginTop: '4px'}}>SAME SEED + SAME AREA + SAME OPTIONS = SAME CITY</p>
-          <label htmlFor="city-layout" style={{fontSize: '0.7rem', opacity: 0.8, display: 'block', marginTop: '10px', marginBottom: '4px'}}>LAYOUT</label>
-          <select
-            id="city-layout"
-            value={cityLayout ?? 'BSP'}
-            onChange={e => setCityLayout?.(e.target.value)}
-            style={{width: '100%', backgroundColor: '#222', color: 'var(--green)', border: '1px solid var(--green)', padding: '4px', fontSize: '0.7rem'}}
-          >
-            {LAYOUT_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-          <div style={{display: 'flex', gap: '10px', marginTop: '10px'}}>
-            <button className={`utility-btn ${cityGenDrawMode !== 'draw' ? 'active' : ''}`} style={{flex: 1}}
-              onClick={() => { setCityGenDrawMode?.('rect'); setGenBoundaryTrail?.([]); }}>DRAG_RECT</button>
-            <button className={`utility-btn ${cityGenDrawMode === 'draw' ? 'active' : ''}`} style={{flex: 1}}
-              onClick={() => { setCityGenDrawMode?.('draw'); setRoadSelectionBounds(null); }}>DRAW_AREA</button>
-          </div>
-          <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px'}}>{cityGenDrawMode === 'draw'
-            ? (genBoundaryTrail?.length > 2
-                ? <><p>BOUNDARY_TRACED: {genBoundaryTrail.length} POINTS</p><button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={() => setGenBoundaryTrail?.([])}>CLEAR_BOUNDARY</button></>
-                : <p style={{opacity: 0.7}}>HOLD LEFT-CLICK TO TRACE GENERATION AREA</p>)
-            : (roadSelectionBounds ? <p>AREA_SELECTED: {Math.round(Math.abs(roadSelectionBounds.max.x - roadSelectionBounds.min.x))}x{Math.round(Math.abs(roadSelectionBounds.max.z - roadSelectionBounds.min.z))} units</p> : <p style={{opacity: 0.7}}>DRAG ON MAP TO SELECT GENERATION AREA</p>)}<p style={{opacity: 0.7, marginTop: '5px'}}>HIERARCHICAL BSP: ENABLED</p><p style={{opacity: 0.7}}>ZONING: {citySectionType}</p><p style={{opacity: 0.7}}>INFRASTRUCTURE: {genExcludeRoads ? 'BUILDINGS_ONLY' : 'ROADS_+_BUILDINGS'}</p></div>
-          <div style={{display: 'flex', gap: '10px', marginTop: '15px'}}>
-            <button className="upload-btn" style={{flex: 1, marginTop: 0}}
-              onClick={() => runGeneration(false)}>GENERATE_CITY_GRID</button>
-            <button className="upload-btn danger-btn" style={{flex: 1, marginTop: 0}}
-              title="CLEAR THE PREVIOUS GENERATION HERE, THEN BUILD AFRESH"
-              onClick={() => runGeneration(true)}>REGENERATE</button>
-          </div>
-          {/* Same server-side undo as the admin header. Generating leaves the panel
-              open, so reverting a bad result belongs here rather than three clicks away. */}
-          <button className="utility-btn" style={{marginTop: '10px', width: '100%'}} onClick={handleUndo} title="UNDO LAST SAVED CHANGE">⟲ UNDO</button>
-        </>
+        <CityGenerator
+          layout={layout} onLayout={to => setCityLayout?.(to)} zoning={generation.sectionType} onZoning={setCitySectionType}
+          mode={cityGenDrawMode === 'draw' ? 'draw' : 'rect'} onMode={mode => { setCityGenDrawMode?.(mode); setLookingAround?.(false); }}
+          bounds={roadSelectionBounds} onBounds={setRoadSelectionBounds}
+          trail={genBoundaryTrail ?? []} onClearTrail={() => { setGenBoundaryTrail?.([]); setLookingAround?.(false); }}
+          seed={citySeed ?? ''} onSeed={seed => setCitySeed?.(seed)} lastSeed={lastCitySeed}
+          roads={!generation.excludeRoads} onRoads={on => setGenExcludeRoads(!on)}
+          bridges={overpassDensity} onBridges={setOverpassDensity} overpasses={raiseStreets} onOverpasses={setRaiseStreets}
+          roundabouts={generation.roundabouts} onRoundabouts={density => setCityRoundabouts?.(density)}
+          water={generation.water} onWater={water => setCityWater?.(water)} ponds={generation.parkPonds} onPonds={on => setCityParkPonds?.(on)}
+          details={details} active={active} updateDetails={updateDetails} report={report} onLocate={onLocateCity}
+          steps={steps} failure={failure} busy={cityBusy} changed={!!lastPlan && lastPlan !== planKey}
+          lookingAround={!!lookingAround} onLookAround={on => setLookingAround?.(on)} onUndo={handleUndo} undoing={undoing}
+          onGenerate={() => runGeneration(false)} onRegenerate={() => runGeneration(true)}
+          onClose={() => { setView('list'); setRoadSelectionBounds(null); setGenBoundaryTrail?.([]); }} />
       )}
 
       {view === 'join' && (
         <>
-          <header style={{marginBottom: '10px'}}><h3>CUSTOM_STRUCTURE</h3><button onClick={() => { setView('list'); setJoinSelection([]); setSelectedClassification(''); }} className="close-btn" style={{position: 'static'}}>X</button></header>
+          <header style={{marginBottom: '10px'}}><h3>COMBINE_STRUCTURES</h3><button onClick={() => { setView('list'); setJoinSelection([]); setSelectedClassification(''); }} className="close-btn" style={{position: 'static'}}>X</button></header>
           <div style={{marginTop: '15px', fontSize: '0.7rem', border: '1px dashed var(--green)', padding: '10px', lineHeight: '1.7'}}>
             <p>SELECTION: {joinSelection.length} UNITS</p>
             <p style={{opacity: 0.7}}>Click buildings on the map to group them into a custom structure. The first building selected becomes the group root.</p>
           </div>
-          <div style={{marginTop: '15px'}}>
-            <label style={{fontSize: '0.7rem', display: 'block', marginBottom: '5px'}}>CLASSIFICATION <span style={{opacity: 0.5}}>(optional)</span></label>
-            <div className="button-group" style={{display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
-              {['CORPO', 'URBAN', 'SLUMS', 'INDUSTRIAL', 'LANDMARK', 'MARKETS', 'CUSTOM'].map(t => (
-                <button key={t} type="button" className={selectedClassification === t ? 'active' : ''} onClick={() => setSelectedClassification(selectedClassification === t ? '' : t)} style={{fontSize: '0.7rem', padding: '4px 8px'}}>{t}</button>
-              ))}
-            </div>
-            {selectedClassification === 'CUSTOM' && (
-              <p style={{fontSize: '0.65rem', opacity: 0.6, marginTop: '8px', lineHeight: '1.6'}}>This group will be saved as a prefab and appear under ADD_NEW_STRUCTURE when NEXT_STYLE cycles to CUSTOM.</p>
-            )}
-          </div>
-          <button className="upload-btn" style={{marginTop: '15px'}} onClick={async () => { if (joinSelection.length < 1) return setAdminAlert("SELECT AT LEAST 1 UNIT"); const res = await fetch('/api/locations/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ ids: joinSelection, classification: selectedClassification || undefined }) }); if (res.ok) { setAdminAlert("STRUCTURES_CLASSIFIED/JOINED"); refreshLocations(); setView('list'); setJoinSelection([]); setSelectedClassification(''); } }}>SAVE_CUSTOM_STRUCTURE</button>
+          {!joinSelection.length && <div className="saved-models">
+            <CampusModels token={token} storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} />
+          </div>}
+          <StructureRegistration key={joinSelection[0] ?? 'empty'} ids={joinSelection} locations={locations}
+            classification={selectedClassification} classify={setSelectedClassification} token={token}
+            storageKey={roleKey} roles={modelRoles} onChange={setModelRoles} notify={setAdminAlert}
+            finish={() => { refreshLocations(); setView('list'); setJoinSelection([]); setSelectedClassification(''); }} />
         </>
       )}
 
@@ -1713,6 +1632,11 @@ export function AdminPanel({
         </>
       )}
 
+      {editedBridge && (
+        <BridgeEditor key={editedBridge.id} bridge={editedBridge} site={bridgeRoom} token={token} photoAndNotes={isAdmin && isPrimaryAdmin} gameSystem={gameSystem} onLook={showBridgeLook}
+          onBattleMaps={isAdmin && isPrimaryAdmin ? () => openBattleMaps(battlePlaceOf(editedBridge.id)) : undefined}
+          onClose={() => setView('list')} onSaved={async () => { setAdminAlert('CHANGES_SAVED'); /* Until the map has it: the form shows it meanwhile. */ await refreshOverpasses?.(); setView('list'); }} />
+      )}
       {view === 'editor' && (
         <>
           <header style={{marginBottom: '10px'}}><h3>{editData.shape === 'enemy_rhombus' ? (editId ? 'EDIT_ENEMY_DATA_POINT' : 'New_ENEMY_DATA_POINT') : (editData.shape === 'friendly_rhombus' ? (editId ? 'EDIT_FRIENDLY_NPC' : 'NEW_FRIENDLY_NPC') : (editId ? 'EDIT_DATA_POINT' : 'NEW_DATA_POINT'))}</h3><button onClick={() => setView('list')} className="close-btn" style={{position: 'static'}}>X</button></header>
@@ -1826,12 +1750,33 @@ export function AdminPanel({
                           }}
                         >CUSTOM</button>
                       </div>
-                      {editorGenType && (() => {
+                      {!editId && <select aria-label="Architecture 2.0" style={{ marginTop: 6, width: '100%' }}
+                        value={editorGenType === 'ARCHITECTURE' ? editorStyleIndex : ''}
+                        onChange={e => {
+                          const index = Number(e.target.value);
+                          const plan = architectureCatalog[index], whole = siteCatalog[index - architectureCatalog.length];
+                          if (!plan && !whole) return;
+                          const parts = plan ? architectureParts(plan, { x: 0, z: 0, w: plan.width, d: plan.depth }, 'south') : whole.parts();
+                          const room = boundsOf(parts), { width, depth } = plan ?? { width: room.x.size, depth: room.z.size }, height = room.y.max;
+                          setEditorGenType('ARCHITECTURE');
+                          setEditorStyleIndex(index);
+                          setEditorGenParts(parts);
+                          setEditData({ ...editData, width, depth, height, baseWidth: width, baseDepth: depth, baseHeight: height });
+                          targetObject?.scale.set(1, 1, 1);
+                        }}>
+                        <option value="" disabled>ARCHITECTURE 2.0 · SELECT DESIGN</option>
+                        {Array.from(new Set([...architectureCatalog, ...siteCatalog].map(plan => plan.family))).map(family =>
+                          <optgroup key={family} label={family}>
+                            {[...architectureCatalog, ...siteCatalog].map((plan, index) => plan.family === family &&
+                              <option key={plan.name} value={index}>{plan.name}</option>)}
+                          </optgroup>)}
+                      </select>}
+                      {editorGenType && editorGenType !== 'ARCHITECTURE' && (() => {
                         if (editorGenType === 'CUSTOM') {
                           const maxStyle = customLibrary.length;
                           if (maxStyle === 0) return (
                             <div style={{ marginTop: '8px', fontSize: '0.65rem', opacity: 0.6 }}>
-                              {customLibraryLoading ? 'LOADING...' : 'No custom structures yet. Use CUSTOM_STRUCT → CUSTOM classification to add one.'}
+                              {customLibraryLoading ? 'LOADING...' : 'No custom structures yet. Use COMBINE_STRUCTURES → CUSTOM classification to add one.'}
                             </div>
                           );
                           const currentStyle = editorStyleIndex % maxStyle;
@@ -1899,9 +1844,29 @@ export function AdminPanel({
                           style={{width: '100%'}}
                         >
                           <option value="">— NONE —</option>
-                          {BUILDING_TYPES.map((t) => (
-                            <option key={t.id} value={t.id}>{typeLabel(t.id, globalSettings['game_system'])}{t.shop ? ' (shop)' : ''}</option>
-                          ))}
+                          {/*
+                            Grouped as FEATURES groups them (8a7b3a; the user, 2026-11-22: "should we add more headers ... should we
+                            also put the This Game Only at the top?"): the game's own shops first, made to be put on the map, then
+                            the app's shops, then its other buildings, each by this game's name; the header says which are shops.
+                            One turned off stays listed only on a building that already has it, so the box can show it and saving
+                            keeps it (the server allows that one).
+                          */}
+                          {[
+                            { label: 'THIS GAME\'S SHOPS', rows: ownShopsIn(globalSettings['game_system']).map((s) => ({ id: s.id })) },
+                            { label: 'SHOPS', rows: BUILDING_TYPES.filter((t) => t.shop) },
+                            { label: 'OTHER BUILDINGS', rows: BUILDING_TYPES.filter((t) => !t.shop) },
+                          ].map((g) => ({ ...g, rows: g.rows.filter((t) => typeOn(globalSettings['game_system'], t.id) || t.id === editData.building_type) }))
+                            .filter((g) => g.rows.length).map((g) => (
+                              <optgroup key={g.label} label={g.label}>
+                                {g.rows.map((t) => (
+                                  <option key={t.id} value={t.id}>{typeLabel(t.id, globalSettings['game_system'])}{typeOn(globalSettings['game_system'], t.id) ? '' : ' (not in this game)'}</option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          {/* A type this game hasn't got at all (another game's own shop): shown as it is, so saving keeps it. */}
+                          {editData.building_type && !buildingTypeIn(globalSettings['game_system'], editData.building_type) && (
+                            <option value={editData.building_type}>{editData.building_type} (not in this game)</option>
+                          )}
                         </select>
 
                         {/*
@@ -1913,7 +1878,7 @@ export function AdminPanel({
                           once a rate has been set, and why blank cannot mean zero. A shop
                           deliberately set to 0 buys nothing back.
                         */}
-                        {isShop(editData.building_type) && (
+                        {isShopIn(globalSettings['game_system'], editData.building_type) && (
                           <div style={{ marginTop: '8px' }}>
                             <label
                               htmlFor="loc-buyback"
@@ -1950,7 +1915,7 @@ export function AdminPanel({
                         {/* A shop with nothing to sell, and how to change that. Only ever
                             outside CWN, where shops carry what the GM uploads and nothing
                             else - and said here, where the shop is being set up. */}
-                        {isShop(editData.building_type) && (
+                        {isShopIn(globalSettings['game_system'], editData.building_type) && (
                           <EmptyShopSteps
                             buildingType={editData.building_type}
                             system={globalSettings['game_system']}
@@ -1966,13 +1931,13 @@ export function AdminPanel({
                 neither has anything to do with shops; main admin only, since a granted
                 editor sees this view too and the server refuses them both. */}
             {isAdmin && isPrimaryAdmin && !['enemy_rhombus', 'friendly_rhombus', 'rhombus', 'none'].includes(editData.shape) && (
-              <BuildingExtrasEditor ref={extrasRef} locationId={editId ?? null} token={token} photoUrl={editData.photo_url} />
+              <BuildingExtrasEditor ref={extrasRef} locationId={editId ?? null} token={token} photoUrl={editData.photo_url} gameSystem={gameSystem} />
             )}
 
             {editData.shape === 'friendly_rhombus' && (() => {
-              // Letting players move a friendly NPC. This grants movement and nothing
-              // else, and admins keep control whatever is set here - it shares the token
-              // rather than giving it away.
+              // Letting players play a friendly NPC: move it, change its health, roll for it, and
+              // (2026-12-15) use its gear, spells and features; never change its sheet. Admins keep
+              // control whatever is set here - it shares the token rather than giving it away.
               const grant = parseGrant(editData.controllers);
               const online = (activeUsers || [])
                 .filter((u: any) => !u.isAdmin && !u.isNPC)
@@ -2000,7 +1965,7 @@ export function AdminPanel({
                 <div style={{ marginTop: '15px', borderTop: '1px solid #333', paddingTop: '10px' }}>
                   <h4 style={{ marginBottom: '4px' }}>PLAYER_CONTROL</h4>
                   <p style={{ fontSize: '0.62rem', opacity: 0.7, margin: '0 0 8px', lineHeight: 1.5 }}>
-                    Who else can move this NPC. You keep control either way.
+                    Who else can play this NPC: move it, change its health, roll for it, and use its gear and spells. Only you change its sheet, and you keep control either way.
                   </p>
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '8px' }}>
@@ -2065,376 +2030,10 @@ export function AdminPanel({
                 {editData.shape === 'enemy_rhombus' ? (editId ? 'UPDATE_ENEMY_DATA' : 'UPLOAD_NEW_ENEMY') : (editData.shape === 'friendly_rhombus' ? (editId ? 'UPDATE_FRIENDLY_NPC' : 'UPLOAD_NEW_FRIENDLY') : (editId ? 'UPDATE_DATA_POINT' : 'UPLOAD_NEW'))}
             </button>
             {isAdmin && isPrimaryAdmin && editId && editData.shape !== 'enemy_rhombus' && editData.shape !== 'friendly_rhombus' && (
-                <button type="button" className="upload-btn" style={{backgroundColor: '#5500ff', marginTop: '10px'}} onClick={() => setShowBattleMapManager(true)}>BATTLE MAPS</button>
+                <BattleMapsButton style={{ marginTop: '10px' }} onClick={() => openBattleMaps(editId)}>BATTLE MAPS</BattleMapsButton>
             )}
           </form>
         </>
-      )}
-    </div>
-  );
-}
-
-const BANK_SOUND_KEYS: BankSoundKey[] = ['cashregister', 'debtpaid', 'highroller', 'firstpay', 'overdraft'];
-const BANK_SOUND_LABELS: Record<BankSoundKey, string> = {
-  cashregister: 'Cash Register',
-  debtpaid: 'Debt Paid Off',
-  highroller: 'High Roller 🐋',
-  firstpay: 'First Payday 🎊',
-  overdraft: 'Overdraft 😢',
-};
-const BANK_SOUND_TESTERS: Record<BankSoundKey, (vol: number) => void> = {
-  cashregister: playCashRegister,
-  debtpaid: playProudFanfare,
-  highroller: playHighRollerSound,
-  firstpay: playCalibration,
-  overdraft: playWompWomp,
-};
-
-// Per-system house rules: staged locally, written to global_settings on
-// APPLY (not on every click). Self-contained - give it the rule definitions
-// and it handles load / stage / apply / revert / status.
-interface HouseRuleDef {
-  settingKey: string;
-  label: string;
-  title: string;
-  /** Rules that are ON when the key is absent (e.g. cwn_trauma). */
-  defaultOn?: boolean;
-}
-
-function HouseRulesPanel({ token, defs }: { token: string; defs: HouseRuleDef[] }) {
-  const [rules, setRules] = useState<Record<string, boolean>>({});
-  const [saved, setSaved] = useState<Record<string, boolean>>({});
-  const [msg, setMsg] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    fetch('/api/settings').then(r => r.json()).then((rows) => {
-      if (!Array.isArray(rows)) return;
-      const loaded: Record<string, boolean> = {};
-      defs.forEach((d) => {
-        const value = rows.find((r: any) => r.key === d.settingKey)?.value;
-        loaded[d.settingKey] = d.defaultOn ? value !== '0' : value === '1';
-      });
-      setRules(loaded);
-      setSaved(loaded);
-    }).catch(() => {});
-  }, [defs.map(d => d.settingKey).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const dirty = defs.some(d => rules[d.settingKey] !== saved[d.settingKey]);
-  const apply = async () => {
-    try {
-      for (const d of defs) {
-        await fetch('/api/settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ key: d.settingKey, value: rules[d.settingKey] ? '1' : '0' }),
-        });
-      }
-      setSaved({ ...rules });
-      setMsg('HOUSE RULES APPLIED');
-    } catch {
-      setMsg('APPLY FAILED');
-    }
-    setTimeout(() => setMsg(null), 3000);
-  };
-
-  return (
-    <div style={{ border: '1px solid var(--dark-green)', padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-      <button
-        onClick={() => setOpen(o => !o)}
-        style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 0, color: 'var(--green)', fontSize: '0.65rem', letterSpacing: '1px', opacity: 0.8 }}
-      >
-        <span>HOUSE RULES</span>
-        <span>{open ? '▲' : '▼'}</span>
-      </button>
-      {open && <>
-        {defs.map((d) => (
-          <label
-            key={d.settingKey}
-            title={d.title}
-            style={{ fontSize: '0.65rem', display: 'flex', alignItems: 'flex-start', gap: '6px', cursor: 'pointer' }}
-          >
-            <input
-              type="checkbox"
-              checked={!!rules[d.settingKey]}
-              onChange={(e) => setRules(r => ({ ...r, [d.settingKey]: e.target.checked }))}
-              style={{ flexShrink: 0 }}
-            />
-            <span style={{ textAlign: 'left' }}>{d.label}</span>
-          </label>
-        ))}
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          <button
-            className="utility-btn"
-            style={{ fontSize: '0.65rem', padding: '3px 12px', opacity: dirty ? 1 : 0.4 }}
-            disabled={!dirty}
-            onClick={apply}
-          >
-            APPLY
-          </button>
-          {dirty && (
-            <button
-              className="utility-btn"
-              style={{ fontSize: '0.65rem', padding: '3px 12px' }}
-              onClick={() => setRules({ ...saved })}
-            >
-              REVERT
-            </button>
-          )}
-          {msg && (
-            <span style={{ fontSize: '0.6rem', color: 'var(--green)', opacity: 0.8, letterSpacing: '1px' }}>{msg}</span>
-          )}
-          {dirty && !msg && (
-            <span style={{ fontSize: '0.6rem', color: 'var(--warning)', opacity: 0.8, letterSpacing: '1px' }}>UNSAVED CHANGES</span>
-          )}
-        </div>
-      </>}
-    </div>
-  );
-}
-
-const GLOBAL_HOUSE_RULES: HouseRuleDef[] = [
-  {
-    settingKey: 'initiative_follows_building',
-    label: 'INITIATIVE FOLLOWS BUILDING (ALL FLOORS SHARE ONE TRACKER)',
-    title: 'When enabled, all floors of the same building share a single initiative tracker. Players moving between floors stay in the same combat order. Each building and the city map still have their own separate initiatives.',
-  },
-  {
-    // Universal rather than per-system: every ruleset in the app has money, and whether
-    // you can spend what you have not got is a table decision, not a ruleset one.
-    settingKey: OVERDRAFT_RULE,
-    label: 'BUY WITH MONEY YOU DO NOT HAVE',
-    title: "House rule: a player who cannot afford something in a shop is asked how to cover it - take the shortfall as debt, or let the balance go negative - instead of being refused. Off by default, which refuses the purchase. What happens to someone carrying a negative balance is yours to decide; the app records the hole, it does not collect on it.",
-  },
-];
-
-const CPR_HOUSE_RULES: HouseRuleDef[] = [
-  {
-    settingKey: 'cpr_exploding_initiative',
-    label: 'EXPLODING INITIATIVE DIE (HOUSE RULE)',
-    title: 'House rule: rolling a 10 on the initiative d10 adds 10 to the score and triggers another d10 roll, which is also added. Keeps exploding on consecutive 10s. Off by default (RAW: single d10, no explosion).',
-  },
-  {
-    settingKey: 'melee_dv_take10',
-    label: 'MELEE_DV TAKE-10 (10 + DEX + EVASION INSTEAD OF 6 +)',
-    title: 'Melee DV stamped at sheet generation/attach: default is 6 + DEX + Evasion (average of the opposed Evasion roll); take-10 uses 10 + DEX + Evasion for a harder melee defense. Existing tokens are not changed.',
-  },
-  {
-    settingKey: 'luck_negates_fumble',
-    label: 'LUCK BONUS ALSO NEGATES NAT-1',
-    title: 'House rule: any LUCK spent as a roll bonus also negates a natural-1 critical fumble. Off = RAW: only the dedicated 1-LUCK fumble shield negates. Players always have the shield option either way.',
-  },
-];
-
-const CWN_HOUSE_RULES: HouseRuleDef[] = [
-  {
-    settingKey: 'cwn_individual_initiative',
-    label: 'INDIVIDUAL INITIATIVE',
-    title: 'House rule: each combatant rolls their own 1d8 + DEX mod and acts in individual order. RAW: the whole party rolls once using the best DEX mod, acting as one side against the NPC side.',
-  },
-  {
-    settingKey: 'cwn_trauma',
-    label: 'GRITTY COMBAT (TRAUMA DIE + MAJOR INJURIES)',
-    title: 'Gritty Combat: on a hit, roll the weapon\'s trauma die — if it meets the target\'s Trauma Target the damage is multiplied. Also enables the Major Injury flow when a traumatic hit drops a PC to 0 HP. On by default. Off = plain hit/damage + shock only.',
-    defaultOn: true,
-  },
-  {
-    settingKey: 'cwn_slow_advancement',
-    label: 'SLOW ADVANCEMENT',
-    title: "House rule: the book prints two XP columns and tells the table to pick one (p44). Off = FAST, which reaches level 2 at 3 XP and level 10 at 93. On = SLOW, 6 and 139 - suited to a long-running game. The whole table advances on one column, so this is set once here rather than on each sheet.",
-  },
-  {
-    settingKey: 'cwn_encumbrance',
-    label: 'ENCUMBRANCE',
-    title: "House rule: what a character carries comes off their Move - 30% over the limits, 50% a step past that (p48). Off by default, and the book agrees: it says outright that some tables prefer not to use these rules. The count is shown at the top of GEAR either way; this decides whether it costs anything.",
-  },
-  {
-    settingKey: 'cwn_deluxe',
-    label: 'DELUXE EDITION (SPELLCASTING + SUMMONING)',
-    title: 'CWN Deluxe Edition: enables Spellcasting and Summoning on character sheets, including Mage Effort, Summoner Effort, and one-click casting. Off by default.',
-  },
-];
-
-const SR6_HOUSE_RULES: HouseRuleDef[] = [
-  {
-    settingKey: 'sr6_awakened',
-    label: 'AWAKENED (MAGIC)',
-    title: 'Unlocks the AWAKENED tab on character sheets: spells, powers, tradition, and the Magic attribute. Off by default.',
-  },
-  {
-    settingKey: 'sr6_emerged',
-    label: 'EMERGED (RESONANCE)',
-    title: 'Unlocks the EMERGED tab on character sheets: complex forms, sprites, and the Resonance attribute. Off by default.',
-  },
-];
-
-function TTRPGSystemPanel({ token, onOpenNpcLibrary, activeUsers }: { token: string; onOpenNpcLibrary?: () => void; activeUsers?: any[] }) {
-  const [open, setOpen] = useState(false);
-  const [system, setSystem] = useState<string>('generic');
-  const [systems, setSystems] = useState<{ id: string; name: string }[]>([]);
-  const [luckResetMsg, setLuckResetMsg] = useState<string | null>(null);
-  const [edgeGrantTarget, setEdgeGrantTarget] = useState<string>('');
-
-  const refresh = () => {
-    fetch('/api/sheets/system').then(r => r.json()).then(d => {
-      if (d.system) setSystem(d.system);
-      if (d.systems) setSystems(d.systems);
-    }).catch(() => {});
-  };
-
-  useEffect(() => { if (open) refresh(); }, [open]);
-
-  const selectSystem = (id: string) => {
-    fetch('/api/sheets/system', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ system: id }),
-    }).then(r => { if (r.ok) setSystem(id); });
-  };
-
-  return (
-    <div style={{ marginTop: '10px', borderTop: '1px solid var(--green)', paddingTop: '10px' }}>
-      <button className="utility-btn" style={{ width: '100%' }} onClick={() => setOpen(!open)}>
-        {open ? '▾' : '▸'} TTRPG_SYSTEM
-      </button>
-      {open && (
-        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <label style={{ fontSize: '0.7rem' }}>GAME SYSTEM</label>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {systems.map(s => (
-              <button
-                key={s.id}
-                className={`utility-btn ${system === s.id ? 'active' : ''}`}
-                style={{ padding: '4px 10px', fontSize: '0.65rem' }}
-                onClick={() => selectSystem(s.id)}
-              >
-                {s.name.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          <p style={{ fontSize: '0.6rem', opacity: 0.6, margin: 0 }}>
-            Player sheets for the current system are kept and restored if you switch back.
-          </p>
-          <HouseRulesPanel token={token} defs={[
-            ...GLOBAL_HOUSE_RULES,
-            ...(system === 'cities_without_number' ? CWN_HOUSE_RULES : []),
-            ...(system === 'cyberpunk_red' ? CPR_HOUSE_RULES : []),
-            ...(system === 'shadowrun_6e' ? SR6_HOUSE_RULES : []),
-          ]} />
-          {system === 'shadowrun_6e' && (() => {
-            const onlinePlayers = (activeUsers || []).filter((u: any) => !u.isAdmin && !u.isNPC).map((u: any) => u.userName);
-            return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid var(--green)', paddingTop: '6px', marginTop: '2px' }}>
-                <label style={{ fontSize: '0.65rem', opacity: 0.7, letterSpacing: '1px' }}>EDGE MANAGEMENT</label>
-                <button
-                  className="utility-btn"
-                  style={{ fontSize: '0.65rem' }}
-                  title="Restore all SR6 players' Edge to their Edge Max"
-                  onClick={() => {
-                    fetch('/api/sheets/reset-edge', {
-                      method: 'POST',
-                      headers: { Authorization: `Bearer ${token}` },
-                    }).then(r => r.json()).then(d => {
-                      setLuckResetMsg(d.reason ?? `EDGE REPLENISHED — ${d.reset} SHEET${d.reset !== 1 ? 'S' : ''}`);
-                      setTimeout(() => setLuckResetMsg(null), 3000);
-                    }).catch(() => setLuckResetMsg('REPLENISH FAILED'));
-                  }}
-                >
-                  REPLENISH ALL EDGE
-                </button>
-                {onlinePlayers.length > 0 && (
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                    <select
-                      value={edgeGrantTarget}
-                      onChange={e => setEdgeGrantTarget(e.target.value)}
-                      style={{ flex: 1, fontSize: '0.65rem', background: 'var(--bg)', color: 'var(--green)', border: '1px solid var(--green)', padding: '3px 4px' }}
-                    >
-                      <option value="">— PLAYER —</option>
-                      {onlinePlayers.map((name: string) => (
-                        <option key={name} value={name}>{name.toUpperCase()}</option>
-                      ))}
-                    </select>
-                    <button
-                      className="utility-btn"
-                      style={{ fontSize: '0.65rem', whiteSpace: 'nowrap' }}
-                      disabled={!edgeGrantTarget}
-                      title="Give 1 Edge to the selected player (capped at their Edge Max)"
-                      onClick={() => {
-                        if (!edgeGrantTarget) return;
-                        fetch('/api/sheets/grant-edge', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                          body: JSON.stringify({ username: edgeGrantTarget }),
-                        }).then(r => r.json()).then(d => {
-                          if (d.granted) {
-                            setLuckResetMsg(`${edgeGrantTarget.toUpperCase()} → EDGE ${d.edge}/${d.edge_max}`);
-                          } else {
-                            setLuckResetMsg(d.reason ?? 'GRANT FAILED');
-                          }
-                          setTimeout(() => setLuckResetMsg(null), 3000);
-                        }).catch(() => setLuckResetMsg('GRANT FAILED'));
-                      }}
-                    >
-                      GIVE 1 EDGE
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-          <div style={{ display: 'flex', gap: '6px' }}>
-            {onOpenNpcLibrary && (
-              <button
-                className="utility-btn"
-                style={{ fontSize: '0.65rem', flex: 1 }}
-                onClick={onOpenNpcLibrary}
-              >
-                NPC_LIBRARY
-              </button>
-            )}
-            {system === 'cyberpunk_red' && (
-              <button
-                className="utility-btn"
-                style={{ fontSize: '0.65rem', flex: 1 }}
-                title="Reset all player LUCK to their maximum value"
-                onClick={() => {
-                  fetch('/api/sheets/reset-luck', {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${token}` },
-                  }).then(r => r.json()).then(d => {
-                    setLuckResetMsg(d.reason ?? `LUCK RESET — ${d.reset} SHEET${d.reset !== 1 ? 'S' : ''}`);
-                    setTimeout(() => setLuckResetMsg(null), 3000);
-                  }).catch(() => setLuckResetMsg('RESET FAILED'));
-                }}
-              >
-                RESET_ALL_LUCK
-              </button>
-            )}
-            {system === 'cities_without_number' && (
-              <button
-                className="utility-btn"
-                style={{ fontSize: '0.65rem', flex: 1 }}
-                title="Long rest: every CWN sheet (players and NPCs) recovers 1 System Strain"
-                onClick={() => {
-                  fetch('/api/sheets/cwn-rest', {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${token}` },
-                  }).then(r => r.json()).then(d => {
-                    setLuckResetMsg(d.reason ?? `LONG REST — ${d.rested} SHEET${d.rested !== 1 ? 'S' : ''} RECOVERED 1 STRAIN`);
-                    setTimeout(() => setLuckResetMsg(null), 3000);
-                  }).catch(() => setLuckResetMsg('REST FAILED'));
-                }}
-              >
-                LONG_REST (STRAIN −1)
-              </button>
-            )}
-          </div>
-          {luckResetMsg && (
-            <div style={{ fontSize: '0.6rem', color: 'var(--green)', opacity: 0.8, letterSpacing: '1px' }}>
-              {luckResetMsg}
-            </div>
-          )}
-        </div>
       )}
     </div>
   );
@@ -2467,145 +2066,3 @@ function Hint({ text }: { text: string }) {
     >?</span>
   );
 }
-
-/**
- * What shops pay for second-hand goods, across the whole map.
- *
- * A percentage rather than a second price list, because the book prices what things cost
- * and says nothing about what a fence gives you for a used deck. Individual storefronts
- * can be set to their own rate where the building type is chosen; this is what the rest
- * of them use.
- *
- * Saved on blur rather than on a button, matching the other settings in this tab - and
- * the server is the thing that decides what a sale is worth either way, so a rate that
- * never reaches it simply means shops keep paying the old one.
- */
-function BuybackPanel({ token, globalSettings, fetchGlobalSettings }: { token: string; globalSettings: any; fetchGlobalSettings: () => void }) {
-  const [value, setValue] = useState('');
-
-  useEffect(() => {
-    if (!globalSettings) return;
-    setValue(String(globalSettings[BUYBACK_SETTING] ?? DEFAULT_BUYBACK_PCT));
-  }, [globalSettings]);
-
-  const save = async () => {
-    // A blank box means "back to the default" rather than "shops pay nothing" - the same
-    // distinction the per-shop override draws, and the same trap if it is not drawn.
-    const next = value.trim() === '' ? String(DEFAULT_BUYBACK_PCT) : value.trim();
-    setValue(next);
-    await fetch('/api/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ key: BUYBACK_SETTING, value: next }),
-    });
-    fetchGlobalSettings();
-  };
-
-  return (
-    <div style={{ marginTop: '10px' }}>
-      {/* Centred to sit with CURRENCY_ICON, PAY_PLAYERS and AWARD_EXPERIENCE above it,
-          which are all centred full-width blocks. */}
-      <label
-        htmlFor="buyback-pct"
-        style={{
-          fontSize: '0.8rem', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          gap: '5px', marginBottom: '5px',
-        }}
-      >
-        SHOP_BUY_BACK
-        <Hint text={`What every shop pays for something sold back to it, unless that storefront has been given its own rate. Default ${DEFAULT_BUYBACK_PCT}%.`} />
-      </label>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-        <input
-          id="buyback-pct"
-          type="number"
-          min={0}
-          max={1000}
-          value={value}
-          onChange={e => setValue(e.target.value)}
-          onBlur={save}
-          aria-label="Shop buy-back percentage"
-          style={{ width: '80px', padding: '4px 6px', textAlign: 'center' }}
-        />
-        {/* The book only exists on CWN. Everywhere else the price is whatever the GM
-            uploaded, which is the price on the shelf. */}
-        <span style={{ fontSize: '0.7rem' }}>
-          % OF {globalSettings?.game_system === 'cities_without_number' ? 'BOOK' : 'SHELF'} PRICE
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function BankSoundsPanel({ token, globalSettings, fetchGlobalSettings }: { token: string; globalSettings: any; fetchGlobalSettings: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [volumes, setVolumes] = useState<Record<BankSoundKey, number>>({
-    cashregister: 1, debtpaid: 1, highroller: 1, firstpay: 1, overdraft: 1,
-  });
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!globalSettings) return;
-    setVolumes({
-      cashregister: parseFloat(globalSettings.bank_vol_cashregister ?? '1'),
-      debtpaid: parseFloat(globalSettings.bank_vol_debtpaid ?? '1'),
-      highroller: parseFloat(globalSettings.bank_vol_highroller ?? '1'),
-      firstpay: parseFloat(globalSettings.bank_vol_firstpay ?? '1'),
-      overdraft: parseFloat(globalSettings.bank_vol_overdraft ?? '1'),
-    });
-  }, [globalSettings]);
-
-  const saveVolumes = async () => {
-    setSaving(true);
-    await Promise.all(BANK_SOUND_KEYS.map(key =>
-      fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ key: `bank_vol_${key}`, value: volumes[key] }),
-      })
-    ));
-    setSaving(false);
-    fetchGlobalSettings();
-  };
-
-  return (
-    <div style={{ marginTop: '10px' }}>
-      <button
-        className="utility-btn"
-        style={{ width: '100%', textAlign: 'left', display: 'flex', justifyContent: 'space-between' }}
-        onClick={() => setOpen(o => !o)}
-      >
-        <span>BANK SOUNDS</span>
-        <span>{open ? '▲' : '▼'}</span>
-      </button>
-      {open && (
-        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {BANK_SOUND_KEYS.map(key => (
-            <div key={key} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <button
-                className="utility-btn"
-                style={{ minWidth: '36px', padding: '4px 8px' }}
-                onClick={() => BANK_SOUND_TESTERS[key](volumes[key])}
-              >▶</button>
-              <span style={{ minWidth: '130px', fontSize: '0.75rem' }}>{BANK_SOUND_LABELS[key]}</span>
-              <input
-                type="range" min="0" max="2" step="0.05"
-                value={volumes[key]}
-                onChange={e => setVolumes(v => ({ ...v, [key]: parseFloat(e.target.value) }))}
-                style={{ flex: 1 }}
-              />
-              <span style={{ minWidth: '32px', fontSize: '0.75rem', textAlign: 'right' }}>
-                {Math.round(volumes[key] * 100)}%
-              </span>
-            </div>
-          ))}
-          <button className="utility-btn" onClick={saveVolumes} disabled={saving} style={{ marginTop: '4px' }}>
-            {saving ? 'SAVING...' : 'SAVE VOLUMES'}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-
