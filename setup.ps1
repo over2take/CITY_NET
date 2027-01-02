@@ -307,6 +307,22 @@ function Show-ConnectionInfo {
     Write-Host ""
 }
 
+# A program that fails doesn't stop a PowerShell script by itself, so each step below is checked.
+function Stop-Setup([string]$what, [string[]]$help) {
+    Write-Host ""
+    Write-Host "  ============================================" -ForegroundColor Red
+    Write-Host "        $what" -ForegroundColor Red
+    Write-Host "  ============================================" -ForegroundColor Red
+    Write-Host ""
+    foreach ($line in $help) { Write-Host "  $line" -ForegroundColor Yellow }
+    Write-Host ""
+    exit 1
+}
+$tryAgain = @(
+    "The error is just above. Most often a download was cut off.",
+    "Run this setup again, and answer y when it asks to overwrite."
+)
+
 # --- Launch -----------------------------------------------------------------
 
 Write-Host ""
@@ -315,6 +331,7 @@ if ($mode -eq "docker") {
         Write-Host ""
         Write-Host "  Starting containers (first build can take a few minutes)..." -ForegroundColor Green
         docker compose up -d --build
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "CITY_NET DID NOT START" ($tryAgain + "Check that Docker Desktop is open, too.") }
 
         Write-Host ""
         Write-Host "  ============================================" -ForegroundColor Green
@@ -332,10 +349,13 @@ if ($mode -eq "docker") {
         Write-Host ""
         Write-Host "  Installing backend dependencies..." -ForegroundColor Green
         Push-Location backend;  npm install; Pop-Location
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "CITY_NET WAS NOT BUILT" $tryAgain }
         Write-Host "  Installing frontend dependencies..." -ForegroundColor Green
         Push-Location frontend; npm install; Pop-Location
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "CITY_NET WAS NOT BUILT" $tryAgain }
         Write-Host "  Building frontend..." -ForegroundColor Green
         Push-Location frontend; npm run build; Pop-Location
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "CITY_NET WAS NOT BUILT" $tryAgain }
 
         Write-Host ""
         Write-Host "  ============================================" -ForegroundColor Green

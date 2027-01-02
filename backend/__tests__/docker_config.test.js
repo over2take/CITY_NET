@@ -16,7 +16,28 @@ const root = path.resolve(import.meta.dirname, '..', '..');
 
 const readRoot = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
+describe('The guided setup, when a step fails (2027-01-01: it said CITY_NET IS RUNNING after a failed build)', () => {
+  const STEPS = ['docker compose up -d --build', 'backend', 'frontend', 'npm run build'];
+  it('setup.ps1 looks at how each step ended before it goes on', () => {
+    const lines = readRoot('setup.ps1').split(/\r?\n/);
+    const steps = lines.flatMap((l, i) => (/^\s*(docker compose up|Push-Location \w+;\s*npm)/.test(l) ? [i] : []));
+    expect(steps).toHaveLength(STEPS.length);
+    for (const i of steps) expect(lines[i + 1], lines[i].trim()).toMatch(/if \(\$LASTEXITCODE -ne 0\) \{ Stop-Setup /);
+    expect(readRoot('setup.ps1')).toMatch(/function Stop-Setup[\s\S]*?\n {4}exit 1\r?\n\}/);
+  });
+  it('setup.sh says what happened, and stops', () => {
+    const steps = readRoot('setup.sh').split(/\r?\n/).filter((l) => /^\s*(docker compose up|\(cd \w+ && npm)/.test(l));
+    expect(steps).toHaveLength(STEPS.length);
+    for (const l of steps) expect(l).toMatch(/ \|\| stop_setup "/);
+    expect(readRoot('setup.sh')).toMatch(/stop_setup\(\) \{[\s\S]*?\n {2}exit 1\n\}/);
+  });
+});
+
 describe('Dockerfile.backend', () => {
+  it('tries the packages again when a download is cut off', () => {
+    expect(readRoot('Dockerfile.backend')).toMatch(/^RUN npm ci --omit=dev \|\| \(sleep \d+ && npm ci --omit=dev\)$/m);
+  });
+
   it('sets ENV DB_PATH to the mounted data directory', () => {
     const dockerfile = readRoot('Dockerfile.backend');
     expect(dockerfile).toMatch(/^ENV DB_PATH=\/app\/data\/city\.db$/m);

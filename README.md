@@ -634,7 +634,7 @@ CITY_NET/
 │       ├── nginx_config.test.js        # The assumptions the app makes about the proxy every request arrives through, which no other test here touches — body ceiling at least the largest upload limit, X-Forwarded-For present, the socket able to upgrade, and every mounted path actually proxied. Two faults in one release lived exactly in that gap
 │       ├── upload_constraints.test.js  # The three questions a refusal has to answer, and the oversized upload that used to come back as HTML. Also asserts the frontend's copy of the cap still equals the server's, read from the source rather than restated
 │       ├── upload_headers.test.js      # Served through a real static mount rather than by calling the helper: a stored .html comes back sandboxed, an SVG likewise, and every file gets the headers rather than the ones something guessed were dangerous
-│       ├── node_security.test.js       # The October 2026 Node fixes: a JSON body read as sent and refused compressed (br, gzip, deflate), its size limit kept, no other body reader anywhere in the server; the Node versions with the fixes and the warning for one without; the Docker images and CI on Node 24 and the setup scripts asking for a fixed Node
+│       ├── node_security.test.js       # The October 2026 Node fixes: a JSON body read as sent and refused compressed (br, gzip, deflate), its size limit kept, no other body reader anywhere in the server; the Node versions with the fixes and the warning for one without; the Docker images and CI on Node 24 and the setup scripts asking for a fixed Node; `ws` locked at a version with its December 2026 fix
 │       ├── outbound.test.js            # The one door: a host that is merely a suffix of an allowed one, plain http, a body past the cap abandoned rather than measured, a registry that answers and then stops talking, and a deadline still armed while the body arrives
 │       ├── rate_limit.test.js          # Time injected rather than waited for. Per caller rather than per house, a sliding window so the allowance cannot be spent twice across a boundary, and a bound on how many callers are remembered
 │       ├── whatsNew.test.js            # When a new major version's news is due, that it stays due until the GM closes it, and db.js keeping its own version on a new server and none on an older one
@@ -642,7 +642,7 @@ CITY_NET/
 │       ├── updater.test.js             # Version ordering including X.Y.Z-dev, tag filtering per channel, preflight refusals, and an update that records its failures instead of returning silently; the next page is read from Docker Hub even when the payload names another host; the docker probe is asked once and its answer remembered; going back to stable holds the lock and reports its failure
 │       ├── docker_path.test.js         # Windows drive paths as Docker Desktop reported them on a real install become the /x/ form (drive letter, backslashes, a trailing slash, a space), Linux and Mac paths untouched, and both helpers mount and run compose on the converted path
 │       ├── update_channel.test.js      # Only the IMAGE_TAG line changes (endings, comments, duplicates, a missing line), both files written in a temp project and refused outside one, the command the helper runs, the helper argv, a readable copy of an open database, and the order: copy, files, then the channel; going back: the newest copy, the swap on real files (side files moved with it, undone when it fails), the helper's steps in order (nothing stopped before stable is downloaded, everything started again after), its argv and mounts, and the plan's refusals
-│       ├── docker_config.test.js       # Deployment invariants — DB_PATH baked in, data excluded from the image, image tags parameterised by IMAGE_TAG, compose file mounted for the updater, channel shipped pointing at stable
+│       ├── docker_config.test.js       # Deployment invariants — DB_PATH baked in, data excluded from the image, image tags parameterised by IMAGE_TAG, compose file mounted for the updater, channel shipped pointing at stable; the guided setup stopping when a step fails, and the packages tried again
 │       ├── battle_maps.test.js         # Battle map upload/list/delete
 │       ├── locations.test.js           # Location CRUD, city notification scope, batch rollback, concurrent writes, undo and notifications, classification and rotation round trips for buildings and civic crowns, plus regeneration
 │       ├── locations.global.test.js    # Custom structure global persistence tests
@@ -2633,13 +2633,13 @@ KEEP│   │   │   ├── textSize.ts         # Each person's TEXT SIZE (2
 ├── Dockerfile.backend
 ├── Dockerfile.frontend
 ├── .github/workflows/          # CI Tests on PRs and main; Release to Docker Hub on green main; Dev Build to Docker Hub on dispatch or a push to dev. Includes Updater on Real Docker (docker-test/updater-journey.mjs), and Nginx Proxy Behaviour, which runs the real nginx against the repository config and a stub upstream — a 40MB body through, the caller's address forwarded, the socket upgrading — because every other test mounts a router directly and never sees the proxy. And Browser Journeys, the e2e/ Playwright tests in a real browser
-├── .claude/skills/             # Skills for Claude Code, shared with the repo (the rest of .claude/ is local and ignored)
+├── .claude/skills/             # Tools to help contributors who use Claude Code (the rest of .claude/ is local and ignored)
 │   ├── builder-piece/SKILL.md  # The steps for one builder piece: branch, tests, mutation check, upload paths, docs, then a compare link and what to try
 │   └── mutation-check/SKILL.md # Breaking new code on purpose to see the tests catch it: picking the breaks, writing the plan, acting on what survives
 ├── CONTRIBUTING.md             # How to send a change: a branch off dev, tests, a PR into dev, and the license it comes in under
 ├── SECURITY.md                 # How to report a security problem in private, and which versions get fixes
 ├── CODE_OF_CONDUCT.md          # How people treat each other on the repo and Discord, and who to tell
-├── AGENTS.md                   # Notes for any AI coding tool (Cursor, Copilot, Codex, Claude Code...): what the project is, its commands, and the house rules (git, spelling, themes, windows, line endings, CI journeys); docs/ is only on the main developer's machine
+├── AGENTS.md                   # To help contributors who use an AI coding tool, any of them (Cursor, Copilot, Codex, Claude Code...): what the project is, its commands, and the house rules (git, spelling, themes, windows, line endings, CI journeys); docs/ is only on the main developer's machine
 ├── CLAUDE.md                   # Claude Code's way in: it loads AGENTS.md (@AGENTS.md), so there is one copy of the rules
 ├── scripts/                    # Helpers for working on the repo, run from its root
 │   ├── mutation-check.js       # Runs a mutation plan: tests pass first, each break run against its tests and put back, a backup so --restore undoes a killed run, exit 1 on a survivor
@@ -2686,6 +2686,8 @@ Everyone is welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole of it; in 
 2. `npm run dev` (frontend) + `node server.js` (backend) for local development
 3. Run tests: `cd frontend && npm test` / `cd backend && npm test`
 4. Open a PR against `dev`: describe what changed and why
+
+**Using an AI coding tool?** The repo has a few tools to help contributors: [AGENTS.md](AGENTS.md) tells any AI coding tool how the project works, and two skills for Claude Code walk through a System Builder change and check that its tests work. [CONTRIBUTING.md](CONTRIBUTING.md#using-an-ai-coding-tool) says what each is for. None of them is needed.
 
 A security problem goes through [SECURITY.md](SECURITY.md), never a public issue. Everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
 

@@ -58,13 +58,13 @@ A window opens and asks a few questions. Type an answer and press Enter. **The v
 |---|---|
 | `Use Docker? (recommended)` | Press Enter. You only see this if you also have Node.js installed. |
 | `Admin username [admin]` | Press Enter, or type a name. This is your GM login. |
-| `Admin password` | Type a password and press Enter. **Nothing shows as you type, which is normal.** Pick a real one and write it down. |
+| `Admin password` | Type a password and press Enter. **On Windows you see stars as you type; on Mac and Linux nothing shows, which is normal.** Pick a real one and write it down. |
 | `App port [8080]` | Press Enter. This guide uses 8080 from here on. If you chose another number, use yours instead. |
 | `Enable Secure Mode? [y/N]` | Off, players just type a name to join, which is simplest. On (`y`), players need an account you approve. **If you'll share a link over the internet, we suggest `y`,** because anyone with the link can get in otherwise. |
 | `Set up DuckDNS now? [y/N]` | Press Enter to skip it. A tunnel is easier, and you can come back to this. |
 | `Build and start City_Net now? [Y/n]` | Press Enter. |
 
-The first start can take several minutes while it downloads and builds everything. When it's done it says **CITY_NET IS RUNNING**, and shows your addresses.
+The first start can take several minutes while it downloads and builds everything. **It can sit on one line for a while, so leave it open.** When it's done it says **CITY_NET IS RUNNING**, and shows your addresses.
 
 ## 4. Open the game
 
@@ -170,6 +170,7 @@ docker compose logs backend
 | `docker` is "not recognized" | The same thing. | Same as above. |
 | `failed to connect to the docker API`, or anything about `dockerDesktopLinuxEngine` | **Docker Desktop isn't open.** This is the most common one. | Open it, wait for the engine to start, and try again. |
 | `port is already allocated`, or the setup warns the port is in use | Another program already has that port. NVIDIA Broadcast often takes 8080. | Run the setup again and choose another port, like `8081`. Use that number everywhere this guide says 8080. |
+| `CITY_NET DID NOT START`, with an error above it | Most often a download was cut off partway. | Run the setup again, and answer `y` when it asks to overwrite. If it stops at the same place every time, ask for help with the exact message. |
 | The page at `localhost:8080` won't load, or shows some other app | It's still starting, or another program has that port. | Wait a minute and refresh. Then run `docker compose ps`. If another app appears, it's the port problem above. |
 | `cloudflared` is "not recognized" | That terminal opened before it was installed. | Close it and open a new one. |
 | The tunnel link shows a Cloudflare error page, like 502 | The tunnel is up, but it can't reach the game. | Check the game opens at `localhost:8080`, and that the tunnel command has your port. |

@@ -5,6 +5,9 @@ description: Check that new tests really guard new code in CITY_NET by breaking 
 
 # Mutation check
 
+A tool to help contributors see that their tests do their job. It works for any change, in the builder or
+not, and the runner is a plain script, so it needs no AI tool.
+
 A test suite that passes proves little until it has failed for the right reason. Break the new
 code on purpose, one small change at a time, and confirm a test fails each time. The runner is
 `scripts/mutation-check.js`.
