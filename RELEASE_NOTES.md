@@ -16,6 +16,11 @@ CHANGELOG.md has the full list.
 - **Highways with ramps.** In DRAW_ROADS an OVERPASS can be a HIGHWAY. End a road at it for ramps on and off, or a whole interchange with a loop. Cross it and your road climbs over. Fast cars pass slow ones there.
 - **Cloverleafs and more.** Where a highway passes over a street, click the ring in DRAW_ROADS and pick a DIAMOND, TWO LOOPS, CLOVERLEAF or TRUMPET. See it before you build it, move it or remove it as one.
 
+## 2.0.1
+
+- **A security fix.** Someone who had your link could have frozen the server without signing in. They couldn't read or change anything. Update soon if you share a link over the internet.
+- **Smoother first installs.** The Windows setup now says so when something went wrong, and a dropped download is tried again.
+
 ## 2.0.0
 
 - **Make any game.** The System Builder lets a GM build their own rules: stats, formulas, rolls, classes, magic, conditions, rests and up to 1,000 items. Try a character in it before your table sees it.

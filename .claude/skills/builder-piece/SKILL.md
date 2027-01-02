@@ -1,25 +1,28 @@
 ---
 name: builder-piece
-description: The steps for one System Builder piece in CITY_NET, from branch to the report with a compare link. Use when starting, finishing or pushing any piece of builder work, or any small PR into feature/system-builder.
+description: The steps for one System Builder piece in CITY_NET, from branch to the report with a compare link. For contributors using Claude Code. Use when starting, finishing or pushing any piece of builder work, or any small PR into dev.
 ---
 
 # One builder piece
 
-Builder work goes in small pieces, one branch and one PR each, into `feature/system-builder`.
-The person who owns the repo merges; never push to `main` or `dev`.
+A tool to help contributors: the steps that take a System Builder change from a branch to a pull request
+that is easy to review. `CONTRIBUTING.md` has the rules for everyone. Work goes in small pieces, one
+branch and one PR each, into `dev`, unless a maintainer names another branch. A maintainer merges;
+never push to `main` or `dev`.
 
 ## 1. Start
 
-- The previous piece must be merged first. Then branch from the updated origin:
-  `git fetch origin && git checkout -b sb/<piece> origin/feature/system-builder`.
-- A new page, window or mechanic gets a mockup first (`docs/mockups/`, listed in its README), and is
-  built only once it's approved.
+- The previous piece must be merged first. Then branch from the newest `dev`:
+  `git fetch origin && git checkout -b sb/<piece> origin/dev`. In a fork, fetch `dev` from the original
+  repo, not the fork's own copy.
+- A new page, window or mechanic is agreed on first, in an issue or on Discord, best with a picture of
+  it, and is built only once a maintainer says yes.
 
 ## 2. Build
 
 - Rules go in pure modules (backend `systemBuilder/`, frontend `src/sheets/`), and components only
   draw them.
-- Use theme variables only, and portal floating UI into `themeRoot()` (see CLAUDE.md).
+- Use theme variables only, and portal floating UI into `themeRoot()` (see AGENTS.md).
 - A new or changed hint goes in `frontend/src/sheets/builderHelp.ts`.
 - Anything new on the character sheet also goes on TRY IT (`TryItPage`) and the CHARACTER SHEET page's preview
   (`SheetPreview`), and is checked on both (see AGENTS.md, "A change to the character sheet").
@@ -64,7 +67,8 @@ Say in the report which paths were checked, even when none needed a change.
 
 - Commit only the files of the piece (`git add <files>`, never `git add -A`). No AI attribution.
 - Push the branch, then report to the user:
-  - the compare link: `https://github.com/over2take/CITY_NET/compare/feature/system-builder...sb/<piece>`;
+  - the compare link: `https://github.com/over2take/CITY_NET/compare/dev...sb/<piece>`
+    (from a fork, `dev...<account>:<fork>:sb/<piece>`);
   - what changed, in plain words;
   - what was checked, with real numbers;
   - which upload paths were checked;
